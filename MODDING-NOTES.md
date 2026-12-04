@@ -1537,6 +1537,9 @@ Probes: `StorageSorter/research/probe_network.lua` (read-only), `supply_tick_liv
 
 ### Licenses: what we may touch
 
+- **This repository (ours):** public at https://github.com/WiseDragoon/Dune-Mods since 2026-12-04, under MIT
+  (`LICENSE`), except the third-party files listed in `NOTICE.md` (the NBS Settings client copies, quoted game
+  material). Never commit another author's code or patches: `tools/patches/` (WPS, SpiceVendor) is git-ignored.
 - **NBS:** no decompiling, patching or re-creating NBS code. NBS Minimap: no copying and no AI-assisted replication.
   Diagnose NBS only from the outside (logs, our own probes) and send reports to its author. Workarounds must change
   something else, as ConsoleHookDeferral changes UE4SS.

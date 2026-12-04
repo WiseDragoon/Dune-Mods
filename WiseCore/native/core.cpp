@@ -1,5 +1,5 @@
 // WiseCore native core: adds rows to the game's data tables, so mods can add buildable pieces without NBS Core.
-// Open source, part of https://github.com/<to be published> (dune-mods). Clean room: written from the game's
+// Open source (MIT), part of https://github.com/WiseDragoon/Dune-Mods. Clean room: written from the game's
 // reflection, its exe (WiseCore/research/exe-functions.md) and Unreal Engine 5.2's public source. No NBS code.
 //
 // Lua functions, registered into the Lua states of the mods in AllowedMods before their main.lua runs:
