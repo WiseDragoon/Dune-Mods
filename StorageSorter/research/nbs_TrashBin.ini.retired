@@ -1,0 +1,75 @@
+; Trash Bin: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt), listed in
+; NBS/items.txt (NBS loads item.ini, the Storage Sorter, by itself). It contains no NBS code or data. NBS Core reads it
+; at game start: close the game before editing, restart after.
+;
+; SAVE SAFETY: once bins are placed, never change [item] id, [class] name or [class] package (the save refers to them).
+; A world with placed bins needs NBS Core and this mod installed to load. To remove the mod, dismantle every bin, save,
+; then remove it.
+;
+; The bin: a storage like the game's Small Storage Container (its base; E opens it), with the Ecolab canister as its
+; model and the room of a Medium Storage Container. Scripts/bin.lua and Scripts/main.lua recycle what is put in it with
+; a Recycler of its base once it is closed with the player near that Recycler.
+
+[nbs]
+schema = 1
+
+[item]
+id        = TrashBin
+name      = Trash Bin
+menu_set  = BasicContainer_Patent       ; unlocked together with the basic storage container
+category  = Storage                     ; build-menu section
+faction   = NBS                         ; build-menu tab
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Recycler_Placeable|m_BuildableIcon
+; icon_file: drawn by tools/icons.py; the icon above is used if it can't load
+icon_file = Icons/TrashBin.png
+
+[base]
+placeable = SpiceSilo_Placeable
+class     = /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+
+[class]
+name    = BP_TrashBin_C                 ; NEVER change once bins are placed (Scripts/game.lua finds them by it)
+package = /NBS/Buildables/BP_TrashBin   ; NEVER change once bins are placed
+
+; Its own build-cost group, so the cost below applies to this item only.
+[clone]
+TrashBin_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group   = TrashBin_BuildGroup
+Stone   = 10                            ; Granite Stone
+IronBar = 5                             ; Iron Ingot
+
+; The size of a storage comes from its row (m_InventoryMaxItemCount / m_InventoryMaxItemVolume: a Medium Storage
+; Container's 100 slots and 4000 volume, read live 2026-11-29), not from its inventory part. Not on the base's inventory
+; circuit: crafting never takes ingredients from the trash.
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrashBin|m_BuildableGroupType.Name = TrashBin_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrashBin|m_StaticMesh = path:/Game/DLC/B1C2/Environment/Props/Ecolab/DragonBossTurret/Meshes/SM_Env_Prop_Ecolabs_DragonBossCannister_A.SM_Env_Prop_Ecolabs_DragonBossCannister_A
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrashBin|m_InventoryMaxItemCount = 100
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrashBin|m_InventoryMaxItemVolume = 4000
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrashBin|m_bCanConnectToInventoryCircuit = false
+
+; The crate's model replaced by the canister. Its bounds: x and y -36.0..36.0, z -2.4..137.1 (pivot near the bottom,
+; with collision of its own): 72 cm across, 139 cm tall.
+[part.SM_Base]
+StaticMesh       = /Game/DLC/B1C2/Environment/Props/Ecolab/DragonBossTurret/Meshes/SM_Env_Prop_Ecolabs_DragonBossCannister_A.SM_Env_Prop_Ecolabs_DragonBossCannister_A
+RelativeLocation = 0,0,2.4                ; the canister's foot on the pivot
+RelativeRotation = 0,0,0
+RelativeScale3D  = 1,1,1
+
+; The crate's animated part: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.SkeletalMeshComponent]
+SkinnedAsset      = none
+SkeletalMeshAsset = none
+SkeletalMesh      = none
+bVisible          = false
+CollisionProfile  = NoCollision
+
+; The box starts 10 cm above the floor, as the game's own do (the Small Storage Container's runs from 10 to 100 cm):
+; one reaching down to the floor is blocked by the floor itself ("Placement blocked by another object" almost
+; everywhere; raising the preview with Ctrl+wheel cleared it; 0.5.0 had 0 to 140 cm).
+[placement]
+box     = 0,0,75 | 37,37,65 | 0           ; the canister, 72 x 72 cm: 10 to 140 cm
+corners = -37,-37 / -37,37 / 37,-37 / 37,37

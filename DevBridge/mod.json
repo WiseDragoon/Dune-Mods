@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "1.0.0",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "DevBridge",
+  "name": "Dev Bridge (development only)",
+  "type": "lua",
+  "description": "Development only: runs Lua from Mods/DevBridge/bridge/in.lua on the game thread and writes the result to bridge/out.txt, so mods can be researched and hot-reloaded without restarting the game. Disable it for normal play.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

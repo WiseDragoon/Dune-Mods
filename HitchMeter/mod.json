@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "1.0.0",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "HitchMeter",
+  "name": "Hitch Meter",
+  "type": "lua",
+  "description": "Diagnostics: logs every long game frame (stutter) to UE4SS.log with a timestamp, plus a summary each minute, so stutters can be matched to other mods' log lines.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

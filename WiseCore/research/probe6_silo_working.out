@@ -1,0 +1,6 @@
+hologram BP_SpiceSiloContainer_C_2147446374, row SpiceSilo_Placeable, hidden false
+  SM_Base [StaticMeshComponent] mesh SM_Env_Prop_Neut_Crate_Spice_01_A | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147446369<MI_Building_Materialization_Brush
+  SkeletalMeshComponent [SkeletalMeshComponentBudgeted] mesh skel SK_Env_Prop_Neut_Crate_Spice_01 | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147446367<MI_Building_Materialization_Brush, MaterialInstanceDynamic_2147446366<MI_Building_Materialization_Brush
+  SM_Base_MeshDecals_2147446373 [StaticMeshDecalsComponent] mesh SM_Env_Prop_Neut_Crate_Spice_01_A_MD | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147446368<MI_Building_Materialization_Brush
+  InteractionsComponentAutoBoxCollision [BoxComponent] mesh - | visible false hiddenInGame true mainPass true ownerNoSee false | cpd {} | 
+-- done in 1.0 ms

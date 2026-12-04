@@ -1,0 +1,103 @@
+; Blood Tanks: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start: close the game before editing, restart after.
+;
+; SAVE SAFETY: once tanks are placed, never change [item] id, [class] name or [class] package (the save refers to
+; them). A world with placed tanks needs NBS Core and this mod installed to load. To remove the mod, dismantle every
+; tank, save, then remove it.
+;
+; The tank is the game's Improved Blood Purifier (BloodWaterExtractorPlaceable) with the barrels model and its
+; conversion turned off: blood goes in and stays. Its window is the purifier's own (Deposit / Deposit All). Its
+; capacity (100,000 ml), the pooling of a base's tanks and the purifiers drawing from them are Scripts/main.lua's.
+
+[nbs]
+schema = 1
+
+[item]
+id        = BloodTank
+name      = Blood Tank
+menu_set  = auto                        ; unlocked with the Improved Blood Purifier
+category  = Storage                     ; build-menu section
+faction   = NBS                         ; build-menu tab
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodWaterExtractionAdvanced_Placeable|m_BuildableIcon
+; icon_file: drawn by tools/icons.py; the icon above is used if it can't load
+icon_file = Icons/BloodTank.png
+
+[base]
+placeable = BloodWaterExtractionAdvanced_Placeable
+class     = /Game/Dune/Systems/Building/Pieces/BP_BloodWaterExtractor_Advanced.BP_BloodWaterExtractor_Advanced_C
+
+[class]
+name    = BP_BloodTank_C                ; NEVER change once tanks are placed (Scripts/main.lua finds them by it)
+package = /NBS/Buildables/BP_BloodTank  ; NEVER change once tanks are placed
+
+; Its own blood settings (the game looks them up by the piece's row): no conversion, so the blood stays.
+[clone]
+BloodTank@/Game/Dune/Systems/Building/Data/PlaceableData/DT_PlaceableBlood_Settings.DT_PlaceableBlood_Settings = BloodWaterExtractionAdvanced_Placeable
+; Its own build group, a copy of the blood purifiers' (the same cost per tier: the Improved one's, 50 Iron Ingots, 16
+; Silicone and 20 T2 machine components; the same health): the build menu's sections list build groups, and the
+; purifiers' group is listed under Refineries, so with it the tank showed there whatever its category (0.2.3 and
+; earlier). With a group of its own (named in [cost] below), NBS lists it under its category, Storage.
+BloodTank_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = BloodWaterExtractor
+
+; NBS lists an item in its build-menu section through the group its [cost] names (every item of ours shown in a section
+; has one; 0.2.4, without it, showed only under "All"). The tank is built at Tier1 (its m_BuildableTier, the Improved
+; Blood Purifier's), whose cost the group copied from the purifiers'; NBS writes these into Tier0: the same cost.
+[cost]
+group              = BloodTank_BuildGroup
+IronBar            = 50                ; Iron Ingot
+Silicone           = 16
+T2MachineComponent = 20
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_BuildableGroupType.Name = BloodTank_BuildGroup
+/Game/Dune/Systems/Building/Data/PlaceableData/DT_PlaceableBlood_Settings.DT_PlaceableBlood_Settings|BloodTank|m_BloodWaterExtractionRate = 0
+/Game/Dune/Systems/Building/Data/PlaceableData/DT_PlaceableBlood_Settings.DT_PlaceableBlood_Settings|BloodTank|m_BloodWaterExtractionEfficiency = 0
+; a tank, not a purifier: no power, no water storage of its own, no sandworm attention, nothing to drink
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_PowerConsumption = 0
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_bCanConnectToWaterCircuit = false
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_bCanStoreWater = false
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_WaterCapacity = 0
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_bGeneratesSandwormThreat = false
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_bAllowDrinkingFromPlaceable = false
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|BloodTank|m_StaticMesh = path:/Game/Dune/Environment/Props/Neut/Barrels/Meshes/SM_Env_Prop_Neut_Common_BarrelContainer_Group_03.SM_Env_Prop_Neut_Common_BarrelContainer_Group_03
+
+; The purifier's model replaced by the barrels. Their bounds: x -122.1..130.8, y -150.7..154.9, z 1.3..257.1 (pivot at
+; the bottom): 253 x 306 cm, 256 cm tall.
+[part.SM_Env_Prop_Choam_WaterTankSmall]
+StaticMesh       = /Game/Dune/Environment/Props/Neut/Barrels/Meshes/SM_Env_Prop_Neut_Common_BarrelContainer_Group_03.SM_Env_Prop_Neut_Common_BarrelContainer_Group_03
+RelativeLocation = 0,0,-1.3
+RelativeRotation = 0,0,0
+RelativeScale3D  = 1,1,1
+
+; The purifier's other parts: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.BP_PowerConsoleMeshComponent]
+StaticMesh       = none
+bVisible         = false
+CollisionProfile = NoCollision
+
+[part.SM_Env_Prop_Choam_BloodPurifier_A_Blood_1]
+StaticMesh       = none
+bVisible         = false
+CollisionProfile = NoCollision
+
+[part.SM_Env_Prop_Choam_BloodPurifier_A_Blood_2]
+StaticMesh       = none
+bVisible         = false
+CollisionProfile = NoCollision
+
+[part.SM_Env_Prop_Choam_BloodPurifier_A_Glass]
+StaticMesh       = none
+bVisible         = false
+CollisionProfile = NoCollision
+
+[part.SM_Env_Prop_Choam_BloodPurifier_A_Water]
+StaticMesh       = none
+bVisible         = false
+CollisionProfile = NoCollision
+
+; The box starts 9 cm above the floor, as the game's own do: one reaching down to the floor is blocked by the floor
+; itself (found with the Storage Sorter's Trash Bin, 2026-11-29; 0.2.2 and earlier had 1 to 257 cm).
+[placement]
+box     = 4,2,133 | 126,153,124 | 0     ; the barrels: 253 x 306 cm, their middle 4 cm to +X and 2 cm to +Y: 9 to 257 cm
+corners = -120,-148 / -120,153 / 129,-148 / 129,153

@@ -1,0 +1,115 @@
+-- Offline test for WiseCore/Scripts/pieces.lua (the piece files): lua5.4 WiseCore/tests/pieces_test.lua
+local P = dofile('WiseCore/Scripts/pieces.lua')
+local passed, failed = 0, 0
+local function check(cond, what)
+    if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end
+end
+
+local function good()
+    return { row = 'WC_Test', base = 'SpiceSilo_Placeable', name = 'Test', section = 'Storage' }
+end
+local function bad(change, what)
+    local p = good()
+    change(p)
+    check(#P.check(p) > 0, 'refused: ' .. what)
+end
+
+check(#P.check(good()) == 0, 'the smallest piece is fine')
+local full = good()
+full.unlock, full.cost, full.icon = 'BasicContainer_Patent', { IronBar = 10, AluminiumBar = 20 }, 'Icons/T.png'
+full.model = { mesh = '/Game/A/B.B', part = 'SM_Base', location = { 0, 0, 1 }, rotation = { 0, 90, 0 }, scale = { 1, 1, 1 } }
+full.hide, full.values = { 'SkeletalMeshComponent' }, { m_InventoryMaxItemCount = 0, m_bCanConnectToInventoryCircuit = false }
+full.placement = { box = { offset = { 0, 7, 105 }, extent = { 65, 39, 95 } }, corners = { { -65, -32 }, { 65, 46 } } }
+check(#P.check(full) == 0, 'every field, well formed, is fine: ' .. table.concat(P.check(full), '; '))
+
+bad(function(p) p.row = 'ATM' end, 'a row without the WC_ prefix (NBS names, the game\'s rows)')
+bad(function(p) p.row = 'WC_Lift_2' end, 'a row ending in _<digits> (an FName number: the name would not match)')
+bad(function(p) p.row = 'WC_A-B' end, 'a row with other characters')
+bad(function(p) p.row = 'WC_1x1' end, 'a row whose name starts with a digit after WC_')
+bad(function(p) p.base = nil end, 'no base')
+bad(function(p) p.name = '' end, 'an empty name')
+bad(function(p) p.section = nil end, 'no section')
+bad(function(p) p.cost = { IronBar = 0 } end, 'a cost of 0')
+bad(function(p) p.cost = { IronBar = 2.5 } end, 'a fractional cost')
+bad(function(p) p.cost = {} end, 'an empty cost')
+bad(function(p) p.icon = '../Other/x.png' end, 'an icon outside the mod folder')
+bad(function(p) p.icon = 'C:/x.png' end, 'an absolute icon path')
+bad(function(p) p.icon = 'Icons/x.jpg' end, 'an icon that is not a PNG')
+bad(function(p) p.model = { mesh = 'SM_Thing' } end, 'a model that is not a /Game path')
+bad(function(p) p.model = { mesh = '/Game/A/B.B', location = { 0, 0 } } end, 'a model location with two numbers')
+bad(function(p) p.hide = { 'Bad Name' } end, 'a hidden part with a space')
+bad(function(p) p.values = { m_DisplayName = 'x' } end, 'a value that is a string (only numbers and booleans)')
+bad(function(p) p.values = { RowStruct = 1 } end, 'a value that is not an m_ field')
+bad(function(p) p.placement = { box = { offset = { 0, 0 } } } end, 'a placement box without an extent')
+bad(function(p) p.placement = { corners = { { 1, 2, 3 } } } end, 'a corner with three numbers')
+bad(function(p) p.iconFrom = 'Some Row' end, 'an iconFrom that is not a row name')
+bad(function(p) p.icon, p.iconFrom = 'Icons/T.png', 'SomeRow' end, 'both icon and iconFrom')
+bad(function(p) p.tables = {} end, 'an empty tables list')
+bad(function(p) p.tables = { { path = 'DT_X', from = 'Row' } } end, 'a table path that is not a /Game path')
+bad(function(p) p.tables = { { path = '/Game/D/DT_X.DT_X' } } end, 'a table without a from row')
+bad(function(p) p.tables = { { path = '/Game/D/DT_X.DT_X', from = 'Row', values = { m_Name = 'x' } } } end, 'a table value that is a string')
+local good2 = good()
+good2.iconFrom, good2.tables = 'MTX_Row_Placeable', { { path = '/Game/D/DT_X.DT_X', from = 'Row', values = { m_Rate = 0, m_bOn = false } } }
+check(#P.check(good2) == 0, 'iconFrom and tables, well formed, are fine: ' .. table.concat(P.check(good2), '; '))
+
+-- ---- enabled mods and files -----------------------------------------------------------------------------------------
+local files = {}
+local function read(path) return files[path] end
+files['/L/State/active-mods.txt'] = 'WPS_Framework : 1\nATM : 1\nOff : 0\nDupe : 1\nBroken : 1\nNoPieces : 1\n'
+check(table.concat(P.enabledMods('/L/Mods', read), ',') == 'WPS_Framework,ATM,Dupe,Broken,NoPieces', 'enabled mods, in order')
+files['/L/Mods/ATM/WiseCore/pieces.lua'] = [[return { { row = 'WC_ATM', base = 'SpiceSilo_Placeable', name = 'ATM', section = 'Storage' },
+    { row = 'Bad', base = 'X', name = 'X', section = 'Storage' } }]]
+files['/L/Mods/Off/WiseCore/pieces.lua'] = [[return { { row = 'WC_Off', base = 'X', name = 'X', section = 'Storage' } }]]
+files['/L/Mods/Dupe/WiseCore/pieces.lua'] = [[return { { row = 'WC_ATM', base = 'X', name = 'Other', section = 'Storage' } }]]
+files['/L/Mods/Broken/WiseCore/pieces.lua'] = [[return { os.exit() }]]
+local found, notes = P.collect('/L/Mods', read)
+check(#found == 1 and found[1].piece.row == 'WC_ATM' and found[1].mod == 'ATM' and found[1].dir == '/L/Mods/ATM',
+    'one piece found: the ATM\'s (the disabled mod\'s left out)')
+local text = table.concat(notes, '\n')
+check(text:find('ATM piece 2 (Bad) skipped: row', 1, true), 'a bad piece is skipped and named: ' .. text)
+check(text:find('WC_ATM is already defined by ATM', 1, true), 'a second mod using the same row is refused')
+check(text:find('Broken/WiseCore/pieces.lua: error', 1, true), 'a piece file has no globals (os.exit is not there)')
+check(not text:find('NoPieces', 1, true), 'a mod without pieces is not mentioned')
+
+files['/L/State/active-mods.txt'] = nil
+files['/L/Mods/mods.txt'] = 'ATM : 1\n'
+check(#P.collect('/L/Mods', read) == 1, 'UE4SS\'s own mods.txt when the launcher\'s list is not there')
+files['/L/Mods/mods.txt'] = nil
+local none, why = P.collect('/L/Mods', read)
+check(#none == 0 and why[1]:find('no list of enabled mods', 1, true), 'no list at all: nothing, and it says so')
+
+files['/x/WiseCore/pieces.lua'] = 'return {'
+local list, err = P.loadFile('/x/WiseCore/pieces.lua', read)
+check(list == nil and err:find('syntax', 1, true), 'a syntax error is reported')
+files['/x/WiseCore/pieces.lua'] = 'return 5'
+check(select(2, P.loadFile('/x/WiseCore/pieces.lua', read)):find('list of pieces', 1, true), 'a file returning no list')
+
+-- the shipped piece files are all valid (every <Mod>/WiseCore/pieces.lua in the repository)
+local shipped = {}
+for line in io.popen('ls -d */WiseCore/pieces.lua 2>/dev/null'):lines() do shipped[#shipped + 1] = line:match('^([^/]+)/') end
+check(#shipped >= 2, 'piece files found: ' .. table.concat(shipped, ', '))
+local rows = {}
+for _, mod in ipairs(shipped) do
+    local f = io.open(mod .. '/WiseCore/pieces.lua')
+    local pieces = assert(P.loadFile(mod .. '/WiseCore/pieces.lua', function() return f:read('a') end))
+    f:close()
+    for i, p in ipairs(pieces) do
+        local problems = P.check(p)
+        check(#problems == 0, mod .. ' piece ' .. i .. ' is valid: ' .. table.concat(problems, '; '))
+        check(not rows[p.row], mod .. ' piece ' .. tostring(p.row) .. ': its row is not used by another mod (' .. tostring(rows[p.row]) .. ')')
+        rows[p.row] = mod
+    end
+end
+
+-- every mod shipping WiseCore pieces requires WiseCore and no longer NBS Core (a multi-line requires list slipped
+-- past an edit once: Model Viewer 0.4.0-0.4.4 and Blood Tanks 0.3.0 still asked the launcher for NBS Core)
+for _, mod in ipairs(shipped) do
+    local f = io.open(mod .. '/mod.json')
+    local manifest = f and f:read('a') or ''
+    if f then f:close() end
+    check(manifest:find('"id"%s*:%s*"WiseCore"') ~= nil, mod .. '/mod.json requires WiseCore')
+    check(manifest:find('"NBSCore"') == nil, mod .. '/mod.json no longer names NBSCore (requires or loadAfter)')
+end
+
+print(string.format('pieces_test: %d passed, %d failed', passed, failed))
+os.exit(failed == 0 and 0 or 1)

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "0.3.0",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "MorePlots",
+  "name": "More Plots",
+  "type": "lua",
+  "description": "Singleplayer: a base can claim more than the game's 6 plots (the Sub-Fief Console's own plus 5 Staking Units, a 2x3 at best). How many is a setting, 6 to 49 (12 unless changed: a 3x4, or a 3x3 and three more), in Mod Settings or the launcher's gear. Every plot past the console's is still claimed with a Staking Unit, as in the game. Vertical Staking Units go further too: 10 vertical levels unless changed (the game: 5), each the game's own step higher and deeper. Building limits per base keep growing with each claim past the game's 6, by the game's own steps (+500 building pieces, +15 storage... per claim), with your world's building limit multiplier on top (a setting, on). Removing the mod is safe: bases keep every plot they claimed and every piece they built; they only refuse new Staking Units, and new pieces past the game's limits; a base above the game's 5 vertical levels counts as level 5.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

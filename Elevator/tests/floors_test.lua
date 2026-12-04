@@ -1,0 +1,233 @@
+-- Tests for Scripts/floors.lua. Pure Lua 5.4: run with `lua floors_test.lua`, or in the game through DevBridge:
+--   tools/bridge.sh -e "return dofile('<absolute path>/Elevator/tests/floors_test.lua')"
+local here = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
+local floors = dofile(here .. '/../Scripts/floors.lua')
+
+local passed = 0
+local function check(cond, what)
+    if not cond then error('FAILED: ' .. what, 2) end
+    passed = passed + 1
+end
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+local function stop(x, y, z, yaw) return { x = x, y = y, z = z, yaw = yaw or 0 } end
+
+local R, GAP = 800, 200
+
+-- A shaft at (0,0): floor 1 at z=0, floor 2 at z=400 with two consoles, floor 3 at z=800.
+-- A second elevator at (5000,0) must never be mixed in.
+local f1 = stop(0, 0, 0)
+local f2a = stop(10, 0, 400)
+local f2b = stop(600, 0, 450)       -- same floor as f2a (50 cm higher), further away sideways
+local f3 = stop(0, 20, 800)
+local other = stop(5000, 0, 400)
+local all = { f3, other, f2b, f1, f2a } -- unsorted on purpose
+
+-- nearest
+check(floors.nearest(all, { x = 100, y = 0, z = 90 }, 300) == f1, 'nearest finds the console in reach')
+check(floors.nearest(all, { x = 2000, y = 0, z = 90 }, 300) == nil, 'nearest finds nothing out of reach')
+check(floors.nearest(all, { x = 0, y = 0, z = 390 }, 300) == f2a, 'nearest picks the closest of several')
+
+-- floors
+local list, at = floors.floors(all, f1, R, GAP)
+check(#list == 3, 'three floors in the shaft (other elevator excluded)')
+check(at == 1, 'f1 is on floor 1')
+check(#list[2].stops == 2, 'floor 2 holds both of its consoles')
+local _, at2b = floors.floors(all, f2b, R, GAP)
+check(at2b == 2, 'f2b is on floor 2')
+
+-- target
+local dest, to, count, from = floors.target(all, f1, 1, R, GAP)
+check(dest == f2a and to == 2 and count == 3 and from == 1, 'up from floor 1 goes to the aligned console on floor 2')
+dest, to = floors.target(all, f2b, 1, R, GAP)
+check(dest == f3 and to == 3, 'up from floor 2 goes to floor 3')
+dest, to = floors.target(all, f3, -1, R, GAP)
+check(dest == f2a and to == 2, 'down from floor 3 goes to floor 2')
+dest, to, count, from = floors.target(all, f3, 1, R, GAP)
+check(dest == nil and to == nil and count == 3 and from == 3, 'nothing above the top floor')
+dest = floors.target(all, f1, -1, R, GAP)
+check(dest == nil, 'nothing below the bottom floor')
+dest, to, count = floors.target({ f1 }, f1, 1, R, GAP)
+check(dest == nil and count == 1, 'a lone console has no other floor')
+
+-- gap boundary: exactly GAP higher starts a new floor; just under it does not
+local a, b, c = stop(0, 0, 0), stop(0, 0, GAP), stop(0, 0, GAP - 1)
+list = floors.floors({ a, b }, a, R, GAP)
+check(#list == 2, 'a console exactly one gap higher is the next floor')
+list = floors.floors({ a, c }, a, R, GAP)
+check(#list == 1, 'a console less than one gap higher is the same floor')
+
+-- relocate: same facing -> straight up, keeping the offset
+local p, yaw, turn = floors.relocate({ x = 120, y = -30, z = 95 }, 45, stop(0, 0, 0, 90), stop(0, 0, 400, 90))
+check(near(p.x, 120) and near(p.y, -30) and near(p.z, 495) and near(yaw, 45) and near(turn, 0), 'aligned consoles move straight up')
+-- relocate: destination turned 90 degrees -> offset (100,0) becomes (0,100), facing turns 90
+p, yaw, turn = floors.relocate({ x = 100, y = 0, z = 90 }, 10, stop(0, 0, 0, 0), stop(1000, 1000, -400, 90))
+check(near(p.x, 1000) and near(p.y, 1100) and near(p.z, -310) and near(yaw, 100) and near(turn, 90), 'a turned console turns the player')
+
+-- column / levelAt: floors around any point, not only around a stop
+list = floors.column(all, { x = 300, y = 0 }, R, GAP)
+check(#list == 3 and list[1].z == 0 and list[2].z == 400 and list[3].z == 800, 'column groups the floors around a point')
+check(floors.levelAt(list, 395) == 2 and floors.levelAt(list, -50) == 1 and floors.levelAt(list, 9000) == 3,
+    'levelAt picks the nearest floor')
+check(floors.levelAt({}, 0) == nil, 'levelAt of no floors is nil')
+
+-- snap: real numbers from the game (2026-11-26). Building BP_DuneBuildingBase_C_2147479014 at (121929.76, 55044.95),
+-- yaw 180; its Observer floors are centred at local (-512, 512) = world (122441.76, 54532.95). A console standing on
+-- one of them at (122552.5, 54651.1) is in that cell.
+local origin = { x = 121929.76, y = 55044.95 }
+local cell = floors.snap({ x = 122552.5, y = 54651.1 }, origin, 180, 512)
+check(near(math.floor(cell.x * 100 + 0.5) / 100, 122441.76) and near(math.floor(cell.y * 100 + 0.5) / 100, 54532.95),
+    'snap finds the cell of a console on a real Observer floor')
+cell = floors.snap({ x = 10, y = -10 }, { x = 0, y = 0 }, 0, 512)
+check(near(cell.x, 0) and near(cell.y, 0), 'snap keeps the origin cell')
+cell = floors.snap({ x = 300, y = 0 }, { x = 0, y = 0 }, 0, 512)
+check(near(cell.x, 512) and near(cell.y, 0), 'snap moves past the half-cell line')
+cell = floors.snap({ x = 0, y = 300 }, { x = 0, y = 0 }, 90, 512)
+check(near(cell.x, 0) and near(cell.y, 512), 'snap follows the building turn')
+
+-- ease
+check(floors.ease(0) == 0 and floors.ease(1) == 1 and near(floors.ease(0.5), 0.5) and floors.ease(2) == 1,
+    'ease starts at 0, ends at 1, passes 0.5 halfway')
+
+-- names: Base, 1st Floor... above, Basement 1... below; Floor N without an elevator
+check(floors.ordinal(1) == '1st' and floors.ordinal(2) == '2nd' and floors.ordinal(3) == '3rd' and floors.ordinal(4) == '4th',
+    'ordinals 1-4')
+check(floors.ordinal(11) == '11th' and floors.ordinal(12) == '12th' and floors.ordinal(13) == '13th' and floors.ordinal(21) == '21st'
+    and floors.ordinal(112) == '112th', 'ordinals 11-13, 21, 112')
+check(floors.floorName(2, 2) == 'Base' and floors.floorName(3, 2) == '1st Floor' and floors.floorName(5, 2) == '3rd Floor',
+    'the platform floor is Base, then 1st Floor, 3rd Floor')
+check(floors.floorName(1, 2) == 'Basement 1' and floors.floorName(1, 3) == 'Basement 2', 'below the platform: Basement 1, 2')
+check(floors.floorName(4, nil) == 'Floor 4', 'no elevator: Floor N')
+
+-- mount: a cell's 8 spots, numbered by direction (45-degree steps from the grid's X: even a side, odd a corner)
+local spot, at = floors.mount({ x = 200, y = 0 }, { x = 0, y = 0 }, 0, 256)
+check(near(spot.x, 214) and near(spot.y, 0) and at == 0, "a side's middle, 42 cm in: spot 0 (+X)")
+spot, at = floors.mount({ x = -190, y = -190 }, { x = 0, y = 0 }, 0, 256)
+check(near(spot.x, -146) and near(spot.y, -146) and at == 5, 'a corner, 110 cm in from both sides: spot 5 (-X -Y)')
+
+-- facing: the console's panel (its +Y) in the same steps; the user's two car consoles (2026-12-02) face their cars
+check(floors.facing(-55, 170) == 5 and floors.facing(80, 170) == 0 and floors.facing(170, 170) == 2 and floors.facing(-10, 170) == 6,
+    "facing: the user's 2x2 console (-55 on a grid at 170) faces 5, its 1x1 one (80) faces 0; turned with the grid, 2")
+
+-- places: every place of a car that includes a cell, a long car both ways round
+local all3x5 = floors.places(4, 7, 3, 5)
+local holds = true
+for _, p in ipairs(all3x5) do
+    holds = holds and p.i0 <= 4 and 4 < p.i0 + p.a and p.j0 <= 7 and 7 < p.j0 + p.b and p.a * p.b == 15
+end
+check(#all3x5 == 30 and holds and #floors.places(0, 0, 3, 3) == 9 and #floors.places(0, 0, 1, 1) == 1,
+    'a 3x5 car has 30 places holding a cell (15 each way round), a 3x3 9, a 1x1 1')
+
+local function is(b, i0, j0, a, bb) return b and b.i0 == i0 and b.j0 == j0 and b.a == a and b.b == bb end
+
+-- consoleRule, the user's drawing (2026-12-02), in grid directions (UE: +Y is to the right of +X): the car spreads from
+-- the console's cell the way the console faces; at a corner of its cell, that cell is a corner cell of the car, at a
+-- side of its cell, the middle cell of a car side. A 3x3 from cell (0, 0):
+check(is(floors.consoleRule(0, 0, 3, 3, 3, 7), 0, -2, 3, 3), 'corner -X+Y facing into its cell (+X-Y): the car spreads to +X -Y')
+check(is(floors.consoleRule(0, 0, 3, 3, 3, 6), 0, -2, 3, 3), 'the same corner facing straight (-Y): the same 3x3')
+check(is(floors.consoleRule(0, 0, 3, 3, 4, 0), 0, -1, 3, 3), "side -X facing +X: the cell is the middle of the car's -X side")
+check(is(floors.consoleRule(0, 0, 3, 3, 1, 5), -2, -2, 3, 3), 'corner +X+Y facing -X-Y: the car spreads to -X -Y')
+-- a long car runs lengthwise the way a corner console faces; facing diagonally, the way 45 degrees to its right (UE
+-- turns yaw to the right: clockwise seen from above); a side console is on a short side
+check(is(floors.consoleRule(0, 0, 3, 5, 3, 6), 0, -4, 3, 5), 'a 3x5 from corner -X+Y facing -Y: 5 long along Y')
+check(is(floors.consoleRule(0, 0, 3, 5, 3, 0), 0, -2, 5, 3), 'facing +X: 5 long along X')
+check(is(floors.consoleRule(0, 0, 3, 5, 3, 7), 0, -2, 5, 3), 'facing +X-Y (diagonal): 45 degrees to its right is +X, so along X')
+check(is(floors.consoleRule(0, 0, 3, 5, 3, 5), -2, -4, 3, 5), 'facing -X-Y: 45 degrees to its right is -Y, so along Y; spreading -X -Y')
+check(is(floors.consoleRule(0, 0, 3, 5, 4, 0), 0, -1, 5, 3), 'a 3x5 from a -X side facing +X: its 3-tile side, 5 long along +X')
+check(is(floors.consoleRule(0, 0, 3, 5, 4, 2), -1, 0, 3, 5), 'the same console facing +Y: 5 long along +Y, its cell the middle of the -Y side')
+check(is(floors.consoleRule(0, 0, 3, 5, 4, 1), 0, -1, 5, 3), 'facing diagonally (+X+Y): along the axis across its side (X), the way it faces')
+check(is(floors.consoleRule(0, 0, 5, 9, 6, 2), -2, 0, 5, 9), 'a 5x9 from a -Y side: its cell the middle of the 5-tile side')
+check(is(floors.consoleRule(0, 0, 3, 4, 2, 6), -1, -3, 3, 4), 'a 3x4 from a +Y side: 4 long along -Y')
+-- the drawing's 3rd and 5th squares: the console at the far side or corner of its cell, facing into the car
+check(is(floors.consoleRule(0, 0, 3, 3, 0, 0), 0, -1, 3, 3), "drawing 3: at the +X side of its cell facing +X: the car as in drawing 2")
+check(is(floors.consoleRule(0, 0, 3, 3, 7, 7), 0, -2, 3, 3), 'drawing 5: at the +X-Y corner of its cell facing +X-Y: its cell is the car\'s -X+Y corner cell')
+-- the user's 3x3 on the rooftop (2026-12-02): at the -X side of its cell, facing +X (left on the screen): the car +X
+check(is(floors.consoleRule(0, 0, 3, 3, 4, 0), 0, -1, 3, 3), "the user's rooftop 3x3: facing +X, the car goes +X")
+-- a 2x2 side has no middle tile: the console's cell and the one on its right, looking into the car
+check(is(floors.consoleRule(0, 0, 2, 2, 4, 0), 0, 0, 2, 2) and is(floors.consoleRule(0, 0, 2, 2, 0, 4), -1, -1, 2, 2),
+    'a 2x2 from a -X side: the cell and the one at +Y (right of +X); from a +X side, the one at -Y')
+check(is(floors.consoleRule(0, 0, 1, 1, 5, 3), 0, 0, 1, 1), 'a 1x1 is its cell')
+
+-- fit: the building's pieces (by grid key) tell the shaft. A 3x5 shaft at cells (0..2, 0..4): floors cut above it in
+-- a floor that covers (-2..4, -2..6) around it.
+local function floorAbove(skip)
+    local above = {}
+    for i = -2, 4 do for j = -2, 6 do if not skip(i, j) then above[i .. ',' .. j] = true end end end
+    return above
+end
+local shaft = floorAbove(function(i, j) return i >= 0 and i <= 2 and j >= 0 and j <= 4 end)
+check(is(floors.fit(floors.places(1, 2, 3, 5), { above = shaft }), 0, 0, 3, 5),
+    'floors cut above in a 3x5: that is the car, from any cell in it (here its middle)')
+check(is(floors.fit(floors.places(0, 4, 3, 5), { above = shaft }), 0, 0, 3, 5), '...and from its corner')
+check(floors.fit(floors.places(1, 2, 3, 5), {}) == nil, 'nothing around: no shaft (the console rule places the car)')
+-- at ground level: pillars on the four corners of a 3x3 (nothing above yet)
+local pillars = { points = { ['-1,-1'] = true, ['2,-1'] = true, ['-1,2'] = true, ['2,2'] = true } }
+check(is(floors.fit(floors.places(1, 1, 3, 3), pillars), 0, 0, 3, 3), 'pillars at the 4 corners of a 3x3 at ground level: that is the car')
+-- railings on three sides of a 3x5 (the fourth left open to drive in)
+local railings = { sides = {} }
+for j = 0, 4 do railings.sides['x-1,' .. j] = true railings.sides['x2,' .. j] = true end
+for i = 0, 2 do railings.sides['y' .. i .. ',4'] = true end
+check(is(floors.fit(floors.places(1, 0, 3, 5), railings), 0, 0, 3, 5), 'railings on 3 sides of a 3x5: that is the car')
+-- a wall inside a place puts it out: a 2x2 opening fits, the same with a wall across it does not
+local opening = floorAbove(function(i, j) return i >= 0 and i <= 1 and j >= 0 and j <= 1 end)
+check(is(floors.fit(floors.places(0, 0, 2, 2), { above = opening }), 0, 0, 2, 2), 'a 2x2 opening: that is the car')
+check(floors.fit(floors.places(0, 0, 2, 2), { above = opening, sides = { ['x0,0'] = true } }) == nil,
+    'with a wall between two of its cells at ground level: no car across it')
+-- the user's rooftop (2026-12-02): an open floor beside a raised section (floors above the cells j <= -2, with walls and
+-- pillars along its edge at the platform's level). Beside it, a place is closed on one side only: no shaft.
+local rooftop = { above = {}, sides = {}, points = {} }
+for i = -4, 4 do
+    rooftop.above[i .. ',-2'] = true rooftop.above[i .. ',-3'] = true
+end
+for _, i in ipairs({ -2, 0, 2, 3, 4 }) do rooftop.sides['y' .. i .. ',-2'] = true end
+for _, i in ipairs({ -4, -3, -2, 1, 3 }) do rooftop.points[i .. ',-2'] = true end
+check(floors.fit(floors.places(0, 0, 3, 3), rooftop) == nil, "an open floor beside a raised section's walls: no shaft (the user's rooftop)")
+-- three sides are enough: a slot 3 wide cut in the floor above, closed at one end (open to the drive-in side)
+local slot = floorAbove(function(i, j) return i >= 0 and i <= 2 and j >= 0 end)
+check(is(floors.fit(floors.places(1, 1, 3, 3), { above = slot }), 0, 0, 3, 3),
+    'a slot closed at one end: the car at that end (closed on 3 sides)')
+-- an opening as wide as the car but longer, closed at both ends: the car could go at either end, no single place
+local bay = floorAbove(function(i, j) return i >= 0 and i <= 2 and j >= 0 and j <= 4 end)
+check(floors.fit(floors.places(1, 2, 3, 3), { above = bay }) == nil, 'an opening longer than the car, closed at both ends: no shaft')
+-- two places just as likely (an opening wider than the car): no shaft
+check(floors.fit(floors.places(0, 0, 1, 2), { above = floorAbove(function(i, j) return i >= -1 and i <= 1 and j >= 0 and j <= 1 end) }) == nil,
+    'an opening wider than the car: no single shaft')
+check(is(floors.fit(floors.places(0, 0, 3, 5), { above = floorAbove(function(i, j) return i >= 0 and i <= 4 and j >= 0 and j <= 2 end) }), 0, 0, 5, 3),
+    'a 3x5 opening lying the other way round: the car turns to fit it')
+
+-- tiles and middle of a block on a turned grid
+local grid = { x = 1000, y = 2000, yaw = 90 }
+local block = { i0 = 0, j0 = 0, a = 3, b = 5 }
+local tl = floors.tiles(block, grid, 512)
+local mid = floors.blockMiddle(block, grid, 512)
+check(#tl == 15 and near(tl[1].x, 1000) and near(tl[1].y, 2000) and near(mid.x, 1000 - 2 * 512) and near(mid.y, 2000 + 512),
+    "a 3x5 block's 15 tiles from its first cell, its middle 1 cell along X and 2 along Y (the grid turned 90)")
+local i, j = floors.cellOf({ x = 1000 - 1024 + 30, y = 2000 + 512 - 40 }, grid, 512)
+check(i == 1 and j == 2, 'cellOf: the grid cell a point is in, on a turned grid')
+
+-- rectDistance / inRect: a car's footprint (riders, the player put back on it) and its shaft's reach (call consoles)
+local car = { x = 1000, y = 2000 }
+check(floors.inRect({ x = 1250, y = 2250 }, car, 0, 256, 256) and not floors.inRect({ x = 1260, y = 2000 }, car, 0, 256, 256),
+    "a 1x1 car: 256 cm each way from its middle, no further")
+check(floors.inRect({ x = 1000 + 340, y = 2000 }, car, 45, 256, 256) and not floors.inRect({ x = 1000 + 250, y = 2000 + 250 }, car, 45, 256, 256),
+    'turned 45: its corner reaches 362 cm along X, while (250, 250) is past its side')
+check(near(floors.rectDistance({ x = 1000 + 768 + 100, y = 2000 }, car, 0, 768, 1280), 100)
+    and near(floors.rectDistance({ x = 1000 + 768 + 30, y = 2000 + 1280 + 40 }, car, 0, 768, 1280), 50)
+    and floors.rectDistance({ x = 1000, y = 2000 + 1000 }, car, 0, 768, 1280) == 0,
+    'a 3x5 car: 100 cm beside a long side, 50 from a corner (30, 40), 0 inside')
+
+-- consoleSpot: the spot and angle a console ends at (call consoles and platforms alike), for the scan and the preview
+local frame = { x = 0, y = 0, yaw = 0 }
+local c = floors.consoleSpot({ x = 200, y = 30 }, 33, frame, 512, 256)
+local m = floors.mount({ x = 200, y = 30 }, { x = 0, y = 0 }, 0, 256)
+check(near(c.x, m.x) and near(c.y, m.y) and near(c.yaw, 45), "its cell's nearest spot, turned to 45")
+local again = floors.consoleSpot({ x = c.x, y = c.y }, c.yaw, frame, 512, 256)
+check(near(again.x, c.x) and near(again.y, c.y) and near(again.yaw, c.yaw), 'built at its spot, it stays there (the scan moves nothing)')
+local turned = { x = 1000, y = -300, yaw = 170 }
+for _, p in ipairs({ { x = 1100, y = -250 }, { x = 760, y = 80 }, { x = 1500, y = -900 } }) do
+    local first = floors.consoleSpot(p, 12, turned, 512, 256)
+    local second = floors.consoleSpot(first, first.yaw, turned, 512, 256)
+    check(math.abs(second.x - first.x) < 1e-6 and math.abs(second.y - first.y) < 1e-6 and near(second.yaw, first.yaw),
+        'on a turned grid: built at its spot, it stays there')
+end
+
+return passed .. ' checks passed'

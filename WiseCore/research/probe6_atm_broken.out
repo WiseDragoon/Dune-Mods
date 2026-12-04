@@ -1,0 +1,6 @@
+hologram BP_SpiceSiloContainer_C_2147459575, row WC_ATM, hidden false
+  SM_Base [StaticMeshComponent] mesh SM_Env_Prop_Hark_Terminal_Comms02 | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147459365<MI_Building_Materialization_Brush, MaterialInstanceDynamic_2147459206<MI_Env_Prop_Hark_Lights, MaterialInstanceDynamic_2147459205<MI_ConsoleScreen_Hark, MaterialInstanceDynamic_2147459204<MI_Env_Prop_Choam_Terminal_Comms01_Light1
+  SkeletalMeshComponent [SkeletalMeshComponentBudgeted] mesh skel SK_Env_Prop_Neut_Crate_Spice_01 | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147459363<MI_Building_Materialization_Brush, MaterialInstanceDynamic_2147459362<MI_Building_Materialization_Brush
+  SM_Base_MeshDecals_2147459574 [StaticMeshDecalsComponent] mesh SM_Env_Prop_Hark_Terminal_Comms02_MD | visible true hiddenInGame false mainPass true ownerNoSee false | cpd {} | MaterialInstanceDynamic_2147459364<MI_Building_Materialization_Brush
+  InteractionsComponentAutoBoxCollision [BoxComponent] mesh - | visible false hiddenInGame true mainPass true ownerNoSee false | cpd {} | 
+-- done in 2.0 ms

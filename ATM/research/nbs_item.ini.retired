@@ -1,0 +1,80 @@
+; ATM: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start: close the game before editing, restart after.
+;
+; SAVE SAFETY: once ATMs are placed, never change [item] id, [class] name or [class] package (the save refers to them).
+; A world with placed ATMs needs NBS Core and this mod installed to load. To remove the mod, dismantle every ATM, save,
+; then remove it.
+;
+; The ATM: built on the game's Small Storage Container (as the Storage Sorter and the Model Viewer are) for its prompt
+; and its Manage (a name given there shows in the ATM's title and conversation). Its own storage has no slots (set in
+; its row: a storage's size comes from its placeable row). Its crate model is replaced by Harkonnen Terminal 2, what the
+; build preview shows; once placed, Scripts/game.lua turns that part into an invisible box and shows the model chosen,
+; and puts the bankers' speaker in it.
+;
+; NEVER give this item's part (or its row's m_StaticMesh) a model the game's ambient sound rules list: the game hums
+; near such a model from the moment the piece (or its build preview) appears until the world unloads, even after it is
+; dismantled (found 2026-11-30 with ATM 0.2.0, which was built as the Faction Console). Harkonnen Terminal 2 is the
+; one ATM terminal no rule lists (Scripts/models.lua: hums).
+
+[nbs]
+schema = 1
+
+[item]
+id        = ATM
+name      = ATM
+menu_set  = BasicContainer_Patent       ; listed with the basic storage container; its cost needs aluminum
+category  = Storage                     ; build-menu section
+faction   = NBS                         ; build-menu tab
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|StorageContainer_Placeable|m_BuildableIcon
+; icon_file: drawn by tools/icons.py; the icon above is used if it can't load
+icon_file = Icons/ATM.png
+
+[base]
+placeable = SpiceSilo_Placeable
+class     = /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+
+[class]
+name    = BP_ATM_C                      ; NEVER change once ATMs are placed (Scripts/game.lua finds them by it)
+package = /NBS/Buildables/BP_ATM        ; NEVER change once ATMs are placed
+
+; Its own build group, so it is listed in the Storage section and the cost below applies to it only.
+[clone]
+ATM_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+; Not an early item (the user, 2026-11-30): it needs Aluminum Ingots.
+[cost]
+group        = ATM_BuildGroup
+AluminiumBar = 20                       ; Aluminum Ingot (the game's id spells it the British way)
+IronBar      = 10                       ; Iron Ingot
+
+; No slots of its own (nothing can be put in it, by the player or another mod), not on the base's inventory circuit.
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ATM|m_BuildableGroupType.Name = ATM_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ATM|m_StaticMesh = path:/Game/Dune/Environment/Props/Hark/Terminals/Meshes/SM_Env_Prop_Hark_Terminal_Comms02.SM_Env_Prop_Hark_Terminal_Comms02
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ATM|m_InventoryMaxItemCount = 0
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ATM|m_InventoryMaxItemVolume = 0
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ATM|m_bCanConnectToInventoryCircuit = false
+
+; The crate's model replaced by Harkonnen Terminal 2: 122 x 78 x 203 cm (x -60.8..60.8, y -25.7..51.9, z -0.2..203.2),
+; its pivot at its foot, its screen facing +Y (the ATM's front; read in game 2026-11-30).
+[part.SM_Base]
+StaticMesh       = /Game/Dune/Environment/Props/Hark/Terminals/Meshes/SM_Env_Prop_Hark_Terminal_Comms02.SM_Env_Prop_Hark_Terminal_Comms02
+RelativeLocation = 0,0,0                  ; on the pivot, which sits 0 to 1 cm over the floor
+RelativeRotation = 0,0,0
+RelativeScale3D  = 1,1,1
+
+; The crate's animated part: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.SkeletalMeshComponent]
+SkinnedAsset      = none
+SkeletalMeshAsset = none
+SkeletalMesh      = none
+bVisible          = false
+CollisionProfile  = NoCollision
+
+; The box starts 10 cm above the floor, as the game's own do (one reaching down to the floor is blocked by the floor
+; itself; found with the Storage Sorter's Trash Bin, 2026-11-29). The Faction Console's footprint (the first model, which
+; a new ATM shows); other models may reach a little past it (the Smuggler Terminal is 172 cm wide).
+[placement]
+box     = 0,7,105 | 65,39,95 | 0          ; 130 x 78 cm, its middle 7 cm to +Y: 10 to 200 cm
+corners = -65,-32 / -65,46 / 65,-32 / 65,46

@@ -1,0 +1,873 @@
+-- Offline test of Scripts/main.lua + game.lua + prompts.lua + styles.lua against a fake UE4SS and a fake world, built
+-- from numbers measured in the game (2026-11-26/27): the Observer tower (building at 121929.76, 55044.95, yaw 180,
+-- floors every 768 cm), the tiles' walk surfaces, and the interaction system (per-look objects polled by
+-- CanActivateInteraction, OnCompleteInteraction on use). Run from the repository root: lua5.4 Elevator/tests/main_test.lua
+local passed = 0
+local function check(cond, what)
+    if not cond then error('FAILED: ' .. what, 2) end
+    passed = passed + 1
+end
+local function near(a, b, tol) return math.abs(a - b) < (tol or 0.01) end
+
+-- ---- files: the mod's tiles.txt (and, later, its mod.ini) go to temporary files ----------------------------------
+local realOpen, redirect = io.open, {}
+io.open = function(path, mode) return realOpen(redirect[path] or path, mode) end
+local function readFile(path) local f = realOpen(path, 'r') local s = f:read('a') f:close() return s end
+local function writeFile(path, s) local f = realOpen(path, 'w') f:write(s) f:close() end
+local tilesFile = os.tmpname()
+redirect['Elevator/tiles.txt'] = tilesFile
+local parkedFile = os.tmpname() -- where each car last stopped: empty at first
+redirect['Elevator/parked.txt'] = parkedFile
+writeFile(tilesFile, '# saved before\nharkonnen-floor 300000.00 0.00 1000.00\nno-such-style 1 2 3\n')
+
+-- ---- the NBS Settings menu's side: UE4SS shared variables --------------------------------------------------------
+local shared = {}
+ModRef = {
+    GetSharedVariable = function(_, k) return shared[k] end,
+    SetSharedVariable = function(_, k, v) shared[k] = v end,
+}
+
+-- ---- fake clock, logs, timers, hooks -----------------------------------------------------------------------------
+local now = 0
+os.clock = function() return now end
+local logs = {}
+print = function(s) logs[#logs + 1] = s end
+local function logged(pattern)
+    for _, l in ipairs(logs) do if l:find(pattern) then return true end end
+    return false
+end
+
+local loops, delays, hooks, nextHandle = {}, {}, {}, 1
+NAME_None = 'None'
+function ExecuteInGameThread(fn) fn() end
+function LoopInGameThreadWithDelay(ms, fn)
+    local h = nextHandle; nextHandle = h + 1
+    loops[h] = { ms = ms, fn = fn }
+    return h
+end
+function CancelDelayedAction(h) loops[h] = nil return true end
+function ExecuteInGameThreadWithDelay(ms, fn) delays[#delays + 1] = { at = now + ms / 1000, fn = fn } end
+function RegisterHook(path, pre, post) hooks[path] = post return 1, 2 end
+local binds = {}
+Key = { ONE = 49, TWO = 50, THREE = 51, FOUR = 52, FIVE = 53, SIX = 54, SEVEN = 55, EIGHT = 56, NINE = 57 }
+function RegisterKeyBind(key, fn)
+    if type(key) ~= 'number' or type(fn) ~= 'function' then error('RegisterKeyBind(Key, fn) only') end
+    binds[key] = fn
+end
+function FName(s) return s end
+local function tick(dt) -- one engine frame: per-frame loops and due delays
+    now = now + dt
+    for _, l in pairs(loops) do if l.ms == 1 then l.fn() end end
+    local due = delays
+    delays = {}
+    for _, d in ipairs(due) do if d.at <= now then d.fn() else delays[#delays + 1] = d end end
+end
+local function scan() for _, l in pairs(loops) do if l.ms == 1000 then l.fn() end end end
+local function every100ms() for _, l in pairs(loops) do if l.ms == 100 then l.fn() end end end
+local function ride(seconds) for _ = 1, math.floor(seconds * 60) do tick(1 / 60) end end
+
+-- ---- fake objects ------------------------------------------------------------------------------------------------
+-- A null object property in UE4SS is a userdata wrapping nullptr: IsValid() is false, and UE4SS's own methods on it
+-- crash the game (pcall cannot catch it). Here any use other than IsValid is counted, and the count must stay 0.
+local nullTouches = {}
+local NULL = setmetatable({}, { __index = function(_, k)
+    if k == 'IsValid' then return function() return false end end
+    nullTouches[#nullTouches + 1] = k .. '\n' .. debug.traceback('', 2)
+    return function() return nil end
+end })
+
+function FText(s) return { ToString = function() return s end, text = s } end
+local function FStr(s) return { ToString = function() return s end } end
+
+local byPath, byClass, nextAddr = {}, {}, 0x1000
+local function addr() nextAddr = nextAddr + 0x10 return nextAddr end
+local classObjs = {}
+local function classObj(name, path)
+    if not classObjs[name] then
+        classObjs[name] = { name = name, path = path, addr = addr(), IsValid = function() return true end,
+            GetAddress = function(self) return self.addr end,
+            GetFName = function(self) local n = self.name return { ToString = function() return n end } end,
+            isCharacter = name:find('Character') ~= nil }
+    end
+    return classObjs[name]
+end
+local Obj = {}
+Obj.__index = Obj
+local function register(o, class, name)
+    o.class, o.name, o.addr = class, name, addr()
+    o.path = '/Game/Test/World.World:PersistentLevel.' .. name
+    byPath[o.path] = o
+    byClass[class] = byClass[class] or {}
+    table.insert(byClass[class], o)
+    return setmetatable(o, Obj)
+end
+function Obj:IsValid() return not self.gone end
+function Obj:GetFName() local n = self.name return { ToString = function() return n end } end
+function Obj:GetFullName() return self.class .. ' ' .. self.path end
+function Obj:GetAddress() return self.addr end
+function Obj:GetClass() return self.cls or classObj(self.class) end
+function Obj:IsA(cls)
+    if cls.name == 'BuildingBase' then return self.class == 'BP_DuneBuildingBase_C' end
+    return cls.isCharacter and self.character == true
+end
+function Obj:GetWorld() return self.world end
+-- actors (an attached actor follows its parent)
+local function moveTo(a, x, y, z)
+    local dx, dy, dz = x - a.loc.x, y - a.loc.y, z - a.loc.z
+    a.loc = { x = x, y = y, z = z }
+    for child in pairs(a.children or {}) do moveTo(child, child.loc.x + dx, child.loc.y + dy, child.loc.z + dz) end
+end
+function Obj:K2_GetActorLocation() return { X = self.loc.x, Y = self.loc.y, Z = self.loc.z } end
+function Obj:K2_GetActorRotation() return { Pitch = 0, Yaw = self.yaw or 0, Roll = 0 } end
+function Obj:K2_SetActorLocation(l) moveTo(self, l.X, l.Y, l.Z) return true end
+function Obj:K2_SetActorLocationAndRotation(l, r) moveTo(self, l.X, l.Y, l.Z); self.yaw = r.Yaw return true end
+function Obj:SetActorEnableCollision(on) self.collision = on end
+function Obj:GetActorEnableCollision() return self.collision ~= false end
+function Obj:K2_AttachToActor(p) self.parentActor = p; p.children = p.children or {}; p.children[self] = true; return true end
+function Obj:K2_DetachFromActor() if self.parentActor then self.parentActor.children[self] = nil; self.parentActor = nil end end
+function Obj:K2_GetComponentsByClass(cls)
+    local list = {}
+    for _, c in ipairs(self.components or {}) do
+        if cls.path == '/Script/Engine.ActorComponent' or c.classPath == cls.path then list[#list + 1] = { get = function() return c end } end
+    end
+    return list
+end
+-- components: placed relative to their owner, or (attached) to another component, following that one's owner
+local root = setmetatable({ name = 'Root', addr = addr() }, Obj)
+local function component(owner, fields)
+    local c = setmetatable(fields or {}, Obj)
+    c.owner, c.addr = owner, addr()
+    c.rel = c.rel or { x = 0, y = 0, z = 0 }
+    return c
+end
+local function base(c) return c.parent and c.parent.owner.loc or c.owner.loc end
+-- AActor::AddComponentByClass: a new component of that class on the actor
+function Obj:AddComponentByClass(cls)
+    local c = component(self, { classPath = cls.path, cls = cls, visible = true })
+    c.class, c.name = cls.name, cls.name .. '_added'
+    self.components = self.components or {}
+    table.insert(self.components, c)
+    return c
+end
+function Obj:K2_GetComponentLocation()
+    local b = base(self)
+    return { X = b.x + self.rel.x, Y = b.y + self.rel.y, Z = b.z + self.rel.z }
+end
+function Obj:K2_GetComponentRotation() return { Pitch = 0, Yaw = self.cyaw or self.owner.yaw, Roll = 0 } end
+function Obj:K2_SetWorldLocationAndRotation(l, r)
+    local b = base(self)
+    self.rel = { x = l.X - b.x, y = l.Y - b.y, z = l.Z - b.z }
+    self.cyaw = r.Yaw
+    self.moves = (self.moves or 0) + 1
+    return true
+end
+function Obj:K2_AttachToComponent(parent, _, rule) -- 1 = keep world; 0 = keep relative (the prompt box)
+    if rule == 1 then
+        local w = self:K2_GetComponentLocation()
+        self.parent = parent
+        local b = base(self)
+        self.rel = { x = w.X - b.x, y = w.Y - b.y, z = w.Z - b.z }
+    else
+        self.parent = parent
+    end
+    return true
+end
+function Obj:GetAttachParent() return self.parent or root end
+function Obj:SetMobility(m) self.Mobility = m end
+function Obj:K2_SetRelativeLocationAndRotation(l) self.rel = { x = l.X, y = l.Y, z = l.Z } return true end
+function Obj:SetBoxExtent(e) self.extent = { x = e.X, y = e.Y, z = e.Z } end
+function Obj:SetCollisionProfileName(n) self.profile = n end
+function Obj:GetCollisionProfileName() return self.profile end
+function Obj:SetStaticMesh(m) self.StaticMesh = m return true end
+function Obj:SetVisibility(v) self.visible = v end
+function Obj:IsVisible() return self.visible ~= false end
+function Obj:GetInstanceCount() return #self.instances end
+function Obj:GetInstanceTransform(i, t) t.Translation = self.instances[i + 1] return true end
+-- player
+function Obj:K2_GetPawn() return self.pawn end
+function Obj:HasAuthority() return true end
+function Obj:GetControlRotation() return { Pitch = 0, Yaw = 0, Roll = 0 } end
+function Obj:SetControlRotation() end
+function Obj:K2_TeleportTo(l) moveTo(self, l.X, l.Y, l.Z) return true end
+function Obj:StartCameraFade() end
+
+-- A TArray as UE4SS shows it: index reads/writes (writing past the end grows it), GetArrayNum, Empty.
+local function tarray(items)
+    local data = items or {}
+    return setmetatable({}, {
+        __index = function(_, k)
+            if type(k) == 'number' then return data[k] end
+            if k == 'GetArrayNum' then return function() return #data end end
+            if k == 'Empty' then return function() for i = #data, 1, -1 do data[i] = nil end end end
+            if k == 'ForEach' then return function(_, fn) for i, v in ipairs(data) do fn(i, { get = function() return v end }) end end end
+            if k == 'items' then return data end
+        end,
+        __newindex = function(_, k, v) data[k] = v end,
+    })
+end
+
+local paths = {
+    '/Script/Engine.Character', '/Script/Engine.StaticMeshComponent', '/Script/Engine.ActorComponent', '/Script/Engine.BoxComponent',
+    '/Script/Engine.PrimitiveComponent',
+    '/Script/DuneSandbox.BuildingBase',
+    '/Script/DuneSandbox.DuneInstancedBuildingComponent', '/Script/Engine.StaticMeshActor',
+    '/Script/DuneSandbox.PetAnimalInteraction', '/Script/DuneSandbox.PlayShigawireReelInteraction',
+    '/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction', '/Script/DuneSandbox.EnterTurretSeatInteraction',
+}
+local classes = {}
+for _, p in ipairs(paths) do classes[p] = classObj(p:match('%.([^.]+)$'), p) end
+local MANAGE_PATH = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C'
+local MANAGE = classObj('BP_OpenPlaceableGUISecondaryInteraction_C', MANAGE_PATH)
+local CALL = classes['/Script/DuneSandbox.PetAnimalInteraction']
+local UP = classes['/Script/DuneSandbox.PlayShigawireReelInteraction']
+local DOWN = classes['/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction']
+local TILES = classes['/Script/DuneSandbox.EnterTurretSeatInteraction']
+local SIT = classObj('BP_SeatChairInteraction_C')
+local USE = classObj('BP_OpenPlaceableGUIMainInteraction_C')
+local manageLoaded = false
+
+local meshes = {}
+local function mesh(path)
+    if not meshes[path] then
+        local n = path:match('%.([^.]+)$')
+        meshes[path] = { name = n, IsValid = function() return true end,
+            GetFName = function() return { ToString = function() return n end } end }
+    end
+    return meshes[path]
+end
+local CONSOLE = mesh('/Game/Dune/Environment/Structures/RecruitmentCinematic_Room/Meshes/SM_Arch_BeneT_RecruitmentCinematic_Console_01.SM_Arch_BeneT_RecruitmentCinematic_Console_01')
+-- building pieces' meshes, sized like the game's (StaticMesh:GetBoundingBox): a floor tile (the Atreides one is 523 x
+-- 525 cm, measured), and a floor of 5 x 5 tiles whose pivot is in its middle, on a tile corner (like the Carthag floors)
+local function boxMesh(name, sx, sy)
+    local m = mesh('/Game/Test/' .. name .. '.' .. name)
+    m.addr = m.addr or addr()
+    m.GetAddress = function() return m.addr end
+    m.GetBoundingBox = function() return { Min = { X = -sx / 2, Y = -sy / 2, Z = 0 }, Max = { X = sx / 2, Y = sy / 2, Z = 20 } } end
+    m.half = { x = sx / 2, y = sy / 2 }
+    return m
+end
+local FLOOR = boxMesh('SM_Env_PB_Atre_Outpost_Floor', 523, 525)
+local BIG_FLOOR = boxMesh('SM_Env_Arch_Eco_Carthag_Floor_01', 2560, 2560)
+-- the game's input contexts on the player (InputSystemUtils): the hotbar's keys are off while the blacklist is on
+local contexts = {}
+local inputs = setmetatable({ addr = addr(), name = 'Default__InputSystemUtils' }, Obj)
+function inputs:HasInputContext(pc, c) return pc.class == 'PlayerController' and contexts[c.Name] == true end
+function inputs:AddInputContext(pc, c) contexts[c.Name] = true end
+function inputs:RemoveInputContext(pc, c) contexts[c.Name] = nil end
+-- the game's sound player: records what it is asked to play
+local sounds = {}
+local audio = setmetatable({ addr = addr(), name = 'Default__DuneAudioStatics' }, Obj)
+function audio:PlayAudioEvent(context, event, follow) sounds[#sounds + 1] = { context = context, event = event, follow = follow, at = now } end
+function audio:GetEventDuration(event) return event.name == 'AD_BAC_Choam_Door_Tier2_Open' and 2.0 or 0 end -- as the game answers
+-- The game's line trace (KismetSystemLibrary), as Elevator uses it: straight down, it hits the highest building piece
+-- whose footprint (its mesh's size, a tile without one) holds the point, and reports the building, the piece's
+-- component and its instance index.
+local kismet = setmetatable({ addr = addr(), name = 'Default__KismetSystemLibrary' }, Obj)
+function kismet:LineTraceSingle(ctx, from, to, channel, complex, ignore, draw, hit)
+    assert(from.X == to.X and from.Y == to.Y and from.Z > to.Z and type(ignore) == 'table', 'a trace straight down')
+    local best
+    for _, b in ipairs(byClass['BP_DuneBuildingBase_C'] or {}) do
+        local r = math.rad(b.yaw)
+        local c, sn = math.cos(r), math.sin(r)
+        for _, comp in ipairs(b.components or {}) do
+            local half = comp.StaticMesh and comp.StaticMesh.half or { x = 256, y = 256 }
+            for i, w in ipairs(comp.instances or {}) do
+                local dx, dy = from.X - w.X, from.Y - w.Y
+                if math.abs(dx * c + dy * sn) <= half.x and math.abs(-dx * sn + dy * c) <= half.y and w.Z <= from.Z and w.Z >= to.Z
+                    and (best == nil or w.Z > best.z) then
+                    best = { z = w.Z, building = b, comp = comp, item = i - 1 }
+                end
+            end
+        end
+    end
+    -- the mod's car tiles block it too (BlockAll), unless ignored or hidden (collision off): new ones are spawned stacked
+    -- on their platform
+    local ignoredSet = {}
+    for _, a in ipairs(ignore) do ignoredSet[a] = true end
+    for _, t in ipairs(byClass['StaticMeshActor'] or {}) do
+        if t.spawnedByMod and t.collision ~= false and not ignoredSet[t] and not t.gone
+            and math.abs(from.X - t.loc.x) <= 256 and math.abs(from.Y - t.loc.y) <= 256
+            and t.loc.z + 20 <= from.Z and t.loc.z + 20 >= to.Z and (best == nil or t.loc.z + 20 > best.z) then
+            best = { z = t.loc.z + 20, tile = t } -- its top: a floor tile is about 20 cm thick over its pivot
+        end
+    end
+    if not best then return false end
+    if best.tile then
+        hit.HitObjectHandle = { Actor = { Get = function() return best.tile end } }
+        hit.Component = { Get = function() return best.tile.StaticMeshComponent end }
+        hit.Item = -1
+        return true
+    end
+    hit.HitObjectHandle = { Actor = { Get = function() return best.building end } }
+    hit.Component = { Get = function() return best.comp end }
+    hit.Item = best.item
+    return true
+end
+
+function StaticFindObject(path)
+    if path == MANAGE_PATH then return manageLoaded and MANAGE or NULL end
+    if path == '/Script/Engine.Default__KismetSystemLibrary' then return kismet end
+    if path == '/Script/DuneSandbox.Default__DuneAudioStatics' then return audio end
+    if path == '/Script/DuneSandbox.Default__InputSystemUtils' then return inputs end
+    return classes[path] or byPath[path] or (path:find('/Meshes/') and meshes[path]) or NULL
+end
+function LoadAsset(path)
+    if path == MANAGE_PATH then manageLoaded = true return MANAGE end
+    return mesh(path)
+end
+function FindAllOf(class)
+    local list = {}
+    for _, o in ipairs(byClass[class] or {}) do if not o.gone then list[#list + 1] = o end end
+    return #list > 0 and list or nil
+end
+function FindFirstOf(class) return (FindAllOf(class) or {})[1] end
+
+local spawned = 0
+local world = { addr = 0xBEEF }
+function world:IsValid() return true end
+function world:GetAddress() return self.addr end
+function world:SpawnActor(_, l, r)
+    spawned = spawned + 1
+    local a = register({ loc = { x = l.X, y = l.Y, z = l.Z }, yaw = r.Yaw, world = world, spawnedByMod = true },
+        'StaticMeshActor', 'StaticMeshActor_' .. spawned)
+    a.StaticMeshComponent = component(a, { Mobility = 0, visible = true })
+    a.RootComponent = a.StaticMeshComponent
+    a.components = { a.StaticMeshComponent }
+    return a
+end
+local function meshOf(a) return a.StaticMeshComponent.StaticMesh.name end
+
+-- ---- the world --------------------------------------------------------------------------------------------------
+-- The Observer tower: tile pivots 6974.94 / 7742.94 / 8510.94; the shaft cell at building-local (-512, 512).
+local B = { x = 121929.76, y = 55044.95, z = 6590.94 }
+local cellX, cellY = 122441.76, 54532.95
+local building = register({ loc = B, yaw = 180, world = world }, 'BP_DuneBuildingBase_C', 'BP_DuneBuildingBase_C_1')
+building.components = { component(building, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent',
+    instances = { { X = cellX, Y = cellY, Z = 6974.94 }, { X = cellX - 512, Y = cellY, Z = 6974.94 },
+        { X = cellX - 512, Y = cellY, Z = 7742.94 }, { X = cellX - 512, Y = cellY, Z = 8510.94 } }, StaticMesh = FLOOR }) }
+
+-- a piece: the console model (with a decal component, as the chest base has) and its prompt component
+-- (a WiseCore piece: the Small Storage Container's class; its row tells which Elevator piece it is)
+local function piece(row, name, x, y, z, yaw, list, custom)
+    local a = register({ loc = { x = x, y = y, z = z }, yaw = yaw, world = world }, 'BP_SpiceSiloContainer_C', name)
+    a.m_BuildingType = { Name = { ToString = function() return row end } }
+    a.model = component(a, { classPath = '/Script/Engine.StaticMeshComponent', rel = { x = 0, y = 0, z = 1.4 }, Mobility = 2, StaticMesh = CONSOLE,
+        profile = 'PlaceableStructure' })
+    a.model.class, a.model.name, a.model.path = 'StaticMeshComponent', 'SM_Base', a.path .. '.SM_Base'
+    byPath[a.model.path] = a.model
+    a.decals = component(a, { classPath = '/Script/Engine.StaticMeshComponent', StaticMesh = NULL, visible = true,
+        cls = classObj('StaticMeshDecalsComponent') })
+    a.components = { a.decals, a.model }
+    a.m_InteractionsComponent = component(a, { m_InteractionList = tarray(list), m_InteractableDisplayName = FText(''),
+        m_MaxNumInteractionsWithoutWheel = 2 })
+    a.m_PlaceableDisplayCustomName = FStr(custom or ('##' .. row))
+    return a
+end
+local function listOf(a) return a.m_InteractionsComponent.m_InteractionList.items end
+local function header(a) return a.m_InteractionsComponent.m_InteractableDisplayName:ToString() end
+local function at(c) return c:K2_GetComponentLocation() end
+
+-- 1x1 platform in the shaft cell; call consoles beside the shaft (the next cell over) on floors 1, 2, 3
+local platform = piece('WC_Elevator_Lift1x1', 'Lift1x1_1', 122552.5, 54651.1, 6976.75, 130, { USE, DOWN, MANAGE })
+local c1 = piece('WC_Elevator_CallConsole', 'Call_1', cellX - 512 + 100, cellY + 20, 6976.75, 0, { USE, DOWN, MANAGE })
+local c2 = piece('WC_Elevator_CallConsole', 'Call_2', cellX - 512 + 100, cellY + 20, 7744.75, 0, { USE, DOWN, MANAGE })
+local c3 = piece('WC_Elevator_CallConsole', 'Call_3', cellX - 512 + 100, cellY + 20, 8512.75, 0, { USE, DOWN, MANAGE }, 'Lab')
+-- a 2x2 platform far away (no building there: placed as is)
+local big = piece('WC_Elevator_Lift2x2', 'Lift2x2_1', 300000, 0, 1000, 0, { USE, DOWN, MANAGE })
+-- a teleporter pair with no car, no building
+local t1 = piece('WC_Elevator_CallConsole', 'Tele_1', 200000, 0, 1000, 0, { USE, DOWN, MANAGE })
+local t2 = piece('WC_Elevator_CallConsole', 'Tele_2', 200000, 0, 1600, 0, { USE, DOWN, MANAGE })
+-- the build brush's hidden preview and a hologram: ignored
+piece('WC_Elevator_CallConsole', 'Call_brush', 0, 0, -5000, 0, {}).bHidden = true
+piece('WC_Elevator_Lift1x1', 'Car_holo', 0, 0, 0, 0, {}).m_bIsHologram = true
+-- one of the game's own Small Storage Containers: the same class, another row (left alone: no car, no snap, no prompt)
+local gameChest = piece('SpiceSilo_Placeable', 'SmallChest_1', 400000, 0, 1000, 0, { USE, DOWN, MANAGE })
+-- Movable StaticMeshActors that are not ours, half set up as while a world loads (0.2.0 crashed on the first)
+local half = register({ loc = { x = 0, y = 0, z = 0 }, yaw = 0, world = world }, 'StaticMeshActor', 'StaticMeshActor_half')
+half.StaticMeshComponent = component(half, { Mobility = 2, StaticMesh = NULL })
+local bare = register({ loc = { x = 0, y = 0, z = 0 }, yaw = 0, world = world }, 'StaticMeshActor', 'StaticMeshActor_bare')
+bare.StaticMeshComponent = NULL
+
+local pawn = register({ loc = { x = 0, y = 0, z = 0 }, yaw = 0, world = world, character = true }, 'BP_DunePlayerCharacter_C', 'Pawn_1')
+pawn.CapsuleComponent = component(pawn)
+function pawn.CapsuleComponent:GetScaledCapsuleHalfHeight() return 92 end
+local controller = register({ pawn = pawn, PlayerCameraManager = setmetatable({ addr = addr() }, Obj), world = world }, 'PlayerController', 'PC_1')
+
+-- The game's side of a prompt line: a per-look interaction object of class cls looking at target.
+local function look(cls, target)
+    local i = setmetatable({ cls = cls, target = target, m_DisplayName = FText('Pet'), addr = addr(), name = 'look', class = 'Interaction', path = '' }, Obj)
+    i.GetTargetActor = function() return target end
+    return { get = function() return i end }, i
+end
+local CAN = '/Script/DuneSandbox.Interaction:CanActivateInteraction'
+local DONE = '/Script/DuneSandbox.Interaction:OnCompleteInteraction'
+local function use(cls, target) local self = look(cls, target); hooks[DONE](self) end
+
+-- ---- load the mod ------------------------------------------------------------------------------------------------
+dofile('Elevator/Scripts/main.lua')
+local VERSION = readFile('Elevator/mod.json'):match('"version"%s*:%s*"([^"]*)"')
+check(logged('ready %(' .. VERSION:gsub('%.', '%%.') .. '%): prompts on'), 'loads with its version (from mod.json), prompts on, binds no keys')
+check(hooks[CAN] and hooks[DONE], 'hooks CanActivateInteraction and OnCompleteInteraction')
+
+scan()
+check(spawned == 5, 'tiles: 1 for the 1x1 car, 4 for the 2x2 car (hologram ignored)')
+local tile = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_1']
+check(meshOf(tile) == 'SM_MTX_Env_PB_Choam_TwitchReward_Floor', 'a car with no saved choice has Observer Floor tiles')
+check(near(tile.loc.x, cellX) and near(tile.loc.y, cellY) and near(tile.loc.z, 6976.75 + 2.0 - 1.81) and tile.yaw == 180,
+    '1x1 car in the shaft cell, its walk surface (1.81 over the pivot) 2 cm above the bottom floor, turned like the building')
+local pm = platform.model
+check(pm.parent == nil and near(at(pm).X, cellX + 146, 0.05) and near(at(pm).Z, 6976.75 + 2.0 + 1.4) and near(pm.cyaw, 135),
+    "the platform's console stands on the car at its corner, on the surface, turned as built (130) to 135, still in its own actor")
+check(platform.m_InteractionsComponent.parent == pm, "the platform's prompt box follows its console")
+check(near(platform.loc.x, 122552.5) and near(platform.loc.z, 6976.75), 'the placed piece itself never moves')
+
+-- 2x2: four tiles around the block middle; three ride on the first
+local bigTiles = {}
+for i = 2, 5 do bigTiles[#bigTiles + 1] = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_' .. i] end
+local riding = 0
+for _, t in ipairs(bigTiles) do if t.parentActor == bigTiles[1] then riding = riding + 1 end end
+check(riding == 3, 'a 2x2 car: three tiles ride on the first')
+check(meshOf(bigTiles[1]) == 'SM_Env_PB_Hark_Level3_Floor' and meshOf(bigTiles[4]) == 'SM_Env_PB_Hark_Level3_Floor'
+    and near(bigTiles[1].loc.z, 1000 + 2.0 - 1.92), "the 2x2 car has the tiles saved for its platform (Harkonnen Floor, walk surface 1.92)")
+
+-- call consoles: snapped, lines, titles
+local l1 = at(c1.model)
+check(near(l1.X, cellX - 512 + 214, 0.05) and near(l1.Y, cellY, 0.05) and c1.m_InteractionsComponent.parent == c1.model,
+    'a call console snaps to the edge of its own cell, and its prompt box follows the model')
+check(#listOf(c1) == 2 and listOf(c1)[1] == CALL and listOf(c1)[2] == MANAGE, 'a console by a car: E Call the elevator, hold F Manage')
+check(header(c1) == 'Base' and header(c2) == '1st Floor' and header(c3) == 'Lab', "titles: Base, 1st Floor, and floor 3's own name (Lab)")
+check(#listOf(t1) == 3 and listOf(t1)[1] == UP and listOf(t1)[2] == DOWN and listOf(t1)[3] == MANAGE,
+    'a console with no car: E Up, F Down (teleport), hold F Manage')
+check(header(t1) == 'Floor 1' and header(t2) == 'Floor 2', 'teleporting consoles: Floor 1, Floor 2')
+check(#listOf(platform) == 3 and listOf(platform)[1] == UP and listOf(platform)[2] == DOWN and listOf(platform)[3] == TILES,
+    "the car's console: E Up, F Down, hold E Change tiles")
+check(header(platform) == 'Elevator (Base)\n3   Lab\n2   1st Floor\n1   Base',
+    "the car's title says where it is, then lists its floors, the top one first, numbered from 1 for the lowest")
+check(c1.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel >= 2 and t1.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel >= 3,
+    'room for every line before the wheel')
+check(c1.decals.visible == false, "the base piece's decals are hidden")
+
+-- the BeneT console's button and collision: added to the piece, hanging off its model, once
+local function added(a)
+    local buttons, boxes = {}, {}
+    for _, c in ipairs(a.components) do
+        if c.name and c.name:find('_added$') then
+            if c.classPath == '/Script/Engine.BoxComponent' then boxes[#boxes + 1] = c
+            elseif c.StaticMesh and c.StaticMesh.name == 'SM_Env_Prop_Neut_Button_03' then buttons[#buttons + 1] = c end
+        end
+    end
+    return buttons, boxes
+end
+for _, case in ipairs({ { c1, { 0 } }, { platform, { -9, 9 } } }) do
+    local a, xs = case[1], case[2]
+    local buttons, boxes = added(a)
+    local x = boxes[1]
+    local placed = #buttons == #xs
+    for k, b in ipairs(buttons) do
+        placed = placed and b.parent == a.model and near(b.rel.x, xs[k]) and near(b.rel.y, -2.1) and near(b.rel.z, 113.9)
+    end
+    check(placed and #boxes == 1 and x.parent == a.model and near(x.extent.x, 25) and near(x.extent.y, 42.2) and near(x.extent.z, 55.5)
+        and near(x.rel.z, 55.4) and x.profile == 'PlaceableStructure',
+        a.name .. ': ' .. #xs .. ' button(s) on the console\'s top (a call console 1, a car\'s 2 side by side) and a solid box its size, on the model')
+end
+scan()
+local buttons, boxes = added(c1)
+check(#buttons == 1 and #boxes == 1, 'the next scans add nothing more')
+
+-- prompts: our lines on our pieces show (texts set), anything else is left alone
+local self, i = look(CALL, c2)
+check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Call the elevator', 'our Call line shows, titled')
+self, i = look(UP, platform)
+check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Up', 'our Up line shows, titled')
+self, i = look(DOWN, platform)
+check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Down', 'our Down line shows, titled')
+self, i = look(TILES, platform)
+check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Change tiles (Observer Floor)', 'our tile line shows the tiles')
+local chest = register({ loc = { x = 0, y = 0, z = 0 }, yaw = 0, world = world }, 'BP_StorageContainer_C', 'Chest_1')
+self, i = look(DOWN, chest)
+check(hooks[CAN](self) == nil and i.m_DisplayName:ToString() == 'Pet', 'the same class on a real chest: untouched')
+self, i = look(DOWN, gameChest)
+check(hooks[CAN](self) == nil and i.m_DisplayName:ToString() == 'Pet', "a game Small Storage Container (the pieces' class): untouched")
+check(gameChest.loc.x == 400000 and gameChest.loc.y == 0 and #listOf(gameChest) == 3 and header(gameChest) == '',
+    "and not snapped, retitled or given lines by the scans")
+self, i = look(MANAGE, c2)
+check(hooks[CAN](self) == nil, "the game's own Manage line on our console: untouched")
+
+-- ride: E Up on the car's console (766 cm at 250 cm/s: 3.064 s)
+local rideStart = now
+use(UP, platform)
+ride(0.5)
+use(TILES, platform)
+check(meshOf(tile) == 'SM_MTX_Env_PB_Choam_TwitchReward_Floor' and #sounds == 0, 'no tile change while the car moves, and no sound yet')
+ride(1.5)
+check(#sounds == 0, 'no sound yet 2 s into a 3.06 s ride')
+ride(0.1)
+check(#sounds == 1 and sounds[1].event.name == 'AD_BAC_Choam_Door_Tier2_Open' and sounds[1].follow == tile.RootComponent
+    and near(sounds[1].at + 1.0 - rideStart, 766 / 250, 1 / 60) and tile.loc.z < 7744.75 - 1.81 - 100,
+    'the CHOAM Facility door sound (2 s) starts 1 s before the car stops, so it is centred on the stop, and follows the car')
+ride(3.9)
+check(near(tile.loc.z, 7744.75 - 1.81) and logged('car: up to 1st Floor %(floor 2 of 3%)'), 'E Up rides to the 1st Floor, flush')
+check(near(at(pm).Z, 7744.75 + 1.4) and pm.parent == nil, "the platform's console rode along (moved with the car, not attached to it)")
+check(#sounds == 1, 'one sound per ride')
+scan()
+check(header(platform):match('^[^\n]*') == 'Elevator (1st Floor)', "the car's title follows it")
+use(UP, platform); ride(6)
+check(near(tile.loc.z, 8512.75 - 1.81) and logged('car: up to Lab'), 'E Up again: the floor named Lab')
+use(UP, platform); ride(1)
+check(logged('no floor above the car %(3 floors%)'), 'nothing above the top')
+-- call: E on the Base console brings it home
+use(CALL, c1); ride(10)
+check(near(tile.loc.z, 6976.75 + 2.0 - 1.81) and logged('car called to Base'), 'E Call at the Base console brings the car home')
+local played = #sounds
+use(CALL, c1)
+check(logged('car is already at Base') and #sounds == played, 'calling a car that is there says so (and plays nothing)')
+-- the user's case: at the top, the top console removed, F Down goes to the floor below (not the bottom)
+use(UP, platform); ride(6); use(UP, platform); ride(6)
+c3.gone = true; scan()
+use(DOWN, platform); ride(6)
+check(near(tile.loc.z, 7744.75 - 1.81) and logged('car: down to 1st Floor %(floor 2 of 2%)'), 'top console removed: F Down goes one floor down')
+c3.gone = false; scan()
+
+-- teleport: E Up on a console with no car
+pawn.loc = { x = 200000 + 60, y = 0, z = 1000 + 92 }
+use(UP, t1); ride(1)
+check(near(pawn.loc.z, 1600 + 92) and logged('teleport: floor 1 %-> 2 of 2'), 'E Up on a console with no car teleports')
+-- a use of one of our classes on something else does nothing
+use(UP, chest)
+use(TILES, chest)
+check(not logged('prompt error'), 'nothing breaks on foreign targets')
+
+-- hold E on the car's console: the next tiles, with the walk surface (and so the player and the console) where it was
+local surfaceZ, consoleZ = tile.loc.z + 1.81, at(pm).Z
+use(TILES, platform)
+check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02' and near(tile.loc.z, surfaceZ - 2.78) and near(at(pm).Z, consoleZ)
+    and logged('tiles: CHOAM Shelter Rooftop'), 'hold E: CHOAM Shelter Rooftop tiles, the walk surface unchanged')
+self, i = look(TILES, platform)
+check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Change tiles (CHOAM Shelter Rooftop)', 'the tile line follows')
+local saved = readFile(tilesFile)
+check(saved:find('shelter-rooftop 122552.50 54651.10 6976.75', 1, true) and saved:find('harkonnen-floor 300000.00 0.00 1000.00', 1, true)
+    and not saved:find('no-such-style', 1, true), "the choice is saved by where its platform stands, beside the 2x2 car's")
+use(DOWN, platform); ride(6)
+check(near(tile.loc.z, 6976.75 + 2.0 - 2.78), 'the car rides with its new tiles flush (walk surface 2.78 over the pivot)')
+for _ = 1, 14 do use(TILES, platform) end
+check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02', 'the 14 styles cycle')
+
+-- number keys: while the player looks at the car's console, 1-9 pick a floor (1 the lowest), and the hotbar is off
+check(binds[Key.ONE] and binds[Key.NINE] and binds[48] == nil, 'keys 1-9 are bound, and only those')
+ride(1)
+hooks[CAN](look(CALL, c1))
+binds[Key.ONE]()
+every100ms()
+check(not logged('number key') and contexts.RadialShortcutsBlacklist == nil,
+    'looking at a call console: a number key does nothing, and the hotbar stays on')
+hooks[CAN](look(UP, platform))
+every100ms()
+check(contexts.RadialShortcutsBlacklist == true, "looking at the car's console switches the hotbar's 1-8 off")
+binds[Key.THREE](); ride(8)
+check(near(tile.loc.z, 8512.75 - 2.78) and logged('car: to Lab %(floor 3 of 3, number key%)'), 'key 3: the top floor (Lab)')
+every100ms()
+check(contexts.RadialShortcutsBlacklist == nil, 'looking away switches the hotbar back on')
+hooks[CAN](look(UP, platform))
+binds[Key.ONE](); ride(10)
+check(near(tile.loc.z, 6976.75 + 2.0 - 2.78) and logged('car: to Base %(floor 1 of 3, number key%)'), 'key 1: the lowest floor (Base)')
+hooks[CAN](look(UP, platform))
+binds[Key.ONE]()
+local before = #logs
+binds[Key.FOUR]()
+check(logged('car is already at Base') and #logs == before, 'the floor the car is at says so; a key past the top floor does nothing')
+ride(1)
+contexts.RadialShortcutsBlacklist = true -- the game switched the hotbar off itself
+hooks[CAN](look(UP, platform))
+every100ms()
+ride(1)
+every100ms()
+check(contexts.RadialShortcutsBlacklist == true, "the game's own hotbar switch is left as the game set it")
+contexts.RadialShortcutsBlacklist = nil
+
+-- vehicles on the car ride with it. The game's vehicles (DuneVehicle actors), as measured: TeleportTo moves one (and
+-- its physics), but refuses while a seated character's collision is on, or while something wedges it.
+-- Pentashields (and Prudence doors): a collision box that blocks vehicles; the game lets those with access through by its
+-- own means, so TeleportTo refuses a vehicle into one unless every colliding part of the vehicle ignores it when moving.
+local function pentashield(name, x, y, z, yaw, ex, ey, ez)
+    local s = register({ loc = { x = x, y = y, z = z }, yaw = yaw, world = world }, 'PentashieldBase', name)
+    s.m_DoorCollisionBoxComponent = component(s, { classPath = '/Script/Engine.BoxComponent', BoxExtent = { X = ex, Y = ey, Z = ez } })
+    function s.m_DoorCollisionBoxComponent:K2_GetComponentLocation() return { X = x, Y = y, Z = z } end
+    function s.m_DoorCollisionBoxComponent:K2_GetComponentRotation() return { Pitch = 0, Yaw = yaw, Roll = 0 } end
+    function s.m_DoorCollisionBoxComponent:K2_GetComponentScale() return { X = 1, Y = 1, Z = 1 } end
+    return s
+end
+local function inShield(sh, p, height)
+    local box = sh.m_DoorCollisionBoxComponent
+    local r = math.rad(sh.yaw)
+    local dx, dy = p.X - sh.loc.x, p.Y - sh.loc.y
+    local lx, ly = dx * math.cos(r) + dy * math.sin(r), -dx * math.sin(r) + dy * math.cos(r)
+    return math.abs(lx) <= box.BoxExtent.X and math.abs(ly) <= box.BoxExtent.Y
+        and p.Z - height <= sh.loc.z + box.BoxExtent.Z and p.Z + height >= sh.loc.z - box.BoxExtent.Z
+end
+local function vehicle(name, x, y, z, fields)
+    local v = register({ loc = { x = x, y = y, z = z }, yaw = 30, world = world, teleports = 0 }, 'DuneVehicle', name)
+    for k, val in pairs(fields or {}) do v[k] = val end
+    -- its colliding parts (TeleportTo tests each), and one that does not collide
+    v.components = {}
+    for i = 1, 3 do
+        local c = component(v, { classPath = '/Script/Engine.PrimitiveComponent', ignores = {}, colliding = i < 3 })
+        function c:GetCollisionEnabled() return self.colliding and 3 or 0 end
+        function c:IgnoreActorWhenMoving(a, on) self.ignores[a] = on or nil; self.ever = self.ever or {}; self.ever[a] = true end
+        v.components[i] = c
+    end
+    v.K2_TeleportTo = function(self, l)
+        for _, c in ipairs(self.seated or {}) do if c.collision ~= false then return false end end
+        if self.wedged then return false end
+        for _, sh in ipairs(byClass['PentashieldBase'] or {}) do
+            if inShield(sh, l, 150) then
+                for _, c in ipairs(self.components) do
+                    if c.colliding and not c.ignores[sh] then return false end
+                end
+            end
+        end
+        self.teleports = self.teleports + 1
+        moveTo(self, l.X, l.Y, l.Z)
+        return true
+    end
+    v.GetSeatedCharacters = function(self) return self.seated or {} end
+    v.GetAttachParentActor = function(self) return self.parentActor or NULL end
+    return v
+end
+local base = 6976.75 + 2.0 -- the car at Base: its walk surface
+local bike = vehicle('BP_Sandbike_C_1', cellX + 60, cellY - 40, base + 98)                -- on the car
+local beside = vehicle('BP_Buggy_C_1', cellX - 512, cellY, base + 250)                      -- parked beside the shaft
+local above = vehicle('BP_Sandbike_C_2', cellX, cellY, 8512.75 + 98)                       -- two floors up, over the shaft
+local carrier = vehicle('BP_TransportOrnithopter_C_1', cellX + 2000, cellY, base + 3000)
+local hanging = vehicle('BP_ContainerVehicle_C_1', cellX - 30, cellY + 30, base + 150)     -- hanging from a carrier
+hanging:K2_AttachToActor(carrier)
+vehicle('Default__BP_Sandbike_C', cellX, cellY, base + 98)                                -- a class default
+local function untouched() return beside.teleports + above.teleports + hanging.teleports + carrier.teleports == 0 end
+use(UP, platform); ride(3.2)
+check(near(bike.loc.z, 7744.75 + 98, 0.01) and near(bike.loc.x, cellX + 60) and near(bike.loc.y, cellY - 40)
+    and bike.teleports > 150 and logged('car: up to 1st Floor %(floor 2 of 3%), carrying 1 vehicle'),
+    'a vehicle on the car rides up with it, moved every frame, at the same place on it')
+check(untouched(), 'vehicles beside the shaft, a floor up, or hanging from a carrier are left alone')
+local rider = register({ loc = { x = bike.loc.x, y = bike.loc.y, z = bike.loc.z + 40 }, yaw = 0, world = world, character = true },
+    'BP_DunePlayerCharacter_C', 'Rider_1')
+rider:K2_AttachToActor(bike)
+bike.seated = { rider }
+use(DOWN, platform); ride(3.2)
+check(near(bike.loc.z, base + 98, 0.01) and near(rider.loc.z, base + 138, 0.01) and rider.collision == true,
+    "with the player in it too (their collision off only while it is moved, then back on), and the player with it")
+bike.seated = nil
+bike.wedged = true
+local wedgedLogs = #logs
+use(UP, platform); ride(3.2)
+check(near(bike.loc.z, base + 98) and near(tile.loc.z, 7744.75 - 2.78) and logged('a vehicle on the car is stuck: it stays where it is')
+    and #logs - wedgedLogs == 2 and logs[#logs]:find('(floor 2 of 3)\n', 1, true),
+    "a vehicle wedged against something is let go once (logged), and the car rides on")
+bike.wedged = false
+use(DOWN, platform); ride(3.2)
+check(near(bike.loc.z, base + 98) and logs[#logs]:find('car: down to Base (floor 1 of 3)\n', 1, true),
+    'a vehicle below the car is not on it (and a ride with none says nothing of vehicles)')
+local lost = vehicle('BP_Buggy_C_2', cellX - 60, cellY + 40, base + 250)
+use(UP, platform); ride(0.5)
+lost.gone = true
+ride(2.7)
+check(logged('a vehicle on the car is gone') and near(tile.loc.z, 7744.75 - 2.78) and near(bike.loc.z, 7744.75 + 98, 0.01)
+    and logs[#logs]:find('carrying 1 vehicle\n', 1, true), 'a vehicle gone mid-ride is let go; the one that arrived is counted')
+use(DOWN, platform); ride(3.2)
+check(untouched() and near(bike.loc.z, base + 98), 'and the others stay untouched')
+
+-- a pentashield across the shaft between Base and 1st Floor (the user's ornithopter shafts have one as a hatch): the
+-- game lets the player's vehicles through, TeleportTo does not. For the ride, the bike's moves ignore it.
+local shield = pentashield('BP_CHOAM_PentashieldSurfaceHorizontal_C_1', cellX, cellY, 7360, 0, 400, 400, 32)
+local farShield = pentashield('BP_CHOAM_PentashieldSurfaceHorizontal_C_2', cellX + 5000, cellY, 7360, 0, 400, 400, 32)
+local before = #logs
+use(UP, platform); ride(3.2)
+local stuck = false
+for k = before + 1, #logs do stuck = stuck or logs[k]:find('stuck', 1, true) ~= nil end
+check(near(bike.loc.z, 7744.75 + 98, 0.01) and not stuck, 'a vehicle rides up through a pentashield across the shaft')
+local cleared, onlyIt = true, true
+for _, c in ipairs(bike.components) do
+    cleared = cleared and next(c.ignores) == nil
+    onlyIt = onlyIt and not (c.ever or {})[farShield] and (c.colliding or c.ever == nil)
+end
+check(cleared and onlyIt and bike.components[1].ever[shield],
+    'after the ride its parts ignore nothing any more; only its colliding parts ignored, and only the shield across the shaft')
+use(DOWN, platform); ride(3.2)
+check(near(bike.loc.z, base + 98, 0.01), 'and back down through it')
+shield.gone, farShield.gone = true, true
+
+-- out of a vehicle on the way up, the game puts the player where the car was 0.2 s before: under its floor (117 cm at
+-- 650 cm/s, measured). Put back on the car; a player riding (a frame behind the floor), off the car or in a vehicle
+-- is left alone. (Here the player does not ride along by itself: it is put where each case needs it.)
+local function surface() return tile.loc.z + 2.78 end -- the car's walk surface (Shelter Rooftop tiles)
+local away = { x = 200000 + 60, y = 0, z = 1692 }
+use(UP, platform); ride(1.0)
+pawn.loc = { x = cellX + 100, y = cellY - 100, z = surface() - 117 + 92 }
+tick(1 / 60)
+check(near(pawn.loc.z, surface() + 1 + 92, 0.01) and near(pawn.loc.x, cellX + 100) and logged("the player was 1%d%d cm under the car's floor"),
+    'a player put under a rising car\'s floor is put back on it, where they stood')
+pawn.loc = { x = cellX + 100, y = cellY - 100, z = surface() - 5 + 92 }
+local riding = pawn.loc.z
+tick(1 / 60)
+check(near(pawn.loc.z, riding), 'a player riding the car, a frame behind it, is left alone')
+pawn.loc = { x = cellX + 400, y = cellY - 100, z = surface() - 117 + 92 }
+local beside = pawn.loc.z
+tick(1 / 60)
+check(near(pawn.loc.z, beside), 'a player under the floor beside the car (off its square) is left alone')
+controller.pawn = bike -- in a vehicle, the controller's pawn is the vehicle (no capsule)
+pawn.loc = { x = cellX + 100, y = cellY - 100, z = surface() - 117 + 92 }
+local seatedZ = pawn.loc.z
+tick(1 / 60)
+check(near(pawn.loc.z, seatedZ), 'and so is one in a vehicle')
+controller.pawn = pawn
+pawn.loc = away
+ride(2.5)
+use(DOWN, platform); ride(1.0)
+pawn.loc = { x = cellX + 100, y = cellY - 100, z = surface() - 117 + 92 }
+local goingDown = pawn.loc.z
+tick(1 / 60)
+check(near(pawn.loc.z, goingDown), 'going down, nobody is caught (a stale exit spot is above the floor then)')
+pawn.loc = away
+ride(2.2)
+
+-- renaming in Manage: the title follows
+c2.m_PlaceableDisplayCustomName = FStr('Office')
+scan()
+check(header(c2) == 'Office', 'a console renamed in Manage shows its name')
+
+-- the 2x2 car rides as one: its first tile moves, the others follow
+local big1 = bigTiles[1]
+local startZ = big1.loc.z
+piece('WC_Elevator_CallConsole', 'Big_Call_2', 300000 + 700, 0, 1768, 0, { USE, DOWN, MANAGE })
+scan()
+use(UP, big); ride(6)
+check(near(big1.loc.z - startZ, 768 - 2.0) and near(bigTiles[2].loc.z, big1.loc.z), 'the 2x2 car rides up as one')
+use(TILES, big)
+check(meshOf(big1) == 'SM_Env_PB_Atre_Outpost_Rooftop_02' and meshOf(bigTiles[4]) == 'SM_Env_PB_Atre_Outpost_Rooftop_02'
+    and near(big1.loc.z, 1768 - 16.55) and near(bigTiles[3].loc.z, big1.loc.z), 'a 2x2 car changes all four tiles, flush (Atreides Rooftop: 16.55)')
+
+-- the platform is dismantled: tiles hide; a new platform reuses them
+platform.gone = true
+scan()
+check(tile.StaticMeshComponent.visible == false and logged('a platform is gone'), "a gone platform's car is hidden")
+local count = spawned
+piece('WC_Elevator_Lift1x1', 'Lift1x1_2', cellX - 150, cellY, 6976.75, 0, { USE, DOWN, MANAGE })
+scan()
+check(spawned == count and tile.StaticMeshComponent.visible == true, 'a new platform reuses the hidden tile')
+
+-- NBS Settings: listed with its version and status, and a change made in the menu applies at once
+check(shared['NBS/Settings/v1/mods'] == 'Elevator;' and shared['NBS/Settings/v1/Elevator/info']:find('"version":"' .. VERSION .. '"', 1, true)
+    and shared['NBS/Settings/v1/Elevator/status']:find('"state":"on"', 1, true), 'listed in the NBS Settings menu, version and status')
+local iniFile = os.tmpname()
+writeFile(iniFile, (readFile('Elevator/mod.ini'):gsub('Speed=250', 'Speed=500'):gsub('CornerInset=110', 'CornerInset=150')))
+local bigBefore = at(big.model)
+redirect['Elevator/mod.ini'] = iniFile
+shared['NBS/Settings/v1/Elevator/request'] = 1
+scan()
+scan()
+local bigAfter = at(big.model)
+check(near(bigBefore.X, 300000 + 146, 0.05) and near(bigAfter.X, 300000 + 106, 0.05) and near(bigAfter.Y, 106, 0.05),
+    "a new corner inset moves a car's console to its new corner spot at once (146 -> 106 cm from the cell's middle)")
+check(logged('settings applied: .*car speed 500 cm/s, corner inset 150 cm') and shared['NBS/Settings/v1/Elevator/ack'] == 1
+    and shared['NBS/Settings/v1/Elevator/reply']:find('complete', 1, true), 'a change in the NBS Settings menu applies at once')
+local bigZ, heard, start = big1.loc.z, #sounds, now
+use(DOWN, big); ride(768 / 500 + 0.05)
+check(#sounds == heard + 1 and near(sounds[#sounds].at + 1.0 - start, 766 / 500, 1 / 60),
+    'at 500 cm/s too, the sound starts 1 s before the stop (the timing follows the speed)')
+check(near(big1.loc.z, bigZ - 768 + 2.0) and #sounds == heard + 1, 'the new speed is used at once (768 cm in about 1.5 s)')
+
+-- bigger cars (0.12): a 3x5 platform in a building with a 3x5 shaft cut in the floor above. Its console stands at
+-- the +X side of the shaft's middle cell facing +X (out of the car), so the console rule would put the car elsewhere:
+-- the shaft wins, and the console stays as built, inside the car. The building's own origin is off the grid its tiles
+-- are on, like the building objects in the user's base's second 100 m square (0.23 x 0.39 tiles off, 2026-12-02): the
+-- grid comes from the tile under the platform.
+local B2 = { x = 500000, y = 0, z = 1000 } -- a tile's middle
+local inShaft = {}
+for i = -3, 5 do
+    for j = -3, 7 do
+        local cut = i >= 0 and i <= 2 and j >= 0 and j <= 4
+        if cut then inShaft[#inShaft + 1] = { X = B2.x + 512 * i, Y = 512 * j, Z = 1000 } -- its bottom floor
+        else inShaft[#inShaft + 1] = { X = B2.x + 512 * i, Y = 512 * j, Z = 1384 } end   -- the floor above, cut
+    end
+end
+local tower = register({ loc = { x = B2.x - 0.235 * 512, y = B2.y - 0.392 * 512, z = B2.z }, yaw = 0, world = world },
+    'BP_DuneBuildingBase_C', 'BP_DuneBuildingBase_C_2')
+-- the shaft's bottom floor under the platform is a big floor (5 x 5 tiles, its pivot on a tile corner), 1 cm over the
+-- tiles: the grid comes from the tower's floor tiles, not from the big floor's pivot
+tower.components = { component(tower, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', instances = inShaft,
+    StaticMesh = FLOOR }),
+    component(tower, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = BIG_FLOOR,
+        instances = { { X = B2.x + 512 + 256, Y = 1024 + 256, Z = 1001 } } }) }
+local lift3x5 = piece('WC_Elevator_Lift3x5', 'Lift3x5_1', B2.x + 512 + 214, 1024, 1000, -90, { USE, DOWN, MANAGE })
+local beforeBig = spawned
+scan()
+local shaftTiles = {}
+for k = beforeBig + 1, spawned do shaftTiles[#shaftTiles + 1] = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_' .. k] end
+local inside = true
+for _, t in ipairs(shaftTiles) do
+    inside = inside and t.loc.x > B2.x - 256 and t.loc.x < B2.x + 3 * 512 - 256 and t.loc.y > -256 and t.loc.y < 5 * 512 - 256
+end
+check(spawned - beforeBig == 15 and inside and logged('3x5 car at 500512 1024 1002, Observer Floor tiles, on the building grid, fits its shaft'),
+    'a 3x5 car: 15 tiles filling the 3x5 shaft cut above it, its middle the shaft\'s')
+check(near(at(lift3x5.model).X, B2.x + 512 + 214) and near(at(lift3x5.model).Y, 1024) and near(lift3x5.model.cyaw, 270),
+    'its console as built: the +X side of its cell, facing +X (inside the car: the shaft decided)')
+-- the same platform with no building around: the console rule. Its console is at the +X+Y corner of its cell, facing
+-- +Y: a 3x4 runs 4 along +Y (the way it faces) and goes -X across (away from the console's corner)
+local lift3x4 = piece('WC_Elevator_Lift3x4', 'Lift3x4_1', 700000, 0, 1000, 0, { USE, DOWN, MANAGE })
+beforeBig = spawned
+scan()
+check(spawned - beforeBig == 12 and logged('3x4 car at 699488 768 1002, Observer Floor tiles, not on a grid %(no building nearby%), placed by its console'),
+    "a 3x4 car with no building: 12 tiles, placed by its console (its cell a corner of the car, 4 long the way it faces)")
+-- a call console beside the 3x5 car's long side, a floor up: in its shaft; a vehicle at its far end rides along
+local call3x5 = piece('WC_Elevator_CallConsole', 'Call3x5_2', B2.x + 3 * 512 - 100, 2048, 1384, 0, { USE, DOWN, MANAGE })
+local crawler = vehicle('BP_SandCrawler_C_1', B2.x + 512, 2048 + 200, 1002 + 256)
+scan()
+use(UP, lift3x5); ride(1.6)
+check(near(crawler.loc.z, 1384 + 256, 0.01) and near(crawler.loc.y, 2048 + 200) and logged('car: up to 1st Floor %(floor 2 of 2%), carrying 1 vehicle'),
+    'a console beside its long side is a floor of its shaft, and a vehicle at its far end rides up with it')
+
+check(readFile(parkedFile):find('\n1384.00 500726.00 1024.00 1000.00\n', 1, true),
+    'where a car stops is written down at once (parked.txt: its height, where its platform stands)')
+
+-- a new world: cars are forgotten without touching them, leftover tiles (any style) taken back. Each car comes back
+-- where it last stopped, once that floor is found: here the 3x5's 1st Floor console streams in a scan late.
+call3x5.bHidden = true
+world.addr = 0xCAFE
+scan()
+check(logged('took back ' .. spawned .. ' hidden car tile'), 'a world change takes back every car tile, whatever its style')
+check(near(at(lift3x5.model).Z, 1002 + 1.4) and not logged('car back at'), 'until its floor is found, the car waits at its platform')
+call3x5.bHidden = nil
+scan()
+local function tilesOfShaft()
+    local list = {}
+    for k = 1, spawned do
+        local t = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_' .. k]
+        if t and t.visible ~= false and t.loc.x > B2.x - 256 and t.loc.x < B2.x + 1280 and t.loc.y > -256 and t.loc.y < 2304 then
+            list[#list + 1] = t
+        end
+    end
+    return list
+end
+local up = true
+for _, t in ipairs(tilesOfShaft()) do up = up and t.loc.z > 1300 end
+check(near(at(lift3x5.model).Z, 1384 + 1.4) and #tilesOfShaft() == 15 and up
+    and logged('car back at 1st Floor, where it last stopped'),
+    'a reloaded world: the car comes back where it last stopped (its 15 tiles and its console), once its floor is found')
+-- the floor it stopped at is gone (its console dismantled): looked for 10 scans, then the car stays at its platform
+call3x5.bHidden = true
+world.addr = 0xBEEF
+for _ = 1, 9 do scan() end
+check(not logged('not in its shaft any more'), 'its floor is looked for during 10 scans')
+scan()
+check(near(at(lift3x5.model).Z, 1002 + 1.4) and logged('the floor the car last stopped at is not in its shaft any more: it stays at its platform'),
+    'a floor that is gone: the car stays at its platform')
+call3x5.bHidden = nil
+
+check(#nullTouches == 0, 'no UE4SS method is ever used on a null object (would crash the game)\n' .. (nullTouches[1] or ''))
+local scanErrors = {}
+for _, l in ipairs(logs) do if l:find('scan error') then scanErrors[#scanErrors + 1] = l end end
+check(#scanErrors == 0, 'no scan error in the whole run\n' .. table.concat(scanErrors))
+
+os.remove(tilesFile)
+os.remove(parkedFile)
+os.remove(iniFile)
+print = io.write
+io.write(passed .. ' checks passed\n')

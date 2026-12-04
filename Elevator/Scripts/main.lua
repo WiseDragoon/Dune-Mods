@@ -1,0 +1,791 @@
+-- Elevator: cars that ride shafts, called and ridden through the game's own prompts, plus a teleporter between call
+-- consoles that no car serves.
+--
+-- Pieces (WiseCore pieces, WiseCore/pieces.lua):
+--   Elevator Call Console (a small storage container with the console model and no slots): one per floor beside a
+--     shaft. Prompt title: the name set in Manage > General Settings, else automatic ("Base" on the platform's floor,
+--     "1st Floor", "2nd Floor"... above, "Basement 1"... below). E: Call the elevator; hold F: Manage. In a column
+--     with no car: E Up / F Down teleport, and Manage.
+--   Elevator Platform (1x1), 2x2, 3x3, 3x4, 3x5 and 5x9 (the same small storage container with the console model): on
+--     the bottom floor of a shaft. A car of that many floor tiles, snapped to the building grid, appears there: it
+--     fills the shaft found in the building around the platform (floors cut above it, or walls, railings or pillars
+--     around it at its level), else it is placed by the console (floors.consoleRule). The platform's console and prompt
+--     ride with it. Prompt title: "Elevator (<floor>)", then its floors, the top one first,
+--     numbered from 1 for the lowest: while the player looks at this console, number keys 1-9 send the car there
+--     (and the hotbar's 1-8 are off). E: Up;
+--     F: Down; hold E: Change tiles (the next of 14 of the game's floor and rooftop pieces, Scripts/styles.lua; kept
+--     per elevator in tiles.txt).
+--   Retired pieces (0.1-0.3 Elevator Console and Platform, the 0.4.0 chair platforms) still load but are out of the
+--   build menu and do nothing.
+-- Consoles snap to the nearest of their grid cell's 8 spots (edge middles, corners), turned as built to 45 degrees of
+-- the grid. Only the console models (and their prompt boxes) move; the placed pieces stay where they were put, so
+-- saves and the construction tool are unaffected.
+-- Keys: the game's own (its Interact and F actions), through the prompts (Scripts/prompts.lua), and the number keys
+-- 1-9, which act only while the player looks at a car's console.
+-- Car tiles: StaticMeshActors we spawn (game mesh, Movable, BlockAll collision), moved every frame while riding; a
+-- player standing on them is carried by the engine's based movement. Vehicles on a car (sandbikes, buggies...) are
+-- moved with it every frame by the mod (TeleportTo), asleep, awake or driven: their own physics could not follow it.
+-- A player the game puts under a rising car's floor (getting out of a vehicle on it) is put back on the car.
+-- Never saved by the game: made again from the platforms on every world load, each at the floor where it last stopped
+-- (parked.txt, Scripts/parked.lua). Tiles whose platform is gone are hidden and reused, not destroyed (game.lua says
+-- why). A car coming to a stop plays the sound of a CHOAM Facility door opening, centred
+-- on the stop.
+-- Settings: mod.ini, from the launcher, or from the NBS Settings menu (F10), which applies them at once.
+-- Cost: one FindAllOf of the pieces' class per second; once per car when it appears, a look at the buildings around it
+-- (bigger than 1x1); per frame only while a car moves (about 1 ms more per vehicle on it). No UObject is kept between
+-- frames: tiles and vehicles are kept as paths, pieces by address.
+local TAG = '[Elevator] '
+-- The pieces are WiseCore pieces (WiseCore/pieces.lua): actors of the Small Storage Container's class (shared with the
+-- game's containers and other mods' pieces), told apart by their building type (row). Both are written into saves:
+-- never change them once pieces are placed.
+local PIECE_CLASS = 'BP_SpiceSiloContainer_C'
+local CALL_CONSOLE = 'WC_Elevator_CallConsole'
+-- The cars: w x l tiles, w <= l (a long car runs either way round, floors.fit and floors.consoleRule).
+local CARS = {
+    WC_Elevator_Lift1x1 = { w = 1, l = 1 }, WC_Elevator_Lift2x2 = { w = 2, l = 2 }, WC_Elevator_Lift3x3 = { w = 3, l = 3 },
+    WC_Elevator_Lift3x4 = { w = 3, l = 4 }, WC_Elevator_Lift3x5 = { w = 3, l = 5 }, WC_Elevator_Lift5x9 = { w = 5, l = 9 },
+}
+local ROWS = { [CALL_CONSOLE] = true } -- every row the scan looks for
+for row in pairs(CARS) do ROWS[row] = true end
+local SCAN_MS = 1000
+-- Heights: a placed piece's pivot is on the walk surface of the floor it stands on (0 to 1 cm over it), so a car
+-- stops with its walk surface at the pivot of that floor's call console.
+local SIT = 1.4       -- a console model above its piece's pivot
+local LIFT = 2.0      -- the car rests this much above its home floor, over that floor's own tile: more than any
+                      -- style's trims rise over its walk surface (Observer Floor: 1.85 cm), so none shows through
+local CELL_HALF = 256 -- half a building-grid cell
+local BUILDING_RANGE = 20000
+local FADE_OUT_MS, HOLD_MS, FADE_IN_S = 250, 150, 0.4
+local LOOK_S = 0.3    -- the player looks at a console while the game polled its prompt this recently (10+ times a second)
+local FLOOR_KEYS = { 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE' } -- UE4SS Key names
+local ARRIVAL_SOUND = '/Game/Dune/Audio/Events/AAA_NEW/BuildingCrafting/BAC_Building/BAC_Building_Doors/AD_BAC_Choam_Door_Tier2_Open.AD_BAC_Choam_Door_Tier2_Open'
+
+local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+local floors = dofile(ROOT .. '/Scripts/floors.lua')
+local game = dofile(ROOT .. '/Scripts/game.lua')
+local prompts = dofile(ROOT .. '/Scripts/prompts.lua')
+local styles = dofile(ROOT .. '/Scripts/styles.lua')
+local parked = dofile(ROOT .. '/Scripts/parked.lua')
+local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
+local preview = dofile(ROOT .. '/Scripts/preview.lua')
+local TILES_FILE = ROOT .. '/tiles.txt' -- written by the mod; the launcher keeps it when it updates the mod
+local PARKED_FILE = ROOT .. '/parked.txt' -- where each car last stopped: the same
+
+local function log(text) print(TAG .. text .. '\n') end
+
+-- ---- settings (mod.ini, edited in the launcher or the NBS Settings menu) ------------------------------------------
+local function readIni(path)
+    local values, section = {}, ''
+    local f = io.open(path, 'r')
+    if not f then return values end
+    for line in f:lines() do
+        line = line:match('^%s*(.-)%s*$')
+        local name = line:match('^%[(.-)%]$')
+        if name then
+            section = name
+        elseif line ~= '' and not line:match('^[;#]') then
+            local k, v = line:match('^(.-)%s*=%s*(.-)$')
+            if k then values[section .. '.' .. k] = v end
+        end
+    end
+    f:close()
+    return values
+end
+
+local ini = {}
+
+local function number(key, default, lo, hi) -- whole numbers within [lo, hi]
+    local v = tonumber(ini[key])
+    if v == nil then return default end
+    return math.floor(math.max(lo, math.min(hi, v)))
+end
+
+local function flag(key, default)
+    local v = ini[key]
+    if v == nil then return default end
+    v = v:lower()
+    return v == 'true' or v == '1' or v == 'yes'
+end
+
+-- Every setting is read where it is used, so the NBS Settings menu can change them while the game runs.
+local SHAFT, GAP, SPEED, FADE
+local function loadSettings()
+    ini = readIni(ROOT .. '/mod.ini')
+    SHAFT = number('Elevator.ShaftRadius', 800, 100, 5000)
+    GAP = number('Elevator.FloorGap', 200, 50, 2000)
+    SPEED = number('Elevator.Speed', 250, 50, 2000)
+    FADE = flag('Elevator.Fade', true)
+    floors.CORNER_IN = number('Elevator.CornerInset', 110, 30, 200) -- every corner spot is worked out from it
+end
+loadSettings()
+
+local function settingsText()
+    return string.format('shaft %d cm, floor gap %d cm, car speed %d cm/s, corner inset %d cm, fade %s', SHAFT, GAP,
+        SPEED, floors.CORNER_IN, tostring(FADE))
+end
+
+-- The mod's version and author, from mod.json.
+local function manifest()
+    local f = io.open(ROOT .. '/mod.json', 'r')
+    local text = f and f:read('a') or ''
+    if f then f:close() end
+    return { version = text:match('"version"%s*:%s*"([^"]*)"') or '?', author = text:match('"author"%s*:%s*"([^"]*)"') or '' }
+end
+
+-- The floor tiles chosen for each elevator (tiles.txt), and where each car last stopped (parked.txt).
+local choices = styles.load(TILES_FILE)
+local stopped = parked.load(PARKED_FILE)
+
+-- ---- state (per world) -------------------------------------------------------------------------------------------
+-- car = { key = platform address, w, l (its size: CARS), tiles = { paths }, style (tile style id), x, y (block middle),
+--         yaw (its grid's), hx, hy (half its size along its grid's X and Y), z (walk surface now), home (walk surface
+--         at the platform's floor), frame (the building grid or nil), cell (the middle of the console's cell),
+--         mount = { dx, dy, yaw } (the console's spot on the car), anchor = { x, y, z, yaw } (the platform as
+--         placed), moving }
+-- consoles = call consoles as stops: { key, x, y (snapped spot), z (piece pivot), yaw, custom (Manage name or '') },
+--            refreshed each scan
+local state = { world = nil, cars = {}, tiles = {}, frames = {}, consoles = {} }
+
+-- A new world (or a fresh start in one): forget the old world without touching it, take back left-over tiles.
+local function reset(world)
+    state.world, state.cars, state.frames, state.consoles = world, {}, {}, {}
+    game.forgetGrids()
+    state.tiles = game.leftovers(styles.meshNames())
+    if #state.tiles > 0 then log('took back ' .. #state.tiles .. ' hidden car tile(s) left in this world') end
+end
+
+-- The building grid a piece stands on ({ x, y, yaw }: through the middle of the tiles; game.grid), found once per
+-- piece. ignore: actors the look down goes through (the piece, a new car's tiles stacked on it).
+local function frameFor(piece, ignore)
+    local f = state.frames[piece.key]
+    if f == nil then
+        local g, sure = game.grid(piece, piece.actor, ignore or { piece.actor }, BUILDING_RANGE)
+        f = g and { x = g.x, y = g.y, yaw = g.yaw, sure = sure } or false
+        state.frames[piece.key] = f
+    end
+    return f or nil
+end
+
+-- How far beside a car (any size) its call consoles may stand: the Shaft radius setting is from a 1x1 car's middle.
+-- (Up to 0.11, from any car's middle: SHAFT, plus 512 cm for a 2x2.)
+local function reach() return math.max(0, SHAFT - CELL_HALF) end
+local function beside(car, p) return floors.rectDistance(p, car, car.yaw, car.hx, car.hy) end
+local function onCar(car, p) return floors.inRect(p, car, car.yaw, car.hx, car.hy) end
+
+-- The car whose shaft a stop (a call console) is in: the nearest within reach.
+local function carNear(s)
+    local best, bestD = nil, math.huge
+    for _, car in pairs(state.cars) do
+        local d = beside(car, s)
+        if d <= reach() and d < bestD then best, bestD = car, d end
+    end
+    return best
+end
+
+-- ---- floors and names ------------------------------------------------------------------------------------------
+-- The floors a car stops at: the call consoles in its shaft and its own platform's floor (marked home).
+local function carLevels(car)
+    local stops = { { x = car.anchor.x, y = car.anchor.y, z = car.anchor.z, yaw = car.anchor.yaw, home = true } }
+    for _, c in ipairs(state.consoles) do
+        if beside(car, c) <= reach() then stops[#stops + 1] = c end
+    end
+    return floors.column(stops, car, math.huge, GAP)
+end
+
+local function homeIndex(levels)
+    for i, f in ipairs(levels) do
+        for _, s in ipairs(f.stops) do
+            if s.home then return i end
+        end
+    end
+    return nil
+end
+
+-- A floor's name: the name a console on it was given in Manage, else the automatic one.
+local function levelName(f, i, home)
+    for _, s in ipairs(f.stops) do
+        if s.custom and s.custom ~= '' then return s.custom end
+    end
+    return floors.floorName(i, home)
+end
+
+-- The car's walk surface when it stands at floor f: flush with that floor, or resting on its home floor.
+local function levelZ(car, f)
+    for _, s in ipairs(f.stops) do
+        if s.home then return car.home end
+    end
+    return f.z
+end
+
+-- ---- cars ------------------------------------------------------------------------------------------------------
+-- Where the platform's console stands on the car right now.
+local function consoleSpot(car) return { x = car.x + car.mount.dx, y = car.y + car.mount.dy, z = car.z + SIT } end
+
+-- The pivot height of the car's first tile: its style's walk surface at car.z (the other tiles ride on it).
+local function tileZ(car) return car.z - styles.get(car.style).surface end
+
+-- The platform's console model stands on the car at its spot, and its prompt box follows the model. Both stay in the
+-- platform's own actor: attached to a tile (another actor), the game no longer offered the prompt (0.4.0). While the
+-- car rides, moveCar moves the model every frame (by its path, kept in car.model).
+local function mountConsole(car, actor)
+    local model = game.model(actor)
+    if not model then return end
+    car.model = game.pathOf(model)
+    game.placeModel(model, consoleSpot(car), car.mount.yaw)
+    game.fitConsole(actor, model, 'car') -- its buttons (up, down) and collision ride along: they hang off the model
+    local prompt = game.prompt(actor)
+    if prompt then game.followModel(prompt, model) end
+    game.hideDecals(actor)
+end
+
+-- The console's spot on a placed car, worked out again (a setting changed) in its cell: the car stays where it is, and
+-- the next scan moves its console there.
+local function remount(car)
+    local spot = floors.mount(car.anchor, car.cell, car.yaw, CELL_HALF)
+    car.mount.dx, car.mount.dy = spot.x - car.x, spot.y - car.y
+end
+
+-- Where a platform's car goes: the console stands at its cell's spot nearest to the platform, facing as built; the car
+-- fills the shaft the building shows around it (floors.fit; a 1x1 car is its cell), else it goes by the console
+-- (floors.consoleRule). A platform off any building is its own grid.
+local function placeCar(car, piece)
+    car.restore = nil -- a car placed again starts at its platform
+    local ignore = { piece.actor } -- and the car's own tiles: new ones are spawned stacked on the platform
+    for _, t in ipairs(car.tiles) do
+        local a = game.find(t)
+        if a then ignore[#ignore + 1] = a end
+    end
+    local f = frameFor(piece, ignore)
+    local frame = f or { x = piece.x, y = piece.y, yaw = piece.yaw }
+    local ci, cj = floors.cellOf(piece, frame, game.STEP)
+    local cell = floors.gridPoint(ci, cj, frame, game.STEP)
+    local spot, at = floors.mount(piece, cell, frame.yaw, CELL_HALF)
+    local block, how = nil, nil
+    if f and car.w * car.l > 1 then
+        local around = game.shaftPieces(frame, piece, ci, cj, car.l + 1, BUILDING_RANGE)
+        block = floors.fit(floors.places(ci, cj, car.w, car.l), around)
+        how = block and 'fits its shaft'
+    end
+    if not block then
+        block = floors.consoleRule(ci, cj, car.w, car.l, at, floors.facing(piece.yaw, frame.yaw))
+        how = car.w * car.l > 1 and 'placed by its console (no shaft found)' or nil
+    end
+    local center = floors.blockMiddle(block, frame, game.STEP)
+    car.frame, car.yaw, car.x, car.y, car.cell = f, frame.yaw, center.x, center.y, cell
+    car.hx, car.hy = block.a * CELL_HALF, block.b * CELL_HALF
+    car.home = piece.z + LIFT
+    car.z = car.home
+    car.anchor = { x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw }
+    car.mount = { dx = spot.x - center.x, dy = spot.y - center.y, yaw = f and floors.roundYaw(piece.yaw, f.yaw) or piece.yaw }
+    local style = styles.get(car.style)
+    local yaw = frame.yaw
+    local places = floors.tiles(block, frame, game.STEP)
+    car.firstX, car.firstY = places[1].x, places[1].y -- the tile that moves (the others ride on it)
+    for i, t in ipairs(car.tiles) do
+        game.detachTile(t) -- a reused tile may still hang off another (left by an earlier start of the mod), even the first
+        game.setPartMesh(t, style.mesh) -- a reused tile may show another style
+        game.placePart(t, { x = places[i].x, y = places[i].y, z = tileZ(car) }, yaw)
+        game.showPart(t, true)
+    end
+    for i = 2, #car.tiles do game.attachTile(car.tiles[i], car.tiles[1]) end
+    mountConsole(car, piece.actor)
+    log(string.format('%dx%d car at %.0f %.0f %.0f, %s tiles, %s%s', car.w, car.l, car.x, car.y, car.z, style.label,
+        f and (f.sure and 'on the building grid' or 'on the nearest building\'s grid (no floor found under the platform)')
+        or 'not on a grid (no building nearby)', how and (', ' .. how) or ''))
+end
+
+-- A car for a new platform, from hidden tiles or new ones; nil (tried again next scan) if a tile cannot be made yet.
+-- Its tiles are the style chosen for this platform before (tiles.txt), else Observer Floor.
+local function newCar(key, pawn, piece, size)
+    local style = styles.get(styles.find(choices, piece))
+    local tiles = {}
+    for i = 1, size.w * size.l do
+        tiles[i] = table.remove(state.tiles) or game.spawnPart(pawn, style.mesh, piece, piece.yaw)
+        if tiles[i] == nil then
+            for j = 1, i - 1 do state.tiles[#state.tiles + 1] = tiles[j] end
+            return nil
+        end
+    end
+    local car = { key = key, w = size.w, l = size.l, tiles = tiles, moving = false, style = style.id }
+    placeCar(car, piece)
+    local height = parked.find(stopped, piece)
+    if height and math.abs(height - car.home) >= 1 then car.restore, car.restoreScans = height, 0 end -- see restore
+    return car
+end
+
+-- Hold E on a car's console: its tiles become the next style. The walk surface stays where it is, so nothing standing
+-- on the car moves; only the tiles' pivot does. The choice is saved at once.
+local function restyle(car)
+    if car.moving then return end
+    local style = styles.next(car.style)
+    car.style = style.id
+    for _, t in ipairs(car.tiles) do game.setPartMesh(t, style.mesh) end
+    local first = game.find(car.tiles[1])
+    if first then first:K2_SetActorLocation({ X = car.firstX, Y = car.firstY, Z = tileZ(car) }, false, {}, false) end
+    styles.remember(choices, car.anchor, style.id)
+    local saved, err = styles.save(TILES_FILE, choices)
+    log('tiles: ' .. style.label .. (saved and '' or ' (not saved: ' .. tostring(err) .. ')'))
+end
+
+local function retireCar(car)
+    for i, t in ipairs(car.tiles) do
+        if i > 1 then game.detachTile(t) end
+        game.showPart(t, false)
+        state.tiles[#state.tiles + 1] = t
+    end
+end
+
+local function moved(a, b)
+    return math.abs(a.x - b.x) > 1 or math.abs(a.y - b.y) > 1 or math.abs(a.z - b.z) > 1 or math.abs(a.yaw - b.yaw) > 0.5
+end
+
+-- Vehicles riding a car (game.lua says why): the ones standing on it when it starts (their root inside its square,
+-- from VEHICLE_BELOW under to VEHICLE_ABOVE over its floor), each { path, owed (cm the car moved that the vehicle has
+-- not yet: TeleportTo refused it), misses (frames refused in a row) }. Every frame each is moved by as much as the
+-- car. One refused RIDER_MISSES frames in a row (wedged against something) or gone is let go. For the ride, their moves
+-- ignore the pentashields across the shaft (game.shieldsAcross), as the game lets the player's vehicles through them.
+local VEHICLE_BELOW, VEHICLE_ABOVE = 50, 400 -- a landed vehicle's root is 100 to 260 cm above its floor (measured)
+local RIDER_MISSES = 30
+
+local function ridersOn(car)
+    local list = {}
+    for _, v in ipairs(game.vehicles()) do
+        if v.z >= car.z - VEHICLE_BELOW and v.z <= car.z + VEHICLE_ABOVE and onCar(car, v) then
+            list[#list + 1] = { path = v.path, owed = 0, misses = 0 }
+        end
+    end
+    return list
+end
+
+local function carry(riders, dz, shields)
+    for i = #riders, 1, -1 do
+        local r = riders[i]
+        r.owed = r.owed + dz
+        if math.abs(r.owed) >= 0.001 then
+            local ok = game.carryVehicle(r.path, r.owed)
+            if ok then
+                r.owed, r.misses = 0, 0
+            else
+                r.misses = r.misses + 1
+                if ok == nil or r.misses >= RIDER_MISSES then
+                    table.remove(riders, i)
+                    if ok ~= nil then game.vehicleIgnores(r.path, shields, false) end
+                    log(ok == nil and 'a vehicle on the car is gone' or 'a vehicle on the car is stuck: it stays where it is')
+                end
+            end
+        end
+    end
+end
+
+-- A player getting out of a vehicle on a rising car is put where the game worked out the exit spot about 0.2 s
+-- before: under the car's floor by then (111 to 117 cm at 650 cm/s, measured), to fall down the shaft. So while a car
+-- rises, a player on foot inside its square, feet under its floor by more than CATCH_LAG plus two frames of its
+-- travel (riding, the engine's based movement keeps a player within one) and at most CATCH_BELOW, is put back on it.
+-- (Going down, the stale spot is above the floor: the player drops onto the car.) Tried in game (2026-12-02): out of
+-- the bike on the way up, put back on the car once, and rode on.
+local CATCH_LAG, CATCH_BELOW = 30, 400
+local function catchPlayer(car, pcPath, dz)
+    local w = dz > 0 and pcPath and game.walker(pcPath)
+    if not w then return end
+    local below = car.z - w.feet
+    if below > CATCH_LAG + 2 * math.abs(dz) and below <= CATCH_BELOW and onCar(car, w) and game.stand(w, car.z + 1) then
+        log(string.format("the player was %.0f cm under the car's floor (out of a vehicle?): put back on it", below))
+    end
+end
+
+-- The car's tiles and console at its height car.z (first: its first tile, model: its console model, this frame's).
+local function putCar(car, first, model)
+    first:K2_SetActorLocation({ X = car.firstX, Y = car.firstY, Z = tileZ(car) }, false, {}, false)
+    if model then
+        local s = consoleSpot(car)
+        model:K2_SetWorldLocationAndRotation({ X = s.x, Y = s.y, Z = s.z }, { Pitch = 0, Yaw = car.mount.yaw, Roll = 0 }, false, {}, true)
+    end
+end
+
+local function moveCar(car, toZ, what)
+    local fromZ = car.z
+    if car.moving or math.abs(toZ - fromZ) < 1 then return end
+    car.moving, car.restore = true, nil
+    local duration = math.max(1.0, math.abs(toZ - fromZ) / SPEED)
+    -- The arrival sound is centred on the stop: half of it plays before the car stops, half after.
+    local soundAt = math.max(0, duration - (game.soundLength(ARRIVAL_SOUND) or 0) / 2)
+    local riders = ridersOn(car)
+    local shields = #riders > 0 and game.shieldsAcross({ x = car.x, y = car.y, yaw = car.yaw, hx = car.hx, hy = car.hy }) or {}
+    for _, r in ipairs(riders) do game.vehicleIgnores(r.path, shields, true) end
+    local pc = game.player()
+    local pcPath = pc and game.pathOf(pc)
+    local started = os.clock()
+    local done, sounded, handle = false, false, nil
+    handle = LoopInGameThreadWithDelay(1, function()
+        if done then return end
+        local elapsed = os.clock() - started
+        local t = elapsed / duration
+        local first = state.cars[car.key] == car and game.find(car.tiles[1]) or nil
+        local model = nil
+        if first and car.model then
+            model = game.find(car.model)
+            if model == nil then car.model = nil end -- platform gone mid-ride: a missed lookup costs ~35 ms, try once
+        end
+        if first then
+            local was = car.z
+            car.z = fromZ + (toZ - fromZ) * floors.ease(t)
+            putCar(car, first, model)
+            carry(riders, car.z - was, shields)
+            catchPlayer(car, pcPath, car.z - was)
+            if not sounded and elapsed >= soundAt then
+                sounded = true
+                game.playSound(ARRIVAL_SOUND, car.tiles[1]) -- it follows the car
+            end
+        end
+        if first == nil or t >= 1 then
+            done, car.moving = true, false
+            pcall(CancelDelayedAction, handle)
+            for _, r in ipairs(riders) do game.vehicleIgnores(r.path, shields, false) end
+            if first then
+                parked.remember(stopped, car.anchor, car.z)
+                local saved, err = parked.save(PARKED_FILE, stopped)
+                if not saved then log('where the car stopped is not saved: ' .. tostring(err)) end
+                local n = #riders -- the vehicles that arrived with the car
+                log(n == 0 and what or string.format('%s, carrying %d vehicle%s', what, n, n == 1 and '' or 's'))
+            end
+        end
+    end)
+end
+
+local function rideCar(car, dir)
+    if car.moving then return end
+    -- By the car's real height, not its nearest floor: it may stand where a console was removed.
+    local levels, heights = carLevels(car), {}
+    for i, f in ipairs(levels) do heights[i] = levelZ(car, f) end
+    local i = floors.step(heights, car.z, dir)
+    if i == nil then
+        return log(string.format('no floor %s the car (%d floor%s)', dir > 0 and 'above' or 'below', #levels, #levels == 1 and '' or 's'))
+    end
+    moveCar(car, heights[i], string.format('car: %s to %s (floor %d of %d)', dir > 0 and 'up' or 'down',
+        levelName(levels[i], i, homeIndex(levels)), i, #levels))
+end
+
+-- Sends the car to floor i of levels; `what` makes the log line from the floor's name, i and the number of floors.
+local function sendCar(car, levels, i, what)
+    if car.moving then return end
+    local z = levelZ(car, levels[i])
+    local name = levelName(levels[i], i, homeIndex(levels))
+    if math.abs(car.z - z) < 1 then return log('car is already at ' .. name) end
+    moveCar(car, z, string.format(what, name, i, #levels))
+end
+
+local function callCar(car, stop)
+    local levels = carLevels(car)
+    sendCar(car, levels, floors.levelAt(levels, stop.z), 'car called to %s (floor %d of %d)')
+end
+
+-- The car console the player looks at: { key = its platform's address, at = os.clock() of the last prompt poll }.
+local looking = { key = nil, at = -math.huge }
+
+local function lookedAt()
+    if os.clock() - looking.at > LOOK_S then return nil end
+    return state.cars[looking.key]
+end
+
+-- Number key n while the player looks at a car's console: its n-th floor from the bottom (levels count upwards).
+local function pickFloor(n)
+    local car = lookedAt()
+    if not car then return end
+    local levels = carLevels(car)
+    if n <= #levels then sendCar(car, levels, n, 'car: to %s (floor %d of %d, number key)') end
+end
+
+-- ---- the teleporter (call consoles with no car in their column; kept as it was in 0.1) ----------------------------
+local busyUntil = 0
+
+local function teleportFrom(origin, dir)
+    local now = os.clock()
+    if now < busyUntil then return end
+    local pc, pawn = game.player()
+    if not pc then return end
+    if not game.call(function() return pawn:HasAuthority() end) then
+        return log('this world is hosted by another player: the elevator only works in your own world')
+    end
+    local consoles = state.consoles
+    local dest, to, count, from = floors.target(consoles, origin, dir, SHAFT, GAP)
+    if dest == nil then
+        return log(string.format('no floor %s floor %d of %d', dir > 0 and 'above' or 'below', from or 0, count or 0))
+    end
+    local target, _, turn = floors.relocate(game.location(pawn), 0, origin, dest)
+    busyUntil = now + 1.0
+    -- Fade out, move, fade in. The fade-in is scheduled before the move so a failed move cannot leave the screen black.
+    local faded = FADE and game.fade(pc, 0, 1, FADE_OUT_MS / 1000, true)
+    local moveAfter = faded and FADE_OUT_MS or 1
+    ExecuteInGameThreadWithDelay(moveAfter, function()
+        local ok, done, how = pcall(game.teleport, target, turn, dest)
+        if ok and done then
+            log(string.format('teleport: floor %d -> %d of %d (%s)', from, to, count, how))
+        else
+            log(string.format('teleport to floor %d of %d failed: %s', to, count, tostring(ok and how or done)))
+        end
+    end)
+    if faded then
+        ExecuteInGameThreadWithDelay(moveAfter + HOLD_MS, function()
+            local pc2 = game.player()
+            if pc2 then game.fade(pc2, 1, 0, FADE_IN_S, false) end
+        end)
+    end
+end
+
+-- ---- prompts: what each line does --------------------------------------------------------------------------------
+local function isOurs(actor)
+    if game.call(function() return actor:GetClass():GetFName():ToString() end) ~= PIECE_CLASS then return false end
+    local row = game.rowOf(actor)
+    return row == CALL_CONSOLE or CARS[row] ~= nil
+end
+
+local function onUse(line, actor)
+    local key = actor:GetAddress()
+    local car = state.cars[key]
+    if car then -- the console on a car
+        if line == 'up' then return rideCar(car, 1) end
+        if line == 'down' then return rideCar(car, -1) end
+        if line == 'tiles' then return restyle(car) end
+        return
+    end
+    for _, stop in ipairs(state.consoles) do
+        if stop.key == key then
+            local near = carNear(stop)
+            if near and line == 'call' then return callCar(near, stop) end
+            if not near and (line == 'up' or line == 'down') then return teleportFrom(stop, line == 'up' and 1 or -1) end
+            return
+        end
+    end
+end
+
+-- A line's text on one of our pieces, when it is not the usual one: the tile line names the car's tiles.
+local function textFor(line, actor)
+    local car = line == 'tiles' and state.cars[actor:GetAddress()]
+    if not car then return nil end
+    return 'Change tiles (' .. styles.get(car.style).label .. ')'
+end
+
+-- The game polls the prompt of the piece the player looks at: remember a car's console.
+local function onLook(actor)
+    local key = actor:GetAddress()
+    if state.cars[key] then looking.key, looking.at = key, os.clock() end
+end
+
+-- A car console's title: where the car is, then its floors, the top one first like the building, numbered for the
+-- keys from 1 for the lowest (a 10th floor and above are listed without a number).
+local function carTitle(car)
+    local levels = carLevels(car)
+    local home = homeIndex(levels)
+    local title = 'Elevator'
+    if not car.moving then
+        for i, f in ipairs(levels) do
+            if math.abs(levelZ(car, f) - car.z) < 1 then title = 'Elevator (' .. levelName(f, i, home) .. ')' end
+        end
+    end
+    if #levels < 2 then return title end
+    local lines = { title }
+    for i = #levels, 1, -1 do
+        lines[#lines + 1] = (i <= #FLOOR_KEYS and (i .. '   ') or '    ') .. levelName(levels[i], i, home)
+    end
+    return table.concat(lines, '\n')
+end
+
+-- ---- the scan: cars from platforms, call consoles snapped, prompts and titles ------------------------------------
+local function snapConsole(piece)
+    local car = carNear(piece)
+    local f = car and car.frame or frameFor(piece)
+    local stop = { key = piece.key, x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw, custom = game.customName(piece.actor) }
+    local model = game.model(piece.actor)
+    if model then game.fitConsole(piece.actor, model, 'call') end
+    if f and model then
+        local m = floors.consoleSpot(piece, piece.yaw, f, game.STEP, CELL_HALF)
+        stop.x, stop.y, stop.yaw = m.x, m.y, m.yaw
+        game.placeModel(model, { x = m.x, y = m.y, z = piece.z + SIT }, stop.yaw)
+    end
+    local prompt = game.prompt(piece.actor)
+    if prompt and model then game.followModel(prompt, model) end
+    game.hideDecals(piece.actor)
+    return stop
+end
+
+-- Titles and prompt lines, once the cars and consoles of this scan are known. `platforms` and `consoles` hold this
+-- scan's actors (same frame).
+local function dress(platforms, consoles)
+    local lines = {}
+    for _, name in ipairs({ 'call', 'up', 'down', 'tiles', 'manage' }) do lines[name] = prompts.class(name) end
+    if not (lines.call and lines.up and lines.down and lines.manage) then return end -- lines.tiles is optional
+    -- consoles
+    for _, item in ipairs(consoles) do
+        local stop, prompt = item.stop, game.prompt(item.actor)
+        if prompt then
+            local car = carNear(stop)
+            local title
+            if car then
+                local levels = carLevels(car)
+                local i = floors.levelAt(levels, stop.z)
+                title = stop.custom ~= '' and stop.custom or levelName(levels[i], i, homeIndex(levels))
+                game.setPrompts(prompt, { lines.call, lines.manage })
+            else
+                local _, i = floors.floors(state.consoles, stop, SHAFT, GAP)
+                title = stop.custom ~= '' and stop.custom or floors.floorName(i or 1, nil)
+                game.setPrompts(prompt, { lines.up, lines.down, lines.manage })
+            end
+            game.setHeader(prompt, title)
+        end
+    end
+    -- the consoles on cars
+    for _, item in ipairs(platforms) do
+        local car, prompt = state.cars[item.key], game.prompt(item.actor)
+        if car and prompt then
+            game.setPrompts(prompt, { lines.up, lines.down, lines.tiles })
+            game.setHeader(prompt, carTitle(car))
+        end
+    end
+end
+
+-- A car comes back to the floor where it last stopped (parked.txt) once that floor is found in its shaft: a call console
+-- at that height (the world streams in, so its consoles may come a little after its platform: RESTORE_SCANS scans are
+-- given). Dropped if the car rides first, or when its floor is gone.
+local RESTORE_SCANS = 10
+local function restore(car)
+    local levels = carLevels(car)
+    local i = floors.levelAt(levels, car.restore)
+    local z = i and levelZ(car, levels[i])
+    if z and math.abs(z - car.restore) < 1 then
+        car.restore, car.z = nil, z
+        local first = game.find(car.tiles[1])
+        if first then putCar(car, first, car.model and game.find(car.model)) end
+        log('car back at ' .. levelName(levels[i], i, homeIndex(levels)) .. ', where it last stopped')
+        return
+    end
+    car.restoreScans = car.restoreScans + 1
+    if car.restoreScans >= RESTORE_SCANS then
+        car.restore = nil
+        log('the floor the car last stopped at is not in its shaft any more: it stays at its platform')
+    end
+end
+
+local function scan()
+    local pc, pawn = game.player()
+    if not pc then return end
+    local world = game.worldKey(pawn)
+    if world ~= state.world then reset(world) end
+    local seen, platforms, callers = {}, {}, {}
+    for _, piece in ipairs(game.pieces(PIECE_CLASS, ROWS)) do
+        local size = CARS[piece.row]
+        if size then
+            seen[piece.key] = true
+            local car = state.cars[piece.key]
+            if car == nil then
+                car = newCar(piece.key, pawn, piece, size)
+                state.cars[piece.key] = car
+            elseif not car.moving then
+                if moved(car.anchor, piece) then placeCar(car, piece) else mountConsole(car, piece.actor) end
+            end
+            platforms[#platforms + 1] = { key = piece.key, actor = piece.actor }
+        else
+            callers[#callers + 1] = piece
+        end
+    end
+    for key, car in pairs(state.cars) do
+        if not seen[key] then
+            state.cars[key] = nil
+            retireCar(car)
+            log('a platform is gone: its car is hidden')
+        end
+    end
+    local stops, consoles = {}, {}
+    for _, piece in ipairs(callers) do
+        local stop = snapConsole(piece)
+        stops[#stops + 1] = stop
+        consoles[#consoles + 1] = { stop = stop, actor = piece.actor }
+    end
+    state.consoles = stops
+    for _, car in pairs(state.cars) do
+        if car.restore and not car.moving then restore(car) end
+    end
+    dress(platforms, consoles)
+end
+
+-- ---- start -------------------------------------------------------------------------------------------------------
+local promptsOn = prompts.install({ isOurs = isOurs, onUse = onUse, log = log, textFor = textFor, onLook = onLook })
+
+-- Number keys 1-9 pick a floor from the car console's list. UE4SS calls key binds outside the game thread.
+for n, name in ipairs(FLOOR_KEYS) do
+    RegisterKeyBind(Key[name], function()
+        ExecuteInGameThread(function()
+            local ok, err = pcall(pickFloor, n)
+            if not ok then log('floor key error: ' .. tostring(err)) end
+        end)
+    end)
+end
+
+-- While the player looks at a car's console, the hotbar's keys 1-8 are off, so a floor key does not also use a
+-- hotbar slot. Checked 10 times a second; `muted` is true only while this mod switched them off.
+local muted = false
+LoopInGameThreadWithDelay(100, function()
+    local want = lookedAt() ~= nil
+    if want == muted then return end
+    local ok, err = pcall(function()
+        if want then muted = game.muteShortcuts(true) else game.muteShortcuts(false) muted = false end
+    end)
+    if not ok then muted = false log('hotbar switch error: ' .. tostring(err)) end
+end)
+
+-- The build preview of call consoles and platforms shows the console where it will stand, by the same rules as the
+-- scan (floors.consoleSpot: its cell's nearest spot; a call console in a car's shaft uses the car's grid). So new
+-- pieces are built and saved at their spot, and the scan has nothing to move on them.
+local kinds = { [CALL_CONSOLE] = 'call' }
+for row in pairs(CARS) do kinds[row] = 'platform' end
+preview.install({
+    kinds = kinds,
+    grid = function(p, pawn, ignore) return game.grid(p, pawn, ignore) end,
+    target = function(kind, aim, frame, yaw)
+        if kind == 'call' then
+            local car = carNear(aim)
+            frame = car and car.frame or frame
+        end
+        return floors.consoleSpot(aim, yaw, frame, game.STEP, CELL_HALF)
+    end,
+    log = log,
+})
+
+-- The NBS Settings menu (F10), when installed: it shows mod.ini's settings, writes the file and asks us to apply it.
+-- Without it, step() costs one shared-variable read.
+local about = manifest()
+-- mod.ini changed (the NBS Settings menu or Mod Settings wrote it): read it again and apply it.
+local function applySettings()
+    loadSettings()
+    for _, car in pairs(state.cars) do remount(car) end -- call consoles snap again by themselves
+    log('settings applied: ' .. settingsText())
+    return true
+end
+local menu = NBS.new({
+    id = 'Elevator', name = 'Elevator', version = about.version, author = about.author,
+    folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
+})
+-- Mod Settings (NckDotCom's menu), when installed: same file, same apply.
+pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'Elevator', root = ROOT, log = log,
+    onApply = applySettings }) end)
+pcall(menu.status, menu, promptsOn and 'on' or 'part',
+    promptsOn and '' or 'prompts are off: a game interaction class is missing (see the UE4SS log)')
+
+local lastError, errors, linkFailed = nil, 0, false
+LoopInGameThreadWithDelay(SCAN_MS, function()
+    local ok, err = pcall(scan)
+    if not ok then
+        errors = errors + 1
+        if err ~= lastError or errors % 60 == 1 then
+            log('scan error (' .. errors .. '): ' .. tostring(err))
+            pcall(menu.warn, menu, 'scan error: ' .. tostring(err))
+        end
+        lastError = err
+    end
+    local linked, why = pcall(menu.step, menu)
+    if not linked and not linkFailed then
+        linkFailed = true
+        log('NBS Settings link error: ' .. tostring(why))
+    end
+end)
+
+log(string.format('ready (%s): prompts %s; %s', about.version, promptsOn and 'on' or 'OFF', settingsText()))

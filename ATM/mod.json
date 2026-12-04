@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "version": "0.4.0",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "ATM",
+  "name": "ATM",
+  "type": "lua",
+  "description": "Singleplayer: a buildable ATM (WiseCore build tab, Storage section) that gives the bankers' options anywhere: deposit or withdraw Solaris (any amount, in the game's own amount box) and open your bank storage. E uses it (the bankers' own conversation), F / hold E pick its model: seven terminals (Faction, CHOAM, three Harkonnen, Smuggler, Atreides), or Urbano Montag or Velma Udec standing there. Costs 20 Aluminum Ingots and 10 Iron Ingots. Needs WiseCore (not NBS Core).",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "0.1.0" } ],
+  "loadAfter": [ "WiseCore" ]
+}

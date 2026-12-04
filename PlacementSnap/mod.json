@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "0.3.4",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "PlacementSnap",
+  "name": "Placement Snap",
+  "type": "lua",
+  "description": "Singleplayer: placeables built or moved on building tiles turn in 45-degree steps of the tiles' grid (one Alt+wheel notch per step), and a placeable aimed next to one of the same kind snaps flush beside it. The game builds and saves the snapped angle and position itself. Each snap switches on and off at once in the NBS Settings menu (F10); hold Left Shift to place freely.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

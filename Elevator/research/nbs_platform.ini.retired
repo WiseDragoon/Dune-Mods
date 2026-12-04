@@ -1,0 +1,54 @@
+; Elevator Platform: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start (listed in items.txt): restart after editing.
+;
+; SAVE SAFETY: once platforms are placed, never change [item] id, [class] name or [class] package. A world with placed
+; platforms needs NBS Core and this mod installed to load.
+;
+; Placed on the bottom floor of a shaft. Scripts/main.lua finds it by its class and builds the moving car there (an
+; Observer Floor tile snapped to the building grid); this piece's console model rides on the car, at the car's mounting
+; spot (edge middle or corner) nearest to where the piece was put. The piece itself stays where it was placed.
+
+; RETIRED in 0.4.0: kept only so worlds with these pieces still load. They do nothing now; dismantle them and
+; build the 0.4 pieces instead (callconsole.ini, car1x1.ini, car2x2.ini).
+
+[nbs]
+schema = 1
+
+[item]
+id        = Elevator_Platform
+name      = Elevator Platform (retired)
+menu      = off                         ; retired in 0.4.0: still loads (placed pieces need it), not in the build menu
+menu_set  = BasicContainer_Patent
+category  = Foundations                 ; build-menu section "Structural" (NBS Vehicle Pad: Foundations shows there)
+faction   = NBS
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Choam_SideTable_Placeable|m_BuildableIcon
+icon_file = Icons/ElevatorPlatform.png
+
+[base]
+placeable = Choam_SideTable_Placeable
+class     = /Game/Dune/Systems/Building/Pieces/Decoration/Tables/Choam/BP_Choam_SideTable_Placeable.BP_Choam_SideTable_Placeable_C
+
+[class]
+name    = BP_Elevator_Platform_C               ; NEVER change: saves with placed pieces refer to it
+package = /NBS/Buildables/BP_Elevator_Platform ; NEVER change once platforms are placed
+
+[clone]
+Elevator_Platform_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group = Elevator_Platform_BuildGroup
+Stone = 20                              ; Granite Stone
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Platform|m_BuildableGroupType.Name = Elevator_Platform_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Platform|m_StaticMesh = path:/Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+
+[part.SM_Env_Prop_Hark_SideTable]
+StaticMesh       = /Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+RelativeLocation = 0,0,1.4                ; on the floor: the piece's pivot sits 0.9-1.9 cm under the floor surface
+RelativeRotation = 0,0,0
+
+[placement]
+box     = 0,0,81 | 32,50,72 | 0
+corners = -32,-50 / -32,50 / 32,-50 / 32,50

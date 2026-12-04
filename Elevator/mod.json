@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "version": "0.13.2",
+  "author": "Dune Launcher (Linux)",
+  "game": {
+    "editions": [
+      {
+        "store": "steam",
+        "steamAppId": "1172710",
+        "supportedBuilds": [
+          "26592269"
+        ]
+      }
+    ]
+  },
+  "id": "Elevator",
+  "name": "Elevator",
+  "type": "lua",
+  "description": "Singleplayer: elevators (WiseCore build tab). An Elevator Platform (1x1, 2x2, 3x3, 3x4, 3x5 or 5x9) at the bottom of a shaft becomes a moving car that fills the shaft and stays at the floor where it stopped; Elevator Call Consoles mark, name and call each floor. Everything works through the game's own prompts and keys, plus 1-9 to pick a floor; each car can wear any of 14 of the game's floors and rooftops, and carries the vehicles parked on it. Call consoles without a car teleport between floors. Needs WiseCore (not NBS Core).",
+  "requires": [
+    {
+      "id": "wps-launcher",
+      "minVersion": "2.1.1"
+    },
+    {
+      "id": "ue4ss",
+      "minVersion": "3.0.1-1140-gf58e8f84",
+      "maxVersion": "3.0.1-1140-gf58e8f84"
+    },
+    {
+      "id": "WiseCore",
+      "minVersion": "0.2.2"
+    }
+  ],
+  "loadAfter": [
+    "WiseCore"
+  ]
+}

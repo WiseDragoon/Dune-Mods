@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "1.0.0",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "ConsoleHookDeferral",
+  "name": "Console Hook Deferral (Proton fix)",
+  "type": "native",
+  "description": "Linux/Proton workaround: holds back mods' UE4SS console-command hooks (for example NBS Core's nbs command) until UE4SS's event loop runs, so registering them during start-up no longer crashes the game with 'Ran out of memory'. Changes only UE4SS.dll in memory; writes dlls/defer.log.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

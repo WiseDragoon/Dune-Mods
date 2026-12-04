@@ -1,0 +1,1680 @@
+-- Storage Sorter: the game side (UE4SS Lua, game thread only). Finds a base's storages, reads their items through the
+-- native bridge (Scripts/native.lua) and moves stacks. Every operation here was verified live on 2026-11-28
+-- (MODDING-NOTES, "Inventories and items"):
+--   - an inventory's items: a TArray<int64> of item ids by slot (0 = empty) at m_VolumeTracker - 144, read from memory;
+--   - its checksum (+0x32c) changes with every change of its content, so items are re-read only when it changed;
+--   - an item's data: FglGetGameItemStaticDataComponent, whose output points to itself at +504 (set before the call;
+--     zero there made the game fault), count at +492; display names from the item tables;
+--   - a whole stack moves with InventoryCheatManager:InventoryMoveItem (the game's server-side move, any inventory);
+--   - a merge needs a join action, and the server allows those only in the player's own inventories (or a container
+--     in use), so a merge goes through one the player owns: target stack in, incoming stack in, join, target stack
+--     back. The P2P trading inventory (10 slots, no volume limit, unused in single-player) takes any stack; the
+--     backpack (limited volume) is the fallback;
+--   - the Trash Bin's recycling (2026-11-29): the Recycler window's own request, which recycles only from the backpack
+--     and only for a player a few metres from the Recycler (G.recycle).
+--
+-- RULE: check valid(o) before using any object from a property or a lookup: UE4SS's own methods on a null object crash
+-- the game, and pcall cannot catch that. No UObject is kept between passes (storages are found again each pass); the
+-- caches key on paths, item ids and templates. Item ids last one world: G.forgetWorld drops what was learned about the
+-- last one when another loads.
+local G = {}
+local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.' -- this file's folder
+
+local SCRIPT = '/Script/DuneSandbox.'
+-- Sorters and trash bins are WiseCore pieces (WiseCore/pieces.lua): actors of the Small Storage Container's class
+-- (shared with the game's containers and other mods' pieces) whose building type (row) is ours. Both names are
+-- written into saves: never change them once pieces are placed.
+G.SORTER_CLASS = 'BP_SpiceSiloContainer_C'
+G.SORTER_ROW = 'WC_StorageSorter'
+G.STORAGE_ROWS = { -- input and output: the storages that receive items
+    GenericContainer_Placeable = 'Chest', SpiceSilo_Placeable = 'Small Storage Container',
+    StorageContainer_Placeable = 'Storage Container', MediumStorageContainer_Placeable = 'Medium Storage Container',
+}
+G.OUTPUT_ROWS = { -- output only: emptied, never filled (their output inventory; the Recycler's only inventory, below)
+    Recycler_Placeable = 'Recycler', SmallOreRefinery_Placeable = 'Small Ore Refinery',
+    MediumOreRefinery_Placeable = 'Medium Ore Refinery', LargeOreRefinery_Placeable = 'Large Ore Refinery',
+    SmallChemicalRefinery_Placeable = 'Small Chemical Refinery', MediumChemicalRefinery_Placeable = 'Medium Chemical Refinery',
+    SpiceRefinery_Placeable = 'Spice Refinery', MediumSpiceRefinery_Placeable = 'Medium Spice Refinery',
+    LargeSpiceRefinery_Placeable = 'Large Spice Refinery',
+    -- the sorter's own storage (its base's 10 slots; its prompt has no Open): other mods can put items there (a
+    -- Radiation Shielded Latticing was found in it, live 2026-11-29), and nobody could take them out
+    WC_StorageSorter = 'Storage Sorter',
+}
+local CHECKSUM_AT = 0x32c                           -- ItemInventory: uint32, changes with every change of its content
+local TEMPLATE_AT, DATABASE_AT, TAGS_AT = 96, 112, 128 -- GameItemStaticData (reflected)
+local SIZE_AT, COUNT_AT, SELF_AT = 288, 492, 504    -- ItemSize (reflected), stack count, the wrapper's self pointer
+local STACK_AT = 64                                 -- ItemStackAndDurability wrapper: the current stats (MaxStackSize)
+local UNLIMITED = 2147483647
+local MERGE, SPLIT = 24, 25                         -- EInventoryItemAddReason::StackMerge, StackSplit
+
+local N                    -- Scripts/native.lua
+local L = {}               -- ItemInventory offsets, from reflection: items, entity
+local A = {}               -- item accessors: { lib, fn, out, ret }
+local itemCache = {}       -- item id -> { template, db, size, tags } (fixed for an id)
+local invCache = {}        -- inventory path -> { checksum, items }
+local names = {}           -- template -> display name
+local stacks = {}          -- template -> most per slot
+local itemTables           -- paths of the item data tables
+local allNames             -- every item's display name in the game (item tables), once read
+local joinOffsets          -- InventoryActionJoinItems field offsets
+local splitOffsets         -- InventoryActionSplitItem field offsets
+local recycleOffsets       -- PlaceableActionRecycleItem field offsets
+local stagingPaths = {}   -- inventory name -> path (the player's own inventories used for staging)
+-- Where merges happen, best first: { name (the end of the inventory's path), label, dedicated (nothing else puts items
+-- there, so whatever is left in it is ours and gets sorted) }.
+local STAGING = {
+    { name = 'P2pTradingInventory.P2pTradingInventory_Inner', label = 'your trading inventory', dedicated = true },
+    { name = 'BackpackInventory.BackpackInventory_Inner', label = 'your backpack', dedicated = false },
+}
+
+local function call(f)
+    local ok, v = pcall(f)
+    if ok then return v end
+    return nil
+end
+G.call = call
+
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+G.valid = valid
+
+local function find(path)
+    if path == nil then return nil end
+    local o = StaticFindObject(path)
+    if valid(o) then return o end
+    return nil
+end
+
+local function pathOf(o) return o:GetFullName():match('^%S+ (.+)$') end
+
+local function accessor(lib, fname, outName, size)
+    local l, f = find(SCRIPT .. 'Default__' .. lib), find(SCRIPT .. lib .. ':' .. fname)
+    if not (l and f) then return nil end
+    local params = N.params(f)
+    local out, ret = params and params[outName], params and params.ReturnValue
+    if not (out and ret and out.size == size) then return nil end
+    return { lib = l, fn = f, out = out.offset, ret = ret.offset }
+end
+
+-- The static data wrapper must still be { GameItemStaticData (504 bytes) @0, self pointer @504 }.
+local function staticLayoutOk(fn)
+    local ok = false
+    fn:ForEachProperty(function(p)
+        local _, wrapper = N.kind(p)
+        if wrapper and p:GetFName():ToString() == 'OutGameItemStaticDataComponent' then
+            wrapper:ForEachProperty(function(q)
+                local _, data = N.kind(q)
+                if data and q:GetOffset_Internal() == 0 and N.size(data, 'struct') == 504 then ok = true end
+            end)
+        end
+    end)
+    return ok
+end
+
+-- Sets the module up; false and a reason if this game build is not the one it knows.
+function G.init(native)
+    N = native
+    if not N.available() then return false, 'the native bridge (dlls/main.dll, version ' .. N.VERSION .. ') is not loaded' end
+    local cls = find(SCRIPT .. 'ItemInventory')
+    if not cls then return false, 'no ItemInventory class' end
+    cls:ForEachProperty(function(p)
+        local name = p:GetFName():ToString()
+        if name == 'm_VolumeTracker' then L.items = p:GetOffset_Internal() - 144 end
+        if name == 'EntityId' then L.entity = p:GetOffset_Internal() end
+    end)
+    if not (L.items and L.entity) then return false, 'the ItemInventory layout has changed' end
+    A.static = accessor('GameItemStaticDataComponent_BlueprintAcessLibrary', 'FglGetGameItemStaticDataComponent',
+        'OutGameItemStaticDataComponent', 512)
+    A.stack = accessor('ItemStackAndDurabilityComponent_BlueprintAcessLibrary', 'FglGetItemStackAndDurabilityComponent',
+        'OutItemStackAndDurabilityComponent', 80)
+    if not (A.static and A.stack and staticLayoutOk(A.static.fn)) then return false, 'an item accessor has changed' end
+    return true
+end
+
+function G.player()
+    local pc = FindFirstOf('PlayerController')
+    if not valid(pc) then return nil end
+    local pawn = call(function() return pc:K2_GetPawn() end)
+    if not valid(pawn) then return nil end
+    return pc, pawn
+end
+
+-- ---- reading -----------------------------------------------------------------------------------------------------
+local function checksumOf(inv)
+    local b = N.read(inv:GetAddress() + CHECKSUM_AT, 4)
+    return b and (string.unpack('<I4', b)) or nil
+end
+
+-- An inventory's checksum (changes with every change of its content), or nil.
+function G.checksum(inv) return checksumOf(inv) end
+
+local function entityOf(inv)
+    local b = N.read(inv:GetAddress() + L.entity, 8)
+    return b and N.u64(b, 0) or nil
+end
+
+-- The item ids by slot ({ [slot] = id }, 0 = empty) and the slot list's length, or nil if unreadable.
+local function slotIds(inv)
+    local head = N.read(inv:GetAddress() + L.items, 16)
+    if not head then return nil end
+    local a = N.array(head, 0)
+    if a.count == 0 then return {}, 0 end
+    if a.count < 0 or a.count > 4096 or a.data < 0x10000 then return nil end
+    local bytes = N.read(a.data, a.count * 8)
+    if not bytes then return nil end
+    local ids = {}
+    for i = 0, a.count - 1 do ids[i] = N.u64(bytes, i * 8) end
+    return ids, a.count
+end
+
+local function slotOf(inv, id)
+    for slot, v in pairs(slotIds(inv) or {}) do if v == id then return slot end end
+    return nil
+end
+
+-- The first empty slot of an inventory, or nil.
+local function emptySlot(inv)
+    local ids, n = slotIds(inv)
+    if not ids then return nil end
+    for i = 0, n - 1 do if ids[i] == 0 then return i end end
+    if n < (call(function() return inv.m_InitialMaxItemCount end) or 0) then return n end
+    return nil
+end
+
+local function freeSlots(inv)
+    local ids, n = slotIds(inv)
+    if not ids then return 0 end
+    local free = math.max(0, (call(function() return inv.m_InitialMaxItemCount end) or 0) - n)
+    for i = 0, n - 1 do if ids[i] == 0 then free = free + 1 end end
+    return free
+end
+
+local function tagsOf(raw, at)
+    local list = {}
+    local a = N.array(raw, at) -- FGameplayTagContainer.GameplayTags: TArray<FName>
+    if a.count <= 0 or a.count > 64 or a.data < 0x10000 then return list end
+    local bytes = N.read(a.data, a.count * 8)
+    for i = 0, (bytes and a.count or 0) - 1 do
+        local name = N.name(bytes, i * 8)
+        if name then list[#list + 1] = name end
+    end
+    return list
+end
+
+-- An item's data, or nil: { id, template, count, db, size, tags }. The count is read each time, the rest cached.
+function G.item(pawn, id)
+    local s = A.static
+    local raw = N.call(s.lib, s.fn, { WorldContextObject = N.ptr(pawn), InEntityId = N.pack(id) },
+        { { at = s.out + SELF_AT, to = s.out } })
+    if not raw or N.u8(raw, s.ret) ~= 0 then return nil end
+    local c = itemCache[id]
+    if not c then
+        c = { template = N.name(raw, s.out + TEMPLATE_AT), db = raw:sub(s.out + DATABASE_AT + 1, s.out + DATABASE_AT + 8),
+            size = N.f32(raw, s.out + SIZE_AT), tags = tagsOf(raw, s.out + TAGS_AT) }
+        if not c.template then return nil end
+        itemCache[id] = c
+    end
+    return { id = id, template = c.template, count = N.i32(raw, s.out + COUNT_AT), db = c.db, size = c.size, tags = c.tags }
+end
+
+-- A storage's items: { { slot, id, template, count } } sorted by slot, cached until its checksum changes; nil if
+-- unreadable. Callers get the cached list: copy it before changing it.
+function G.items(pawn, inv)
+    local sum = checksumOf(inv)
+    if not sum then return nil end
+    local key = pathOf(inv)
+    local c = invCache[key]
+    if c and c.checksum == sum then return c.items end
+    local ids = slotIds(inv)
+    if not ids then return nil end
+    local items = {}
+    for slot, id in pairs(ids) do
+        if id ~= 0 then
+            local it = G.item(pawn, id)
+            if not it then return nil end -- try again next pass
+            items[#items + 1] = { slot = slot, id = id, template = it.template, count = it.count }
+        end
+    end
+    table.sort(items, function(a, b) return a.slot < b.slot end)
+    invCache[key] = { checksum = sum, items = items }
+    return items
+end
+
+local function findItemTables()
+    if itemTables then return itemTables end
+    itemTables = {}
+    for _, dt in ipairs(FindAllOf('DataTable') or {}) do
+        if valid(dt) and call(function() return dt.RowStruct:GetFName():ToString() end) == 'BaseItemTableRow' then
+            itemTables[#itemTables + 1] = pathOf(dt)
+        end
+    end
+    return itemTables
+end
+
+-- Is an item table row a schematic? Its tags say so, or its description does (a hundred schematics are named like the
+-- item, "Sandbike", "Suspensor Belt", and some have no schematic tag; read live 2026-11-28).
+local function schematicRow(row)
+    local desc = call(function() return row.StaticData.ShortDesc:ToString() end) or ''
+    if desc:find('^Schematic') then return true end
+    local found = false
+    pcall(function()
+        row.StaticData.ItemTags.GameplayTags:ForEach(function(_, t)
+            if t:get().TagName:ToString():find('^Items%.Schematics') then found = true end
+        end)
+    end)
+    return found
+end
+
+-- Every item's display name in the game, from the item tables (read once, about 4000 rows): { name, ...,
+-- schematic = { [name] = true } (names only schematics have) }. Also fills the template -> name cache. The planner
+-- uses them so that a storage named after an item reads as that item even when nobody holds it (plan.lua).
+function G.itemNames()
+    if allNames then return allNames end
+    local list, seen, schematic, real = {}, {}, {}, {}
+    for _, path in ipairs(findItemTables()) do
+        local dt = find(path)
+        if dt then
+            pcall(function()
+                dt:ForEachRow(function(template, row)
+                    local name = call(function() return row.StaticData.Name:ToString() end)
+                    if name and name ~= '' then
+                        names[template] = names[template] or name
+                        if not seen[name] then seen[name] = true list[#list + 1] = name end
+                        if schematicRow(row) then schematic[name] = true else real[name] = true end
+                    end
+                end)
+            end)
+        end
+    end
+    for name in pairs(real) do schematic[name] = nil end
+    list.schematic = schematic
+    if #list > 0 then allNames = list end
+    return list
+end
+
+local function displayName(template)
+    if names[template] then return names[template] end
+    for _, path in ipairs(findItemTables()) do
+        local dt = find(path)
+        local row = dt and call(function() return dt:FindRow(template) end)
+        local name = row and call(function() return row.StaticData.Name:ToString() end)
+        if name and name ~= '' then
+            names[template] = name
+            return name
+        end
+    end
+    return '' -- not cached: looked up again next time
+end
+
+local function stackOf(pawn, template, id)
+    if stacks[template] then return stacks[template] end
+    local s = A.stack
+    local raw = N.call(s.lib, s.fn, { WorldContextObject = N.ptr(pawn), InEntityId = N.pack(id) })
+    local n = raw and N.u8(raw, s.ret) == 0 and N.i32(raw, s.out + STACK_AT) or nil
+    stacks[template] = (n and n > 0) and n or UNLIMITED
+    return stacks[template]
+end
+
+-- The planner's catalog entry for a template, from one of its items: { name, tags, stack, size }, or nil.
+function G.catalogEntry(pawn, template, id)
+    local c = itemCache[id]
+    if not c then return nil end
+    return { name = displayName(template), tags = c.tags, stack = stackOf(pawn, template, id), size = c.size }
+end
+
+-- Stack limits can change (WPS Stacks' presets): forget them now and then.
+-- The limits are read again every minute (main.lua): the game's own limit changes after loading. Right after it, the
+-- limit is the game's default; WPS Stacks raises it a few minutes later, and until then the game refuses merges past
+-- the default even onto bigger stacks made earlier (live 2026-11-29: 1341 + 35 Aluminum Ingots refused 30 s after
+-- loading, merged fine once the limit read 2147483647).
+function G.forgetStacks() stacks = {} end
+
+-- A world was loaded (main.lua, from the game's LoadMap: going back to the main menu and continuing, or travelling).
+-- The game hands out item ids again at every load (counting up from the same number), so an id remembered from the
+-- last world names another item in this one (live 2026-11-29: after the user reloaded, remembered ids made armor read
+-- as weapons and ammo as armor, and they were moved there; and the game refused every split and merge, given the old
+-- items' database ids). Forgets what was learned about the last world's items, inventories, player and stack limits
+-- (the game's defaults right after loading, WPS Stacks' later). Item names stay: they come from the item tables.
+function G.forgetWorld()
+    itemCache, invCache, stagingPaths, stacks = {}, {}, {}, {}
+end
+
+-- ---- the base ----------------------------------------------------------------------------------------------------
+-- The sorter's prompt lines (interaction classes, in order), and room for all of them before the game folds them into
+-- its wheel. Its base, the Small Storage Container, would offer Open and Manage.
+function G.setPrompts(actor, classes)
+    local comp = call(function() return actor.m_InteractionsComponent end)
+    local list = valid(comp) and call(function() return comp.m_InteractionList end)
+    if not list then return false end
+    for _, k in ipairs(classes) do if not valid(k) then return false end end
+    local same = call(function() return list:GetArrayNum() end) == #classes
+    if same then
+        for i, k in ipairs(classes) do
+            local cur = call(function() return list[i]:get() end) or call(function() return list[i] end)
+            if not (valid(cur) and cur:GetAddress() == k:GetAddress()) then same = false break end
+        end
+    end
+    if not same then
+        list:Empty()
+        for i, k in ipairs(classes) do list[i] = k end
+    end
+    if (call(function() return comp.m_MaxNumInteractionsWithoutWheel end) or 0) < #classes then
+        call(function() comp.m_MaxNumInteractionsWithoutWheel = #classes end)
+    end
+    return true
+end
+
+-- The prompt's title (several lines allowed), set only when it changed.
+function G.setHeader(actor, text)
+    local comp = call(function() return actor.m_InteractionsComponent end)
+    if not valid(comp) then return end
+    if call(function() return comp.m_InteractableDisplayName:ToString() end) ~= text then
+        call(function() comp.m_InteractableDisplayName = FText(text) end)
+    end
+end
+
+-- The name given in Manage, or '' when never renamed (the game keeps "##<row>" until then).
+function G.customName(actor)
+    local s = call(function() return actor.m_PlaceableDisplayCustomName:ToString() end) or ''
+    if s:sub(1, 2) == '##' then return '' end
+    return s
+end
+
+-- ---- looks: a character standing at the sorter ---------------------------------------------------------------------
+-- A SkeletalMeshActor we spawn at the sorter (display only: never saved, made again whenever the sorter loads), with
+-- no collision of its own (the sorter's box stays solid), playing a standing idle when its skeleton is the game's
+-- human one. The sorter's own model is hidden meanwhile. FACE turns the character to look where the container's front
+-- looks: 0, measured in game (at -90, the guess from the usual Unreal character setup, it stood 90 degrees off).
+G.IDLE = '/Game/Dune/Animations/Humans/Common/NPC/Dialog/Body/A_Human_NpcDialogue_Confident_Idle.A_Human_NpcDialogue_Confident_Idle'
+local FACE = 0
+
+local function asset(path)
+    local a = call(function() return LoadAsset(path) end)
+    if valid(a) then return a end
+    return nil
+end
+
+-- The sorter's own model (the container): shown, or hidden while a character stands there.
+function G.showContainer(actor, on)
+    local sm = call(function() return actor.SM_Base end)
+    if valid(sm) then call(function() sm:SetVisibility(on, false) end) end
+end
+
+-- A character standing at the sorter (the actor's path), or nil.
+function G.spawnLook(actor, meshPath)
+    local mesh = asset(meshPath)
+    local world = call(function() return actor:GetWorld() end)
+    local l = call(function() return actor:K2_GetActorLocation() end)
+    local r = call(function() return actor:K2_GetActorRotation() end)
+    if not (mesh and valid(world) and l and r) then return nil end
+    local a = call(function()
+        return world:SpawnActor(StaticFindObject('/Script/Engine.SkeletalMeshActor'), { X = l.X, Y = l.Y, Z = l.Z },
+            { Pitch = 0, Yaw = r.Yaw + FACE, Roll = 0 })
+    end)
+    local c = valid(a) and call(function() return a.SkeletalMeshComponent end)
+    if not valid(c) then return nil end
+    call(function() c:SetMobility(2) end)
+    call(function() a:SetActorEnableCollision(false) end)
+    local set = call(function() c:SetSkeletalMeshAsset(mesh) return true end) or call(function() c:SetSkeletalMesh(mesh, true) return true end)
+    if not set then
+        call(function() a:K2_DestroyActor() end)
+        return nil
+    end
+    local idle = asset(G.IDLE)
+    local skeleton = call(function() return mesh.Skeleton end)
+    local wanted = idle and call(function() return idle.Skeleton end)
+    if valid(skeleton) and valid(wanted) and skeleton:GetAddress() == wanted:GetAddress() then
+        call(function() c:PlayAnimation(idle, true) end)
+    end
+    return pathOf(a)
+end
+
+function G.removeLook(path)
+    local a = find(path)
+    if a then call(function() a:K2_DestroyActor() end) end
+end
+
+function G.exists(path) return find(path) ~= nil end
+
+-- A placed piece's position (x, y, z), or nil.
+function G.position(actor)
+    local l = call(function() return actor:K2_GetActorLocation() end)
+    if not l then return nil end
+    return l.X, l.Y, l.Z
+end
+
+-- The placed sorters: { { actor, totem } } (totem nil for one built outside any base: it sorts nothing). Hidden ones
+-- are left out: choosing a piece in the build menu makes a hidden copy at the world's origin (no base, no owner).
+local function rowOf(a) return call(function() return a.m_BuildingType.Name:ToString() end) end
+
+-- Whether an actor is a placed-or-previewed sorter (its class and row).
+function G.isSorter(a)
+    return valid(a) and call(function() return a:GetClass():GetFName():ToString() end) == G.SORTER_CLASS
+        and rowOf(a) == G.SORTER_ROW
+end
+
+function G.sorters()
+    local list = {}
+    for _, a in ipairs(FindAllOf(G.SORTER_CLASS) or {}) do
+        if valid(a) and rowOf(a) == G.SORTER_ROW and not call(function() return a.m_bIsHologram end)
+            and not call(function() return a.bHidden end) then
+            local totem = call(function() return a.m_TotemOwnerEntityId.m_Id end)
+            local entity = call(function() return a.EntityId.m_Id end)
+            -- a placed piece has an entity (and a totem in a base); the copies the game makes have neither (six stood at
+            -- the map's origin after the user moved the sorter, 2026-11-28)
+            if (totem and totem ~= 0) or (entity and entity ~= 0) then
+                list[#list + 1] = { actor = a, totem = (totem and totem ~= 0) and totem or nil,
+                    entity = (entity and entity ~= 0) and entity or nil }
+            end
+        end
+    end
+    return list
+end
+
+-- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume }.
+function G.storages(totem)
+    local list = {}
+    for _, a in ipairs(FindAllOf('DunePlaceableBase') or {}) do
+        if valid(a) then
+            local row = call(function() return a.m_BuildingType.Name:ToString() end)
+            local kind = row and ((G.STORAGE_ROWS[row] and 'storage') or (G.OUTPUT_ROWS[row] and 'output'))
+            if kind and not call(function() return a.m_bIsHologram end)
+                and call(function() return a.m_TotemOwnerEntityId.m_Id end) == totem then
+                local comp = call(function()
+                    if kind == 'storage' then return a.m_ContainerInventoryComponent end
+                    return a.m_OutcomeInventoryComponent
+                end)
+                if kind == 'output' and not valid(comp) then
+                    -- the Recycler has no output inventory: its one inventory (its container, 25 slots) is what it
+                    -- gives out; what it recycles comes straight from the player's inventory (the user, 2026-11-29)
+                    comp = call(function() return a.m_ContainerInventoryComponent end)
+                end
+                local inv = valid(comp) and call(function() return comp.m_Inventory end)
+                if valid(inv) then
+                    local name = call(function() return a.m_PlaceableDisplayCustomName:ToString() end) or ''
+                    -- never renamed ('##<row>'), or named just its own kind ("Medium Storage Container"): unnamed
+                    local own = (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]):lower()
+                    if name:sub(1, 2) == '##' or name:lower():match('^%s*(.-)%s*$') == own then name = '' end
+                    list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
+                        label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
+                        name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
+                        volume = call(function() return inv.m_MaxItemVolume end) or 0 }
+                end
+            end
+        end
+    end
+    table.sort(list, function(x, y) return x.id < y.id end)
+    return list
+end
+
+-- ---- messages ----------------------------------------------------------------------------------------------------
+-- Shows text on screen as a Communinet message: the game's in-world message feed, the one its storm warnings use (rows
+-- of DT_CommuninetMessages on the WeatherChannel). The row DACNotification's text is just its argument ("{0}"), so it
+-- shows any text, line breaks included (verified with the user, 2026-11-29). The service messages, toasts and HUD
+-- notifications showed nothing from Lua in single-player. True if it was sent.
+function G.showMessage(text)
+    local comm = FindFirstOf('CommuninetComponent') -- on the player's state
+    if not valid(comm) then return false end
+    return call(function()
+        comm:ClientCommuninetMessage({ Name = FName('DACNotification') }, { Name = FName('WeatherChannel') }, {}, os.time(),
+            {}, { text })
+        return true
+    end) == true
+end
+
+-- ---- moving ------------------------------------------------------------------------------------------------------
+-- One of the player's own inventories, by the end of its path (exactly: sub-inventories' names start the same way),
+-- or nil.
+local function owned(pawn, name)
+    local inv = find(stagingPaths[name])
+    if inv then return inv end
+    local mine = pawn:GetFName():ToString()
+    for _, i in ipairs(FindAllOf('ItemInventory') or {}) do
+        local full = valid(i) and i:GetFullName()
+        if full and full:find(mine, 1, true) and full:sub(-#name - 1) == '.' .. name then
+            stagingPaths[name] = pathOf(i)
+            return i
+        end
+    end
+    return nil
+end
+
+-- The staging inventory: the first of STAGING the player has. Returns the inventory and its STAGING entry.
+local function staging(pawn)
+    for _, st in ipairs(STAGING) do
+        local inv = owned(pawn, st.name)
+        if inv then return inv, st end
+    end
+    return nil
+end
+
+-- A stack left in the dedicated staging inventory (a merge whose last step failed) is sorted like an output's: the
+-- storage record to add to the base's list, or nil when it is empty (or only the backpack is available).
+function G.leftovers(pawn)
+    local inv, st = staging(pawn)
+    if not (inv and st.dedicated) then return nil end
+    local items = G.items(pawn, inv)
+    if not items or #items == 0 then return nil end
+    return { id = pathOf(inv), inv = inv, kind = 'output', row = 'staging', label = st.label, name = '',
+        slots = call(function() return inv.m_InitialMaxItemCount end) or 0, volume = 0 }
+end
+
+-- What one pass needs to move stacks: the player, their action handler, the staging inventory, and the move command's
+-- object
+-- (in a plain CheatManager inside the player controller, as its GetWorld and error messages expect; never installed
+-- or initialised, and nothing keeps them: the garbage collector frees them). nil and a reason if something is missing.
+function G.context(pc, pawn)
+    local ctx = { pc = pc, pawn = pawn, handler = FindFirstOf('PlayerActionSystemHandler') }
+    ctx.staging, ctx.stagingEntry = staging(pawn)
+    if not valid(ctx.handler) then return nil, 'no action handler' end
+    local cmClass, moverClass = find('/Script/Engine.CheatManager'), find(SCRIPT .. 'InventoryCheatManager')
+    local cm = cmClass and StaticConstructObject(cmClass, pc)
+    ctx.mover = valid(cm) and moverClass and StaticConstructObject(moverClass, cm) or nil
+    if not valid(ctx.mover) then return nil, 'the move command could not be created' end
+    return ctx
+end
+
+-- The world's InventoryVolumeMultiplier (its ServerCustomSettings: 10 on the user's world), looked up again every
+-- minute. The game's own windows let a placed storage hold its m_MaxItemVolume times it ("750" chests held 2250, live
+-- 2026-12-03), but the cheat move checks m_MaxItemVolume alone: a stack the player had put in a storage could not go
+-- back into it (0.8.0's first Storage Terminal kept 306 stacks, stuck on 1016 filters of 5080 volume, more than any
+-- "4000" container of their base).
+local volumeMult, volumeMultAt = nil, -math.huge
+local function volumeMultiplier()
+    if os.time() - volumeMultAt < 60 and volumeMult then return volumeMult end
+    local s = find(SCRIPT .. 'Default__UserServerCustomSettings')
+    local m = s and call(function() return s.InventoryVolumeMultiplier end)
+    volumeMult, volumeMultAt = (type(m) == 'number' and m > 0) and m or 1, os.time()
+    return volumeMult
+end
+
+-- A placed storage's volume: its m_MaxItemVolume, and what the game lets it hold (times the world's multiplier); nil
+-- for anything else (the player's own inventories, outputs, our pieces).
+local function volumes(inv)
+    local comp = call(function() return inv:GetOuter() end)
+    local actor = valid(comp) and call(function() return comp:GetOwner() end)
+    local row = valid(actor) and rowOf(actor)
+    if not (row and G.STORAGE_ROWS[row]) then return nil end
+    local nominal = call(function() return inv.m_MaxItemVolume end)
+    if type(nominal) ~= 'number' or nominal <= 0 then return nil end
+    return nominal, nominal * volumeMultiplier()
+end
+
+-- Moves stack id into inv (the game's own move, any inventory; -1: the game picks a free slot). Into a placed storage,
+-- with the room the game's windows give it: its limit raised to that for the move, and put back right after.
+local function move(ctx, id, inv)
+    local target = entityOf(inv)
+    if not target then return false end
+    local nominal, real = volumes(inv)
+    local raise = real and real > nominal
+    if raise then call(function() inv.m_MaxItemVolume = real end) end
+    call(function() ctx.mover:InventoryMoveItem(id, target, -1) end)
+    if raise then call(function() inv.m_MaxItemVolume = nominal end) end
+    return slotOf(inv, id) ~= nil
+end
+
+-- Whether stack it ({ id, template, count }) fits in storage s ({ inv, slots }): a free slot, and room by volume as
+-- the game's windows count it (an unknown limit: the game decides).
+function G.fits(pawn, s, it)
+    local items = G.items(pawn, s.inv) or {}
+    if #items >= (s.slots or 0) then return false end
+    local nominal, real = volumes(s.inv)
+    local cap = real or call(function() return s.inv.m_MaxItemVolume end)
+    if type(cap) ~= 'number' or cap <= 0 then return true end
+    local used = 0
+    for _, x in ipairs(items) do
+        local c = G.catalogEntry(pawn, x.template, x.id)
+        used = used + x.count * (c and c.size or 0)
+    end
+    local c = G.catalogEntry(pawn, it.template, it.id)
+    return used + it.count * (c and c.size or 0) <= cap
+end
+
+-- Joins `count` of item src onto item dst, both in inventory inv (one the player owns). True if the game did it.
+local function join(ctx, inv, src, dst, count)
+    local cls = find(SCRIPT .. 'InventoryActionJoinItems')
+    local srcSlot, dstSlot = slotOf(inv, src), slotOf(inv, dst)
+    local a, b = itemCache[src], itemCache[dst]
+    if not (cls and srcSlot and dstSlot and a and b) then return false end
+    if not joinOffsets then
+        joinOffsets = {}
+        cls:ForEachProperty(function(p) joinOffsets[p:GetFName():ToString()] = p:GetOffset_Internal() end)
+    end
+    local sum = checksumOf(inv)
+    local act = StaticConstructObject(cls, ctx.handler)
+    if not (sum and valid(act)) then return false end
+    act.m_Instigator = ctx.pc
+    act.m_SrcInventory, act.m_DstInventory = inv, inv
+    act.m_SrcItemIndex, act.m_DstItemIndex, act.m_Quantity = srcSlot, dstSlot, count
+    act.m_ItemAddReason = MERGE
+    act.m_SrcInventoryChecksum, act.m_DstInventoryChecksum = sum, sum
+    if not (N.write(act:GetAddress() + joinOffsets.m_SrcItemDatabaseId, a.db)
+        and N.write(act:GetAddress() + joinOffsets.m_DstItemDatabaseId, b.db)) then return false end
+    ctx.handler:ServerPerformAction({ m_ActionMessage = act })
+    return checksumOf(inv) ~= sum and slotOf(inv, src) == nil
+end
+
+-- Splits `count` off item id into an empty slot of inventory inv (one the player owns, like the join). The new stack's
+-- id, or nil if the game didn't do it. Verified live: research/route_test.lua split in the backpack, 2026-11-28.
+local function split(ctx, inv, id, count)
+    local cls = find(SCRIPT .. 'InventoryActionSplitItem')
+    local srcSlot, dstSlot, a = slotOf(inv, id), emptySlot(inv), itemCache[id]
+    if not (cls and srcSlot and dstSlot and a) then return nil end
+    if not splitOffsets then
+        splitOffsets = {}
+        cls:ForEachProperty(function(p) splitOffsets[p:GetFName():ToString()] = p:GetOffset_Internal() end)
+    end
+    local sum = checksumOf(inv)
+    local act = StaticConstructObject(cls, ctx.handler)
+    if not (sum and valid(act) and splitOffsets.m_ItemDatabaseId) then return nil end
+    act.m_Instigator = ctx.pc
+    act.m_SrcInventory, act.m_DstInventory = inv, inv
+    act.m_SrcIndex, act.m_DstIndex, act.m_Quantity = srcSlot, dstSlot, count
+    act.m_ItemAddReason = SPLIT
+    act.m_SrcInventoryChecksum, act.m_DstInventoryChecksum = sum, sum
+    if not N.write(act:GetAddress() + splitOffsets.m_ItemDatabaseId, a.db) then return nil end -- m_NewItemDatabaseId: 0
+    ctx.handler:ServerPerformAction({ m_ActionMessage = act })
+    if checksumOf(inv) == sum then return nil end
+    local new = (slotIds(inv) or {})[dstSlot]
+    if not new or new == 0 or new == id then return nil end
+    G.item(ctx.pawn, new) -- its data (database id), for the join
+    return new
+end
+
+-- The merge-or-move steps, over operations (so tests can run them with fakes):
+--   ops.items(inv) -> { { id, template, count } } | nil   ops.stack(template) -> most per slot
+--   ops.move(id, inv) -> ok                                 ops.join(inv, src, dst, count) -> ok
+--   ops.freeSlots(inv) -> n                                 ops.staging: an inventory the player owns, or nil
+--   ops.stagingLabel: how to name it in messages ('your trading inventory')
+-- Moves the whole stack `id` (`count` of `template`) into `to`: onto its own stack of the item when it has one with
+-- room, else into a free slot. Returns ok and how ('merged', or 'moved' and why not merged). A failure leaves every
+-- stack where it was, except a failed last step, which leaves the merged stack in the staging inventory.
+-- mergeOnly: the stack is in `to` already (two stacks of one item in one storage): merged, or nothing is done.
+function G.mergeOrMove(ops, id, template, count, to, mergeOnly)
+    local onto
+    for _, it in ipairs(ops.items(to) or {}) do
+        if it.template == template and it.id ~= id and it.count + count <= ops.stack(template) then
+            onto = it
+            break
+        end
+    end
+    if not onto then
+        if mergeOnly then return false, 'not merged (no stack to merge onto)' end
+        return ops.move(id, to), 'moved'
+    end
+    local bp = ops.staging
+    if not (bp and ops.freeSlots(bp) >= 2) then
+        if mergeOnly then return false, 'not merged (no two free slots to merge in)' end
+        return ops.move(id, to), 'moved (no two free slots to merge in)'
+    end
+    if not ops.move(onto.id, bp) then return ops.move(id, to), 'moved (could not merge)' end
+    if not ops.move(id, bp) then
+        ops.move(onto.id, to)
+        return ops.move(id, to), 'moved (could not merge)'
+    end
+    if not ops.join(bp, id, onto.id, count) then
+        local back = ops.move(onto.id, to)
+        return back and ops.move(id, to), 'moved (the game refused the merge)'
+    end
+    if not ops.move(onto.id, to) then return false, 'merged, but the stack stayed in ' .. (ops.stagingLabel or 'staging') end
+    return true, 'merged'
+end
+
+-- The partial-move steps: `count` of stack `id` into `to` (the user, 2026-11-28: fill a storage to the brim before
+-- the rest goes elsewhere). The player may split only in an inventory of their own, so: the stack into staging,
+-- `count` split off there, the rest back to `from` (false: the stack is in staging already, and stays), then the
+-- part onto `to`'s own stack of the item (joined in staging, as G.mergeOrMove does) or into a free slot. ops as for
+-- G.mergeOrMove, plus ops.split(inv, id, count) -> the new stack's id | nil. Returns ok and how. On a failure, what
+-- is left in staging is sorted next round (G.leftovers).
+function G.splitMove(ops, id, template, count, from, to)
+    local st, label = ops.staging, ops.stagingLabel or 'staging'
+    if not st then return false, 'not split: no inventory of yours to split in' end
+    if ops.freeSlots(st) < (from and 2 or 1) then return false, 'not split: no free slots in ' .. label end
+    if from and not ops.move(id, st) then return false, 'not split: the stack could not be taken' end
+    local part = ops.split(st, id, count)
+    if from and not ops.move(id, from) then return false, 'the rest of the stack stayed in ' .. label end
+    if not part then return false, 'not split: the game refused' end
+    local onto
+    for _, it in ipairs(ops.items(to) or {}) do
+        if it.template == template and it.count + count <= ops.stack(template) then onto = it break end
+    end
+    if onto and ops.freeSlots(st) >= 1 and ops.move(onto.id, st) then
+        if ops.join(st, part, onto.id, count) then
+            if ops.move(onto.id, to) then return true, 'split and merged' end
+            return false, 'split and merged, but the stack stayed in ' .. label
+        end
+        if not ops.move(onto.id, to) then return false, 'split, but the target\'s stack stayed in ' .. label end
+    end
+    if ops.move(part, to) then return true, onto and 'split and moved (not merged)' or 'split and moved' end
+    return false, 'split, but the part stayed in ' .. label
+end
+
+-- The game's own operations, as G.mergeOrMove, G.splitMove and G.bring take them.
+local function opsFor(ctx)
+    return {
+        items = function(inv) return G.items(ctx.pawn, inv) end,
+        stack = function(t) return stacks[t] or UNLIMITED end,
+        move = function(i, inv) return move(ctx, i, inv) end,
+        join = function(inv, src, dst, n) return join(ctx, inv, src, dst, n) end,
+        split = function(inv, i, n) return split(ctx, inv, i, n) end,
+        freeSlots = freeSlots,
+        staging = ctx.staging,
+        stagingLabel = ctx.stagingEntry and ctx.stagingEntry.label,
+    }
+end
+G.opsFor = opsFor
+
+-- G.mergeOrMove (the whole stack; mergeOnly: onto another stack in `to`, where it is) or G.splitMove (part of it:
+-- `from` is where the stack is) with the game's own operations.
+function G.moveStack(ctx, id, template, count, to, from, mergeOnly)
+    local ops = opsFor(ctx)
+    if mergeOnly then
+        local ok, how = G.mergeOrMove(ops, id, template, count, to, true)
+        return ok and how == 'merged', how
+    end
+    if not from then return G.mergeOrMove(ops, id, template, count, to) end
+    local inStaging = ctx.staging and from:GetAddress() == ctx.staging:GetAddress()
+    return G.splitMove(ops, id, template, count, (not inStaging) and from, to)
+end
+
+-- ---- bringing a stack from another base (building with every base's storage: Scripts/supply.lua) -----------------
+-- How many of the item an inventory holds.
+local function heldIn(ops, inv, template)
+    local n = 0
+    for _, it in ipairs(ops.items(inv) or {}) do if it.template == template then n = n + it.count end end
+    return n
+end
+
+-- Every stack in the staging inventory goes where the player can see it: the source stack's rest (srcId) home (where
+-- it came from, `from`, else another storage of its base, `homes`), else into this base; any other stack into this
+-- base (dests, in order), else the backpack (fallback), else into the source base. Only for the dedicated staging
+-- inventory (the trading inventory: whatever is in it is ours). Returns how many stacks are still there (a Storage
+-- Sorter sorts them, as G.leftovers).
+function G.rescue(ops, srcId, from, dests, fallback, homes)
+    local st = ops.staging
+    if not st then return 0 end
+    local left = 0
+    local list = {}
+    for i, it in ipairs(ops.items(st) or {}) do list[i] = it end -- a copy: the moves below change the cached list
+    for _, it in ipairs(list) do
+        local rest = srcId and it.id == srcId
+        local order = {}
+        local function home()
+            if from then order[#order + 1] = from end
+            for _, h in ipairs(homes or {}) do order[#order + 1] = h end
+        end
+        if rest then home() end
+        for _, d in ipairs(dests or {}) do order[#order + 1] = d end
+        if fallback then order[#order + 1] = fallback end
+        if not rest then home() end
+        local done = false
+        for _, inv in ipairs(order) do
+            if ops.move(it.id, inv) then done = true break end
+        end
+        if not done then left = left + 1 end
+    end
+    return left
+end
+
+-- Puts stack id (count of template, in the staging inventory) into storage d: onto d's own stack of the item when it
+-- has room (joined in staging, as the sorter merges), else into a free slot. True, or false and the stack carrying the
+-- amount now with its count (the joined stack, when it could not go back into d).
+local function place(ops, id, template, count, d)
+    local st = ops.staging
+    local onto
+    for _, it in ipairs(ops.items(d) or {}) do
+        if it.template == template and it.id ~= id and it.count + count <= ops.stack(template) then
+            onto = it
+            break
+        end
+    end
+    if onto and ops.freeSlots(st) >= 1 and ops.move(onto.id, st) then
+        if ops.join(st, id, onto.id, count) then
+            if ops.move(onto.id, d) then return true end
+            return false, onto.id, onto.count + count -- joined, but no room for it in d: carried on to the next
+        end
+        ops.move(onto.id, d) -- not joined: d's own stack back (if refused, G.rescue puts it back in this base)
+    end
+    if ops.move(id, d) then return true end
+    return false, id, count
+end
+
+-- Brings n of stack src = { id, template, count } from storage `from` (another base's) into this base: onto the item's
+-- stack in the first of dests that takes it (else a free slot there), else into the backpack (fallback). The stack
+-- goes through the staging inventory (the player's trading inventory), where a part is split off and the rest goes
+-- home at once: where it was, else another storage of its base (homes). A storage can hold more than the game lets
+-- back in (live 2026-12-03: a Medium Storage Container with 18001 Silicone and 2713 Duraluminum, 4242 volume of its
+-- 4000, took nothing back once the Silicone was out; the user's sorter put it in another one), and the game's real
+-- limits aren't readable (chests here hold 2170 in a "750" storage), so each place is tried in turn, and whatever a
+-- refused step leaves in staging is put away (G.rescue). ops as for G.mergeOrMove.
+-- Returns { got (how many arrived in this base: dests and the backpack, counted before and after, whatever the steps
+-- did), to (where the part went; nil when G.rescue put it away), stuck (stacks left in staging), why (when nothing
+-- arrived) }. Brought means: some arrived and nothing is stuck.
+function G.bring(ops, src, n, from, dests, fallback, homes)
+    local st = ops.staging
+    if not st then return { got = 0, stuck = 0, why = 'no inventory of yours to split and merge in' } end
+    local here = {}
+    for _, d in ipairs(dests or {}) do here[#here + 1] = d end
+    if fallback then here[#here + 1] = fallback end
+    local function arrived()
+        local total = 0
+        for _, inv in ipairs(here) do total = total + heldIn(ops, inv, src.template) end
+        return total
+    end
+    local stuck = G.rescue(ops, nil, nil, dests, fallback) -- left there before (a step refused last time): into this base
+    if ops.freeSlots(st) < 3 then
+        return { got = 0, stuck = stuck, why = 'no room in ' .. (ops.stagingLabel or 'staging') .. ' to split and merge' }
+    end
+    local before = arrived()
+    if not ops.move(src.id, st) then return { got = 0, stuck = stuck, why = 'the stack could not be taken' } end
+    local id, count, split = src.id, n, n < src.count
+    local restInStaging = split
+    if split then -- the part is split off in staging; the rest goes home at once (as the sorter's partial moves do)
+        id = ops.split(st, src.id, n)
+        if not id then
+            return { got = 0, stuck = G.rescue(ops, src.id, from, dests, fallback, homes),
+                why = 'the game refused to split it' }
+        end
+        for _, inv in ipairs({ from, table.unpack(homes or {}) }) do
+            if ops.move(src.id, inv) then
+                restInStaging = false
+                break
+            end
+        end
+    end
+    local part, placed = id, nil
+    for _, d in ipairs(dests or {}) do
+        local ok, now, nowCount = place(ops, id, src.template, count, d)
+        if ok then
+            placed = d
+            break
+        end
+        id, count = now, nowCount
+    end
+    if not placed and fallback and ops.move(id, fallback) then placed = fallback end
+    if restInStaging and not placed and id == part then
+        ops.join(st, part, src.id, n) -- it fits nowhere: back onto the rest of its stack (refused: G.rescue)
+    end
+    local left = G.rescue(ops, src.id, from, dests, fallback, homes) -- the rest home, anything else into this base
+    local got = math.max(0, arrived() - before)
+    return { got = got, to = placed, stuck = left, why = got == 0 and 'no room in this base or your backpack' or nil }
+end
+
+-- ---- collision: a box the size of the model ------------------------------------------------------------------------
+-- The bin's canister has no collision traces hit (its "complex as simple" setting has nothing behind it): live
+-- 2026-11-29, the construction tool aimed through the bin at what stood behind it, and line traces through it hit only
+-- its interaction area (the sorter's container, by the same test, is hit). So each placed bin gets a box the size of
+-- the canister, with the model's collision profile (PlaceableStructure: solid, and what the construction tool aims at),
+-- as the Elevator does for its consoles, on the piece's root. Added components are not saved: main.lua adds the box
+-- again after every load (it looks every second).
+G.BIN_BOX = { at = { X = 0, Y = 0, Z = 69.8 }, extent = { X = 36, Y = 36, Z = 69.7 } } -- the canister
+local IDENTITY = { Translation = { X = 0, Y = 0, Z = 0 }, Rotation = { X = 0, Y = 0, Z = 0, W = 1 },
+    Scale3D = { X = 1, Y = 1, Z = 1 } }
+local NO_TURN = { Pitch = 0, Yaw = 0, Roll = 0 }
+
+-- Gives a placed piece its collision box (box = G.BIN_BOX) unless it has one. True when one was added.
+function G.fitCollision(actor, box)
+    local cls = find('/Script/Engine.BoxComponent')
+    local root = call(function() return actor:K2_GetRootComponent() end)
+    local model = call(function() return actor.SM_Base end)
+    if not (cls and valid(root) and valid(model)) then return false end
+    for _, e in ipairs(call(function() return actor:K2_GetComponentsByClass(cls) end) or {}) do
+        local c = call(function() return e:get() end) or e
+        local x = valid(c) and call(function() return c:GetUnscaledBoxExtent() end)
+        if x and math.abs(x.X - box.extent.X) < 0.5 and math.abs(x.Y - box.extent.Y) < 0.5
+            and math.abs(x.Z - box.extent.Z) < 0.5 then
+            return false
+        end
+    end
+    local c = call(function() return actor:AddComponentByClass(cls, true, IDENTITY, false) end)
+    if not valid(c) then return false end
+    call(function() c:K2_AttachToComponent(root, NAME_None, 0, 0, 0, false) end)
+    call(function() c:K2_SetRelativeLocationAndRotation(box.at, NO_TURN, false, {}, false) end)
+    call(function() c:SetBoxExtent(box.extent, true) end)
+    local profile = call(function() return model:GetCollisionProfileName() end)
+    call(function() c:SetCollisionProfileName(profile or FName('PlaceableStructure'), true) end)
+    return true
+end
+
+-- ---- trash bins (Scripts/bin.lua has the rules) ------------------------------------------------------------------
+G.BIN_CLASS = 'BP_SpiceSiloContainer_C' -- as sorters: the Small Storage Container's class, our row
+G.BIN_ROW = 'WC_TrashBin'
+G.BIN_NAME = 'Trash Bin'
+
+-- An inventory's free volume and its maximum (InventoryVolumeTracker: max @56, used @60, floats), or nil.
+function G.freeVolume(inv)
+    local t = call(function() return inv.m_VolumeTracker end)
+    if not valid(t) then return nil end
+    local b = N.read(t:GetAddress() + 56, 8)
+    if not b then return nil end
+    local max, used = string.unpack('<ff', b)
+    if not (max > 0 and max < 1e7 and used >= 0 and used <= max * 2) then return nil end -- not a tracker: unknown
+    return max - used, max
+end
+
+-- A placed trash bin: { key (its inventory's path), path (the actor's), actor, inv, totem (nil outside a base), open (its
+-- window is in use: m_PlayersInteracting, 0 -> 1 when the player opened a storage and back when they closed it, live
+-- 2026-11-29), label }, or nil. Hidden copies (no entity, no base) are left out, as for sorters.
+local function binRecord(a)
+    if not valid(a) or call(function() return a.m_bIsHologram end) or call(function() return a.bHidden end) then return nil end
+    if rowOf(a) ~= G.BIN_ROW then return nil end
+    local totem = call(function() return a.m_TotemOwnerEntityId.m_Id end)
+    local entity = call(function() return a.EntityId.m_Id end)
+    local comp = call(function() return a.m_ContainerInventoryComponent end)
+    local inv = valid(comp) and call(function() return comp.m_Inventory end)
+    if not (((totem and totem ~= 0) or (entity and entity ~= 0)) and valid(inv)) then return nil end
+    local name = G.customName(a)
+    return { key = pathOf(inv), path = pathOf(a), actor = a, inv = inv, totem = (totem and totem ~= 0) and totem or nil,
+        open = (call(function() return a.m_PlayersInteracting end) or 0) > 0, label = name ~= '' and name or G.BIN_NAME }
+end
+
+function G.bins()
+    local list = {}
+    for _, a in ipairs(FindAllOf(G.BIN_CLASS) or {}) do list[#list + 1] = binRecord(a) end
+    return list
+end
+
+-- One bin again by its actor's path (a hash lookup: cheap enough for every bin tick), or nil if it is gone.
+function G.binAt(path) return binRecord(find(path)) end
+
+-- A placed Recycler: { key = path, path, actor, totem, x, y, z, on (switched on), out (its output), free (free output
+-- slots), freeVolume, duration (seconds it works on a request) }, or nil. The build menu's hidden copy (no base) is left
+-- out.
+local function recyclerRecord(a)
+    if not valid(a) or call(function() return a.m_bIsHologram end) or call(function() return a.bHidden end) then return nil end
+    local totem = call(function() return a.m_TotemOwnerEntityId.m_Id end)
+    local comp = call(function() return a.m_ContainerInventoryComponent end)
+    local out = valid(comp) and call(function() return comp.m_Inventory end)
+    local x, y, z = G.position(a)
+    if not (totem and totem ~= 0 and valid(out) and x) then return nil end
+    local path = pathOf(a)
+    return { key = path, path = path, actor = a, totem = totem, x = x, y = y, z = z,
+        on = call(function() return a:IsPlaceableOn() end) == true, out = out, free = freeSlots(out),
+        freeVolume = G.freeVolume(out), duration = call(function() return a.m_RecyclingDurationInSec end) or 5 }
+end
+
+function G.recyclers()
+    local list = {}
+    for _, a in ipairs(FindAllOf('Recycler') or {}) do list[#list + 1] = recyclerRecord(a) end
+    return list
+end
+
+function G.recyclerAt(path) return recyclerRecord(find(path)) end
+
+-- The player's backpack (its main grid), or nil.
+function G.backpack(pawn) return owned(pawn, 'BackpackInventory.BackpackInventory_Inner') end
+
+-- Whether item id is in inventory inv; the inventory's free slots.
+function G.holds(inv, id) return slotOf(inv, id) ~= nil end
+G.freeSlots = freeSlots
+
+-- Moves a whole stack into inv with the game's server-side move (it picks a free slot). True if it is there.
+function G.move(ctx, id, inv) return move(ctx, id, inv) end
+
+-- Asks a Recycler to recycle `count` of item id, which must be in the player's backpack: the request the Recycler
+-- window sends ("Recycle Stack"), PlaceableActionRecycleItem (m_Placeable, m_ItemDatabaseId, m_Quantity), sent like
+-- the join and split actions. Verified live 2026-11-29: the game recycles only from the backpack (not from the trading
+-- inventory, not from a storage), and only for a player within a few metres of the Recycler (from 4.3 and 7.1 m; never
+-- from 12 m or more, also with the player's and the Recycler's interaction distances raised for the request). It
+-- doesn't answer: the stack is gone from the backpack once recycled. True if the request was sent.
+function G.recycle(ctx, recycler, id, count)
+    local cls = find(SCRIPT .. 'PlaceableActionRecycleItem')
+    if not itemCache[id] then G.item(ctx.pawn, id) end
+    local it = itemCache[id]
+    if not (cls and it and valid(recycler)) then return false end
+    if not recycleOffsets then
+        recycleOffsets = {}
+        cls:ForEachProperty(function(p) recycleOffsets[p:GetFName():ToString()] = p:GetOffset_Internal() end)
+    end
+    if not recycleOffsets.m_ItemDatabaseId then return false end
+    local act = StaticConstructObject(cls, ctx.handler)
+    if not valid(act) then return false end
+    act.m_Instigator = ctx.pc
+    act.m_Placeable = recycler
+    act.m_Quantity = count
+    if not N.write(act:GetAddress() + recycleOffsets.m_ItemDatabaseId, it.db) then return false end
+    ctx.handler:ServerPerformAction({ m_ActionMessage = act })
+    return true
+end
+
+-- ---- vehicles (Scripts/vehicles.lua has the rules) -----------------------------------------------------------------
+-- Every vehicle with a cargo component: a pawn whose m_VehicleInventoryComponent is a real component (on other pawns
+-- the field doesn't exist and reads as a placeholder that is not valid: check valid(), live 2026-12-02). Each:
+-- { key (its entity id: a vehicle keeps it when the game unloads and remakes it), path, class, x, y, z, seated
+-- (someone in a seat), attached (a Cargo Container hanging from a Carrier Ornithopter) }.
+function G.vehicles()
+    local list = {}
+    for _, p in ipairs(FindAllOf('Pawn') or {}) do
+        local comp = valid(p) and call(function() return p.m_VehicleInventoryComponent end)
+        if comp and valid(comp) and call(function() return p.bHidden end) ~= true then
+            local id = call(function() return p.EntityId.m_Id end)
+            local l = call(function() return p:K2_GetActorLocation() end)
+            if id and id ~= 0 and l then
+                local seated = call(function() return p:GetSeatedCharacters() end)
+                local parent = call(function() return p:GetAttachParentActor() end)
+                list[#list + 1] = { key = tostring(id), path = pathOf(p), x = l.X, y = l.Y, z = l.Z,
+                    class = call(function() return p:GetClass():GetFName():ToString() end) or '?',
+                    seated = seated ~= nil and #seated > 0, attached = parent ~= nil and valid(parent) }
+            end
+        end
+    end
+    return list
+end
+
+-- A base's area: its totem's base-area boxes, one per claimed plot (53.8 m squares, 230 m tall on the user's base:
+-- twice the totem's GetLandClaimRadius, 2690 cm; the game's OnBaseAreaOverlap), as vehicles.inside takes them. The
+-- totem is the placeable whose entity id is the base's; its smaller boxes (none seen) are not areas.
+local AREA_MIN_CM = 1000 -- half size: a box this big or bigger is a plot
+local totemPaths = {}
+function G.baseArea(totem)
+    local t = find(totemPaths[totem])
+    if not t then
+        for _, a in ipairs(FindAllOf('DunePlaceableBase') or {}) do
+            if valid(a) and call(function() return a.EntityId.m_Id end) == totem then
+                t, totemPaths[totem] = a, pathOf(a)
+                break
+            end
+        end
+    end
+    local boxes = {}
+    local boxClass = find('/Script/Engine.BoxComponent')
+    if not (t and boxClass) then return boxes end
+    for _, e in ipairs(call(function() return t:K2_GetComponentsByClass(boxClass) end) or {}) do
+        local c = call(function() return e:get() end)
+        if valid(c) then
+            local ext = call(function() return c.BoxExtent end)
+            local sc = call(function() return c:K2_GetComponentScale() end)
+            local l = call(function() return c:K2_GetComponentLocation() end)
+            local yaw = call(function() return c:K2_GetComponentRotation().Yaw end)
+            local ex = ext and sc and ext.X * sc.X
+            if ex and l and yaw and ex >= AREA_MIN_CM then
+                boxes[#boxes + 1] = { x = l.X, y = l.Y, z = l.Z, yaw = yaw, ex = ex, ey = ext.Y * sc.Y, ez = ext.Z * sc.Z }
+            end
+        end
+    end
+    return boxes
+end
+
+-- A parked vehicle's cargo as a storage record for the plan: an output (emptied, never filled), or nil if the vehicle
+-- is gone, someone sat in it, it is carried, or it has no cargo inventory. Only the cargo: rockets are an inventory of
+-- their own (m_AmmoInventories), never touched.
+function G.vehicleCargo(path, label)
+    local a = find(path)
+    if not a then return nil end
+    local seated = call(function() return a:GetSeatedCharacters() end)
+    local parent = call(function() return a:GetAttachParentActor() end)
+    if (seated ~= nil and #seated > 0) or (parent ~= nil and valid(parent)) then return nil end
+    local comp = call(function() return a.m_VehicleInventoryComponent end)
+    local inv = comp and valid(comp) and call(function() return comp.m_Inventory end)
+    if not (inv and valid(inv)) then return nil end
+    return { id = pathOf(inv), inv = inv, kind = 'output', row = 'vehicle', label = label, name = '',
+        slots = call(function() return inv.m_InitialMaxItemCount end) or 0, volume = 0 }
+end
+
+-- ---- building with every base's storage (Scripts/supply.lua has the rules) -----------------------------------------
+-- Read live 2026-12-03 at the user's second base, 2.7 km from the first: every base's storages and items read from
+-- anywhere (53 storages, 292 stacks, none unreadable), so their stacks can be brought with the same moves as sorting.
+local BUILD_TABLES = { -- a selected piece's row: structures, then placeables
+    '/Game/Dune/Systems/Building/Data/CDT_BuildingData.CDT_BuildingData',
+    '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData',
+}
+local GROUP_TABLE = '/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData'
+-- The world's settings (its SOLO/ServerCustomSettings.ini): BuildingCostMultiplier read 0.2 live, as the file says.
+local SETTINGS = SCRIPT .. 'Default__UserServerCustomSettings'
+local PERMISSIONS = SCRIPT .. 'Default__BaseManagementPermissionUtils'
+
+-- Tables and class defaults, which the engine never frees: found once. A miss (not loaded yet) costs tens of ms, so it
+-- is looked for again at most every 10 s.
+local permanent, missed = {}, {}
+local function fixed(path)
+    local o = permanent[path]
+    if o then return o end
+    if missed[path] and os.clock() - missed[path] < 10 then return nil end
+    o = find(path)
+    if o then permanent[path] = o else missed[path] = os.clock() end
+    return o
+end
+
+-- The piece the player has picked to build, and where the game takes its materials from: { pc, pawn, row, mode
+-- (BuildingSystemBrushHandler.m_BuildingMode: 0 structures, 1 placeables), totem (the base's console entity id),
+-- inventories (what the game counts: its resources handler's subscription, which follows the build component's
+-- m_ConnectedTotem: the backpack, hotbar, equipment, the console's own inventory and the base's chests, live
+-- 2026-12-03), handler }; nil while no piece is out, or its preview isn't inside a base the player builds from
+-- (outside a claim the game counts the backpack only, and so does this: nothing is brought there).
+function G.buildTarget()
+    local pc, pawn = G.player()
+    if not pawn then return nil end
+    local bc = call(function() return pawn.m_DuneBuildSystemComponent end)
+    if not valid(bc) then return nil end
+    local bh = call(function() return bc.m_BrushHandler end)
+    local brush = valid(bh) and call(function() return bh.m_BuildableBrush end)
+    if not valid(brush) then return nil end
+    local row = call(function() return brush.m_BuildableType.Name:ToString() end)
+    if not row or row == '' or row == 'None' then return nil end
+    local totem = call(function() return bc.m_ConnectedTotem end)
+    local id = valid(totem) and call(function() return totem.EntityId.m_Id end)
+    if not (id and id ~= 0) then return nil end
+    local rh = call(function() return bc.m_AvailableResourcesHandler end)
+    local sub = valid(rh) and call(function() return rh.m_SubscribedResourcesTotem end)
+    if not (valid(sub) and sub:GetAddress() == totem:GetAddress()) then return nil end -- the game hasn't caught up yet
+    local list = {}
+    call(function()
+        rh.m_SubscribedResourcesInventories:ForEach(function(_, e)
+            local inv = e:get()
+            if valid(inv) then list[#list + 1] = inv end
+        end)
+    end)
+    if #list == 0 then return nil end
+    return { pc = pc, pawn = pawn, row = row, mode = call(function() return bh.m_BuildingMode end), totem = id,
+        inventories = list, handler = rh }
+end
+
+-- A piece's name and its build table cost ({ template = amount }: its build group's, at its tier), cached by row (the
+-- tables don't change while playing); nil when the row is unknown. The world's multiplier is G.costMultiplier.
+local pieceCache = {}
+function G.piece(row)
+    local p = pieceCache[row]
+    if p ~= nil then return p or nil end
+    local r, tables = nil, 0
+    for _, path in ipairs(BUILD_TABLES) do
+        local dt = fixed(path)
+        if dt then
+            tables = tables + 1
+            r = call(function() return dt:FindRow(row) end)
+            if r then break end
+        end
+    end
+    local groups = fixed(GROUP_TABLE)
+    if not r then
+        if tables == #BUILD_TABLES then pieceCache[row] = false end -- unknown for good; else tried again later
+        return nil
+    end
+    if not groups then return nil end
+    p = { name = call(function() return r.m_DisplayName:ToString() end) or row, base = {} }
+    local group = call(function() return r.m_BuildableGroupType.Name:ToString() end)
+    local tier = call(function() return r.m_BuildableTier.Name:ToString() end)
+    local g = group and call(function() return groups:FindRow(group) end)
+    if g and tier then
+        pcall(function()
+            g.m_BuildableTierData:ForEach(function(k, v)
+                if k:get().Name:ToString() == tier then
+                    v:get().m_PlacementCosts:ForEach(function(ik, iv) p.base[ik:get().Name:ToString()] = iv:get() end)
+                end
+            end)
+        end)
+    end
+    pieceCache[row] = p
+    return p
+end
+
+-- The world's BuildingCostMultiplier (1 when unreadable).
+function G.costMultiplier()
+    local s = fixed(SETTINGS)
+    local m = s and call(function() return s.BuildingCostMultiplier end)
+    return type(m) == 'number' and m > 0 and m or 1
+end
+
+-- What the game counts for building, by item: { template = amount }, from G.buildTarget's inventories. An inventory
+-- that can't be read this time counts as empty (at worst a little more is brought).
+function G.counts(pawn, inventories)
+    local have = {}
+    for _, inv in ipairs(inventories) do
+        for _, it in ipairs(G.items(pawn, inv) or {}) do have[it.template] = (have[it.template] or 0) + it.count end
+    end
+    return have
+end
+
+-- An item's display name (the item tables'), or its template when unknown.
+function G.itemName(template)
+    local n = displayName(template)
+    return n ~= '' and n or template
+end
+
+-- This base's storages the game builds from (its chests and storage containers among the counted inventories), with
+-- their items: where brought stacks go.
+function G.buildStorages(pawn, totem, inventories)
+    local counted = {}
+    for _, inv in ipairs(inventories) do counted[inv:GetAddress()] = true end
+    local list = {}
+    for _, s in ipairs(G.storages(totem)) do
+        if s.kind == 'storage' and counted[s.inv:GetAddress()] then
+            s.items = G.items(pawn, s.inv)
+            if s.items then list[#list + 1] = s end
+        end
+    end
+    return list
+end
+
+-- The player's other bases, those whose land they may use: { { totem, name (the console's, '' if never renamed),
+-- distance (m from the player), storages (chests and storage containers with their items; never outputs or trash
+-- bins) } }.
+function G.otherBases(pawn, here)
+    local perm = fixed(PERMISSIONS)
+    local px, py = G.position(pawn)
+    local list = {}
+    if not (perm and px) then return list end
+    for _, t in ipairs(FindAllOf('DunePlaceableTotem') or {}) do
+        if valid(t) and not call(function() return t.m_bIsHologram end) then
+            local id = call(function() return t.EntityId.m_Id end)
+            if id and id ~= 0 and id ~= here
+                and call(function() return perm:IsActorAllowedToAccessLandclaimImmediate(t, pawn) end) == true then
+                local x, y = G.position(t)
+                local stores = {}
+                for _, s in ipairs(G.storages(id)) do
+                    if s.kind == 'storage' then
+                        s.items = G.items(pawn, s.inv)
+                        if s.items then stores[#stores + 1] = s end
+                    end
+                end
+                local name = call(function() return t.m_PlaceableDisplayCustomName:ToString() end) or ''
+                if name:sub(1, 2) == '##' then name = '' end
+                list[#list + 1] = { totem = id, name = name, storages = stores,
+                    distance = x and math.sqrt((x - px) ^ 2 + (y - py) ^ 2) / 100 or 0 }
+            end
+        end
+    end
+    return list
+end
+
+-- Asks the build menu for fresh amounts (the "Required Materials" counts), after bringing.
+function G.refreshBuildCounts(target)
+    call(function() target.handler:UpdateAvailableBuildingResources() end)
+end
+
+-- ---- crafting with every base's storage (Scripts/supply.lua) ---------------------------------------------------------
+-- Read live 2026-12-03 at the user's new Advanced Survival Fabricator: a station's window is a CraftingPanel
+-- (W_FabricatorPanel_C) with m_CraftingComponent (the station's ItemCraftingActorComponent) and m_RequiredResourcesPanel,
+-- whose m_Title is what is crafted ("Healkit Mk6") and whose m_Slots in use (m_FilledContainer shown) read
+-- m_NameText "Plant Fiber" / m_ValueText "10 (0)": the game's own need and count. The recipe comes from the game's
+-- CraftingPanel:OnRecipeSelected (main.lua hooks it): DT_ItemsCraftingRecipes row, Recipe.IngredientsPerQuality[quality]
+-- (no water there: the base's water pays it), times the world's CraftingCost (0.5: 20 Plant Fiber shown as 10, 5
+-- Micro-sandwich Fabric as 3).
+local RECIPES = '/Game/Dune/Systems/Crafting/DT_ItemsCraftingRecipes.DT_ItemsCraftingRecipes'
+
+local function textOf(w)
+    if not valid(w) then return nil end
+    return call(function() return w:GetText():ToString() end)
+end
+
+-- "1,081 (2)" -> 1081, 2 (any digit grouping); "105" -> 105, nil.
+function G.needHave(value)
+    if type(value) ~= 'string' then return nil end
+    local a, b = value:match('^(.-)%((.-)%)')
+    local need = tonumber(((a or value):gsub('%D', '')))
+    local have = b and tonumber((b:gsub('%D', ''))) or nil
+    return need, have
+end
+
+-- The crafting window open at a station of a base: { pc, pawn, totem (the station's base), title (what it crafts),
+-- shown = { [ingredient's display name] = { need, have } } }, or nil (no window; personal crafting, which has no
+-- station; a station outside any base).
+function G.craftWindow()
+    local panel
+    for _, p in ipairs(FindAllOf('CraftingPanel') or {}) do
+        if valid(p) and call(function() return p:IsVisible() end) == true then
+            panel = p
+            break
+        end
+    end
+    if not panel then return nil end
+    local comp = call(function() return panel.m_CraftingComponent end)
+    local station = valid(comp) and call(function() return comp:GetOwner() end)
+    local totem = valid(station) and call(function() return station.m_TotemOwnerEntityId.m_Id end)
+    if not (totem and totem ~= 0) then return nil end
+    local rr = call(function() return panel.m_RequiredResourcesPanel end)
+    if not valid(rr) then return nil end
+    local shown = {}
+    call(function()
+        rr.m_Slots:ForEach(function(_, e)
+            local s = e:get()
+            local filled = valid(s) and call(function() return s.m_FilledContainer end)
+            if valid(filled) and call(function() return filled:IsVisible() end) == true then
+                local name = textOf(call(function() return s.m_NameText end))
+                local need, have = G.needHave(textOf(call(function() return s.m_ValueText end)))
+                if name and need then shown[name] = { need = need, have = have or 0 } end
+            end
+        end)
+    end)
+    local pc, pawn = G.player()
+    if not pawn then return nil end
+    return { pc = pc, pawn = pawn, totem = totem, title = G.craftTitle(textOf(call(function() return rr.m_Title end))),
+        shown = shown, water = shown['Water'], comp = comp }
+end
+
+-- The crafted item's name in a window's title: a recipe making several adds their number ("Melange Spiced Liquor
+-- [x5]", live 2026-12-03; 0.8.0's first build compared the whole title and brought nothing for those).
+function G.craftTitle(text)
+    return ((text or ''):gsub('%s*%[x%d+%]%s*$', ''))
+end
+
+-- A recipe at a quality: { outcome (its item's template), base = { template = the table's amount for one craft } },
+-- or nil. Cached (the table doesn't change while playing).
+local recipeCache = {}
+function G.recipe(id, quality)
+    local key = tostring(id) .. '#' .. tostring(quality)
+    if recipeCache[key] ~= nil then return recipeCache[key] or nil end
+    local dt = fixed(RECIPES)
+    if not dt then return nil end
+    local row = call(function() return dt:FindRow(id) end)
+    if not row then
+        recipeCache[key] = false
+        return nil
+    end
+    local r = { base = {} }
+    call(function() row.Recipe.Outcome:ForEach(function(k) r.outcome = r.outcome or k:get().Name:ToString() end) end)
+    call(function()
+        row.Recipe.IngredientsPerQuality:ForEach(function(i, e)
+            if i - 1 == quality then -- grades 0-5 at Lua indices 1-6 (MODDING-NOTES "SpiceVendor's augment grades")
+                e:get().Ingredients:ForEach(function(k, v) r.base[k:get().Name:ToString()] = v:get().Amount end)
+            end
+        end)
+    end)
+    recipeCache[key] = r
+    return r
+end
+
+-- The crafting window's counts (Scripts/craftcache.lua): the player's AvailableCraftingResourcesPlayerCacheSubsystem
+-- holds them in a native map at +128 (found live 2026-12-03). The mod writes there what all the player's bases hold
+-- for the shown recipe; the window's buttons follow (Craft Amount and Max enabled, live). The class's size must be the
+-- one the layout was found in, else nothing is read or written (the window then shows the game's own counts).
+local CraftCache = dofile(DIR .. '/craftcache.lua')
+local CRAFT_CACHE = 'AvailableCraftingResourcesPlayerCacheSubsystem'
+
+local subsystem -- { obj, at }: kept while the object is valid (looked up again in a new world); checked every frame
+local function cacheAt()
+    if subsystem and valid(subsystem.obj) then return subsystem.at end
+    subsystem = nil
+    local sub = FindFirstOf(CRAFT_CACHE)
+    if not valid(sub) then return nil, 'no crafting cache' end
+    local size = call(function() return N.size(sub:GetClass(), 'struct') end)
+    if size ~= CraftCache.SUBSYSTEM_SIZE then return nil, 'the crafting cache is not as known (size ' .. tostring(size) .. ')' end
+    subsystem = { obj = sub, at = sub:GetAddress() + CraftCache.MAP_AT }
+    return subsystem.at
+end
+
+local cacheMem = { read = function(a, n) return N.read(a, n) end, write = function(a, b) return N.write(a, b) end }
+-- The game's allocator, when the native bridge has it (StorageSorter 0.8's DLL; DevBridge gets it from there): the
+-- window's map then grows to hold an ingredient this base has none of.
+if type(NativeRealloc) == 'function' then
+    cacheMem.realloc = function(address, size)
+        local ok, r = pcall(NativeRealloc, address, size)
+        return ok and r or nil
+    end
+end
+local function cacheName(ci, number)
+    local ok, text = pcall(NativeName, ci, number)
+    return ok and text or nil
+end
+-- An item template's FName as 8 bytes (comparison index, number: FName keeps "X_12" as "X" with number 13), checked
+-- by decoding it back; nil if the name isn't known.
+local keys = {}
+local function cacheKey(template)
+    if keys[template] ~= nil then return keys[template] or nil end
+    local base, digits = template:match('^(.-)_(%d+)$')
+    local number = 0
+    if base and base ~= '' and (digits == '0' or not digits:find('^0')) then number = tonumber(digits) + 1 else base = template end
+    local ci = call(function() return FName(base):GetComparisonIndex() end)
+    local k = (type(ci) == 'number' and ci > 0 and cacheName(ci, number) == template) and string.pack('<I4I4', ci, number) or false
+    keys[template] = k
+    return k or nil
+end
+
+-- What the window counts now, { [template] = count }, or nil and why.
+function G.craftCacheCounts()
+    local at, why = cacheAt()
+    if not at then return nil, why end
+    return CraftCache.read(cacheMem, cacheName, at)
+end
+
+-- Whether the window's counts are still counts (every frame while a crafting window is open: a few byte comparisons,
+-- no names looked up). nil when not readable.
+local lastWant, lastKeys, lastNonzero
+function G.craftCountsMatch(counts)
+    local at = cacheAt()
+    if not at then return nil end
+    if counts ~= lastWant then
+        local k, nz = {}, 0
+        for t, c in pairs(counts) do
+            local key = cacheKey(t)
+            if key then
+                k[key] = c
+                if c ~= 0 then nz = nz + 1 end
+            end
+        end
+        lastWant, lastKeys, lastNonzero = counts, k, nz
+    end
+    return CraftCache.check(cacheMem, at, lastKeys, lastNonzero)
+end
+
+-- Makes the window count counts[template] for each; returns how many were written and the items it found no place for,
+-- or nil and why.
+function G.setCraftCounts(counts)
+    local at, why = cacheAt()
+    if not at then return nil, why end
+    return CraftCache.apply(cacheMem, cacheName, cacheKey, at, counts)
+end
+
+local function openPanel()
+    for _, p in ipairs(FindAllOf('CraftingPanel') or {}) do
+        if valid(p) and call(function() return p:IsVisible() end) == true then return p end
+    end
+end
+
+-- Makes the open window re-read its counts: CraftingPanel:UpdateRequiredResourcesSection(true), which redraws the
+-- ingredients, the Craft, Craft Amount and Max buttons and the "Insufficient resources" warning from the counts and
+-- changes no selection (live 2026-12-03: a count set to 0 and back disabled and enabled all three).
+function G.redrawCrafting()
+    local panel = openPanel()
+    if not panel then return false end
+    return call(function()
+        panel:UpdateRequiredResourcesSection(true)
+        return true
+    end) == true
+end
+
+-- Every ingredient of the open station's recipes ({ [template] = true }; their first grade, as the list judges them),
+-- from the panel's m_RecipeGuiDataClientCache (43 recipes at the user's Advanced Survival Fabricator). Kept per station.
+local stationSets = {}
+function G.stationIngredients()
+    local panel = openPanel()
+    if not panel then return nil end
+    local comp = call(function() return panel.m_CraftingComponent end)
+    local key = valid(comp) and pathOf(comp) or nil
+    if key and stationSets[key] then return stationSets[key] end
+    local set = {}
+    call(function()
+        panel.m_RecipeGuiDataClientCache:ForEach(function(k)
+            local r = G.recipe(k:get().Name:ToString(), 0)
+            if r and r.base then
+                local real = true
+                for _, n in pairs(r.base) do if n >= 9999 then real = false end end -- a placeholder grade
+                if real then for t in pairs(r.base) do set[t] = true end end
+            end
+        end)
+    end)
+    if key and next(set) then stationSets[key] = set end
+    return set
+end
+
+-- Whether the open window's Craft button is enabled (the game's judgement with the counts set: off for a recipe it
+-- blocks for another reason too, such as a unique schematic's charges, live 2026-12-03). nil without a window.
+function G.craftAllowed()
+    local panel = openPanel()
+    local b = panel and call(function() return panel.m_ItemCraftOneButton end)
+    if not valid(b) then return nil end
+    return call(function() return b:GetIsEnabled() end)
+end
+
+-- Whether the craft amount box is open (the game's amount setter dialog, over a crafting window).
+function G.craftAmountDialogOpen()
+    if not openPanel() then return false end
+    for _, w in ipairs(FindAllOf('W_MetaDialogAmountSetterContent_C') or {}) do
+        if valid(w) and call(function() return w:IsVisible() end) == true then return true end
+    end
+    return false
+end
+
+-- Whether a station is idle (ItemCraftingActorComponent.m_CachedCraftingProcessState 0: read 0 when nothing was being
+-- crafted, live 2026-12-03): comp, else the open window's. nil when neither is there.
+function G.stationIdle(comp)
+    if not valid(comp) then
+        local panel = openPanel()
+        comp = panel and call(function() return panel.m_CraftingComponent end)
+    end
+    if not valid(comp) then return nil end
+    return call(function() return comp.m_CachedCraftingProcessState end) == 0
+end
+
+-- The recipe a window shows, from the window itself: among its station's recipes (the panel's
+-- m_RecipeGuiDataClientCache, keyed by recipe id: 43 at the user's Advanced Survival Fabricator), the one whose item's
+-- name is the title. For when no selection was seen (clicking the recipe already selected sends no event, live
+-- 2026-12-03). { recipe, quality = 0 }, or nil. Cached by title per station.
+local byTitle = {}
+function G.recipeByTitle(title)
+    local panel = openPanel()
+    if not (panel and title and title ~= '') then return nil end
+    local comp = call(function() return panel.m_CraftingComponent end)
+    local station = valid(comp) and pathOf(comp) or '?'
+    local key = station .. '|' .. title
+    if byTitle[key] ~= nil then return byTitle[key] or nil end
+    local found
+    call(function()
+        panel.m_RecipeGuiDataClientCache:ForEach(function(k)
+            if found then return end
+            local id = k:get().Name:ToString()
+            local r = G.recipe(id, 0)
+            if r and r.outcome and displayName(r.outcome) == title then found = { recipe = id, quality = 0 } end
+        end)
+    end)
+    byTitle[key] = found or false
+    return found
+end
+
+-- The world's CraftingCost multiplier (1 when unreadable).
+function G.craftingMultiplier()
+    local s = fixed(SETTINGS)
+    local m = s and call(function() return s.CraftingCost end)
+    return type(m) == 'number' and m > 0 and m or 1
+end
+
+-- A base's storages (chests and storage containers) with their items.
+function G.baseStorages(pawn, totem)
+    local list = {}
+    for _, s in ipairs(G.storages(totem)) do
+        if s.kind == 'storage' then
+            s.items = G.items(pawn, s.inv)
+            if s.items then list[#list + 1] = s end
+        end
+    end
+    return list
+end
+
+-- ---- the Storage Terminal (Scripts/terminal.lua has the rules) ---------------------------------------------------------
+G.TERMINAL_ROW = 'WC_StorageTerminal' -- written into saves: never change it once terminals are placed
+
+-- An inventory's entity id as hex (it lasts across loads: the key of a storage in terminal.txt), or nil.
+function G.inventoryKey(inv)
+    local e = valid(inv) and entityOf(inv)
+    return e and string.format('%x', e) or nil
+end
+
+-- An item's database id as hex (it lasts across loads, unlike its entity id), or nil.
+function G.itemDb(pawn, id)
+    if not itemCache[id] then G.item(pawn, id) end
+    local c = itemCache[id]
+    return c and c.db and N.hex(c.db) or nil
+end
+
+-- The placed terminals: { key (its inventory's entity id), path, actor, inv, base (its console's entity id), open
+-- (its window in use: m_PlayersInteracting), slots }. The build preview's copies (hologram, hidden, no entity) are
+-- left out, as for sorters and bins.
+function G.terminals()
+    local list = {}
+    for _, a in ipairs(FindAllOf(G.SORTER_CLASS) or {}) do
+        if valid(a) and rowOf(a) == G.TERMINAL_ROW and not call(function() return a.m_bIsHologram end)
+            and not call(function() return a.bHidden end) then
+            local totem = call(function() return a.m_TotemOwnerEntityId.m_Id end)
+            local entity = call(function() return a.EntityId.m_Id end)
+            local comp = call(function() return a.m_ContainerInventoryComponent end)
+            local inv = valid(comp) and call(function() return comp.m_Inventory end)
+            local key = valid(inv) and G.inventoryKey(inv)
+            if key and ((totem and totem ~= 0) or (entity and entity ~= 0)) then
+                local name = G.customName(a)
+                list[#list + 1] = { key = key, path = pathOf(a), actor = a, inv = inv, base = totem,
+                    label = name ~= '' and name or 'Storage Terminal',
+                    open = (call(function() return a.m_PlayersInteracting end) or 0) > 0,
+                    slots = call(function() return inv.m_InitialMaxItemCount end) or 0 }
+            end
+        end
+    end
+    return list
+end
+
+-- The bases the player may use (their land: the game's own check): { { id (console entity id), actor } }.
+local function myBases(pawn)
+    local perm = fixed(PERMISSIONS)
+    local list = {}
+    if not perm then return list end
+    for _, t in ipairs(FindAllOf('DunePlaceableTotem') or {}) do
+        if valid(t) and not call(function() return t.m_bIsHologram end) then
+            local id = call(function() return t.EntityId.m_Id end)
+            if id and id ~= 0 and call(function() return perm:IsActorAllowedToAccessLandclaimImmediate(t, pawn) end) == true then
+                list[#list + 1] = { id = id, actor = t }
+            end
+        end
+    end
+    return list
+end
+
+-- Every storage (chests and storage containers) of every base the player may use, with its items: { key (its
+-- inventory's entity id), base, inv, label, slots, items, ... (as G.storages) }.
+function G.everyStorage(pawn)
+    local list = {}
+    for _, b in ipairs(myBases(pawn)) do
+        for _, s in ipairs(G.storages(b.id)) do
+            if s.kind == 'storage' then
+                s.items, s.key, s.base = G.items(pawn, s.inv), G.inventoryKey(s.inv), b.id
+                if s.items and s.key then list[#list + 1] = s end
+            end
+        end
+    end
+    return list
+end
+
+-- Totals by item of a list of storages ({ inv, items }).
+local function totalsOf(storages)
+    local t = {}
+    for _, s in ipairs(storages) do
+        for _, it in ipairs(s.items or {}) do t[it.template] = (t[it.template] or 0) + it.count end
+    end
+    return t
+end
+G.totalsOf = totalsOf
+
+-- What the player's other bases hold, by item ({ [template] = count }), and their storages (G.otherBases).
+function G.otherTotals(pawn, here)
+    local all = {}
+    local bases = G.otherBases(pawn, here)
+    for _, b in ipairs(bases) do
+        for _, s in ipairs(b.storages) do all[#all + 1] = s end
+    end
+    return totalsOf(all), bases
+end
+
+-- What crafting at a station of base `totem` counts, by item: the player's backpack and the base's storages (as the
+-- game: 34 Melange Spiced Liquor in the backpack counted, 130 Healkits on the hotbar not, live 2026-12-03).
+function G.craftCounts(pawn, totem)
+    local have = {}
+    local function add(items)
+        for _, it in ipairs(items or {}) do have[it.template] = (have[it.template] or 0) + it.count end
+    end
+    local bp = G.backpack(pawn)
+    if bp then add(G.items(pawn, bp)) end
+    for _, s0 in ipairs(G.baseStorages(pawn, totem)) do add(s0.items) end
+    return have
+end
+
+return G

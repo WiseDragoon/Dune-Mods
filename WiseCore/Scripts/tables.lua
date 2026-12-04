@@ -1,0 +1,269 @@
+-- WiseCore: puts pieces into the game's build tables (research: CORE-PLAN.md, MODDING-NOTES "The build tables").
+--   * the piece: a copy of its base's row in CDT_PlaceableData, made by the engine (WC_AddRow), then edited here
+--   * its cost: a copy of the base's build group (CDT_BuildableGroupData) as <row>_Group, its tier's cost replaced
+--   * the menu: the group listed in its section (DT_DuneBuildableUiSubcategory), the piece in the WiseCore tab
+--     (a DT_BuildableUiCategory row copied from Placeables), its row named in its unlock set
+--   * icons: PNGs imported as textures, kept alive (WC_Root) and written into the rows (WC_SetSoftObject: never
+--     assign objects to soft fields from Lua, that crashed the game)
+--   * other tables the game reads by a piece's row name (a piece's `tables`): a copy of a game row there, the table
+--     kept alive (WC_Root), else a world load drops the row (0.2.3, below)
+-- Rows are only ever added (existing rows stay where they are) and an existing row is edited again, not copied twice.
+local T = {}
+
+T.PATHS = {
+    placeables = '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData',
+    groups = '/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData',
+    tabs = '/Game/Dune/Systems/Building/Data/DT_BuildableUiCategory.DT_BuildableUiCategory',
+    sections = '/Game/Dune/Systems/Building/Data/DT_DuneBuildableUiSubcategory.DT_DuneBuildableUiSubcategory',
+    unlocks = '/Game/Dune/Systems/Building/Data/DT_BuildableUnlockableSetsData.DT_BuildableUnlockableSetsData',
+}
+T.TAB_SOURCE = 'Placeables' -- the tab row our tab is copied from
+
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+local function call(f) local ok, v = pcall(f) if ok then return v end end
+local function key(text) return FName(text, EFindName.FNAME_Add):GetComparisonIndex() end
+local function vec(v) return { X = v[1], Y = v[2], Z = v[3] } end
+
+-- The five tables, found by listing data tables (no lookup that can miss: a miss costs 35 ms). Returns them once
+-- they are all loaded and the placeables table has its rows, else nil and what is missing.
+function T.find()
+    local byPath, found = {}, {}
+    for name, path in pairs(T.PATHS) do byPath[path] = name end
+    for _, t in ipairs(FindAllOf('DataTable') or {}) do
+        if valid(t) then
+            local full = t:GetFullName() or ''
+            local name = byPath[full:match('^%S+ (.+)$') or '']
+            if name then found[name] = t end
+        end
+    end
+    local missing = {}
+    for name in pairs(T.PATHS) do if not found[name] then missing[#missing + 1] = name end end
+    if #missing > 0 then table.sort(missing) return nil, 'waiting for ' .. table.concat(missing, ', ') end
+    if (WC_RowCount(found.placeables:GetAddress()) or 0) < 100 then return nil, 'waiting for the placeable rows' end
+    return found
+end
+
+-- A field's offset in a row struct (walking its parents), from reflection.
+local offsets = {}
+function T.offset(rowStruct, field)
+    local cacheKey = tostring(rowStruct:GetAddress()) .. field
+    if offsets[cacheKey] then return offsets[cacheKey] end
+    local s = rowStruct
+    while valid(s) do
+        local at
+        s:ForEachProperty(function(p) if p:GetFName():ToString() == field then at = p:GetOffset_Internal() end end)
+        if at then offsets[cacheKey] = at return at end
+        local ok, super = pcall(function() return s:GetSuperStruct() end)
+        s = ok and super or nil
+    end
+    error('no field ' .. field, 0)
+end
+
+-- Copies row `source` of `tbl` as `name` (the engine's AddRow); nothing if `name` is there already.
+function T.clone(tbls, tbl, source, name)
+    local at = tbl:GetAddress()
+    if WC_FindRow(at, key(name), 0) then return 'there' end
+    local src = WC_FindRow(at, key(source), 0)
+    if not src then error('no row ' .. source .. ' to copy', 0) end
+    local ok, why = WC_AddRow(at, key(name), 0, src, tbls.tabs:GetAddress()) -- tabs: a plain table (AddRow's donor)
+    if not ok then error('copying ' .. source .. ' as ' .. name .. ': ' .. tostring(why), 0) end
+    return 'added'
+end
+
+-- Textures from PNG files, imported once, kept alive, by path.
+local textures = {}
+function T.texture(tbls, path)
+    if textures[path] then return textures[path] end
+    local f = io.open(path, 'rb')
+    if not f then error('icon not found: ' .. path, 0) end
+    f:close()
+    local krl = StaticFindObject('/Script/Engine.Default__KismetRenderingLibrary')
+    local tex = krl:ImportFileAsTexture2D(tbls.placeables, path)
+    if not valid(tex) then error('icon not readable as a PNG: ' .. path, 0) end
+    local rooted, why = WC_Root(tex:GetAddress())
+    if not rooted then error('icon could not be kept: ' .. tostring(why), 0) end
+    textures[path] = tex
+    return tex
+end
+
+-- A piece's model mesh, loaded so that build previews can draw it, and kept alive. Returns the mesh and whether it
+-- has its non-Nanite geometry (then it may go on previews).
+-- Why: the game strips a Nanite mesh's non-Nanite ("fallback") geometry when it loads it, unless the asset was
+-- cooked with Funcom's bLoadNaniteFallbackMeshGeometry (all the game's placeable models are) or the console variable
+-- below is 1 while it loads (the exe's LOD loading tests both; WiseCore/research/re). Build previews draw without
+-- Nanite (a translucent material), so a prop model loaded normally shows only its decals and lights there. The
+-- variable is set for this one load only, then put back: every mesh loaded meanwhile would keep its geometry too.
+-- A mesh something else loaded first can't be reloaded: it comes back without the geometry (logged by main.lua).
+-- `pc`: a player controller (the console command goes through it; the main menu has one).
+T.FALLBACK_CVAR = 'r.Nanite.LoadFallbackMeshGeometryInCookedBuilds'
+local models = {}
+function T.modelMesh(path, pc)
+    if models[path] then return models[path].mesh, models[path].geometry end
+    local existing = StaticFindObject(path)
+    if valid(existing) then
+        WC_Root(existing:GetAddress())
+        models[path] = { mesh = existing, geometry = false }
+        return existing, false
+    end
+    local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
+    if not valid(ksl) or not valid(pc) then error('no console to load ' .. path .. ' with', 0) end
+    local function cvar() return tonumber(call(function() return ksl:GetConsoleVariableIntValue(T.FALLBACK_CVAR) end)) end
+    local before = cvar() or 0
+    pcall(function() ksl:ExecuteConsoleCommand(pc, T.FALLBACK_CVAR .. ' 1', pc) end)
+    local geometry = cvar() == 1
+    local ok, mesh = pcall(function() local a = LoadAsset(path) return a end) -- LoadAsset gives two values
+    pcall(function() ksl:ExecuteConsoleCommand(pc, T.FALLBACK_CVAR .. ' ' .. before, pc) end)
+    if cvar() ~= before then error(T.FALLBACK_CVAR .. ' could not be put back to ' .. before, 0) end
+    if not ok or not valid(mesh) then error('model not found: ' .. path, 0) end
+    WC_Root(mesh:GetAddress())
+    models[path] = { mesh = mesh, geometry = geometry }
+    return mesh, geometry
+end
+
+local function setSoft(tbl, rowName, field, object)
+    local row = WC_FindRow(tbl:GetAddress(), key(rowName), 0)
+    local ok, why = WC_SetSoftObject(row + T.offset(tbl.RowStruct, field), object:GetAddress())
+    if not ok then error(field .. ': ' .. tostring(why), 0) end
+end
+
+-- The pieces' rows in other tables (a piece's `tables`), for T.present: path|row -> { at = the table's address (it
+-- is kept alive, so the address stays good), row }. Updated when a piece is applied again.
+local extraRows = {}
+
+-- Puts one piece in the tables. Returns its base class's short name (for looks.lua) and a summary.
+function T.apply(tbls, entry, tab)
+    local p = entry.piece
+    local placeables, groups = tbls.placeables, tbls.groups
+    local base = placeables:FindRow(p.base)
+    if not base then error('base ' .. p.base .. ' is not a game placeable', 0) end
+    local baseGroup = base.m_BuildableGroupType.Name:ToString()
+    local state = T.clone(tbls, placeables, p.base, p.row)
+    local row = placeables:FindRow(p.row)
+    row.m_DisplayName = FText(p.name)
+    row.m_BuildableFaction.Name = FName(tab)
+
+    -- its own build group: its own cost, its own place in the section
+    local group = p.row .. '_Group'
+    T.clone(tbls, groups, baseGroup, group)
+    row.m_BuildableGroupType.Name = FName(group)
+    local costText = 'cost of ' .. p.base
+    if p.cost then
+        local tier, done = row.m_BuildableTier.Name:ToString(), false
+        groups:FindRow(group).m_BuildableTierData:ForEach(function(k, v)
+            if k:get().Name:ToString() == tier then
+                local costs = v:get().m_PlacementCosts
+                costs:Empty()
+                local items = {}
+                for item in pairs(p.cost) do items[#items + 1] = item end
+                table.sort(items)
+                for _, item in ipairs(items) do costs:Add({ Name = FName(item) }, p.cost[item]) end
+                done = true
+            end
+        end)
+        if not done then error('the base\'s build group has no ' .. tier .. ' cost', 0) end
+        local parts = {}
+        for item, n in pairs(p.cost) do parts[#parts + 1] = n .. ' ' .. item end
+        table.sort(parts)
+        costText = table.concat(parts, ', ')
+    end
+    local section = tbls.sections:FindRow(p.section)
+    if not section then error('no build-menu section ' .. p.section, 0) end
+    local listed = false
+    section.m_Buildables:ForEach(function(_, e) if e:get().Name:ToString() == group then listed = true end end)
+    if not listed then section.m_Buildables[#section.m_Buildables + 1] = { Name = FName(group) } end
+
+    if p.unlock then
+        local set = tbls.unlocks:FindRow(p.unlock)
+        if not set then error('no unlock set ' .. p.unlock, 0) end
+        local there = false
+        set.m_Buildables:ForEach(function(e) if e:get().Name:ToString() == p.row then there = true end end)
+        if not there then set.m_Buildables:Add({ Name = FName(p.row) }) end
+    end
+
+    for field, value in pairs(p.values or {}) do row[field] = value end
+    if p.placement then
+        local boxes = row.m_PlaceableBoxesData
+        if p.placement.box then
+            boxes.m_PlacementCheckBox.m_LocalOffset = vec(p.placement.box.offset)
+            boxes.m_PlacementCheckBox.m_Extent = vec(p.placement.box.extent)
+        end
+        if p.placement.corners then
+            -- the probes' size from the base's first corner (reading past an array's end would grow it: check first)
+            local extent = { X = 5, Y = 5, Z = 15 }
+            if #boxes.m_Corners > 0 then
+                local e = boxes.m_Corners[1].m_Extent
+                extent = { X = e.X, Y = e.Y, Z = e.Z }
+            end
+            boxes.m_Corners:Empty()
+            for i, c in ipairs(p.placement.corners) do
+                boxes.m_Corners[i] = { m_LocalOffset = { X = c[1], Y = c[2], Z = 0 }, m_Extent = extent,
+                    m_LocalRotation = { X = 0, Y = 0, Z = 0, W = 1 } }
+            end
+        end
+    end
+    if p.icon then setSoft(placeables, p.row, 'm_BuildableIcon', T.texture(tbls, entry.dir .. '/' .. p.icon)) end
+    if p.iconFrom then
+        local other = placeables:FindRow(p.iconFrom)
+        if not other then error('iconFrom: no placeable row ' .. p.iconFrom, 0) end
+        local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
+        local path = ksl:Conv_SoftObjectReferenceToString(other.m_BuildableIcon):ToString()
+        if path == '' then error('iconFrom: ' .. p.iconFrom .. ' has no icon', 0) end
+        local tex = call(function() local a = LoadAsset(path) return a end) -- a game texture: a top-level asset
+        if not valid(tex) then error('iconFrom: icon not found: ' .. path, 0) end
+        WC_Root(tex:GetAddress())
+        setSoft(placeables, p.row, 'm_BuildableIcon', tex)
+    end
+    for _, t in ipairs(p.tables or {}) do
+        local tbl = StaticFindObject(t.path)
+        if not valid(tbl) then tbl = call(function() local a = LoadAsset(t.path) return a end) end
+        if not valid(tbl) then error('table not found: ' .. t.path, 0) end
+        local state2 = T.clone(tbls, tbl, t.from, p.row)
+        local extra = tbl:FindRow(p.row)
+        if not extra then error('no ' .. p.row .. ' row in ' .. t.path .. ' after copying', 0) end
+        for field, value in pairs(t.values or {}) do extra[field] = value end
+        -- Kept alive: nothing holds such a table at the main menu (the game's pieces look it up by path as they
+        -- start), so a world load's garbage collection freed it and the game loaded it again from its package, without
+        -- our row. Before 0.2.3 the Blood Tank's DT_PlaceableBlood_Settings row was gone at every world load (21
+        -- "requested row 'WC_BloodTank' not in DataTable" warnings each time, on builds 26983797 and 27097626).
+        local kept, why = WC_Root(tbl:GetAddress())
+        if not kept then error(t.path .. ' could not be kept: ' .. tostring(why), 0) end
+        extraRows[t.path .. '|' .. p.row] = { at = tbl:GetAddress(), row = p.row }
+        costText = costText .. '; ' .. t.path:match('%.([%w_]+)$') .. ' row ' .. state2
+    end
+    -- The row's own model (m_StaticMesh) is left as the base's: the piece's model is changed on each placed piece
+    -- (looks.lua), and the engine's decal layer follows the mesh actually shown, not the row.
+
+    local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
+    local classPath = ksl:Conv_SoftClassReferenceToString(row.m_Placeable):ToString()
+    return classPath:match('%.([^.]+)$'), string.format('%s "%s" (%s, from %s): %s, %s, %s', p.row, p.name, state,
+        p.base, p.section, p.unlock and ('unlocked with ' .. p.unlock) or 'no unlock', costText), classPath
+end
+
+-- The WiseCore tab: a copy of the Placeables tab, with our title, icon and the sections our pieces use.
+function T.applyTab(tbls, tab, title, sections, iconPath)
+    local state = T.clone(tbls, tbls.tabs, T.TAB_SOURCE, tab)
+    local row = tbls.tabs:FindRow(tab)
+    row.m_DisplayName = FText(title)
+    row.m_Subcategories:Empty()
+    for i, s in ipairs(sections) do row.m_Subcategories[i] = { Name = FName(s) } end
+    if iconPath then setSoft(tbls.tabs, tab, 'm_FactionIcon', T.texture(tbls, iconPath)) end
+    return string.format('tab %s "%s" (%s): %s', tab, title, state, table.concat(sections, ', '))
+end
+
+-- True while every piece's row is still in the placeables table, and in the other tables it was added to (a rebuilt
+-- or reloaded table would have lost them).
+function T.present(tbls, rows)
+    for _, r in ipairs(rows) do
+        if not WC_FindRow(tbls.placeables:GetAddress(), key(r), 0) then return false end
+    end
+    for _, e in pairs(extraRows) do
+        if not WC_FindRow(e.at, key(e.row), 0) then return false end
+    end
+    return true
+end
+
+return T

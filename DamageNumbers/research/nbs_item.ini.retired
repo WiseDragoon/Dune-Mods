@@ -1,0 +1,57 @@
+; Training Dummy: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start: close the game before editing, restart after.
+;
+; SAVE SAFETY: once dummies are placed, never change [item] id, [class] name or [class] package (the save refers to
+; them). A world with placed dummies needs NBS Core and this mod installed to load. To remove the mod, dismantle every
+; dummy, save, then remove it.
+;
+; The piece is the dummy's model and its place. Scripts/dummies.lua puts the body that takes the hits inside each placed
+; one (a hidden soldier with no AI that never dies or moves), and attaches the model to it.
+; Built on the CHOAM side table: a plain decoration with no prompts, whose model part hangs under a separate root, so
+; the model can ride on the body while the piece (and its saved place) stays put.
+
+[nbs]
+schema = 1
+
+[item]
+id        = TrainingDummy
+name      = Training Dummy
+menu_set  = BasicContainer_Patent       ; unlocked together with the basic storage container
+category  = Decorative                  ; build-menu section "Special"
+faction   = NBS                         ; build-menu tab
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|MTX_SardaukarFightingDummy_Placeable|m_BuildableIcon
+
+[base]
+placeable = Choam_SideTable_Placeable
+class     = /Game/Dune/Systems/Building/Pieces/Decoration/Tables/Choam/BP_Choam_SideTable_Placeable.BP_Choam_SideTable_Placeable_C
+
+[class]
+name    = BP_TrainingDummy_C            ; NEVER change once dummies are placed (Scripts/dummies.lua finds them by it)
+package = /NBS/Buildables/BP_TrainingDummy ; NEVER change once dummies are placed
+
+; Its own build group, so it is listed in the Special section and the cost below applies to it only.
+[clone]
+TrainingDummy_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = Table
+
+[cost]
+group   = TrainingDummy_BuildGroup
+Stone   = 10                            ; Granite Stone
+IronBar = 5                             ; Iron Ingot
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrainingDummy|m_BuildableGroupType.Name = TrainingDummy_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|TrainingDummy|m_StaticMesh = path:/Game/Dune/Environment/Props/Ecolabs/Common/Dummy/Meshes/SM_Env_Prop_Eco_Common_Dummy_01.SM_Env_Prop_Eco_Common_Dummy_01
+
+; The table's model replaced by the dummy: 64 x 64 x 219 cm, its pivot at its feet (z 0.06 to 219.27), one capsule
+; collider. Scripts/dummies.lua scales the body to its top, so keep it at scale 1 and on the pivot.
+[part.SM_Env_Prop_Hark_SideTable]
+StaticMesh       = /Game/Dune/Environment/Props/Ecolabs/Common/Dummy/Meshes/SM_Env_Prop_Eco_Common_Dummy_01.SM_Env_Prop_Eco_Common_Dummy_01
+RelativeLocation = 0,0,0
+RelativeRotation = 0,0,0
+RelativeScale3D  = 1,1,1
+
+; The box starts 10 cm above the floor, as the game's own do (one reaching the floor is blocked by the floor itself).
+[placement]
+box     = 0,0,115 | 33,33,105 | 0         ; the dummy, 64 x 64 x 219 cm: 10 to 220 cm
+corners = -33,-33 / -33,33 / 33,-33 / 33,33

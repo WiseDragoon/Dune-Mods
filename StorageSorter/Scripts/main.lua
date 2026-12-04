@@ -1,0 +1,764 @@
+-- Storage Sorter: a buildable (WiseCore/pieces.lua) that keeps its base's storage sorted. Every few seconds it moves the
+-- stacks in the base's outputs (refineries, recyclers, any storage named "Dump") into its chests and storage
+-- containers, by the names given to them, and gathers each item where it belongs (Scripts/plan.lua has the rules).
+-- A base is every piece with the sorter's totem; other bases are left alone.
+--
+-- Moves go through the game's own server-side code (Scripts/game.lua), merged onto the target's stack of the item when
+-- it has one. A storage is filled to the brim, so a stack may move in parts. A merge or a split passes the stacks
+-- through the player's trading inventory for a moment (one of their own, with no volume limit), because the game
+-- allows merging and splitting there without opening anything.
+--
+-- Also the Trash Bin (WiseCore/pieces.lua): what is put in one is recycled by a Recycler of its base once the bin is
+-- closed near it (Scripts/bin.lua has the rules), whether sorting is on or not.
+--
+-- Settings: mod.ini, the launcher's gear, or the NBS Settings menu (F10), which applies them at once.
+-- Cost: a pass finds the base's pieces (a few ms), re-reads only the storages whose content changed, and plans in about
+-- 30 ms (60 storages, 174 stacks, measured in game on the user's base 2026-11-28; 0.2.3 took 260 ms).
+local TAG = '[StorageSorter] '
+local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+local N = dofile(ROOT .. '/Scripts/native.lua')
+local plan = dofile(ROOT .. '/Scripts/plan.lua')
+local game = dofile(ROOT .. '/Scripts/game.lua')
+local bin = dofile(ROOT .. '/Scripts/bin.lua')
+local vehicles = dofile(ROOT .. '/Scripts/vehicles.lua')
+local supply = dofile(ROOT .. '/Scripts/supply.lua')
+local terminal = dofile(ROOT .. '/Scripts/terminal.lua')
+local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
+local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
+local looks = dofile(ROOT .. '/Scripts/looks.lua')
+local LOOKS_FILE = ROOT .. '/looks.txt'                         -- each sorter's look (the launcher keeps it on updates)
+
+local STACKS_EVERY_S = 60  -- stack limits are looked up again this often (WPS Stacks' presets change them)
+local MAX_FAILURES = 3     -- a round stops after this many refused moves (something may be wrong with all of them)
+local REFUSED_FOR_S = 300  -- a refused move is tried again after this long, or once the storage's content changes
+
+local function log(text) print(TAG .. text .. '\n') end
+
+-- ---- settings (mod.ini, edited in the launcher or the NBS Settings menu) ------------------------------------------
+local function readIni(path)
+    local values, section = {}, ''
+    local f = io.open(path, 'r')
+    if not f then return values end
+    for line in f:lines() do
+        line = line:match('^%s*(.-)%s*$')
+        local name = line:match('^%[(.-)%]$')
+        if name then
+            section = name
+        elseif line ~= '' and not line:match('^[;#]') then
+            local k, v = line:match('^(.-)%s*=%s*(.-)$')
+            if k then values[section .. '.' .. k] = v end
+        end
+    end
+    f:close()
+    return values
+end
+
+local cfg = {}
+local function loadSettings()
+    local ini = readIni(ROOT .. '/mod.ini')
+    local function flag(name, default)
+        local v = ini['StorageSorter.' .. name]
+        if v == nil then return default end
+        v = v:lower()
+        return v == 'true' or v == '1' or v == 'yes'
+    end
+    local function number(name, default, lo, hi)
+        local v = tonumber(ini['StorageSorter.' .. name])
+        return v and math.floor(math.max(lo, math.min(hi, v))) or default
+    end
+    cfg.enabled = flag('Enabled', true)
+    cfg.vehicles = flag('UnloadVehicles', true)
+    cfg.interval = number('Interval', 10, 2, 300)
+    cfg.moves = number('MovesPerRound', 20, 1, 100)
+    cfg.logMoves = flag('LogMoves', true)
+    cfg.build = flag('BuildFromAllBases', true)
+    cfg.stock = number('BuildStock', 100, 1, 1000)
+    cfg.craft = flag('CraftFromAllBases', true)
+end
+loadSettings()
+
+local function settingsText()
+    return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s', cfg.enabled and 'on' or 'off',
+        cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
+        cfg.vehicles and 'unloaded after each trip' or 'left alone',
+        cfg.build and string.format('with every base\'s storage (materials for %d pieces)', cfg.stock) or 'with this base\'s storage only',
+        cfg.craft and 'with every base\'s storage (counted in the window, brought on order)' or 'with this base\'s storage only')
+end
+
+local function manifest()
+    local f = io.open(ROOT .. '/mod.json', 'r')
+    local text = f and f:read('a') or ''
+    if f then f:close() end
+    return { version = text:match('"version"%s*:%s*"([^"]*)"') or '?', author = text:match('"author"%s*:%s*"([^"]*)"') or '' }
+end
+
+-- ---- sorting -----------------------------------------------------------------------------------------------------
+-- Where the game refused an item: [template .. '\n' .. storage id] = { sum (that storage's checksum then), at }. The
+-- item isn't planned there again until the storage's content changes or REFUSED_FOR_S passes (live 2026-11-29: one
+-- refused move, retried every round, stopped all sorting for minutes; and a merge refused right after loading, while
+-- the stack limits were the game's defaults, would work minutes later).
+local refused = {}
+
+local function standingRefusals(byId)
+    local avoid = {}
+    for k, r in pairs(refused) do
+        local template, id = k:match('^(.-)\n(.*)$')
+        if byId[id] and game.checksum(byId[id].inv) == r.sum and os.time() - r.at < REFUSED_FOR_S then
+            avoid[template] = avoid[template] or {}
+            avoid[template][id] = true
+        else
+            refused[k] = nil
+        end
+    end
+    return avoid
+end
+
+-- The storages' contents, as plan.lua takes them: the list, the catalog of their items, and the storages by id. One
+-- unreadable this time is left out.
+local function readStorages(pawn, stores)
+    local list, catalog, byId = {}, {}, {}
+    for _, s in ipairs(stores) do
+        local items = game.items(pawn, s.inv)
+        if items then
+            local copy = {}
+            for i, it in ipairs(items) do
+                copy[i] = { slot = it.slot, id = it.id, template = it.template, count = it.count }
+                if catalog[it.template] == nil then
+                    catalog[it.template] = game.catalogEntry(pawn, it.template, it.id) or false
+                end
+            end
+            list[#list + 1] = { id = s.id, kind = s.kind, name = s.name, slots = s.slots, volume = s.volume, items = copy }
+            byId[s.id] = s
+        end
+    end
+    for template, entry in pairs(catalog) do if entry == false then catalog[template] = nil end end
+    return list, catalog, byId
+end
+
+-- ---- parked vehicles (Scripts/vehicles.lua has the rules): unloaded once after each trip ----------------------------
+-- Every second the vehicles are looked at (where they stand, whether someone sits in them or a Carrier Ornithopter
+-- carries them); one due is unloaded by the next round, which starts at once: its cargo is one more output of its base.
+local S = { nextPass = 0, nextStacks = os.time() + STACKS_EVERY_S, errors = 0, lastError = nil, moved = 0,
+    due = {}, started = {} }
+local vstate = vehicles.newState()
+
+local function vehiclesSecond(now)
+    S.due = {}
+    if not cfg.vehicles then
+        vstate = vehicles.newState() -- switched on again later: whatever is parked then is settled, not unloaded
+        return
+    end
+    local areas = {}
+    for _, s in ipairs(game.sorters()) do
+        if s.totem and not areas[s.totem] then areas[s.totem] = game.baseArea(s.totem) end
+    end
+    local list = game.vehicles()
+    for _, v in ipairs(list) do
+        for totem, boxes in pairs(areas) do
+            if vehicles.inside(boxes, v.x, v.y, v.z) then v.base = totem break end
+        end
+    end
+    local due = vehicles.look(vstate, list)
+    for _, v in ipairs(list) do
+        if due[v.key] then
+            S.due[#S.due + 1] = { key = v.key, totem = due[v.key], path = v.path, label = vehicles.label(v.class),
+                x = v.x, y = v.y, z = v.z }
+            if not S.started[v.key] then
+                S.started[v.key] = true
+                S.nextPass = math.min(S.nextPass, now) -- unloaded now, not at the next round
+            end
+        end
+    end
+end
+
+-- After a round: a vehicle being unloaded is settled (not unloaded again until its next trip) once its cargo is empty,
+-- or once nothing more could move from it while the round wasn't cut short by its move limit (nowhere to go).
+local function finishVehicles(pawn, unloading, limited)
+    for _, u in ipairs(unloading) do
+        local after = game.items(pawn, u.rec.inv)
+        local n = after and #after
+        local settle = n == 0 or (n and not limited and n >= u.before)
+        if settle then
+            if n == 0 and u.before > 0 then
+                log(string.format('%s unloaded (%d stack%s)', u.d.label, u.before, u.before == 1 and '' or 's'))
+            elseif n and n > 0 then
+                log(string.format('%s: %d stack%s with nowhere to go, left in it', u.d.label, n, n == 1 and '' or 's'))
+            end
+            vehicles.unloaded(vstate, u.d.key, u.d.x, u.d.y, u.d.z)
+            S.started[u.d.key] = nil
+        end
+    end
+end
+
+local runMoves -- below: a round's moves
+
+-- Sorts one base. Returns the number of moves made and nil, or that number and the first refusal's reason.
+local function sortBase(pc, pawn, totem)
+    local stores = game.storages(totem)
+    local left = game.leftovers(pawn) -- what a failed move left in the staging inventory: sorted like an output's
+    if left then stores[#stores + 1] = left end
+    local unloading = {} -- this base's parked vehicles due: { d, rec (their cargo as an output), before (its stacks) }
+    for _, d in ipairs(S.due) do
+        local rec = d.totem == totem and game.vehicleCargo(d.path, d.label)
+        if rec then
+            stores[#stores + 1] = rec
+            unloading[#unloading + 1] = { d = d, rec = rec, before = #(game.items(pawn, rec.inv) or {}) }
+        end
+    end
+    local list, catalog, byId = readStorages(pawn, stores)
+    local moves = plan.plan(list, catalog, cfg.moves, game.itemNames(), standingRefusals(byId))
+    local done, first = 0, nil
+    if #moves > 0 then
+        done, first = runMoves(pc, pawn, moves, catalog, byId)
+    end
+    finishVehicles(pawn, unloading, #moves >= cfg.moves)
+    return done, first
+end
+
+-- Makes a round's moves. Returns the number made and nil, or that number and the first refusal's reason.
+runMoves = function(pc, pawn, moves, catalog, byId)
+    local ctx, why = game.context(pc, pawn)
+    if not ctx then return 0, why end
+    local done, failures, first = 0, 0, nil
+    for _, mv in ipairs(moves) do
+        local from, to = byId[mv.from], byId[mv.to]
+        local inPlace = mv.from == mv.to -- two stacks of one item in one storage, merged
+        local ok, how = game.moveStack(ctx, mv.id, mv.template, mv.count, to.inv, mv.partial and from.inv or nil, inPlace)
+        local name = catalog[mv.template] and catalog[mv.template].name ~= '' and catalog[mv.template].name or mv.template
+        if cfg.logMoves or not ok then
+            local where = inPlace and ('in ' .. to.label) or ('from ' .. from.label .. ' to ' .. to.label)
+            log(string.format('%s: %d %s %s', ok and how or ('FAILED, ' .. how), mv.count, name, where))
+        end
+        if ok then
+            done = done + 1
+        else
+            refused[mv.template .. '\n' .. mv.to] = { sum = game.checksum(to.inv), at = os.time() }
+            failures, first = failures + 1, first or how
+            if failures >= MAX_FAILURES then break end
+        end
+    end
+    return done, first
+end
+
+local promptOn = false
+local call = game.call
+
+-- ---- trash bins (Scripts/bin.lua): what is put in a bin is recycled once it is closed near a Recycler ------------
+-- Two loops. Every bin.TICK_MS (100 ms) the bins found last are looked at again by path (a hash lookup each): a bin
+-- just closed has its stacks recycled at once, several per tick while the game handles requests when they are sent.
+-- Every second the bins and Recyclers are searched for again (FindAllOf) and each bin's title shows its status.
+local BIN_REQUESTS_PER_TICK = 5 -- requests per tick at most: a move and a request each, kept off a single frame
+local binState = bin.newState()
+local binTick = 0
+local known = { bins = {}, recyclers = {} } -- actor paths from the last search (no object is kept between ticks)
+local warned = {}
+local function warnOnce(text)
+    if warned[text] then return end
+    warned[text] = true
+    log(text)
+end
+
+local function distance(ax, ay, az, bx, by, bz) return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2) end
+
+local function itemName(pawn, template, id)
+    local e = game.catalogEntry(pawn, template, id)
+    return e and e.name ~= '' and e.name or template
+end
+
+local function byKey(list, key)
+    for _, x in ipairs(list) do if x.key == key then return x end end
+    return nil
+end
+
+-- A bin's items, as a list of its own (game.items hands out its cache, and settle() takes recycled stacks off).
+local function itemsOf(pawn, inv)
+    local list = {}
+    for i, it in ipairs(game.items(pawn, inv) or {}) do list[i] = it end
+    return list
+end
+
+-- Each Recycler's distance from the player (r.dist), and each bin's base's nearest Recycler (b.nearest).
+local function measure(pawn, bins, recyclers)
+    local px, py, pz = game.position(pawn)
+    for _, r in ipairs(recyclers) do r.dist = px and distance(px, py, pz, r.x, r.y, r.z) or math.huge end
+    for _, b in ipairs(bins) do
+        local x, y, z = game.position(b.actor)
+        for _, r in ipairs(recyclers) do
+            if x and r.totem == b.totem then
+                local d = distance(x, y, z, r.x, r.y, r.z)
+                if not b.nearest or d < b.nearest.dist then b.nearest = { recycler = r, dist = d } end
+            end
+        end
+    end
+end
+
+-- The pending request's outcome, once known: a stack not recycled goes back into its bin. True when the next request
+-- may go now (it was recycled or refused), false to wait (no answer yet, the Recycler busy or its output full).
+local function settle(pc, pawn, bins, recyclers, now, held)
+    local p = binState.pending
+    local backpack = game.backpack(pawn)
+    if not backpack then return false end
+    local r = byKey(recyclers, p.recycler)
+    if r then r.free, r.freeVolume = game.freeSlots(r.out), game.freeVolume(r.out) end
+    local outcome = bin.check(binState, game.holds(backpack, p.id), now, binTick, r ~= nil and bin.tight(r))
+    if not outcome then return false end
+    local from = byKey(bins, p.bin)
+    local name = itemName(pawn, p.template, p.id)
+    if outcome == 'recycled' then
+        if from then
+            for i, it in ipairs(from.items) do if it.id == p.id then table.remove(from.items, i) break end end
+        end
+        if cfg.logMoves then log(string.format('recycled: %d %s from %s', p.count, name, from and from.label or game.BIN_NAME)) end
+        return true
+    end
+    held.ctx = held.ctx or game.context(pc, pawn)
+    local back = held.ctx and from and game.move(held.ctx, p.id, from.inv)
+    if outcome == 'refused' or not back then
+        log(string.format('the Recycler %s %d %s: %s', outcome == 'refused' and 'refused' or 'could not take', p.count,
+            name, back and ('back in ' .. from.label) or 'left in your backpack'))
+    end
+    if outcome == 'full' then S.nextPass = math.min(S.nextPass, now) end -- a sorter empties the output right away
+    return outcome == 'refused'
+end
+
+-- Recycles the next stacks: each into the backpack, then the Recycler's request; a request the game handled at once
+-- lets the next one go in the same tick.
+local function recycleSome(pc, pawn, bins, recyclers, now)
+    local held = {}
+    for _ = 1, BIN_REQUESTS_PER_TICK do
+        if binState.pending and not settle(pc, pawn, bins, recyclers, now, held) then return end
+        local job = bin.next(binState, bins, recyclers, now)
+        if not job then return end
+        local backpack = game.backpack(pawn)
+        if not backpack or game.freeSlots(backpack) < 1 then
+            binState.noRoom = now
+            return
+        end
+        held.ctx = held.ctx or game.context(pc, pawn)
+        if not held.ctx then return warnOnce('trash bins: the move command could not be made') end
+        if not game.move(held.ctx, job.item.id, backpack) then
+            -- no room for it (the backpack's volume), or it went elsewhere: make sure it is back in the bin
+            if not game.holds(job.bin.inv, job.item.id) then game.move(held.ctx, job.item.id, job.bin.inv) end
+            binState.noRoom = now
+            return
+        end
+        if not game.recycle(held.ctx, job.recycler.actor, job.item.id, job.item.count) then
+            game.move(held.ctx, job.item.id, job.bin.inv)
+            return warnOnce('trash bins: the recycle request could not be made (has the game changed?)')
+        end
+        bin.sent(binState, job, binTick)
+    end
+    if binState.pending then settle(pc, pawn, bins, recyclers, now, held) end
+end
+
+-- Every bin tick: the known bins again (a bin just closed is noticed here), and their stacks recycled if any wait.
+local function binsTick()
+    if #known.bins == 0 then return end
+    local now = os.time()
+    local pc, pawn = game.player()
+    if not pawn then return end
+    local bins = {}
+    for _, path in ipairs(known.bins) do
+        local b = game.binAt(path)
+        if b then
+            b.items = itemsOf(pawn, b.inv)
+            bins[#bins + 1] = b
+        end
+    end
+    bin.observe(binState, bins)
+    if not (binState.pending or bin.hasWork(binState, bins, now)) then return end
+    local recyclers = {}
+    for _, path in ipairs(known.recyclers) do recyclers[#recyclers + 1] = game.recyclerAt(path) end
+    measure(pawn, bins, recyclers)
+    recycleSome(pc, pawn, bins, recyclers, now)
+end
+
+-- Every second: the bins and Recyclers searched for again, and each bin's status in its title.
+local function binsSecond()
+    local bins = game.bins()
+    known.bins = {}
+    for _, b in ipairs(bins) do
+        known.bins[#known.bins + 1] = b.path
+        pcall(game.fitCollision, b.actor, game.BIN_BOX) -- solid, and the construction tool can aim at it
+    end
+    if #bins == 0 then
+        known.recyclers = {}
+        return
+    end
+    local recyclers = game.recyclers()
+    known.recyclers = {}
+    for _, r in ipairs(recyclers) do known.recyclers[#known.recyclers + 1] = r.path end
+    local _, pawn = game.player()
+    if not pawn then return end
+    for _, b in ipairs(bins) do b.items = itemsOf(pawn, b.inv) end
+    measure(pawn, bins, recyclers)
+    local now = os.time()
+    for _, b in ipairs(bins) do pcall(game.setHeader, b.actor, b.label .. '\n' .. bin.status(binState, b, now)) end
+end
+
+-- ---- building with every base's storage (Scripts/supply.lua: its rules and its tick) ----------------------------------
+-- Every SUPPLY_MS while the player builds inside one of their bases (a piece picked, its preview on the base's land):
+-- when that piece's materials run low there, as the game counts them (the player's inventories and the base's
+-- chests), they are brought from the player's other bases' chests and storage containers into this base's storage.
+-- The game's own "Required Materials" then shows them, and building takes them as always (the user, 2026-12-03: "it
+-- would be nice if [build from storage] worked with all the storages from all bases").
+local SUPPLY_MS = 250
+local LOANS_FILE = ROOT .. '/craftloans.txt' -- stacks lent for crafting, recorded before they move (supply.lua)
+local function saveText(path, text)
+    if text == '' then
+        os.remove(path)
+        return true
+    end
+    local tmp = path .. '.tmp'
+    local f = io.open(tmp, 'w')
+    if not f then return false end
+    f:write(text)
+    f:close()
+    os.remove(path) -- rename doesn't replace a file on Windows
+    return os.rename(tmp, path) ~= nil
+end
+local loansIo = { save = function(text) return saveText(LOANS_FILE, text) end }
+local function newSupplyState()
+    local st = supply.newState()
+    st.io = loansIo
+    local f = io.open(LOANS_FILE, 'r')
+    if f then
+        st.pending = supply.parseLoans(f:read('a'))
+        f:close()
+        if #st.pending > 0 then
+            log(string.format('crafting: %d stack(s) lent in an earlier session go home once no crafting window is open', #st.pending))
+        end
+    end
+    return st
+end
+local sup = newSupplyState()
+
+-- Crafting with every base's storage (Scripts/supply.lua): the recipe the window shows, from the game's own
+-- CraftingPanel:OnRecipeSelected; and its buttons clicked (Craft, Max, Craft Amount), hooked before the game acts, which
+-- lend the materials at once. Keys call none of these (live 2026-12-03): supply.craftTick lends ahead for them.
+do
+    local function order()
+        local ok, err = pcall(supply.order, game, cfg, sup, log, warnOnce, os.time())
+        if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
+    end
+    local hooks = {
+        { 'CraftingPanel:OnRecipeSelected', function(_, id)
+            local rec
+            pcall(function()
+                local v = id:get()
+                rec = { recipe = v.RecipeId.Name:ToString(), quality = v.QualityLevel }
+            end)
+            supply.recipeSelected(sup, rec)
+            local ok, err = pcall(supply.craftBefore, game, cfg, sup, rec) -- its counts before the game draws it
+            if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
+        end, function() -- after the game drew it: put right if anything still differs
+            local ok, err = pcall(supply.craftNow, game, cfg, sup, log, warnOnce)
+            if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
+        end },
+        { 'CraftingPanel:OnCraftButtonUsed', order },
+        { 'CraftingPanel:OnCraftOneButtonUsed', order },
+        { 'CraftingPanel:OnCraftMaxButtonUsed', order },
+        { 'CraftingPanel:OnCraftAmountButtonUsed', order },
+    }
+    local failed = {}
+    for _, h in ipairs(hooks) do
+        if not pcall(RegisterHook, '/Script/DuneSandbox.' .. h[1], h[2], h[3]) then failed[#failed + 1] = h[1] end
+    end
+    if #failed > 0 then log('crafting with every base\'s storage: could not hook ' .. table.concat(failed, ', ')) end
+end
+
+-- ---- the Storage Terminal (Scripts/terminal.lua): every base's storage in one window ---------------------------------
+-- Every TERMINAL_MS: an open terminal gathers every stack of every base into itself; closed, it sends each one back.
+-- What it gathered is recorded in terminal.txt (the mod's folder, kept by the launcher on updates) before it moves, so a
+-- crash or a reload while it is open still sends everything home.
+local TERMINAL_MS = 100
+local TERMINAL_FILE = ROOT .. '/terminal.txt'
+local tstate = terminal.newState()
+do
+    local f = io.open(TERMINAL_FILE, 'r')
+    if f then
+        local text = f:read('a')
+        f:close()
+        tstate.records, tstate.saved = terminal.parse(text), text
+        local n = 0
+        for _ in pairs(tstate.records) do n = n + 1 end
+        if n > 0 then log(string.format('Storage Terminal: %d stack(s) recorded as away from home: they go back once the terminal is seen closed', n)) end
+    end
+end
+local terminalIo = {
+    save = function(text)
+        if text == '' then
+            os.remove(TERMINAL_FILE)
+            return true
+        end
+        local tmp = TERMINAL_FILE .. '.tmp'
+        local f = io.open(tmp, 'w')
+        if not f then return false end
+        f:write(text)
+        f:close()
+        os.remove(TERMINAL_FILE) -- rename doesn't replace a file on Windows
+        return os.rename(tmp, TERMINAL_FILE) ~= nil
+    end,
+}
+
+local function pass()
+    local pc, pawn = game.player()
+    if not pawn then return end
+    local seen = {}
+    for _, sorter in ipairs(game.sorters()) do
+        if sorter.totem and not seen[sorter.totem] then
+            seen[sorter.totem] = true
+            local done, stopped = sortBase(pc, pawn, sorter.totem)
+            S.moved = S.moved + done
+            if stopped then error(stopped, 0) end
+        end
+    end
+end
+
+-- ---- start -------------------------------------------------------------------------------------------------------
+local about = manifest()
+local ready, why = game.init(N)
+-- mod.ini changed (the NBS Settings menu or Mod Settings wrote it): read it again and apply it.
+local function applySettings()
+    loadSettings()
+    S.nextPass = 0
+    log('settings applied: ' .. settingsText())
+    return true
+end
+local menu = NBS.new({
+    id = 'StorageSorter', name = 'Storage Sorter', version = about.version, author = about.author,
+    folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
+})
+-- Mod Settings (NckDotCom's menu), when installed: same file, same apply.
+pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'StorageSorter', root = ROOT, log = log,
+    onApply = applySettings }) end)
+pcall(menu.status, menu, ready and 'on' or 'error', ready and '' or why)
+
+-- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter; hold E for the next ----------
+local function readFile(path)
+    local f = io.open(path, 'r')
+    if not f then return nil end
+    local text = f:read('a')
+    f:close()
+    return text
+end
+local L = { list = looks.list(), chosen = looks.parse(readFile(LOOKS_FILE)), shown = {}, at = {} }
+
+local function keyOf(actor)
+    local x, y, z = game.position(actor)
+    return x and looks.key(x, y, z) or nil
+end
+
+local function saveLooks()
+    local f, err = io.open(LOOKS_FILE, 'w')
+    if not f then return log('could not write looks.txt: ' .. tostring(err)) end
+    f:write(looks.serialize(L.chosen))
+    f:close()
+end
+
+-- Shows each sorter's chosen look (once per change: a character is spawned, the container hidden), and removes the
+-- characters of sorters that are gone. Characters are display only, so they are made again after every load. A
+-- sorter the player moved takes its look along (looks.follow); its character is made again where it now stands.
+local function applyLooks(sorters)
+    local seen = {}
+    for _, sorter in ipairs(sorters) do
+        local key = keyOf(sorter.actor)
+        local id = sorter.entity or call(function() return sorter.actor:GetAddress() end)
+        if key and id and looks.follow(L.chosen, L.at, id, key) then saveLooks() end
+        if key then
+            seen[key] = true
+            local want = L.chosen[key] or ''
+            if want ~= '' and looks.position(L.list, want) == 1 then want = '' end -- no longer a look: the container
+            local cur = L.shown[key]
+            local stale = cur and cur.path and not game.exists(cur.path)
+            if not cur or cur.look ~= want or stale then
+                if cur and cur.path then game.removeLook(cur.path) end
+                local path = want ~= '' and game.spawnLook(sorter.actor, want) or nil
+                game.showContainer(sorter.actor, path == nil)
+                L.shown[key] = { look = want, path = path }
+                if want ~= '' and not path then log('could not show the look ' .. want .. ' (the container stays)') end
+            end
+        end
+    end
+    for key, cur in pairs(L.shown) do
+        if not seen[key] then
+            if cur.path then game.removeLook(cur.path) end
+            L.shown[key] = nil
+        end
+    end
+end
+
+-- E: the next look, F: the previous one (the user's keys).
+-- Hold E: the storage report of the sorter's base, as a Communinet message (the user, 2026-11-29; plan.report), one
+-- page at a time: each hold shows the next page, and a report asked for again after REPORT_RESTART_S starts over.
+local REPORT_PAGE_LINES = 10
+local REPORT_RESTART_S = 60
+local reportPages = {} -- sorter key -> { page, at }
+
+local function showReport(actor)
+    local _, pawn = game.player()
+    local totem = call(function() return actor.m_TotemOwnerEntityId.m_Id end)
+    local text
+    if not pawn then
+        return
+    elseif not totem or totem == 0 then
+        text = 'Storage report: this sorter is not in a base'
+    else
+        local list, catalog = readStorages(pawn, game.storages(totem))
+        local key = keyOf(actor) or ''
+        local last = reportPages[key]
+        local page = (last and os.time() - last.at < REPORT_RESTART_S) and last.page + 1 or 1
+        local shown
+        text, shown = plan.reportPage(plan.report(list, catalog, game.itemNames()), page, REPORT_PAGE_LINES)
+        reportPages[key] = { page = shown, at = os.time() }
+    end
+    if not game.showMessage(text) then log('could not show the storage report:\n' .. text) end
+end
+
+local function onUse(line, actor)
+    if line == 'report' then return showReport(actor) end
+    local key = keyOf(actor)
+    if not key then return end
+    local step = line == 'next' and looks.next or line == 'previous' and looks.previous or nil
+    if not step then return end
+    local look = step(L.list, L.chosen[key])
+    L.chosen[key] = look.path or ''
+    saveLooks()
+    applyLooks(game.sorters())
+end
+
+local function lookText(actor)
+    local key = keyOf(actor)
+    local at = looks.position(L.list, key and L.chosen[key])
+    return string.format('Look %d/%d: %s', at, #L.list, L.list[at].name)
+end
+
+-- The sorter's status (in its prompt's title).
+local function statusText(actor)
+    if not ready then return 'Not sorting: ' .. tostring(why) end
+    if not call(function() return actor.m_TotemOwnerEntityId.m_Id ~= 0 end) then return 'Not in a base: build it inside one' end
+    if not cfg.enabled then return 'Sorting is off (settings)' end
+    if S.moved == 0 then return 'Sorting this base' end
+    return string.format('Sorting: %d stack%s moved', S.moved, S.moved == 1 and '' or 's')
+end
+promptOn = prompt.install({
+    isOurs = function(actor) return game.isSorter(actor) end,
+    textFor = function(line)
+        return line == 'next' and 'Next look' or line == 'previous' and 'Previous look' or 'Storage report'
+    end,
+    onUse = onUse,
+    log = log,
+})
+if not promptOn then log('a borrowed prompt class is missing: the sorter keeps the game\'s prompt (no status, no looks)') end
+
+-- World loads (the game's LoadMap: going back to the main menu and continuing, travelling). Item ids are handed out
+-- again at every load, so nothing learned about the last world's items carries over (game.forgetWorld). Nothing runs
+-- while a world loads.
+local loading = false
+if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) == 'function' then
+    RegisterLoadMapPreHook(function() loading = true end)
+    RegisterLoadMapPostHook(function()
+        game.forgetWorld()
+        refused = {}
+        if binState.pending then log('a stack being recycled when the world changed may be in your backpack') end
+        binState, known = bin.newState(), { bins = {}, recyclers = {} }
+        vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
+        -- a new world: loans of the last one are still recorded in craftloans.txt (by database id, which lasts):
+        -- picked up again and sent home
+        sup = newSupplyState()
+        -- a new world: the terminal's records stay (they name items by database id, which lasts), the rest goes
+        local records, saved = tstate.records, tstate.saved
+        tstate = terminal.newState()
+        tstate.records, tstate.saved = records, saved
+        loading = false
+    end)
+else
+    log('this UE4SS has no map load hooks: restart the game after loading another world, or the sorter misreads items')
+end
+
+local linkFailed = false
+LoopInGameThreadWithDelay(1000, function()
+    if loading then return end
+    local now = os.time()
+    local linked, linkWhy = pcall(menu.step, menu)
+    if not linked and not linkFailed then
+        linkFailed = true
+        log('NBS Settings link error: ' .. tostring(linkWhy))
+    end
+    do -- every second: the sorters' prompt lines and looks, so a new sorter shows them at once
+        local sorters = game.sorters()
+        local classes = promptOn and prompt.classes()
+        if classes then
+            for _, sorter in ipairs(sorters) do
+                pcall(game.setPrompts, sorter.actor, classes)
+                -- the title: its name (the one given in Manage, so a character can be Alfred), its look, its status
+                local name = game.customName(sorter.actor)
+                pcall(game.setHeader, sorter.actor, (name ~= '' and name or 'Storage Sorter') .. '\n' .. lookText(sorter.actor)
+                    .. '\n' .. statusText(sorter.actor))
+            end
+        end
+        local okLooks, lookErr = pcall(applyLooks, sorters)
+        if not okLooks then log('looks error: ' .. tostring(lookErr)) end
+    end
+    if ready then -- every second, whether sorting is on or not: the trash bins found again, and their titles
+        local okBins, binErr = pcall(binsSecond)
+        if not okBins then warnOnce('trash bins error: ' .. tostring(binErr)) end
+    end
+    if ready and cfg.enabled then -- every second: the vehicles (one parked after a trip starts a round at once)
+        local okV, vErr = pcall(vehiclesSecond, now)
+        if not okV then warnOnce('vehicles error: ' .. tostring(vErr)) end
+    end
+    if not (ready and cfg.enabled) or now < S.nextPass then return end
+    S.nextPass = now + cfg.interval
+    if now >= S.nextStacks then
+        S.nextStacks = now + STACKS_EVERY_S
+        game.forgetStacks()
+    end
+    local ok, err = pcall(pass)
+    if not ok then
+        S.errors = S.errors + 1
+        if err ~= S.lastError or S.errors % 100 == 1 then
+            log('error (' .. S.errors .. '): ' .. tostring(err))
+            pcall(menu.warn, menu, tostring(err))
+        end
+        S.lastError = err
+    end
+end)
+
+-- The trash bins' own loop (bin.TICK_MS): closing a bin is noticed within it, and its stacks go at once.
+LoopInGameThreadWithDelay(bin.TICK_MS, function()
+    if loading or not ready then return end
+    binTick = binTick + 1
+    local ok, err = pcall(binsTick)
+    if not ok then warnOnce('trash bins error: ' .. tostring(err)) end
+end)
+
+-- The Storage Terminal's loop (TERMINAL_MS): a window opened is noticed within it, and the gathering goes on there.
+LoopInGameThreadWithDelay(TERMINAL_MS, function()
+    if loading or not ready then return end
+    local ok, err = pcall(terminal.step, game, tstate, terminalIo, log, os.time())
+    if not ok then warnOnce('Storage Terminal error: ' .. tostring(err)) end
+end)
+
+-- Every frame while a crafting window is open (supply.watchTick): the game's own updates to the window's counts seen in
+-- the frame they land, and the counts set again. A few byte comparisons a frame; nothing without a window.
+LoopInGameThreadWithDelay(1, function()
+    if loading or not ready or not sup.view then return end
+    local ok, err = pcall(supply.watchTick, game, sup, warnOnce)
+    if not ok then
+        sup.view = nil
+        warnOnce('crafting with every base\'s storage: error: ' .. tostring(err))
+    end
+end)
+
+-- Building with every base's storage: its own loop (SUPPLY_MS), so a piece just picked is supplied at once. Cheap
+-- while nothing is built (the player's build component read once); the other bases are read only when bringing.
+LoopInGameThreadWithDelay(SUPPLY_MS, function()
+    if loading or not (ready and (cfg.build or cfg.craft)) then return end
+    local ok, err = pcall(supply.tick, game, cfg, sup, log, warnOnce, os.time())
+    if not ok then warnOnce('building with every base\'s storage: error: ' .. tostring(err)) end
+    ok, err = pcall(supply.craftTick, game, cfg, sup, log, warnOnce, os.time())
+    if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
+end)
+
+log(string.format('ready (%s): %s%s', about.version, settingsText(), ready and '' or ('; NOT SORTING: ' .. tostring(why))))

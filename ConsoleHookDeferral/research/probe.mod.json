@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "version": "1.0.0",
+  "author": "local test",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "UE4SSHookProbe",
+  "name": "UE4SS Hook Probe",
+  "type": "native",
+  "description": "Test mod: registers one empty StaticConstructObject post-callback the way NBS Core does, to see whether UE4SS's hook alone crashes the game under Proton. Writes dlls/probe.log.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+}

@@ -1,0 +1,73 @@
+; Storage Sorter: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start: close the game before editing, restart after.
+;
+; SAVE SAFETY: once sorters are placed, never change [item] id, [class] name or [class] package (the save refers to
+; them). A world with placed sorters needs NBS Core and this mod installed to load. To remove the mod, dismantle every
+; sorter, save, then remove it.
+;
+; The sorter itself: Scripts/main.lua finds placed sorters by their class and keeps the storage of the base each one
+; stands in sorted. Built on the game's Small Storage Container (as the Elevator's call console is), for its prompt:
+; Scripts/main.lua leaves only Manage on it, so looking at it shows its name. Its storage has no slots, and its crate
+; model is swapped for the BeneT body-parts loot container at twice its size. (0.1.0 used the CHOAM side table, which
+; has no interaction component, so no prompt and no name: dismantle a 0.1.0 sorter before updating.)
+
+[nbs]
+schema = 1
+
+[item]
+id        = StorageSorter
+name      = Storage Sorter
+menu_set  = BasicContainer_Patent       ; unlocked together with the basic storage container
+category  = Storage                     ; build-menu section ("Storage")
+faction   = NBS                         ; build-menu tab
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|StorageContainer_Placeable|m_BuildableIcon
+; icon_file: drawn by tools/icons.py; the icon above is used if it can't load
+icon_file = Icons/StorageSorter.png
+
+[base]
+placeable = SpiceSilo_Placeable
+class     = /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+
+[class]
+name    = BP_StorageSorter_C               ; NEVER change once sorters are placed (Scripts/game.lua finds them by it)
+package = /NBS/Buildables/BP_StorageSorter ; NEVER change once sorters are placed
+
+; Its own build-cost group, so the cost below applies to this item only.
+[clone]
+StorageSorter_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group   = StorageSorter_BuildGroup
+Stone   = 20                            ; Granite Stone
+IronBar = 10                            ; Iron Ingot
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|StorageSorter|m_BuildableGroupType.Name = StorageSorter_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|StorageSorter|m_StaticMesh = path:/Game/DLC/B1C2/Environment/Props/BeneT/Containers/Meshes/SM_Env_Prop_BeneT_LootContainer_BodyParts.SM_Env_Prop_BeneT_LootContainer_BodyParts
+
+; The crate's model replaced by the container, twice its size. Its bounds (1x): x -21.5..21.6, y -20.2..18.1,
+; z -0.3..99.0 (pivot at the bottom); at 2x it stands 198 cm tall on 86 x 77 cm.
+[part.SM_Base]
+StaticMesh       = /Game/DLC/B1C2/Environment/Props/BeneT/Containers/Meshes/SM_Env_Prop_BeneT_LootContainer_BodyParts.SM_Env_Prop_BeneT_LootContainer_BodyParts
+RelativeLocation = 0,0,0.6                ; the model's foot (-0.3 x 2) on the pivot, which sits 0 to 1 cm over the floor
+RelativeRotation = 0,0,0
+RelativeScale3D  = 2,2,2
+
+; The crate's animated part: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.SkeletalMeshComponent]
+SkinnedAsset      = none
+SkeletalMeshAsset = none
+SkeletalMesh      = none
+bVisible          = false
+CollisionProfile  = NoCollision
+
+; Its storage keeps the Small Storage Container's 10 slots (a storage's size comes from its row, not from its inventory
+; part, which NBS can't set: "ContainerInventory.m_InitialMaxItemCount not set"). Nothing can reach them: the sorter's
+; prompt has no Open.
+
+; The box starts 9 cm above the floor, as the game's own do: one reaching down to the floor is blocked by the floor
+; itself (found with the Trash Bin, 2026-11-29; 0.5.0 and earlier had -1 to 199 cm).
+[placement]
+box     = 0,-2,104 | 44,39,95 | 0         ; the container at 2x: 86 x 77 cm, its middle 2 cm to -Y: 9 to 199 cm
+corners = -44,-41 / -44,37 / 44,-41 / 44,37

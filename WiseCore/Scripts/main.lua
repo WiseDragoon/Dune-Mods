@@ -1,0 +1,152 @@
+-- WiseCore 0.1: buildable pieces for mods, without NBS Core (open source; the plan and research: CORE-PLAN.md).
+-- At game start it reads every enabled mod's WiseCore/pieces.lua (Scripts/pieces.lua documents the format), waits
+-- for the game's build tables, and adds each piece: its row (a copy of a game piece, made by the engine), its own
+-- cost, its place in the WiseCore tab and its section, its unlock, its icon. At the main menu it loads the pieces'
+-- models so that build previews can draw them (tables.lua T.modelMesh), then dresses the pieces (model, hidden
+-- parts) on every placed piece and build preview. All of this before a world loads: a world whose pieces are
+-- missing their row loads them as their base game piece (the game's own recovery), and they stay so once saved.
+--
+-- Cost: while waiting for the tables, one listing of the data tables every 500 ms (start-up only). Then one listing
+-- of each base class every 250 ms (a few pieces: well under 0.1 ms), and a row check every 5 s.
+local TAG = '[WiseCore] '
+local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+local MODS = ROOT:match('^(.*)/[^/]+$')
+local VERSION = '0.2.3'
+local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
+local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
+
+local function log(text) print(TAG .. text .. '\n') end
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+local function read(path)
+    local f = io.open(path, 'rb')
+    if not f then return nil end
+    local text = f:read('a')
+    f:close()
+    return text
+end
+
+if type(WC_Version) ~= 'function' or WC_Version() < 2 then
+    log('native core missing or too old (dlls/main.dll): WiseCore does nothing')
+    return
+end
+
+local P = dofile(ROOT .. '/Scripts/pieces.lua')
+local T = dofile(ROOT .. '/Scripts/tables.lua')
+local L = dofile(ROOT .. '/Scripts/looks.lua')
+
+local found, notes = P.collect(MODS, read)
+for _, n in ipairs(notes) do log(n) end
+if #found == 0 then
+    log('ready (' .. VERSION .. '): no pieces in the enabled mods')
+    return
+end
+log(string.format('%d piece(s) found; waiting for the build tables', #found))
+
+local rows, sections, sectionSeen = {}, {}, {}
+for _, e in ipairs(found) do
+    rows[#rows + 1] = e.piece.row
+    if not sectionSeen[e.piece.section] then sectionSeen[e.piece.section] = true sections[#sections + 1] = e.piece.section end
+end
+
+-- Everything into the tables. Each piece on its own: one bad piece doesn't stop the others.
+local applied = {} -- row -> { entry, class, classPath } for the pieces that went in
+local function applyAll(tbls)
+    local added = 0
+    for _, e in ipairs(found) do
+        local ok, class, text, classPath = pcall(T.apply, tbls, e, TAB)
+        if ok then
+            added = added + 1
+            log(text)
+            applied[e.piece.row] = { entry = e, class = class, classPath = classPath }
+        else
+            log(e.mod .. ' piece ' .. e.piece.row .. ' NOT added: ' .. tostring(class))
+        end
+    end
+    local icon = read(TAB_ICON) and TAB_ICON or nil
+    local ok, text = pcall(T.applyTab, tbls, TAB, TAB_TITLE, sections, icon)
+    log(ok and text or ('tab NOT added: ' .. tostring(text)))
+    return added
+end
+
+-- The pieces' models, loaded so that build previews can draw them (T.modelMesh), and their looks. Needs a player
+-- controller for the console command: the main menu's, so this still happens before any world loads.
+local function loadLooks(pc)
+    for _, e in ipairs(found) do
+        local a = applied[e.piece.row]
+        local p = e.piece
+        if a then
+            local look = { row = p.row, class = a.class }
+            if p.model then
+                local ok, mesh, geometry = pcall(T.modelMesh, p.model.mesh, pc)
+                if ok then
+                    local part = p.model.part or 'SM_Base'
+                    look.model = { part = part, mesh = mesh, meshName = p.model.mesh:match('%.([^.]+)$'),
+                        location = p.model.location, rotation = p.model.rotation, scale = p.model.scale }
+                    look.preview = geometry
+                    look.template = a.classPath .. ':' .. part .. '_GEN_VARIABLE'
+                    if not geometry then
+                        log(p.row .. ': its model was loaded before WiseCore (or without its non-Nanite geometry): '
+                            .. 'its build preview shows ' .. p.base .. ' instead')
+                    end
+                else
+                    log(p.row .. ': model NOT loaded: ' .. tostring(mesh))
+                end
+            end
+            if p.hide then
+                look.hide = {}
+                for _, h in ipairs(p.hide) do look.hide[h] = true end
+            end
+            if look.model or look.hide then L.add(look) end
+        end
+    end
+end
+
+local tbls, lastWait, sinceCheck = nil, nil, 0
+local function looks()
+    local ok, err = pcall(L.pass)
+    if not ok then log('looks: ' .. tostring(err)) end
+    sinceCheck = sinceCheck + LOOK_MS
+    if sinceCheck >= CHECK_MS then
+        sinceCheck = 0
+        local checked, present = pcall(T.present, tbls, rows)
+        if checked and not present then
+            log('a piece row went missing (a table was rebuilt?): adding them again')
+            applyAll(tbls)
+        end
+    end
+    ExecuteInGameThreadWithDelay(LOOK_MS, looks)
+end
+
+local function say(text) if text ~= lastWait then log(text) lastWait = text end end
+
+local function waitForMenu()
+    local pc = FindFirstOf('PlayerController')
+    if valid(pc) then
+        loadLooks(pc)
+        local previews = 0
+        for _, byRow in pairs(L.byClass) do for _, look in pairs(byRow) do if look.preview then previews = previews + 1 end end end
+        log(string.format('models loaded: %d piece(s) show their model on build previews', previews))
+        ExecuteInGameThreadWithDelay(LOOK_MS, looks)
+        return
+    end
+    say('waiting for the main menu to load the models')
+    ExecuteInGameThreadWithDelay(WAIT_MS, waitForMenu)
+end
+
+local function wait()
+    local ok, t, why = pcall(T.find)
+    if ok and t then
+        tbls = t
+        local added = applyAll(tbls)
+        log(string.format('ready (%s): %d of %d piece(s) in the WiseCore tab', VERSION, added, #found))
+        waitForMenu()
+        return
+    end
+    say(ok and why or tostring(t))
+    ExecuteInGameThreadWithDelay(WAIT_MS, wait)
+end
+ExecuteInGameThreadWithDelay(WAIT_MS, wait)

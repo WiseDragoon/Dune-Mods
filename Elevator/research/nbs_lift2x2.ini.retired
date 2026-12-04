@@ -1,0 +1,66 @@
+; Elevator Platform 2x2: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start (listed in items.txt): restart after editing.
+;
+; SAVE SAFETY: once platforms are placed, never change [item] id, [class] name or [class] package. A world with placed
+; platforms needs NBS Core and this mod installed to load.
+;
+; Placed on the bottom floor of a shaft. Scripts/main.lua finds it by its class and builds the moving car there:
+; 4 Observer Floor tiles (10.24 m), snapped to the building grid. This piece's console model and prompt ride with the car, at the
+; car's edge middle or corner nearest to where it was put. Built on the game's Small Storage Container like the Call
+; Console (its prompts proven in game); its storage has no slots and its crate model is swapped for the console.
+
+[nbs]
+schema = 1
+
+[item]
+id        = Elevator_Lift2x2
+name      = Elevator Platform 2x2
+menu_set  = BasicContainer_Patent
+category  = Foundations                 ; build-menu section "Structural" (NBS Vehicle Pad: Foundations shows there)
+faction   = NBS
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|SpiceSilo_Placeable|m_BuildableIcon
+icon_file = Icons/ElevatorPlatform2x2.png
+
+[base]
+placeable = SpiceSilo_Placeable
+class     = /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+
+[class]
+name    = BP_Elevator_Lift2x2_C               ; NEVER change once platforms are placed (Scripts/main.lua finds them by it)
+package = /NBS/Buildables/BP_Elevator_Lift2x2 ; NEVER change once platforms are placed
+
+[clone]
+Elevator_Lift2x2_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group = Elevator_Lift2x2_BuildGroup
+Stone = 40                              ; Granite Stone
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Lift2x2|m_BuildableGroupType.Name = Elevator_Lift2x2_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Lift2x2|m_StaticMesh = path:/Game/Dune/Environment/Structures/RecruitmentCinematic_Room/Meshes/SM_Arch_BeneT_RecruitmentCinematic_Console_01.SM_Arch_BeneT_RecruitmentCinematic_Console_01
+
+; The crate's model replaced by the console, on the floor: the BeneT recruitment console (no collision of its own).
+; Scripts/main.lua adds its button on top and a solid box with this part's collision (game.lua, fitConsole).
+[part.SM_Base]
+StaticMesh       = /Game/Dune/Environment/Structures/RecruitmentCinematic_Room/Meshes/SM_Arch_BeneT_RecruitmentCinematic_Console_01.SM_Arch_BeneT_RecruitmentCinematic_Console_01
+RelativeLocation = 0,0,1.4                ; on the floor: a placed piece's pivot sits 0 to 1 cm over the walk surface
+RelativeRotation = 0,0,0
+
+; The crate's animated part: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.SkeletalMeshComponent]
+SkinnedAsset      = none
+SkeletalMeshAsset = none
+SkeletalMesh      = none
+bVisible          = false
+CollisionProfile  = NoCollision
+
+; A console, not a chest: no slots.
+[part.ContainerInventory]
+m_InitialMaxItemCount = 0
+m_MaxItemVolume       = 0
+
+[placement]
+box     = 0,-2,60 | 28,46,52 | 0         ; the BeneT console: 50 x 84 x 111 cm, its middle 2 cm to -Y
+corners = -28,-48 / -28,44 / 28,-48 / 28,44

@@ -1,0 +1,337 @@
+# Elevator (0.13.2)
+
+Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
+game's own interaction prompts and keys.
+
+- **Elevator Platform** (1×1), **2×2**, **3×3**, **3×4**, **3×5** and **5×9**: place one on the bottom floor of a
+  shaft. A moving car appears there, that many floor tiles (5.12 m each way), snapped to the building grid, filling
+  the shaft (see [Where the car goes](#where-the-car-goes)). The platform's console rides on the car.
+  - Prompt: **Elevator (current floor)** with the car's floors listed (the top one first) and numbered, then **E Up**,
+    **F Down**, **hold E Change tiles (current tiles)**.
+  - **1–9**: while you look at the car's console, a number key sends the car to that floor of the list (1 is the
+    lowest). Meanwhile your hotbar's 1–8 are off, so the key does not also use a hotbar slot. A 10th floor and
+    above are listed without a number; Up and Down reach them.
+  - As the car comes to a stop, it plays the sound of a CHOAM Facility door opening: half before it stops, half
+    after.
+  - The car stays where you left it: when the world loads, it comes back at the floor where it last stopped.
+  - Vehicles ride the car too (sandbikes, buggies, ornithopters...): parked on it, or with you in them. They stay
+    exactly on the car at any speed, instead of hanging in the air or bouncing, and pass the pentashields across the
+    shaft, as you do. Get out once the car has stopped:
+    while it moves, the game does not let you back in. Getting out on the way up still lands you on the car (the
+    camera dips under it for a moment).
+- **Elevator Call Console**: put one on each floor beside the shaft, including the bottom floor. The car stops level
+  with the floor each console stands on.
+  - Prompt: the floor's name, **E Call the elevator**, **hold F Manage**.
+  - Rename a floor in **Manage → General Settings**; the game saves the name.
+  - Unnamed floors are called **Base** (the platform's floor), **1st Floor**, **2nd Floor**… above it and
+    **Basement 1**, **Basement 2**… below it.
+- **Teleporter** (kept from 0.1): call consoles with no car in their column show **E Up / F Down** and teleport
+  between floors, named Floor 1, Floor 2…
+
+Consoles snap to one of 8 spots of their grid cell (a side's middle or a corner), whichever is nearest to where you put
+them. They keep the angle you built them at, rounded to 45° of the building's grid.
+
+The build preview already shows the console where it will stand. Aim at the floor: the preview of a call console or a
+platform jumps to the spot and angle its console will have, and each Alt+wheel notch turns it one direction (45°). The game then builds, and saves, the piece right there. With the crosshair
+elsewhere than on a floor, or off a building, the preview is the game's, and the console still snaps once built.
+
+The keys are the game's own: E is its Interact, and F is its tap and hold actions. While you look at a console, the
+game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
+console.
+
+Needs **WiseCore** (0.2.2 or newer; the pieces are WiseCore pieces). It no longer needs NBS Core. **Updating from
+0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
+build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
+its tiles back.
+
+## Tiles
+
+Hold E on a car's console to change its tiles to the next of these 14 game pieces (the prompt line names the current
+ones):
+
+| Set | Pieces |
+|---|---|
+| CHOAM Facility | Rooftop, Floor, **Observer Floor** (the default) |
+| CHOAM Shelter | Rooftop, Floor |
+| Harkonnen Stronghold | Rooftop, Floor |
+| Atreides Stronghold | Rooftop, Floor, Caladan Palace Ceiling |
+| Duneman | Floor |
+| Smuggler | Floor |
+| Water Shipper | Floor, Floor 2 |
+
+- Each piece's walk surface is set level with the floors, so you can change tiles while standing on the car.
+- The choice is per elevator and saved at once in `tiles.txt` in the mod's folder, by where the platform stands.
+  The launcher keeps that file when it updates the mod.
+- To go back to Observer Floor, cycle round, or delete the elevator's line from `tiles.txt`.
+
+## Where the car goes
+
+The platform's console stands where you built it (its tile's spot and facing; it faces the way its screen does). Its
+tile is always one of the car's. The car goes, in this order:
+
+1. **Into the shaft, when the building shows one.** A shaft is a place the car's size closed on at least 3 of its 4
+   sides: by the floors above the platform around an opening cut in them, or at the platform's level by walls,
+   railings, windows or doors along the sides, or pillars at both ends of a side. Nothing may stand inside it. A long
+   car turns to fit. The console can then be anywhere on the car, facing any way. One wall or floor edge beside the
+   car is not a shaft.
+2. **Otherwise, the way the console faces**, from its tile:
+   - **console at a corner of its tile:** its tile is a corner tile of the car. Facing diagonally, the car spreads both
+     ways it faces; facing straight, that way and, across, away from the console's corner.
+   - **console at the middle of a side of its tile:** its tile is the middle tile of a side of the car, and the car
+     runs the way the console faces (on a 2×2, which has no middle tile: its tile and the one on its right, looking
+     the way the car runs). Facing diagonally, it runs across the side of the tile the console stands at.
+   - A long car (3×4, 3×5, 5×9) runs lengthwise the way the console faces, so the console is on a short side. From a
+     corner facing diagonally, the length goes 45° to the right of its facing (turn the console straight to choose).
+
+The car is placed when it appears: when the platform is built, and every time the world loads. Building the shaft
+after the platform? Reload, or build the platform again.
+
+## Building a shaft
+
+1. Pick a column of building-grid cells the car's size. On the bottom floor, keep the floor tiles. On every floor
+   above, leave that column open, so the car can pass.
+2. Place the **Elevator Platform** on the bottom floor, inside the column, where its console should be.
+3. Place an **Elevator Call Console** on each floor next to the opening, including the bottom one. It must stand
+   within 5.44 m of the car's sides (the Shaft radius setting, less half a tile).
+4. Step on the car, look at its console, and press E.
+
+The car does not check the shaft for obstacles: if the column above is not open, the car passes through the floor and
+you hit it. Openings are fall hazards when the car is elsewhere. Railings or the Observer Railing Gate help.
+
+## Saves
+
+- A world loaded without this mod or WiseCore still loads: placed pieces come back as Small Storage Containers, their
+  base (the game's own recovery), and stay so once saved. Disabling only this mod in the launcher keeps them as
+  Elevator pieces: cars and prompts stop.
+- The game does not save cars: the mod rebuilds each one every time the world loads, with the tiles chosen for it,
+  at the floor where it last stopped. That floor is written to `parked.txt` in the mod's folder whenever a car
+  stops (the launcher keeps it when it updates the mod). If that floor's call console is gone, the car starts at its
+  platform.
+- Tile choices and where the cars stopped are not in the game's save but in the mod's `tiles.txt` and `parked.txt`,
+  so a save backup does not include them: after loading an older backup, the cars are where they last stopped.
+- The game saves a parked vehicle's place only every 5 minutes (a driven one every 10 s). Quit within a few minutes
+  after a ride and a vehicle may come back where it was before the ride while the car comes back where it stopped:
+  a vehicle above the car then hangs over the shaft until you get in. Not tested: whether quitting saves vehicles
+  at once.
+- Pieces of 0.9.x and before were NBS items: they need NBS Core to load. Dismantle them before updating.
+- To remove the mod: remove it in the launcher; placed pieces become Small Storage Containers (see above).
+
+## Settings
+
+In the **NBS Settings** menu (F10, with NBS Settings installed), in **Mod Settings** (the game's Settings page, with
+NckDotCom's Mod Settings installed; since this version), the launcher's gear, or `mod.ini`. Changes made in either
+menu apply at once.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Shaft radius | 800 cm | Call consoles this close (sideways) to a 1×1 car's middle belong to its shaft: on any car, up to this less 256 cm beside its sides. Teleporting consoles this close to each other form one column. |
+| Minimum floor height | 200 cm | Consoles closer than this in height count as the same floor. Keep it under your floor-to-floor height: a wall is 3.84 m, a half wall 1.92 m. |
+| Car speed | 250 cm/s | About 1.5 s per wall height (3.84 m), with a smooth start and stop. Every ride takes at least 1 s. |
+| Corner spot inset | 110 cm | How far in from both sides of its tile a console snapped to a corner stands. 110 clears the corner columns of most sets (up to 80 cm into the tile); Observer columns reach 112–220 cm and need about 160. Live in NBS Settings: consoles move at once. |
+| Fade | on | Fades the screen while teleporting. |
+
+If the gear still shows **Up** and **Down** keys, it is showing 0.1's settings: the launcher keeps a `mod.ini` that
+was saved from its gear when it updates a mod. Replace that file with this version's `mod.ini`.
+
+## How it works
+
+- **Pieces** (`WiseCore/pieces.lua`; actors of the Small Storage Container's class `BP_SpiceSiloContainer_C`, told
+  apart by their building type: `WC_Elevator_CallConsole`, `WC_Elevator_Lift1x1`, `..._Lift2x2`, `..._Lift3x3`,
+  `..._Lift3x4`, `..._Lift3x5`, `..._Lift5x9`):
+  - The call console is the game's **Small Storage Container**, because that kind can be renamed in General
+    Settings. Its crate is swapped for the BeneT recruitment console (picked with the Model Viewer), and its
+    storage has 0 slots.
+  - That console has no collision of its own. The mod adds two parts to every console at runtime, attached to its
+    model so they follow it when it snaps or rides: buttons on top (`SM_Env_Prop_Neut_Button_03`: one on a call
+    console, two side by side on a car's, for up and down), and a box
+    the console's size with the model's own collision profile (`PlaceableStructure`), so the console is solid and
+    the construction tool can aim at it. Added parts are not saved; the scan adds them again after every load.
+  - The platforms are the same container, since its prompts are proven. The 0.4.0 chair-based platforms are retired.
+- **Prompts** (`Scripts/prompts.lua`): each prompt line is an interaction class.
+  - The mod borrows four native interactions that nothing in the world uses (Pet Animal, Play Shigawire Reel, the
+    native Quick Deposit, and a vehicle's Enter Turret seat for hold E) and gives our pieces' lines our texts. Their
+    texts are set on the game's per-look objects, because class defaults never reach them.
+  - Its hook on `CanActivateInteraction` answers *true* for those lines on our pieces only, and its hook on
+    `OnCompleteInteraction` acts on them.
+  - Manage is the game's own line.
+  - A prompt line can only show the game's E and F keys (a line given any other input is not drawn), so the floor
+    list is in the title box, which takes several lines. The number keys are UE4SS key binds that act only while
+    the game is asking for a car console's prompt. While they do, the mod adds the game's own
+    `RadialShortcutsBlacklist` input context, which switches off the hotbar's keys, and removes it after.
+- **Cars** (`Scripts/main.lua`, `Scripts/game.lua`): once a second, one `FindAllOf` of the pieces' class.
+  - Where a car goes (`floors.fit`, `floors.consoleRule`): when a car bigger than 1×1 appears, the mod reads the
+    building pieces around its platform once (`game.shaftPieces`, about 19 ms on the user's base). Every building's
+    pieces sit on the grid in the middle of a tile (floors, stairs), on a tile's side (walls, railings, windows,
+    doors) or on its corner (pillars), so they are told apart by where they stand (measured on the user's 2×2
+    shaft, 2026-12-02: pillars, walls and windows around it, floors 766 cm up around it and none over it).
+  - Car tiles are spawned `StaticMeshActor`s (Movable, BlockAll), moved every frame while riding: one moves, the
+    others ride on it (45 for a 5×9: 0.08 ms a frame, measured). The engine's based movement carries the player.
+  - Vehicles on the car are moved with it every frame by the mod (`Scripts/game.lua`, measured in game 2026-12-02).
+    The game's vehicle physics (Funcom's, 20 steps a second, gravity 1500 cm/s²) takes the tiles for still ground,
+    and a vehicle goes to sleep 10 s after it stops. A sleeping vehicle stayed in the air when the car left; an awake
+    one fell behind a car going down faster than 1.5 g (a short ride at 500 cm/s starts at 2.3 g), then landed and
+    bounced. `TeleportTo` moves a vehicle together with its physics; setting its location does not (the physics puts
+    it back). With someone seated, `TeleportTo` refuses (the seated character is in the way), so that character's
+    collision is off for the call. A vehicle wedged against something for 30 frames is let go (logged). About 1 ms
+    per vehicle per frame, only while a car moves.
+  - Pentashields (and Prudence doors, the same kind) block vehicles; the game lets those with access through by its
+    own means, which `TeleportTo` knows nothing of, so it refused to move a vehicle into a shield across the shaft.
+    For a ride, the vehicles' colliding parts (19 to 31 of them; `TeleportTo` tests each) ignore the shields across
+    the car's column when moving (`IgnoreActorWhenMoving`), set when the ride starts and cleared when it ends (about
+    2 ms each for the transport ornithopter).
+  - Getting out of a vehicle on a rising car, the game puts the player where the car was 0.2 s before: 111 to 117 cm
+    under its floor at 650 cm/s (measured), and the player fell down the shaft. While a car rises, a player on foot
+    inside its square whose feet are more than 30 cm plus two frames of travel under its floor (and at most 4 m) is
+    put back on it.
+  - Changing tiles swaps their mesh and moves them by the difference in walk-surface height
+    (`Scripts/styles.lua`, measured in game), so the walk surface stays put.
+  - The platform's console model and its prompt box stay in the platform's own actor. They are placed on the car and
+    moved with it every frame while riding. Attached to a tile (another actor), the game no longer offered the
+    prompt (0.4.0).
+  - The placed pieces themselves never move.
+  - Tiles of removed platforms are hidden and reused. A reused tile is detached first, every one of them: a tile left
+    attached to another (by an earlier start of the mod in the same world) could otherwise end up attached in a loop.
+  - Where a car stops is written to `parked.txt` (`Scripts/parked.lua`: its height, and where its platform stands,
+    like `tiles.txt`). When the world loads, the car goes there as soon as a call console at that height is found in
+    its shaft (it may stream in after the platform: 10 scans are given); otherwise it stays at its platform.
+  - The arrival sound is a game sound event, played at the car through the game's audio system. It starts half
+    its length before the car stops (1 s of the 2 s the game reports), whatever the speed.
+- **The building grid** (`game.grid`, used by the scan and the preview alike): a line trace down from a piece to the
+  building piece under it, through anything that is not a building (a new car's tiles, stacked on its platform, too).
+  The grid runs through the middle of a tile-sized piece (a floor, foundation or stairs, 400–600 cm each way, its
+  pivot in its middle): the one hit, else one of its building's. Not through the building's origin: the game keeps a
+  base as building objects anchored on 100 m squares of the map, and while all their pieces share one grid, only the
+  anchors in the base's first square are on it. Nor through a bigger piece's pivot: a Carthag floor's is on a tile
+  corner (the user's base, 2026-12-02).
+- **Building pieces are told apart by their size** (their mesh's bounds) and where their pivot stands: tile-sized in
+  a tile's middle (floors), a tile long and thin on a side (walls, windows, doors, railings), thin both ways on a
+  corner (pillars). Anything else (bigger floors, half ramps, wide door frames) is left out of the shaft check.
+- **Floors** (`Scripts/floors.lua`, pure Lua): building-grid snap (512 cm cells), the 8 console spots, where a car
+  goes (its shaft or its console), floor steps by real height, automatic names. `consoleSpot` is where a console stands: the scan places
+  built consoles with it, and the preview shows new ones there.
+- **Preview** (`Scripts/preview.lua`): steers the game's build preview of call consoles and platforms onto their
+  console's spot. It uses the technique measured for Placement Snap (MODDING-NOTES "The build preview"):
+  - the build handler's position offset, steered against the preview's glide, and its free rotation;
+  - the game's Alt+wheel step, set to 45 while steering;
+  - the crosshair's point on a floor as the player's spot;
+  - a line trace down to the building there: its grid is the scan's (see The building grid below), so the preview
+    and the built piece always agree.
+
+  An Elevator preview is looked for 4 times a second; while one is out, it is steered every frame. While it
+  steers, the shared variable `PreviewSteeredBy` holds the preview's address, and Placement Snap leaves that
+  preview alone.
+- **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
+  allows. The mod calls it once a second from its own loop.
+- Tests (`lua5.4`, from the repository root):
+  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 74 checks: the user's drawing of the
+    console rule (all five squares), long cars, shafts found by floors above, pillars or railings, a wall inside, the
+    user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there.
+  - `lua5.4 Elevator/tests/preview_test.lua`: the build preview against a fake build handler that glides and rounds
+    like the game's, 28 checks (with the scan's own grid lookup, game.lua):
+    - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid;
+    - the Alt step set again if changed, item switches, a chest left alone, Placement Snap told.
+  - `lua5.4 Elevator/tests/main_test.lua`: cars, tiles, sounds, prompts, riding vehicles, the player put back on
+    the car, a 3×5 car filling its shaft (on a building whose origin is off its grid), a 3×4 placed by its console and the
+    settings menu against a fake UE4SS and
+    a fake world made from in-game measurements, 94 checks: also the car coming back where it stopped after a reload
+    (its floor's console a scan late, or gone), a 3×5 platform on a big floor (its pivot on a tile corner) with its new
+    tiles stacked on it, a vehicle riding through a pentashield across the shaft (only that shield ignored, and
+    only for the ride), and that the whole run logs no scan error. It
+    includes null objects, which crash the real game if any UE4SS method touches them.
+
+## History
+
+- **0.1**: the teleporter works in game (2026-11-26).
+- **0.2**: the moving car works in game.
+  - 0.2.0 crashed on load: `GetFName()` on a null mesh.
+  - 0.2.1 checks every object first.
+- **0.3**: consoles snap to their cell and ride the car.
+  - 0.3.1 steps floors by real height and keeps the built angle rounded to 45°.
+- **0.4.0**: game prompts, the game's keys, floor names (Manage, or automatic), and the 2×2 car. The prompt mechanics
+  were proven in game first, on test chairs (`research/chair_experiment*.lua`).
+- **0.4.1**: the 0.4.0 call consoles, names and teleporters worked in game, but the car's console showed no prompt.
+  Its model hung off the car tile. The platforms are now chest-based like the call console, and the console moves
+  with the car instead of hanging off it. Worked in game (2026-11-27).
+  - Open: a one-off crash (2026-11-27 03:23) after dismantling a teleporting call console: `GetFName()` on a null
+    object, from some mod's Lua; not reproducible. Our lookups are all checked first. WPS's container service runs
+    unchecked lookups on every inventory, and these consoles are containers. The launcher keeps each session's
+    UE4SS log in `State/logs`.
+- **0.5.0**: 14 tile styles per car (hold E), the CHOAM door sound on arrival, the NBS Settings menu with live
+  settings, and no more 0.1 key settings in the launcher.
+  - Heights now follow the measured walk surfaces. The car rests 2 cm (was 1) above its home floor, so no piece's
+    trims show through it.
+  - Worked in game (2026-11-27), hold E included.
+- **0.5.1**: the door sound plays as the car comes to a stop and ends as it stops, instead of after.
+- **0.5.2**: the door sound is centred on the stop (half before, half after): ending exactly on it felt off. The
+  settings' descriptions now give the wall height (3.84 m) instead of the test tower's two-wall floors.
+- **0.6.0**: the car console lists its floors in its title, and keys 1–9 pick one, with the hotbar off meanwhile.
+  The layout was chosen in game from three tries: the list in the last line (its key icon centres on the whole
+  list), a line of its own (not drawn: lines need an E or F input), and the title (chosen).
+- **0.6.1**: number keys count from the lowest floor (1), not from the top. The list still shows the top floor
+  first. Everything worked in game (2026-11-27): tiles, sound, settings menu, floor list and keys, hotbar off.
+- **0.7.0**: the consoles are the BeneT recruitment console with a button on top, as mocked up in game with the
+  user (button 113.9 cm up). Pieces already built change at the next start. Offline-tested; adding parts to a piece
+  was tried in game on a mock-up.
+- **0.7.1**: the car's console has two buttons side by side (up and down), 18 cm apart; a call console keeps one.
+  The layout was previewed on the user's own car console in game.
+- **0.7.2**: the two buttons run the other way (along the console's X), as the user chose in the preview: the
+  console's panel faces its Y axis.
+- **0.8.0**: corner spots moved in, from 61 to 110 cm, since consoles clipped into corner columns; the inset is a
+  setting (live in NBS Settings). The game's corner columns reach 45 to 220 cm into a tile (measured in game).
+
+- **0.9.0**: the build preview of call consoles and platforms shows the console where it will stand, and the piece
+  is built and saved there. It reuses Placement Snap's measurements. Offline-tested.
+- **0.10.0**: the pieces are WiseCore pieces (no NBS Core); told apart by their building type.
+- **0.10.1**: the preview stays claimed the whole time it is out. 0.10.0 let go of it whenever the crosshair left a
+  floor for a frame; Placement Snap then snapped the console beside another at that one's height, and the height
+  stayed: after placing a call console, the next preview sank into the floor (the user, 2026-12-02; a frame-by-frame
+  probe showed the claim dropping and the height offset changing in that frame). Placement Snap 0.3.4 also takes its
+  height back out now.
+- **0.11.0**: vehicles ride the car. Reported by the user (2026-12-02): vehicles got stuck in mid-air or, going down
+  fast, bounced. The cause was measured live through DevBridge on the user's 2x2 car (`research/vehicle_ride.lua`).
+  A sandbike asleep (10 s after its driver got out) stayed at the Rooftop while the car went down. An awake one fell
+  up to 38 cm behind a 2.3 g drop and hit the floor hard. Carried by teleport every frame, the full Garage-Rooftop
+  rides at 500 cm/s kept it within 0.01 cm of the car: asleep, awake, driven, and with the driver getting out on the
+  way. A driven vehicle fed the car's speed as impulses instead lagged up to 1.8 m. Getting out on the way up dropped
+  the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
+  These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
+  the top speed, with two vehicles on the car).
+- **0.13.2**: vehicles pass the pentashields across a shaft (the user, 2026-12-03: their ornithopter shafts each have a
+  pentashield hatch, and a ride up left the ornithopter under it: "a vehicle on the car is stuck"). Proven with a test
+  block of the mod's own (spawned and destroyed in one frame): a teleport into the shield is refused, and accepted
+  with the shield on the block's ignore-when-moving list. Run on the user's base: each big shaft finds its hatch, and
+  the ignores go on the ornithopter's 31 colliding parts and come off again. Offline-tested.
+- **0.13.1**: three fixes from the user's screenshots (2026-12-02).
+  - On the user's Carthag floor, the preview put consoles half a tile off, on the tile lines: 0.12.1 took the pivot of
+    any piece under the crosshair for a tile's middle, and that floor's pivot is on a tile corner. The grid now comes
+    from tile-sized pieces only, the same for the scan and the preview.
+  - A 3x3 car went the opposite way of its console's facing: the shaft check took a raised section's walls beside it
+    for a shaft. A shaft is now closed on at least 3 sides, and pieces are told apart by their size.
+  - The console rule spread the car away from the console's spot; the user's drawing has it spread the way the
+    console faces (the 3rd and 5th squares: a console at the far side of its tile, facing in).
+  - Also: new car tiles, spawned stacked on their platform, hid the floor from the grid lookup ("no floor found under
+    the platform" for the user's 3x3 cars): they are looked through now. Offline-tested; run on the user's base from
+    DevBridge (every platform on its tiles, the 2x2 still in its shaft).
+- **0.13.0**: a car remembers where it stopped (the user: "I almost fell down the shaft many times after a reload").
+  Its height is written to `parked.txt` at every stop and restored at load once that floor is found in its shaft.
+  Also: a reused tile is detached even when it is a car's first tile (the offline test of a reload found tiles
+  attached in a loop). Offline-tested.
+- **0.12.1**: the grid comes from the floor tile under a piece. On the user's rooftop (2026-12-02), the preview
+  showed a platform's console between its tile's spots and the car stood off the tiles. The game keeps a base as
+  building objects anchored on 100 m squares of the map; all their pieces share one grid, but the anchors of every
+  square but the first are off it (0.23 × 0.39 tiles in the user's next square), and the mod took an anchor for the
+  grid (since 0.3). The east end of the rooftop is in the next square, and these were the first pieces built there.
+  The user's second base (2.6 km away) was not involved. Run on the user's base from DevBridge: every piece finds its tile, the old
+  ones keep their spots, and two rooftop platforms built off the grid get their console moved about 1 m to the
+  nearest spot. Offline-tested (a building with an origin off its grid, in both tests).
+- **0.12.0**: 3×3, 3×4, 3×5 and 5×9 platforms (the user, for vehicles). The car fills the shaft the building shows
+  around the platform, else goes by its console; both rules are the user's (2026-12-02, with a drawing of the console
+  spots). The platform's console now snaps to its own tile's spots, like a call console (a 2×2's could stand between
+  two tiles before). Call consoles belong to a car by their distance from its sides (they went by its middle). Run
+  against the user's base from DevBridge: both rules put the 2×2 and 1×1 cars exactly where they stood. Offline-tested.
+
+Next: a shaft obstacle check and the teleporter tweaks. Getting into a vehicle while the car moves (refused by the
+game since 0.11.0; not needed, said the user).
+
+Development note: never call UE4SS `RestartMod` while playing. Restarting DevBridge from inside itself froze the game
+(2026-11-27).

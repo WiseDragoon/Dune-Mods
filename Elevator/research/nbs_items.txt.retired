@@ -1,0 +1,8 @@
+; Extra item files for NBS Core; item.ini (the retired 0.1-0.3 Elevator Console) is loaded automatically.
+; Retired items stay listed so worlds with placed pieces still load.
+platform.ini
+car1x1.ini
+car2x2.ini
+callconsole.ini
+lift1x1.ini
+lift2x2.ini

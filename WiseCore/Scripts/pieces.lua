@@ -1,0 +1,160 @@
+-- WiseCore: the piece files. Every enabled mod may ship <Mod>/WiseCore/pieces.lua, a Lua file that returns a list of
+-- pieces (plain data: it runs with no globals at all). This file finds them, loads them and checks them. Nothing here
+-- touches the game, so it is tested offline (tests/pieces_test.lua).
+--
+-- A piece (fields marked * are required):
+--   row*       the piece's row name: WC_ and letters, digits, underscores, not ending in _<digits>. It is written into
+--              saves (placeables.building_type), so it NEVER changes once pieces are placed.
+--   base*      the game row copied: its class, model, health, inventory... (CDT_PlaceableData, e.g.
+--              'SpiceSilo_Placeable', the Small Storage Container). Without WiseCore a placed piece loads as this.
+--   name*      the name in the build menu and on the piece
+--   section*   the build-menu section (a DT_DuneBuildableUiSubcategory row: Storage, Utilities, Foundations,
+--              Decorative...), shown in the WiseCore tab
+--   unlock     the unlock set it comes with (a DT_BuildableUnlockableSetsData row, e.g. 'BasicContainer_Patent');
+--              without one it needs no unlock
+--   cost       { ItemId = amount, ... } (game item ids: IronBar, AluminiumBar, Stone...); without one, the base's cost
+--   icon       a PNG, relative to the mod's folder (sRGB, see tools/srgb_png.py)
+--   iconFrom   instead of icon: a game placeable row whose icon to use (e.g. 'MTX_SardaukarFightingDummy_Placeable')
+--   model      { mesh = '/Game/...Mesh.Mesh', part = 'SM_Base', location = {x,y,z}, rotation = {pitch,yaw,roll},
+--                scale = {x,y,z} }: the model shown instead of the base's, on placed pieces and the build preview
+--   hide       { 'ComponentName', ... }: parts of the base hidden (and made non-colliding) on every piece
+--   placement  { box = { offset = {x,y,z}, extent = {x,y,z} }, corners = { {x,y}, ... } }: the placement check box
+--              (start it 5 to 15 cm above the floor) and the corner probes (x, y; the game's are 5 x 5 x 15 boxes)
+--   values     { m_Field = number or boolean, ... }: other plain fields of the placeable row
+--              (m_InventoryMaxItemCount = 0, m_bCanConnectToInventoryCircuit = false...)
+--   tables     { { path = '/Game/...DT_X.DT_X', from = 'GameRow', values = { m_Field = ... } }, ... }: rows of the
+--              piece in other data tables the game reads by the piece's row name (the Blood Tank's
+--              DT_PlaceableBlood_Settings row): a copy of `from` named like the piece, with these values
+local P = {}
+
+local function vector(v, n)
+    if type(v) ~= 'table' or #v ~= n then return false end
+    for i = 1, n do if type(v[i]) ~= 'number' then return false end end
+    return true
+end
+
+-- Problems with one piece (a list of strings, empty when it is fine).
+function P.check(p)
+    local bad = {}
+    local function need(ok, what) if not ok then bad[#bad + 1] = what end end
+    if type(p) ~= 'table' then return { 'not a table' } end
+    need(type(p.row) == 'string' and p.row:match('^WC_%a[%w_]*$') ~= nil and not p.row:match('_%d+$'),
+        'row: WC_ then a letter, then letters, digits or _, not ending in _<digits>')
+    need(type(p.base) == 'string' and p.base:match('^[%w_]+$') ~= nil, 'base: a game row name')
+    need(type(p.name) == 'string' and #p.name > 0 and #p.name <= 80, 'name: 1 to 80 characters')
+    need(type(p.section) == 'string' and p.section:match('^[%w_]+$') ~= nil, 'section: a section row name')
+    need(p.unlock == nil or (type(p.unlock) == 'string' and p.unlock:match('^[%w_]+$') ~= nil), 'unlock: an unlock set name')
+    if p.cost ~= nil then
+        local ok = type(p.cost) == 'table' and next(p.cost) ~= nil
+        for k, v in pairs(type(p.cost) == 'table' and p.cost or {}) do
+            if type(k) ~= 'string' or not k:match('^[%w_]+$') or math.type(v) ~= 'integer' or v < 1 then ok = false end
+        end
+        need(ok, 'cost: { ItemId = whole number of at least 1, ... }')
+    end
+    need(p.icon == nil or (type(p.icon) == 'string' and p.icon:match('%.png$') ~= nil and not p.icon:find('..', 1, true)
+        and not p.icon:match('^[/\\]') and not p.icon:find(':', 1, true)), 'icon: a .png inside the mod folder')
+    need(p.iconFrom == nil or (type(p.iconFrom) == 'string' and p.iconFrom:match('^[%w_]+$') ~= nil and p.icon == nil),
+        'iconFrom: a game row name (and no icon)')
+    if p.model ~= nil then
+        local m = p.model
+        need(type(m) == 'table' and type(m.mesh) == 'string' and m.mesh:match('^/Game/[%w_/]+%.[%w_]+$') ~= nil,
+            'model.mesh: /Game/...Mesh.Mesh')
+        if type(m) == 'table' then
+            need(m.part == nil or (type(m.part) == 'string' and m.part:match('^[%w_]+$') ~= nil), 'model.part: a component name')
+            need(m.location == nil or vector(m.location, 3), 'model.location: {x, y, z}')
+            need(m.rotation == nil or vector(m.rotation, 3), 'model.rotation: {pitch, yaw, roll}')
+            need(m.scale == nil or vector(m.scale, 3), 'model.scale: {x, y, z}')
+        end
+    end
+    if p.hide ~= nil then
+        local ok = type(p.hide) == 'table'
+        for _, h in ipairs(ok and p.hide or {}) do if type(h) ~= 'string' or not h:match('^[%w_]+$') then ok = false end end
+        need(ok, 'hide: a list of component names')
+    end
+    if p.placement ~= nil then
+        local pl = p.placement
+        local ok = type(pl) == 'table'
+        if ok and pl.box ~= nil then
+            ok = type(pl.box) == 'table' and vector(pl.box.offset, 3) and vector(pl.box.extent, 3)
+        end
+        if ok and pl.corners ~= nil then
+            ok = type(pl.corners) == 'table' and #pl.corners >= 1 and #pl.corners <= 8
+            for _, c in ipairs(ok and pl.corners or {}) do if not vector(c, 2) then ok = false end end
+        end
+        need(ok, 'placement: { box = { offset = {x,y,z}, extent = {x,y,z} }, corners = { {x,y}, ... } }')
+    end
+    if p.values ~= nil then
+        local ok = type(p.values) == 'table'
+        for k, v in pairs(ok and p.values or {}) do
+            if type(k) ~= 'string' or not k:match('^m_[%w_]+$') or (type(v) ~= 'number' and type(v) ~= 'boolean') then ok = false end
+        end
+        need(ok, 'values: { m_Field = number or boolean, ... }')
+    end
+    if p.tables ~= nil then
+        local ok = type(p.tables) == 'table' and #p.tables >= 1
+        for _, t in ipairs(ok and p.tables or {}) do
+            if type(t) ~= 'table' or type(t.path) ~= 'string' or not t.path:match('^/Game/[%w_/]+%.[%w_]+$')
+                or type(t.from) ~= 'string' or not t.from:match('^[%w_]+$') then
+                ok = false
+            else
+                for k, v in pairs(type(t.values) == 'table' and t.values or {}) do
+                    if type(k) ~= 'string' or not k:match('^m_[%w_]+$') or (type(v) ~= 'number' and type(v) ~= 'boolean') then ok = false end
+                end
+                if t.values ~= nil and type(t.values) ~= 'table' then ok = false end
+            end
+        end
+        need(ok, "tables: { { path = '/Game/...DT.DT', from = 'Row', values = { m_Field = number or boolean } }, ... }")
+    end
+    return bad
+end
+
+-- The enabled mods, in load order: the launcher's State/active-mods.txt (or UE4SS's Mods/mods.txt), "<id> : 1".
+function P.enabledMods(modsDir, read)
+    local launcher = modsDir:match('^(.*)/[^/]+$') or modsDir
+    local text = read(launcher .. '/State/active-mods.txt') or read(modsDir .. '/mods.txt')
+    local list = {}
+    for line in (text or ''):gmatch('[^\r\n]+') do
+        local id, on = line:match('^%s*([%w_%-]+)%s*:%s*(%d)')
+        if id and on == '1' then list[#list + 1] = id end
+    end
+    return list, text ~= nil
+end
+
+-- Loads <mod>/WiseCore/pieces.lua with no globals. Returns the list, or nil and why.
+function P.loadFile(path, read)
+    local text = read(path)
+    if not text then return nil end
+    local chunk, err = load(text, '@' .. path, 't', {})
+    if not chunk then return nil, 'syntax: ' .. tostring(err) end
+    local ok, list = pcall(chunk)
+    if not ok then return nil, 'error: ' .. tostring(list) end
+    if type(list) ~= 'table' then return nil, 'it must return a list of pieces' end
+    return list
+end
+
+-- Every valid piece of every enabled mod: { { mod, dir, piece }... }, and the log lines about what was skipped.
+function P.collect(modsDir, read)
+    local found, notes, seen = {}, {}, {}
+    local mods, listed = P.enabledMods(modsDir, read)
+    if not listed then notes[#notes + 1] = 'no list of enabled mods found (State/active-mods.txt or Mods/mods.txt)' end
+    for _, mod in ipairs(mods) do
+        local dir = modsDir .. '/' .. mod
+        local list, err = P.loadFile(dir .. '/WiseCore/pieces.lua', read)
+        if err then notes[#notes + 1] = mod .. '/WiseCore/pieces.lua: ' .. err end
+        for i, piece in ipairs(list or {}) do
+            local bad = P.check(piece)
+            local label = mod .. ' piece ' .. i .. (type(piece) == 'table' and type(piece.row) == 'string' and (' (' .. piece.row .. ')') or '')
+            if #bad > 0 then
+                notes[#notes + 1] = label .. ' skipped: ' .. table.concat(bad, '; ')
+            elseif seen[piece.row] then
+                notes[#notes + 1] = label .. ' skipped: ' .. piece.row .. ' is already defined by ' .. seen[piece.row]
+            else
+                seen[piece.row] = mod
+                found[#found + 1] = { mod = mod, dir = dir, piece = piece }
+            end
+        end
+    end
+    return found, notes
+end
+
+return P

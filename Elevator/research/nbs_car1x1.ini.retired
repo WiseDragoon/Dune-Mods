@@ -1,0 +1,56 @@
+; Elevator Platform: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start (listed in items.txt): restart after editing.
+;
+; SAVE SAFETY: once platforms are placed, never change [item] id, [class] name or [class] package. A world with placed
+; platforms needs NBS Core and this mod installed to load.
+;
+; Placed on the bottom floor of a shaft. Scripts/main.lua finds it by its class and builds the moving car there:
+; 1 Observer Floor tile (5.12 m), snapped to the building grid. This piece's console model rides on the car, at the car's edge
+; middle or corner nearest to where it was put. Built on the CHOAM Chair (an interactable piece with no storage); its
+; "Sit" prompt is replaced by Up and Down.
+
+; RETIRED in 0.4.1: kept only so worlds with these pieces still load. They do nothing now; dismantle them and
+; build the chest-based platforms instead (lift1x1.ini, lift2x2.ini).
+
+[nbs]
+schema = 1
+
+[item]
+id        = Elevator_Car1x1
+name      = Elevator Platform (chair, retired)
+menu      = off                         ; retired in 0.4.1: still loads (placed pieces need it), not in the build menu
+menu_set  = BasicContainer_Patent
+category  = Foundations                 ; build-menu section "Structural" (NBS Vehicle Pad: Foundations shows there)
+faction   = NBS
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Choam_Chair_1_Placeable|m_BuildableIcon
+icon_file = Icons/ElevatorPlatform.png
+
+[base]
+placeable = Choam_Chair_1_Placeable
+class     = /Game/Dune/Systems/Building/Pieces/Decoration/Chair/Choam/BP_Choam_Chair_1_Placeable.BP_Choam_Chair_1_Placeable_C
+
+[class]
+name    = BP_Elevator_Car1x1_C               ; NEVER change: saves with placed pieces refer to it
+package = /NBS/Buildables/BP_Elevator_Car1x1 ; NEVER change once platforms are placed
+
+[clone]
+Elevator_Car1x1_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group = Elevator_Car1x1_BuildGroup
+Stone = 20                              ; Granite Stone
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Car1x1|m_BuildableGroupType.Name = Elevator_Car1x1_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|Elevator_Car1x1|m_StaticMesh = path:/Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+
+; The chair's model replaced by the console, on the floor.
+[part.SM_Env_Prop_Choam_Chair_01]
+StaticMesh       = /Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+RelativeLocation = 0,0,1.4                ; on the floor: the piece's pivot sits 0.9-1.9 cm under the floor surface
+RelativeRotation = 0,0,0
+
+[placement]
+box     = 0,0,81 | 32,50,72 | 0
+corners = -32,-50 / -32,50 / 32,-50 / 32,50

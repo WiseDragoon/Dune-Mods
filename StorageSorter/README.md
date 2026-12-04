@@ -1,0 +1,342 @@
+# Storage Sorter 0.8.0
+
+**New in 0.8.0: every base's storage, everywhere.** Building and crafting in one base take what they lack from your
+other bases' chests, and the new **Storage Terminal** shows the storage of all your bases in one window (below). No
+sorter needed for these.
+
+A buildable **Storage Sorter** that keeps its base's storage sorted. Build one anywhere in a base. Every few seconds it
+moves the stacks in the base's outputs into its storages, by the names you give them, and gathers each item where it
+belongs. No interaction needed: looking at it shows its name, its look and its status ("Sorting: 12 stacks moved",
+"Sorting is off", "Not in a base").
+
+**Looks:** **E** for the next look, **F** for the previous one: the container it is built as, or one of 129 characters
+standing there, playing a standing idle (Arena Crowd, Arena Watchers, Atreides, Harkonnen and Imperial civilians, natives,
+smugglers, traders...). Renaming it in **Manage** (hold F) gives it a name: Alfred. Each sorter keeps its look (in
+`looks.txt`), also when you move it. The look is display only: the sorter itself stays where it is, solid, with its
+prompt.
+
+**Storage report:** hold **E** on the sorter for a report of its base's storage, shown as a Communinet message (the
+game's message feed, the one its storm warnings use): one line per storage name, with the volume used and held by all
+the storages of that name. It comes in pages of 10 lines ("Storage report 1/3"): hold E again for the next page; after
+the last it starts over, and so does a report asked for again after a minute.
+
+```
+Storage report
+Corpses: 3375/4000 (84%)
+Iron: 1875/4000 (47%)
+Spice-Infused: 6021/8000 (75%)
+Raw Resources: 5571/20000 (28%)
+Tools: 155/4000 (4%)
+Uncategorized: 0/32000 (0%)
+```
+
+Item names come first, then parts of item names ("Iron"), categories, parts of category names ("Tools"), your own names
+("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
+"Iron" isn't added to "Raw Resources").
+
+Needs **WiseCore** (0.2.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
+0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
+
+**Updating from 0.1.0:** dismantle every Storage Sorter first (0.1.1 and later build it on a different base piece, so
+that looking at it shows its name), then update, restart and build it again. From 0.1.1, just update.
+
+## Building with every base's storage
+
+The game builds from storage only in the base you build in: inside its land claim, a piece's materials come from your
+inventory and that base's chests. With this mod, **your other bases' storage counts too**: pick a piece to build, and
+whatever this base and your inventory lack for it is brought from your other bases' chests and storage containers
+into this base's storage, at once (a quarter of a second). The game's own "Required Materials" then shows it, and
+building takes it as always. A Communinet message says what came from where:
+
+```
+Brought from your base 2.7 km away, for the Spice-Powered Generator: 8 Advanced Machinery, 28 Silicone Block, 42 Spice Melange
+```
+
+- **How much:** for structures (walls, foundations, roofs...), enough for 100 pieces (the "Bring materials for" setting),
+  topped up again when fewer than half that many are left, so DragBuild areas and long walls never wait. Placeables
+  (fabricators, generators, refineries...) get exactly what one more needs. The amounts are the game's own: the build
+  table's cost times your world's building cost multiplier.
+- **From where:** every other base you may build in, the one holding the most of an item first, its biggest stacks first.
+  Only chests and storage containers: never refinery outputs, vehicles or Trash Bins. Neither base needs a Storage Sorter.
+- **To where:** this base's chests and storage containers that the game builds from, onto a stack of the same item when
+  one has room, else into a free slot; if this base has no room (or no storage yet), your backpack.
+- **When:** only while a piece is out and its preview stands inside a base you may build in, the same rule as the
+  game's own build from storage. Outside a claim nothing is brought.
+- **Nothing is ever left in between.** A part is split off in your trading inventory (as the sorter merges) and the rest
+  goes straight back. Storages take what the game's own windows let them (your world's inventory volume multiplier:
+  a "4000" container holds 40,000 at 10), and if one still refuses, the rest goes into another storage of that base. If the game refuses a step (no room, a full stack), what was moved goes back to its base, or into this
+  base or your backpack. UE4SS.log lists every stack brought: `[StorageSorter] brought: 28 Silicone Block
+  from your base 2.7 km away ("Refined Resources") to Chest, for the Spice-Powered Generator`.
+- What your other bases don't have is said once ("Not enough Spice Melange in your other bases"), then looked for again
+  every 30 seconds. A base is named by its Sub-Fief Console's name (rename it in Manage), else by how far it is.
+- Switch it off with "Build with every base's storage".
+
+## Crafting with every base's storage
+
+At a fabricator or refinery in one of your bases, **the window counts what all your bases hold**: the numbers in
+brackets, Craft, Craft Amount and Max, and the recipe list (recipes you can make from any of your bases are no longer
+red). **Order the way you like**, by keys or clicks: a second after you pick a recipe (at once when you click a button
+or open Craft Amount), what this base lacks for the most the window allows is brought here from your other bases,
+whole stacks. They stay while the window is open, so switching between recipes that use the same materials moves
+nothing; when you close the window, what you didn't use goes back to where it came from.
+
+- **Max counts every base too**, so on a cheap recipe it can mean hundreds of crafts (with your world's instant crafting,
+  all at once). Use Craft Amount when you want a few.
+- **Water is not brought:** a station takes it from its base's cisterns, and Max stops at what they hold.
+- **Nothing ends up in the wrong base.** A brought stack goes where this base has none of that item when it can; if it
+  joins this base's own stack, only the brought part goes back (crafts use the brought part first). Each stack brought
+  is written to `craftloans.txt` (the mod's folder) before it moves; if the game crashes or you quit with the window
+  open, the next session sends those stacks home.
+- Recipes the game blocks for another reason (a unique schematic out of charges) bring nothing.
+- The game itself does the crafting and checks every order against the real items: an order your bases can't pay does
+  nothing, as in the game.
+- What is counted is what the game counts: this base's storage and your backpack (not your hotbar), plus your other
+  bases' chests and storage containers. The crafted item's own "Owned" count is the game's, untouched.
+- Off with "Craft with every base's storage".
+
+## Storage Terminal: every base's storage in one window
+
+The mod's third buildable (WiseCore build tab, Storage section; 20 Aluminum Ingots, 10 Iron Ingots). **Open it, and
+every stack of every chest and storage container of all your bases comes into it**, in the order of the items' names,
+in the game's own storage window. Take what you need, put things in, as with any chest. **Close it, and each stack goes
+back to the storage it came from** (if that one is too full: another storage of the same base). What you put in goes to
+the terminal's own base.
+
+- Looking at it shows its status: "Every base: 322 stacks from 58 storages in 2 bases" while open, "Putting things
+  back: 40 stacks left" for a moment after closing.
+- It holds 600 stacks. If your bases hold more, the rest stays where it is (the title says how many).
+- Nothing gets lost in a crash: where each stack came from is written to `terminal.txt` (the mod's folder) before it
+  moves, so a stack still in the terminal after a reload goes home the next time the terminal is seen closed. What
+  fits nowhere (its base is full) stays in the terminal, said once, and is tried again every minute.
+- Don't dismantle a terminal while it holds anything: close it and let it empty first.
+- Building and crafting don't take from it (it is not part of the base's shared storage), and the sorter leaves it alone.
+
+## Parked vehicles
+
+A vehicle parked in a base with a sorter is **unloaded once after each trip**: when you get out of it (or a Carrier
+Ornithopter sets its Cargo Container down) and it stands still in the base for a few seconds, its cargo goes into the
+base's storage like a refinery's output, by the same rules. What you load into it afterwards stays, ready for the next
+trip, until you drive it (or it is carried) again.
+
+- Every vehicle with a cargo module counts: sandbike, buggy, sandcrawler, light and assault ornithopters, the Carrier
+  Ornithopter's Cargo Container. Rockets are in an inventory of their own and are never taken.
+- "In the base" is the game's own base area: the totem's claimed plots.
+- A vehicle the sorter sees for the first time (when the world loads, when you come back to the base, a new one) is
+  left as it is: what is in it may be packed for a trip. Unless someone sits in it or a carrier carries it: then it
+  is arriving. (0.7.0 unloaded vehicles parked at load: the game makes them seconds after the world.)
+- Stacks that fit nowhere stay in the vehicle (logged), and nothing more is taken from it until its next trip.
+- Switch it off with the "Unload parked vehicles" setting.
+
+## Trash Bin
+
+The mod's second buildable (WiseCore build tab, Storage section): a canister to throw things in. **Close it, and a
+Recycler of the base recycles what is inside**, so the Recycler's own window is never needed.
+
+- **Build it next to a Recycler**, within a few metres. The game recycles only for a player standing near the
+  Recycler, so closing the bin there recycles at once. A bin farther away keeps what you put in, and recycles it the
+  next time you are next to a Recycler of that base.
+- **Only what the bin held when you closed it** is recycled, and nothing moves while its window is open. Anything that
+  gets into it another way (another mod's deposits, items left in it from before a reload) waits until you have opened
+  and closed it again.
+- **Fast:** closing the bin is noticed within a tenth of a second, and the stacks follow one another as fast as the
+  Recycler takes them (up to five every tenth of a second).
+- Each stack goes into your backpack for a moment and the Recycler's own "Recycle Stack" does the rest, so it needs a
+  free backpack slot (and room for that stack). **What the Recycler won't take goes back into the bin** and stays
+  there; it is offered again once you open and close the bin, or after 10 minutes. When the Recycler's output is full,
+  the bin waits, and a Storage Sorter in the base sorts at once to empty it.
+- What the Recycler makes lands in its output, as usual; a Storage Sorter in the base empties it into your storage.
+- It holds what a Medium Storage Container holds (100 slots, 4000 volume) and isn't part of the base's shared storage:
+  crafting never takes ingredients from the trash.
+- Looking at it shows its status: "Recycling: 3 stacks to go", "2 stacks the Recycler won't take", "1 stack waiting:
+  no room in your backpack", "1 stack waiting: the Recycler is switched off"...
+- Costs 10 Granite Stone and 5 Iron Ingots, unlocked together with the basic storage container. It works whether
+  sorting is on or off. UE4SS.log lists what it recycled: `[StorageSorter] recycled: 1 Radiation Shielded Latticing
+  from Trash Bin`.
+
+Tested in game (0.5.0): 11 stacks recycled in 0.24 s (each request is handled when sent, back to back), the output
+sorted away by the sorter. 0.5.0's bin could only be built with No Placement Block on: its placement box reached the
+floor, which then blocked it (0.5.1 starts the box 10 cm up, like the game's own; the sorter's too). The sorter now
+sits in the build menu's Storage section (it was under Special). The canister has no collision of its own, so the
+construction tool aimed through the bin at what stood behind it: 0.5.2 gives every placed bin a box the canister's
+size (solid, and the tool can pick it to move or dismantle it).
+
+## What it sorts
+
+- **Emptied, never filled:** Recycler, Small/Medium/Large Ore Refinery, Small/Medium Chemical Refinery, Spice
+  Refinery, Medium/Large Spice Refinery (their output; the Recycler's one inventory is its output), any storage
+  named **Dump**, and the sorter's own hidden storage (other mods can put items there; 0.4.2 and earlier left them
+  stuck).
+- Trash Bins are left to themselves.
+- **Filled and sorted:** Chest, Small Storage Container, Storage Container, Medium Storage Container.
+- Everything else (your inventory, vehicles, generators, fabricators...) is left alone, and so is every other base:
+  a sorter only serves the base whose totem it stands in. (Building is another matter: see "Building with every
+  base's storage".)
+
+## Where an item goes
+
+Rename storages in **Manage → General Settings**. A name is read as keywords: commas and slashes separate them, and
+words that belong together count as one ("Iron Ingots", "Power Packs", "Light Armor"; "Granite Basalt" is two). Each
+keyword is one of three things:
+
+- **An item's name:** that item only. "Fuel Cells" takes Fuel Cells, never Large Vehicle Fuel Cells. Tiers, sizes and
+  grades don't count, so "Healkits" takes Healkit Mk2 too, "Vehicle Fuel Cells" takes the small, medium and large
+  ones, and "Drillshot FK7" the Regis one. A storage named with them wins: "Healkit Mk2". Schematics don't count as
+  item names (many share a real item's name), so "Sandbike" takes the sandbike parts.
+- **A category's name:** that category (see the list below). A name that is both an item's and a category's takes
+  both: "Cutteray" takes the Cutteray and its tiers, and every other cutteray (Kynes's, Tarl's), but not the Buggy
+  Cutteray, which is a vehicle part.
+- **Anything else:** part of item names ("Iron" takes Iron Ore and Iron Ingots; "Knives" the Jolt-knife; a hyphenated
+  word is one word, so "Spice-infused" takes spice-infused materials only), and part of category names ("Tools" takes
+  every kind of tool, "Resources" the raw and refined ones, "Blades" short and long blades).
+
+Best first:
+
+1. A storage named after the item, the one named with its tier first.
+2. A storage whose name is part of the item's name. Then the word found first in the item's name wins ("Iron" over
+   "Ingots" for Iron Ingots), then a storage with that one word ("Iron" over "Granite Basalt Iron").
+3. A storage named after its category, the most specific first ("Light Armor" over "Armor", "Sidearms" over
+   "Weapons").
+4. A storage whose name is part of a category's name ("Tools").
+5. A storage with its **default name** ("Medium Storage Container", or never renamed): whatever fits nowhere above,
+   and the excess.
+
+**Storages fill to the brim.** When the best storage is full, the rest goes to the next one down the list, the stack
+split as needed, down to the default ones. Among equals, the storage already holding the item wins.
+
+**A named storage keeps only what its name takes;** anything else in it is sorted out. Stacks of one item in one
+storage are merged into one. A name that takes nothing in
+the game ("Misc", "Alfred") is yours: that storage is never filled nor emptied. Between storages, an item only moves
+to a storage that ranks strictly better for it, so nothing moves back and forth; among default storages, smaller
+piles join the bigger one.
+
+### Categories
+
+The game's own (the ones its tooltips, fabricators and Exchange show), and a few extra names:
+
+| Category | Also takes |
+|---|---|
+| **Garments** (also **Armor**, **Armour**, **Clothing**, **Clothes**) | Light Armor, Heavy Armor, Stillsuits, Radiation Suits, Social (casual clothes) |
+| **Weapons** (not ammunition) | Melee Weapons (Short Blades, Long Blades), Ranged Weapons (Sidearms, Rifles, Scatterguns, Heavy Weapons) |
+| **Ammunition** (also **Ammo**) | darts, missiles, Welding Wire |
+| **Vehicles** (also **Vehicle Parts**) | One Man Groundcar (sandbike, treadwheel), Four Man Groundcar, Light Ornithopter (also **Scout Ornithopter**), Medium Ornithopter (also **Assault Ornithopter**), Carry-all (also **Carrier Ornithopter**), Sandcrawler |
+| **Building Tools**, **Cartography Tools**, **Gathering Tools** (Cutteray, Static Compactor), **Hydration Tools** (Water Tool, Blood Tool), **Utility Tools** (Power Pack, Suspensor Belt, Shield), **Deployables** | "Tools" takes them all |
+| **Consumables** | Healkit, food, drinks, pills |
+| **Raw Resources**, **Refined Resources** | "Resources" takes both; the game counts Fuel Cells as raw |
+| **Components**, **Fuel**, **Augmentations** (also **Augments**: weapon and garment mods), **Schematics** | |
+
+"Spice" is no category (the game's Spice category is only spiced food and drink), so "Spice" takes Spice Melange,
+Spice Sand and Spice Residue by name.
+
+## What you'll see
+
+- The first rounds reorganise the base's existing storage by these rules: up to 20 moves every 10 seconds.
+- **Merging and splitting go through your trading inventory.** The game allows merging and splitting stacks without
+  opening anything only in your own inventories. So a merge moves the target's stack and the incoming one into your
+  player-to-player trading inventory (yours, with no volume limit, and unused in single-player), joins them there,
+  and moves the result back; a split takes the stack there, splits off what fits, and puts the rest back. All in the
+  same instant. Your backpack is not touched (it is only the fallback if the trading inventory is missing). If a last
+  step ever fails, what is left there is sorted next round like a refinery's output.
+- **When the game refuses a move** (it checks the room and the stack limits itself), UE4SS.log says so, and that item
+  isn't sent to that storage again for five minutes or until the storage's content changes; the rest of the round
+  goes on. Right after loading, the game's stack limits are its defaults for a few minutes (until WPS Stacks raises
+  them), so some merges wait until then.
+- **Loading another world** without restarting the game (back to the main menu and Continue, or travelling) is
+  fine: the game numbers items anew at every load, so the sorter forgets what it knew about the last world's items
+  and starts over. 0.4.1 didn't: after a reload it read items under the old numbers' names, armor as weapons and
+  ammo as armor, and moved them by those names. 0.4.2 sorts them back.
+- UE4SS.log lists every move: `[StorageSorter] merged: 1428 Fuel Cell from Large Ore Refinery to "Fuel Cells"`.
+
+## Settings
+
+`mod.ini`, the launcher's gear, the NBS Settings menu (F10), or Mod Settings (the game's Settings page, with
+NckDotCom's Mod Settings installed). All apply at once:
+
+| Setting | Default | |
+|---|---|---|
+| Sort | on | switch the sorter off without removing it |
+| Unload parked vehicles | on | empty a vehicle's cargo once after each trip (above) |
+| Every (seconds) | 10 | how often it goes through the base |
+| Moves per round | 20 | the most moves each time (a split stack counts once per part) |
+| Log moves | on | every move in UE4SS.log (failures are always logged) |
+| Build with every base's storage | on | building in one base takes what it lacks from your other bases (above) |
+| Bring materials for (pieces) | 100 | how many structure pieces the brought materials pay for (placeables: one) |
+| Craft with every base's storage | on | crafting counts all your bases; an order brings what this base lacks (above) |
+
+## Removing it
+
+Remove it in the launcher. A world loaded without it (or without WiseCore) still loads: placed sorters and bins come
+back as Small Storage Containers, their base (the game's own recovery), with what was in them.
+
+## How it works (for modders)
+
+- `native/bridge.cpp` (`dlls/main.dll`): a small UE4SS C++ mod that gives this mod's Lua guarded memory reads and
+  writes, and engine calls with hand-built parameters. The game keeps an inventory's items in native data with no
+  reflected fields. `native/guarded.hpp` and `native/guarded_test.cpp` (run under the game's Proton Wine by
+  `build.sh`) keep a bad address from crashing the game.
+- `Scripts/game.lua`: finds the base's storages (by totem), reads items (the slot array in memory, the item's static
+  data through the game's own accessor, re-read only when an inventory's checksum changes), and moves stacks with
+  the game's server-side move (the `InventoryMoveItem` console command's body) and, for merges and splits, its join
+  and split actions inside the trading inventory. Item ids last one world (the game hands them out again, counting
+  from the same number, at every load), so `main.lua` stops while a world loads and `game.forgetWorld` drops what
+  was learned about items when it has loaded (UE4SS's `RegisterLoadMapPreHook` / `RegisterLoadMapPostHook`).
+- `Scripts/vehicles.lua`: the parked-vehicle rules, pure Lua (`tests/vehicles_test.lua`): a vehicle is armed by a
+  trip (someone sat in it, or it moved more than 10 m from where it was last settled: a Cargo Container is carried;
+  one seen for the first time is settled, unless someone sits in it or it is carried)
+  and unloaded when it stands in a base's area, nobody in it, not hanging from a carrier, still for 3 looks (a look a
+  second). Vehicles are known by their entity id, which they keep when the game unloads and remakes them. `game.lua`
+  finds them (pawns whose `m_VehicleInventoryComponent` is a valid component; `GetSeatedCharacters`,
+  `GetAttachParentActor`), the base's area (the totem's `BoxComponent`s, one per plot: 53.8 m squares on the user's
+  base, twice `GetLandClaimRadius`), and gives the cargo (`m_VehicleInventoryComponent.m_Inventory`) to the round as an
+  output. Ammo is in `m_AmmoInventories`, never read.
+- `Scripts/bin.lua`: the Trash Bin's rules, pure Lua. `main.lua` looks at the bins every 100 ms, by the paths a
+  search every second found (a hash lookup each). A piece's `m_PlayersInteracting` (players using it) says whether its
+  window is open; when it closes, what the bin holds is approved. With the player within 6 m of a Recycler of the bin's base, each approved stack goes into the backpack
+  and `game.recycle` sends the Recycler window's own request (`PlaceableActionRecycleItem`: the Recycler, the item's
+  database id, the quantity). The game recycles only from the backpack and only for a player a few metres from the
+  Recycler (7.1 m worked, 12 m didn't, whatever the interaction distances), and it doesn't answer: a stack gone from the backpack
+  was recycled. Once one is seen gone right after its request, a stack still there right after was refused (until
+  then a request gets 1.5 s), and the next stack goes in the same tick. A refused stack goes back into the bin. `WiseCore/pieces.lua`
+  has both pieces: the bin is the Small Storage Container with the Ecolab canister, its size from its placeable row
+  (`m_InventoryMaxItemCount`, `m_InventoryMaxItemVolume`). Sorters and bins are `BP_SpiceSiloContainer_C` actors whose
+  building type is `WC_StorageSorter` / `WC_TrashBin` (`Scripts/game.lua`: `G.sorters`, `G.bins`, `G.isSorter`).
+- `Scripts/plan.lua`: where items go, pure Lua. Its categories come from the game's `ItemCategoryData` assets
+  (`/Game/Dune/GUI/Data/ItemCategories`: a display name and a gameplay tag query each).
+- `Scripts/prompt.lua`: the sorter's "Next look" (E), "Previous look" (F) and "Storage report" (hold E) lines, on
+  borrowed native interactions (as the Elevator's and the Model Viewer's prompts), then the game's Manage; its name,
+  look and status are the title. The report is `plan.report`, shown with `game.showMessage` (a Communinet message).
+- `Scripts/looks.lua`: its looks (tested by `tests/looks_test.lua`); `Scripts/characters.lua`: the characters (picked
+  with the Model Viewer, copied here: this mod needs nothing from it); `game.lua` spawns the character.
+- `Scripts/supply.lua`: building with every base's storage, pure Lua (`tests/supply_test.lua`): the cost (the build
+  table's times the world's `BuildingCostMultiplier`, rounded up), what to bring, from which stacks, into which storage.
+  `main.lua` runs it every 250 ms. `game.lua` reads the game's side (live 2026-12-03): the piece picked
+  (`BuildingSystemBrushHandler.m_BuildableBrush.m_BuildableType`, `m_BuildingMode` 0 structures / 1 placeables), the base
+  the game builds from (the build component's `m_ConnectedTotem`) and what it counts (its
+  `BuildingSystemAvailableResourcesHandler.m_SubscribedResourcesInventories`: backpack, hotbar, equipment, the console's
+  inventory, the base's chests), the cost (`CDT_BuildingData` / `CDT_PlaceableData` row, its group's tier in
+  `CDT_BuildableGroupData`, times `Default__UserServerCustomSettings.BuildingCostMultiplier`), and the other bases
+  (`DunePlaceableTotem`s the player may use: `BaseManagementPermissionUtils:IsActorAllowedToAccessLandclaimImmediate`).
+  Every base's storage reads from anywhere in the world (2.7 km apart, live). `game.bring` moves a stack: into the
+  trading inventory, a part split off there, onto the target's stack (joined there) or into a free slot, the rest back;
+  `game.rescue` puts back whatever a refused step leaves there. It needs the trading inventory (never the backpack:
+  putting things back would empty it).
+- Crafting (`supply.lua`: `craftTick`, `watchTick`, `craftBefore`/`craftNow`, `order`, `loanDestinations`,
+  `afterMerge`; `game.craftWindow`, `game.recipe`, `game.recipeByTitle`, `game.stationIngredients`; `Scripts/craftcache.lua`,
+  tested by `tests/craftcache_test.lua`): the window's counts live in a native map in the player's
+  `AvailableCraftingResourcesPlayerCacheSubsystem` (+128, a `TSet` of `FName` -> `int32`); the mod writes there what
+  all bases hold for every ingredient of the station's recipes (existing entries in place; new ones in a free slot or
+  at the end, the elements grown with the game's own allocator, the native bridge's `NativeRealloc`; the set relinked
+  into one bucket, which the game rehashes itself), makes the window re-read them
+  (`CraftingPanel:UpdateRequiredResourcesSection`), and checks them every frame (`craftcache.check`: byte comparisons)
+  against the game's own late updates. Orders by keys call none of the window's functions, so the materials are lent
+  ahead (`lendFor`), recorded in `craftloans.txt` first, with the base's own part of a merged stack.
+- `Scripts/terminal.lua`: the Storage Terminal's rules, pure Lua (`tests/terminal_test.lua`): gathering in name order
+  (each stack recorded first), sending home, the records file. `game.terminals`, `game.everyStorage`,
+  `game.inventoryKey` (an inventory's entity id: it lasts across loads), `game.itemDb` (an item's database id: the same).
+- Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
+  and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
+  building and crafting, from where, to where), `terminal_test.lua`, `native_test.lua` (the call guard),
+  `bin_test.lua` (the Trash Bin's rules).
+- `research/`: the DevBridge probes used to find all this; MODDING-NOTES, "Inventories and items", has the findings.
+- Build: `StorageSorter/build.sh` (the DLL and its guard test), `StorageSorter/build.sh package` (the mod zip in
+  ~/Downloads/Mods/Dune).

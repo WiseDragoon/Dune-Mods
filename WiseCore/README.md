@@ -1,0 +1,72 @@
+# WiseCore (0.2.3)
+
+An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
+room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
+research behind it are in `../CORE-PLAN.md`.
+
+## For players
+
+Install it like any mod and restart the game: at game start it adds the pieces of every enabled mod that has a
+`WiseCore/pieces.lua` to the build menu, in a **WiseCore** tab. Each piece has its own name, cost, section, unlock and
+icon there.
+
+**Your world is safe without it.** A placed WiseCore piece is saved as the game piece it is built on (its *base*, for
+example a Small Storage Container) plus its WiseCore name. Loaded without WiseCore, or without the mod that defines
+it, it comes back as that game piece (the game's own recovery: it logs "Loaded a placeable whose BuildingType has no
+Placeables DataTable row, recovered it from its class"), and stays one once the world is saved. Nothing crashes.
+
+## For mod authors
+
+Ship `<YourMod>/WiseCore/pieces.lua`, a file that returns a list of pieces (plain data: it runs with no globals). The
+format is documented at the top of `Scripts/pieces.lua`; `../ATM/WiseCore/pieces.lua` is a complete example:
+
+```lua
+return {
+    {
+        row = 'WC_ATM',                     -- written into saves: never change it once pieces are placed
+        base = 'SpiceSilo_Placeable',       -- the game piece copied (here the Small Storage Container)
+        name = 'ATM',
+        section = 'Storage',                -- the build-menu section in the WiseCore tab
+        unlock = 'BasicContainer_Patent',   -- learned with the basic storage container
+        cost = { AluminiumBar = 20, IronBar = 10 },
+        icon = 'Icons/ATM.png',             -- in your mod folder; plain sRGB (tools/srgb_png.py)
+        model = { part = 'SM_Base', mesh = '/Game/.../SM_Thing.SM_Thing' },
+        hide = { 'SkeletalMeshComponent' }, -- parts of the base hidden on every piece
+        values = { m_InventoryMaxItemCount = 0 },
+        placement = { box = { offset = { 0, 7, 105 }, extent = { 65, 39, 95 } }, corners = { { -65, -32 }, ... } },
+    },
+}
+```
+
+Since 0.2.0: `iconFrom = 'GameRow'` uses a game piece's icon instead of a PNG (the Training Dummy), and `tables = { {
+path = '/Game/...DT.DT', from = 'GameRow', values = { ... } } }` adds the piece's row to other tables the game reads by
+row name (the Blood Tank's blood settings). Since 0.2.3 such a table is kept loaded: before, every world load dropped
+the row (the game loaded the table again without it), so the Blood Tank ran without its blood settings.
+
+Your mod's own Lua finds its pieces as actors of the base's class whose building type is your row:
+`FindAllOf('BP_SpiceSiloContainer_C')`, then `actor.m_BuildingType.Name:ToString() == 'WC_ATM'` (skip
+`m_bIsHologram`, the build preview). WiseCore dresses each placed piece (model, hidden parts) once, when it appears;
+after that the piece is yours to change. **Build previews show the model too** (0.1.2): WiseCore loads each piece's
+model at the main menu with the engine keeping its non-Nanite geometry, which previews need (a model loaded the
+normal way shows only its decals and lights there). This only works if nothing loaded that model earlier in the
+session; WiseCore logs it when that happens, and that piece's preview shows its base piece.
+
+The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons gold.
+
+## How it works
+
+- `dlls/main.dll` (`native/core.cpp`), the native core: copies a game row under a new name with the engine's own
+  `UDataTable::AddRow` (existing rows are never moved), keeps run-time textures alive, and writes icon fields. Its
+  functions, for WiseCore's Lua (and DevBridge's): `WC_Version`, `WC_FindRow`, `WC_RowCount`, `WC_AddRow`,
+  `WC_ImportJSON`, `WC_Root`, `WC_SetSoftObject`. The engine functions it relies on are in
+  `research/exe-functions.md` (re-check them after a game patch: `python3 research/re/anchors.py`). Every read is
+  guarded, every call runs under SEH, and after a fault no further call is made until the game restarts. Log:
+  `dlls/core.log`.
+- `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
+- `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
+  other tables, whose tables it keeps loaded).
+- `Scripts/looks.lua`: models and hidden parts, on placed pieces and the build preview.
+- `Scripts/main.lua`: waits for the build tables at game start (before any world loads), applies everything, then
+  dresses pieces every 250 ms and checks every 5 s that its rows are still there (in every table they went in).
+- Tests: `lua5.4 WiseCore/tests/pieces_test.lua`, `lua5.4 WiseCore/tests/main_test.lua` (a fake game).
+- Build: `./build.sh` (the core and its guard test under Proton Wine), `./build.sh package` (tests, then the zip).

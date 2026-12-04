@@ -1,0 +1,505 @@
+-- Offline test for WiseCore 0.1 (Scripts/main.lua, tables.lua, looks.lua) against a fake UE4SS and game: run from the
+-- repository root with lua5.4 WiseCore/tests/main_test.lua
+-- The fake game has the five build tables (rows shaped as measured live, MODDING-NOTES "The build tables"), the
+-- native core's WC_* functions (rows copied deeply, as the engine's AddRow does), textures, assets, and actors of the
+-- Small Storage Container's class: ATMs (row WC_ATM), a build preview, and one of the game's own containers.
+-- WiseCore runs from a temporary launcher folder with the real ATM piece file.
+local passed, failed = 0, 0
+local function check(cond, what)
+    if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end
+end
+
+-- ---- fake values ----------------------------------------------------------------------------------------------------
+local nameIds, nextNameId = {}, 100
+local function nameId(t) if not nameIds[t] then nextNameId = nextNameId + 1 nameIds[t] = nextNameId end return nameIds[t] end
+function FName(t) return { text = t, ToString = function() return t end, GetComparisonIndex = function() return nameId(t) end } end
+function FText(t) return { ToString = function() return t end } end
+EFindName = { FNAME_Add = 1, FNAME_Find = 0 }
+local function name(t) return FName(t) end
+
+-- containers, shaped like UE4SS's: arrays (ForEach(i, elem), #, index read past the end grows), sets (ForEach(elem),
+-- Add), maps (ForEach(k, v), Add, Empty). Methods live in metatables so a deep copy keeps them.
+local Array, Set, Map = {}, {}, {}
+Array.__len = function(a) return #a.items end
+Array.__index = function(a, k)
+    if type(k) == 'number' then
+        if a.items[k] == nil then a.items[k] = {} end -- UE4SS grows an array read past its end
+        return a.items[k]
+    end
+    return Array[k]
+end
+Array.__newindex = function(a, k, v) if type(k) == 'number' then a.items[k] = v else rawset(a, k, v) end end
+function Array.ForEach(a, fn) for i, v in ipairs(a.items) do fn(i, { get = function() return v end }) end end
+function Array.Empty(a) a.items = {} end
+function Array.GetArrayNum(a) return #a.items end
+local function array(items) return setmetatable({ items = items or {} }, Array) end
+Set.__index = Set
+function Set.ForEach(s, fn) for _, v in ipairs(s.items) do fn({ get = function() return v end }) end end
+function Set.Add(s, v) s.items[#s.items + 1] = v end
+local function set(items) return setmetatable({ items = items or {} }, Set) end
+Map.__index = Map
+function Map.ForEach(m, fn) for _, e in ipairs(m.items) do fn({ get = function() return e[1] end }, { get = function() return e[2] end }) end end
+function Map.Add(m, k, v) m.items[#m.items + 1] = { k, v } end
+function Map.Empty(m) m.items = {} end
+local function map(items) return setmetatable({ items = items or {} }, Map) end
+
+local function deepcopy(v, seen)
+    if type(v) ~= 'table' then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local c = {}
+    seen[v] = c
+    for k, x in pairs(v) do c[deepcopy(k, seen)] = deepcopy(x, seen) end
+    return setmetatable(c, getmetatable(v))
+end
+local function costs(group)
+    local out = {}
+    group.m_BuildableTierData:ForEach(function(k, v)
+        v:get().m_PlacementCosts:ForEach(function(ik, iv) out[#out + 1] = k:get().Name:ToString() .. ':' .. ik:get().Name:ToString() .. '=' .. iv:get() end)
+    end)
+    table.sort(out)
+    return table.concat(out, ',')
+end
+
+-- ---- objects ----------------------------------------------------------------------------------------------------
+local nextAddress, byAddress = 0x1000, {}
+local function object(t)
+    nextAddress = nextAddress + 0x100
+    t.address = nextAddress
+    byAddress[t.address] = t
+    t.IsValid = t.IsValid or function(self) return not self.gone end
+    t.GetAddress = function(self) return self.address end
+    t.GetFullName = t.GetFullName or function(self) return (self.cls or 'Object') .. ' ' .. (self.path or self.name or '?') end
+    t.GetFName = t.GetFName or function(self) return name(self.name or (self.path or ''):match('%.([^.]+)$') or '?') end
+    return t
+end
+local rooted = {}
+
+-- row structs: the fields WiseCore asks offsets for (their live offsets)
+local function rowStruct(fields)
+    return object({ cls = 'ScriptStruct', name = 'Struct', ForEachProperty = function(_, fn)
+        for f, at in pairs(fields) do fn({ GetFName = function() return name(f) end, GetOffset_Internal = function() return at end }) end
+    end, GetSuperStruct = function() return nil end })
+end
+local PLACEABLE_STRUCT = rowStruct({ m_BuildableIcon = 240, m_StaticMesh = 760 })
+local TAB_STRUCT = rowStruct({ m_FactionIcon = 56 })
+local OTHER_STRUCT = rowStruct({})
+
+local rowAddress, rowAt = {}, {} -- row table <-> fake address
+local function addressOfRow(row)
+    if not rowAddress[row] then nextAddress = nextAddress + 0x2000 rowAddress[row] = nextAddress rowAt[nextAddress] = row end
+    return rowAddress[row]
+end
+local tables = {}
+local function dataTable(path, struct, rows)
+    local t = object({ cls = path:find('CDT_', 1, true) and 'CompositeDataTable' or 'DataTable', path = path, rows = rows,
+        RowStruct = struct })
+    t.FindRow = function(self, n) return self.rows[n] end
+    tables[#tables + 1] = t
+    return t
+end
+local SILO_CLASS = '/Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C'
+local CRATE = '/Game/Dune/Environment/Props/Neut/Crates/Meshes/SM_Env_Prop_Neut_Crate_Spice_01_A.SM_Env_Prop_Neut_Crate_Spice_01_A'
+local TERMINAL = '/Game/Dune/Environment/Props/Hark/Terminals/Meshes/SM_Env_Prop_Hark_Terminal_Comms02.SM_Env_Prop_Hark_Terminal_Comms02'
+local placeableRows = {
+    SpiceSilo_Placeable = {
+        m_DisplayName = FText('Small Storage Container'), m_BuildableFaction = { Name = name('Placeables') },
+        m_BuildableGroupType = { Name = name('SpiceSilo') }, m_BuildableTier = { Name = name('Tier0') },
+        m_Placeable = { path = SILO_CLASS }, m_InventoryMaxItemCount = 10, m_InventoryMaxItemVolume = 250,
+        m_bCanConnectToInventoryCircuit = true, m_BuildableIcon = { path = '/Game/UI/T_Crate' }, m_StaticMesh = { path = CRATE },
+        m_PlaceableBoxesData = { m_PlacementCheckBox = { m_LocalOffset = { X = 0, Y = 0, Z = 55 }, m_Extent = { X = 50, Y = 65, Z = 45 } },
+            m_Corners = array({ { m_LocalOffset = { X = 40, Y = 55, Z = 0 }, m_Extent = { X = 5, Y = 5, Z = 15 } },
+                { m_LocalOffset = { X = -40, Y = 55, Z = 0 }, m_Extent = { X = 5, Y = 5, Z = 15 } },
+                { m_LocalOffset = { X = 40, Y = -55, Z = 0 }, m_Extent = { X = 5, Y = 5, Z = 15 } },
+                { m_LocalOffset = { X = -40, Y = -55, Z = 0 }, m_Extent = { X = 5, Y = 5, Z = 15 } } }) },
+    },
+}
+for i = 1, 120 do placeableRows['Filler' .. string.char(64 + i % 26) .. i // 26] = { m_DisplayName = FText('x') } end
+placeableRows.MTX_Icon_Placeable = { m_DisplayName = FText('Sardaukar Dummy'), m_BuildableIcon = { path = '/Game/UI/T_Sardaukar.T_Sardaukar' } }
+local loaded = false -- the tables appear on the second poll
+local placeables = dataTable('/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData', PLACEABLE_STRUCT, placeableRows)
+local groups = dataTable('/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData', OTHER_STRUCT, {
+    SpiceSilo = { m_BuildableTierData = map({ { { Name = name('Tier0') }, { m_PlacementCosts = map({ { { Name = name('ScrapMetal') }, 35 } }) } } }) },
+})
+local tabs = dataTable('/Game/Dune/Systems/Building/Data/DT_BuildableUiCategory.DT_BuildableUiCategory', TAB_STRUCT, {
+    Placeables = { m_DisplayName = FText('Placeables'), m_FactionIcon = { path = '/Game/UI/T_Machinery' },
+        m_Subcategories = array({ { Name = name('Utilities') }, { Name = name('Fabricators') }, { Name = name('Refineries') }, { Name = name('Storage') } }) },
+})
+local sections = dataTable('/Game/Dune/Systems/Building/Data/DT_DuneBuildableUiSubcategory.DT_DuneBuildableUiSubcategory', OTHER_STRUCT, {
+    Storage = { m_DisplayName = FText('Storage'), m_Buildables = array({ { Name = name('SpiceSilo') }, { Name = name('StorageContainer') } }) },
+})
+-- a plain table the game reads by placeable row name (like DT_PlaceableBlood_Settings)
+local EXTRA_TABLE = '/Game/Data/DT_Extra.DT_Extra'
+local extraTable = dataTable(EXTRA_TABLE, OTHER_STRUCT, { SpiceSilo_Placeable = { m_Rate = 5, m_Other = 1 } })
+local unlocks = dataTable('/Game/Dune/Systems/Building/Data/DT_BuildableUnlockableSetsData.DT_BuildableUnlockableSetsData', OTHER_STRUCT, {
+    BasicContainer_Patent = { m_Buildables = set({ { Name = name('GenericContainer_Placeable') } }) },
+})
+
+-- ---- the native core --------------------------------------------------------------------------------------------
+local calls = { addRow = 0 }
+local function tableAt(a) for _, t in ipairs(tables) do if t.address == a then return t end end end
+local function rowNamed(t, idx) for n, r in pairs(t.rows) do if nameId(n) == idx then return n, r end end end
+function WC_Version() return 2 end
+function WC_RowCount(a) local n = 0 for _ in pairs(tableAt(a).rows) do n = n + 1 end return n end
+function WC_FindRow(a, idx, number)
+    local t = tableAt(a)
+    if not t then return nil end -- not a table (any more): the native core's guarded reads give nil
+    local _, r = rowNamed(t, idx)
+    return r and number == 0 and addressOfRow(r) or nil
+end
+function WC_AddRow(a, idx, number, src, donor)
+    calls.addRow = calls.addRow + 1
+    local t, d = tableAt(a), tableAt(donor)
+    assert(t and d and d.cls == 'DataTable', 'AddRow: the donor must be a plain table')
+    if rowNamed(t, idx) then return false, 'a row with that name exists' end
+    local text
+    for n, i in pairs(nameIds) do if i == idx then text = n end end
+    t.rows[text] = deepcopy((assert(rowAt[src], 'source row')))
+    return true
+end
+local fieldAt = { [56] = 'm_FactionIcon', [240] = 'm_BuildableIcon', [760] = 'm_StaticMesh' }
+function WC_SetSoftObject(fieldAddress, obj)
+    for rowAddr, row in pairs(rowAt) do
+        local f = fieldAt[fieldAddress - rowAddr]
+        if f then row[f] = { path = byAddress[obj].path } return true end
+    end
+    return false, 'not a known field'
+end
+function WC_Root(a) rooted[a] = true return true end
+
+-- ---- engine libraries, assets, actors -----------------------------------------------------------------------------
+local imported, textureN = {}, 0
+local FALLBACK = 'r.Nanite.LoadFallbackMeshGeometryInCookedBuilds'
+cvars = { [FALLBACK] = 0 } -- global: the console variables
+local libs = {
+    ['/Script/Engine.Default__KismetRenderingLibrary'] = object({ name = 'KRL', ImportFileAsTexture2D = function(_, ctx, path)
+        textureN = textureN + 1
+        imported[#imported + 1] = path
+        return object({ cls = 'Texture2D', path = '/Engine/Transient.Texture2D_' .. textureN, file = path })
+    end }),
+    ['/Script/Engine.Default__KismetSystemLibrary'] = object({ name = 'KSL', Conv_SoftClassReferenceToString = function(_, s)
+        return FText(s.path) end,
+        Conv_SoftObjectReferenceToString = function(_, s) return FText(s.path) end,
+        ExecuteConsoleCommand = function(_, ctx, cmd, pc)
+            assert(ctx and ctx.isPC and pc == ctx, 'console commands go through a player controller')
+            local n, v = cmd:match('^(%S+)%s+(%S+)$')
+            cvars[n] = tonumber(v)
+        end,
+        GetConsoleVariableIntValue = function(_, n) return cvars[n] or 0 end }),
+    ['/Script/Engine.PrimitiveComponent'] = object({ cls = 'Class', name = 'PrimitiveComponent' }),
+}
+libs[EXTRA_TABLE] = extraTable
+local NULL = { IsValid = function() return false end }
+local assets = {}
+function StaticFindObject(path) return libs[path] or assets[path] or NULL end
+-- a mesh keeps its non-Nanite geometry only if the console variable is 1 while it loads (the exe's rule)
+function LoadAsset(path)
+    if not assets[path] then
+        assets[path] = object({ cls = 'StaticMesh', path = path, geometry = cvars[FALLBACK] == 1 })
+    end
+    return assets[path]
+end
+local menuReady = false
+local pc = object({ cls = 'MainMenuPlayerController', name = 'pc', isPC = true })
+
+local actors = {}
+local function component(n, mesh)
+    return object({ name = n, StaticMesh = mesh, visible = true, collision = 1, bHiddenInGame = false, materials = {},
+        GetMaterial = function(self, i) return self.materials[i] or NULL end,
+        SetMaterial = function(self, i, m) self.materials[i] = m end,
+        GetNumMaterials = function(self) return self.slots or 1 end,
+        SetHiddenInGame = function(self, v) self.bHiddenInGame = v end,
+        IsVisible = function(self) return self.visible end,
+        SetVisibility = function(self, v) self.visible = v end,
+        SetCollisionEnabled = function(self, c) self.collision = c end,
+        SetStaticMesh = function(self, m) self.StaticMesh = m return true end })
+end
+-- the engine's decal overlay of a mesh ("<mesh>_MD"); only some models have one (the terminal does, the canister not)
+local function md(path) return (path:gsub('/(SM_[%w_]+)%.(SM_[%w_]+)$', '/%1_MD.%2_MD')) end
+local hasMD = {}
+local SLOTS = {} -- material slots per mesh path (1 if not listed)
+local BUILD_MATERIAL = object({ cls = 'MaterialInstanceConstant', name = 'MI_Building_Materialization_Brush' })
+local function own(path, i) return object({ cls = 'MaterialInstanceDynamic', name = 'MID_own_' .. i, Parent = object({ name = 'MI_Own' }) }) end
+local function container(row, hologram)
+    local a = object({ cls = 'BP_SpiceSiloContainer_C', name = 'BP_SpiceSiloContainer_C_' .. (#actors + 1),
+        m_BuildingType = { Name = name(row) }, m_bIsHologram = hologram or false })
+    local base = component('SM_Base', LoadAsset(CRATE))
+    local decals = component('SM_Base_MeshDecals_' .. (#actors + 1), LoadAsset(md(CRATE)))
+    -- like the engine: a new model with its own overlay gets it on the decal part; one without leaves the crate's
+    base.SetStaticMesh = function(self, m)
+        self.StaticMesh = m
+        if hasMD[m.path] then decals.StaticMesh = LoadAsset(md(m.path)) end
+        self.slots = SLOTS[m.path] or 1
+        for i = 1, self.slots - 1 do self.materials[i] = own(m.path, i) end -- as the game: its own materials, opaque
+        return true
+    end
+    if hologram then base.materials[0] = object({ cls = 'MaterialInstanceDynamic', name = 'MID_build', Parent = BUILD_MATERIAL }) end
+    a.parts = { base, decals, component('SkeletalMeshComponent'), component('InteractionsComponentAutoBoxCollision') }
+    a.K2_GetComponentsByClass = function(self)
+        local l = {}
+        for _, c in ipairs(self.parts) do l[#l + 1] = { get = function() return c end } end
+        return l
+    end
+    actors[#actors + 1] = a
+    return a
+end
+local function part(a, n) for _, c in ipairs(a.parts) do if c.name == n or c.name:match('^' .. n .. '_%d+$') then return c end end end
+
+function FindAllOf(className)
+    if className == 'DataTable' then return loaded and tables or nil end
+    if className == 'PlayerController' then return menuReady and { pc } or nil end
+    if className == 'BP_SpiceSiloContainer_C' then
+        local l = {}
+        for _, a in ipairs(actors) do if not a.gone then l[#l + 1] = a end end
+        return #l > 0 and l or nil
+    end
+end
+
+function FindFirstOf(className) local l = FindAllOf(className) return l and l[1] or NULL end
+local queue, now = {}, 0
+function ExecuteInGameThreadWithDelay(ms, fn) queue[#queue + 1] = { at = now + ms, fn = fn } end
+local function run(ms)
+    local stop = now + ms
+    while true do
+        table.sort(queue, function(a, b) return a.at < b.at end)
+        local job = queue[1]
+        if not job or job.at > stop then break end
+        table.remove(queue, 1)
+        now = math.max(now, job.at)
+        job.fn()
+    end
+    now = stop
+end
+local logs = {}
+local realPrint = print
+function print(s) logs[#logs + 1] = tostring(s):gsub('\n$', '') end
+local function logged(pattern) for _, l in ipairs(logs) do if l:find(pattern, 1, true) then return l end end return nil end
+
+-- ---- the launcher folder: WiseCore, the ATM's piece file, a mod with a broken piece -------------------------------
+local tmp = os.tmpname()
+os.remove(tmp)
+local mods = tmp .. '/L/Mods'
+local function sh(cmd) assert(os.execute(cmd), cmd) end
+sh(string.format('mkdir -p "%s/WiseCore" "%s/ATM/WiseCore" "%s/ATM/Icons" "%s/Ghost/WiseCore" "%s/Early/WiseCore" "%s/L/State"',
+    mods, mods, mods, mods, mods, tmp))
+sh(string.format('cp -r WiseCore/Scripts WiseCore/Icons "%s/WiseCore/" && cp ATM/WiseCore/pieces.lua "%s/ATM/WiseCore/" && cp ATM/Icons/ATM.png "%s/ATM/Icons/"', mods, mods, mods))
+local function write(path, text) local f = assert(io.open(path, 'w')) f:write(text) f:close() end
+write(tmp .. '/L/State/active-mods.txt', 'WiseCore : 1\nATM : 1\nGhost : 1\nEarly : 1\nExtra : 1\n')
+sh(string.format('mkdir -p "%s/Extra/WiseCore"', mods))
+write(mods .. '/Extra/WiseCore/pieces.lua', "return { { row = 'WC_Extra', base = 'SpiceSilo_Placeable', name = 'Extra', "
+    .. "section = 'Storage', iconFrom = 'MTX_Icon_Placeable', tables = { { path = '" .. EXTRA_TABLE .. "', "
+    .. "from = 'SpiceSilo_Placeable', values = { m_Rate = 0 } } }, model = { mesh = '/Game/Props/SM_Canister.SM_Canister' }, "
+    .. "hide = { 'SkeletalMeshComponent' } } }")
+local EARLY = '/Game/Props/SM_Early.SM_Early'
+write(mods .. '/Early/WiseCore/pieces.lua', "return { { row = 'WC_Early', base = 'SpiceSilo_Placeable', name = 'Early', "
+    .. "section = 'Storage', model = { mesh = '" .. EARLY .. "' } } }")
+LoadAsset(EARLY) -- loaded by something else before WiseCore: without its non-Nanite geometry
+write(mods .. '/Ghost/WiseCore/pieces.lua', "return { { row = 'WC_Ghost', base = 'NoSuchRow', name = 'Ghost', section = 'Storage' } }")
+
+-- a placed ATM, the build preview, and a game container, before WiseCore starts (a world loaded later has them too)
+local atm = container('WC_ATM')
+hasMD[TERMINAL] = true
+SLOTS[TERMINAL] = 4 -- body, lights, screen, red light
+SLOTS['/Game/Props/SM_Canister.SM_Canister'] = 2
+local CANISTER = '/Game/Props/SM_Canister.SM_Canister'
+local preview = container('WC_ATM', true)
+local chest = container('SpiceSilo_Placeable')
+libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIABLE', StaticMesh = LoadAsset(CRATE) })
+
+-- ---- start ------------------------------------------------------------------------------------------------------
+dofile(mods .. '/WiseCore/Scripts/main.lua')
+check(logged('[WiseCore] 4 piece(s) found; waiting for the build tables'), 'four pieces found at start (ATM, ghost, early, extra)')
+run(600)
+check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
+loaded = true
+run(500)
+check(logged('[WiseCore] ready (0.2.3): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+-- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
+local extra = placeables.rows.WC_Extra
+check(extra and extra.m_BuildableIcon.path == '/Game/UI/T_Sardaukar.T_Sardaukar' and rooted[assets['/Game/UI/T_Sardaukar.T_Sardaukar'].address],
+    'iconFrom: the other row\'s icon, loaded and kept alive')
+check(extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0 and extraTable.rows.WC_Extra.m_Other == 1,
+    'tables: a copy of the game row in the other table, named like the piece, with its values')
+check(extraTable.rows.SpiceSilo_Placeable.m_Rate == 5, 'tables: the game\'s own row is untouched')
+check(rooted[extraTable.address], 'tables: the other table is kept alive (rooted)')
+check(logged('waiting for the main menu to load the models') and assets[TERMINAL] == nil,
+    'the models wait for the main menu (a player controller for the console command)')
+menuReady = true
+run(500)
+check(assets[TERMINAL] and assets[TERMINAL].geometry == true, 'the ATM\'s model is loaded while the console variable is 1')
+check(cvars[FALLBACK] == 0, 'the console variable is put back to 0 at once')
+check(assets[CRATE].geometry == false, 'nothing else was loaded with it')
+check(logged('WC_Early: its model was loaded before WiseCore (or without its non-Nanite geometry): its build preview shows SpiceSilo_Placeable instead'),
+    'a model loaded by something else first is reported')
+check(logged('models loaded: 2 piece(s) show their model on build previews'), 'two pieces show their model on previews')
+
+-- Continue: a world load. Its garbage collection frees a loaded table that nothing keeps (DT_PlaceableBlood_Settings:
+-- the game's pieces look it up by path as they start), and the game loads it again from its package, without our row.
+-- Before 0.2.3 the Blood Tank's row was lost so at every world load (21 "requested row 'WC_BloodTank' not in
+-- DataTable" warnings each time).
+local function worldLoad()
+    for path, t in pairs(libs) do
+        if t.rows and not rooted[t.address] then
+            t.gone = true
+            for i, x in ipairs(tables) do if x == t then table.remove(tables, i) break end end
+            libs[path] = dataTable(path, t.RowStruct, { SpiceSilo_Placeable = { m_Rate = 5, m_Other = 1 } })
+        end
+    end
+end
+worldLoad()
+check(libs[EXTRA_TABLE] == extraTable and extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0,
+    'a world load keeps the other table, and our row in it')
+check(logged('Ghost piece WC_Ghost NOT added: base NoSuchRow is not a game placeable'), 'the bad piece is named, with why')
+check(logged('WC_ATM "ATM" (added, from SpiceSilo_Placeable): Storage, unlocked with BasicContainer_Patent, 10 IronBar, 20 AluminiumBar')
+    or logged('WC_ATM "ATM" (added, from SpiceSilo_Placeable): Storage, unlocked with BasicContainer_Patent, 20 AluminiumBar, 10 IronBar'),
+    'the ATM\'s line: ' .. tostring(logged('WC_ATM "ATM"')))
+
+-- the row
+local row, base = placeables.rows.WC_ATM, placeables.rows.SpiceSilo_Placeable
+check(row and row ~= base, 'WC_ATM is a row of its own')
+check(row.m_DisplayName:ToString() == 'ATM' and row.m_BuildableFaction.Name:ToString() == 'WiseCore'
+    and row.m_BuildableGroupType.Name:ToString() == 'WC_ATM_Group', 'its name, the WiseCore tab, its own group')
+check(row.m_Placeable.path == SILO_CLASS, 'the base\'s game class (what the save names)')
+check(row.m_InventoryMaxItemCount == 0 and row.m_InventoryMaxItemVolume == 0 and row.m_bCanConnectToInventoryCircuit == false,
+    'its values: no storage')
+local box = row.m_PlaceableBoxesData
+check(box.m_PlacementCheckBox.m_LocalOffset.Y == 7 and box.m_PlacementCheckBox.m_LocalOffset.Z == 105
+    and box.m_PlacementCheckBox.m_Extent.X == 65 and box.m_PlacementCheckBox.m_Extent.Z == 95, 'its placement box')
+check(#box.m_Corners == 4 and box.m_Corners.items[1].m_LocalOffset.X == -65 and box.m_Corners.items[4].m_LocalOffset.Y == 46
+    and box.m_Corners.items[2].m_Extent.Z == 15, 'its four corner probes, the base\'s probe size')
+check(base.m_DisplayName:ToString() == 'Small Storage Container' and base.m_BuildableGroupType.Name:ToString() == 'SpiceSilo'
+    and base.m_InventoryMaxItemCount == 10 and base.m_PlaceableBoxesData.m_PlacementCheckBox.m_LocalOffset.Z == 55
+    and base.m_BuildableIcon.path == '/Game/UI/T_Crate', 'the game\'s Small Storage Container is untouched')
+
+-- cost, section, unlock
+check(costs(groups.rows.WC_ATM_Group) == 'Tier0:AluminiumBar=20,Tier0:IronBar=10', 'its cost: ' .. costs(groups.rows.WC_ATM_Group))
+check(costs(groups.rows.SpiceSilo) == 'Tier0:ScrapMetal=35', 'the container\'s group still costs 35 Scrap Metal')
+local storage = {}
+sections.rows.Storage.m_Buildables:ForEach(function(_, e) storage[#storage + 1] = e:get().Name:ToString() end)
+check(table.concat(storage, ',') == 'SpiceSilo,StorageContainer,WC_ATM_Group,WC_Early_Group,WC_Extra_Group', 'its group in the Storage section, once')
+local unlocked = false
+unlocks.rows.BasicContainer_Patent.m_Buildables:ForEach(function(e) if e:get().Name:ToString() == 'WC_ATM' then unlocked = true end end)
+check(unlocked, 'unlocked with the basic container')
+
+-- icons and model
+check(row.m_BuildableIcon.path:match('^/Engine/Transient%.Texture2D_') and #imported == 2, 'its icon: an imported texture')
+local iconFile
+for _, p in ipairs(imported) do if p:find('/ATM/Icons/ATM.png', 1, true) then iconFile = p end end
+check(iconFile and iconFile:sub(1, #mods) == mods, 'the icon file, from the ATM\'s own folder')
+check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
+    'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
+local roots = 0
+for _ in pairs(rooted) do roots = roots + 1 end
+check(roots == 7, 'three textures, three models and the other table kept alive (rooted): ' .. roots)
+
+-- the tab
+local tab = tabs.rows.WiseCore
+local tabSections = {}
+tab.m_Subcategories:ForEach(function(_, e) tabSections[#tabSections + 1] = e:get().Name:ToString() end)
+check(tab and tab.m_DisplayName:ToString() == 'WiseCore' and table.concat(tabSections, ',') == 'Storage',
+    'the WiseCore tab: its title, only the sections its pieces use')
+check(tab.m_FactionIcon.path:match('^/Engine/Transient') and tabs.rows.Placeables.m_FactionIcon.path == '/Game/UI/T_Machinery'
+    and #tabs.rows.Placeables.m_Subcategories == 4, 'the tab\'s icon is ours; the Placeables tab is untouched')
+
+-- ---- looks ------------------------------------------------------------------------------------------------------
+run(250)
+check(part(atm, 'SM_Base').StaticMesh.path == TERMINAL and not part(atm, 'SkeletalMeshComponent').visible
+    and part(atm, 'SkeletalMeshComponent').collision == 0, 'the placed ATM: the terminal, its crate body hidden')
+check(part(preview, 'SM_Base').StaticMesh.path == TERMINAL, 'the build preview shows the terminal')
+check(part(preview, 'SkeletalMeshComponent').bHiddenInGame == true and part(preview, 'SkeletalMeshComponent').collision == 1,
+    'on the preview the crate lid is hidden in game (the game resets a preview\'s visibility, not that flag)')
+check(part(chest, 'SM_Base').StaticMesh.path == CRATE and part(chest, 'SkeletalMeshComponent').visible
+    and part(chest, 'SkeletalMeshComponent').collision == 1, 'the game\'s own container is left alone')
+check(part(atm, 'InteractionsComponentAutoBoxCollision').visible, 'other parts are left alone')
+
+-- decals: the pass after the swap, a model with its own overlay keeps it, one without hides the crate's stripes
+local bin = container('WC_Extra')
+local binPreview = container('WC_Extra', true)
+run(250)
+check(part(bin, 'SM_Base').StaticMesh.path == CANISTER and part(bin, 'SM_Base_MeshDecals').visible
+    and part(binPreview, 'SM_Base').StaticMesh.path == CANISTER, 'the canister is on (decals not judged yet: the engine\'s turn)')
+run(250)
+check(not part(bin, 'SM_Base_MeshDecals').visible, 'a placed piece whose model has no overlay: the crate\'s stripes are hidden')
+check(part(binPreview, 'SM_Base_MeshDecals').bHiddenInGame == true, 'the same on its preview (hidden in game)')
+check(part(atm, 'SM_Base_MeshDecals').StaticMesh.path == md(TERMINAL) and part(atm, 'SM_Base_MeshDecals').visible,
+    'a placed ATM keeps the terminal\'s own decals')
+check(part(preview, 'SM_Base_MeshDecals').StaticMesh.path == md(TERMINAL) and part(preview, 'SM_Base_MeshDecals').bHiddenInGame == false,
+    'the ATM preview keeps the terminal\'s own decals')
+local pb = part(preview, 'SM_Base')
+check(pb.materials[1] == pb.materials[0] and pb.materials[2] == pb.materials[0] and pb.materials[3] == pb.materials[0],
+    'every slot of the ATM preview has the build material (no opaque parts)')
+local bb = part(binPreview, 'SM_Base')
+check(bb.materials[1] == bb.materials[0] and bb.materials[0].Parent == BUILD_MATERIAL, 'the canister preview too')
+-- a preview whose slot 0 isn't the build material (yet): its other slots are not given that opaque material
+local early2 = container('WC_ATM', true)
+part(early2, 'SM_Base').materials[0] = own('x', 0)
+run(500)
+local e2 = part(early2, 'SM_Base')
+check(e2.StaticMesh.path == TERMINAL and e2.materials[1] ~= e2.materials[0], 'no build material on slot 0: the slots are left alone')
+local ab = part(atm, 'SM_Base')
+check(ab.materials[1] ~= nil and ab.materials[1].name == 'MID_own_1', 'a placed piece keeps its own materials')
+binPreview.m_BuildingType = { Name = name('SpiceSilo_Placeable') } -- the pool hands it to a game container
+run(250)
+check(part(binPreview, 'SM_Base').StaticMesh.path == CRATE and part(binPreview, 'SM_Base_MeshDecals').bHiddenInGame == false
+    and part(binPreview, 'SkeletalMeshComponent').bHiddenInGame == false, 'handed to a game container: its model, lid and stripes back')
+
+-- the game puts the base's model back on a pooled preview: WiseCore puts the terminal on again
+part(preview, 'SM_Base').StaticMesh = assets[CRATE]
+run(250)
+check(part(preview, 'SM_Base').StaticMesh.path == TERMINAL, 'a preview reset to the base gets the terminal again')
+-- the pool hands a preview that showed the terminal to the game's own container: its crate comes back
+preview.m_BuildingType = { Name = name('SpiceSilo_Placeable') }
+run(250)
+check(part(preview, 'SM_Base').StaticMesh.path == CRATE and part(preview, 'SkeletalMeshComponent').bHiddenInGame == false,
+    'a game container\'s preview gets its own model and its lid back')
+-- a preview of the piece whose model lacks the geometry stays its base
+local early = container('WC_Early', true)
+run(250)
+check(part(early, 'SM_Base').StaticMesh.path == CRATE and part(early, 'SkeletalMeshComponent').bHiddenInGame == false,
+    'a preview whose model lacks the geometry stays its base, whole')
+local earlyPlaced = container('WC_Early')
+run(250)
+check(part(earlyPlaced, 'SM_Base').StaticMesh.path == EARLY, 'the placed piece still gets its model (Nanite draws it)')
+
+-- the ATM mod takes its part over (an invisible box): WiseCore does not put the terminal back
+local cube = LoadAsset('/Engine/BasicShapes/Cube.Cube')
+part(atm, 'SM_Base').StaticMesh = cube
+run(5000)
+check(part(atm, 'SM_Base').StaticMesh == cube, 'once dressed, a piece is left to its mod (no fight over SM_Base)')
+
+-- a new piece is dressed within a pass
+local second = container('WC_ATM')
+run(250)
+check(part(second, 'SM_Base').StaticMesh.path == TERMINAL, 'a newly placed ATM is dressed within 250 ms')
+
+-- a table rebuilt (rows lost): they come back within 5 s, without copies twice
+placeables.rows.WC_ATM = nil
+local before = calls.addRow
+run(5000)
+check(logged('a piece row went missing') and placeables.rows.WC_ATM and placeables.rows.WC_ATM.m_DisplayName:ToString() == 'ATM',
+    'a lost row is added again')
+storage = {}
+sections.rows.Storage.m_Buildables:ForEach(function(_, e) storage[#storage + 1] = e:get().Name:ToString() end)
+check(table.concat(storage, ',') == 'SpiceSilo,StorageContainer,WC_ATM_Group,WC_Early_Group,WC_Extra_Group' and calls.addRow > before
+    and costs(groups.rows.WC_ATM_Group) == 'Tier0:AluminiumBar=20,Tier0:IronBar=10',
+    'applied again: the section still lists the group once, the cost is the same')
+check(#imported == 2, 'the icons are not imported twice')
+
+-- the other table loses our row (rebuilt by the game): T.present counts it as missing, so main.lua applies the pieces
+-- again and it comes back within 5 s, the game's own row untouched. (T.present is checked on its own: here the refused
+-- Ghost piece's row is never there, so main.lua applies the pieces every 5 s whatever T.present says of the others.)
+local T2 = dofile(mods .. '/WiseCore/Scripts/tables.lua')
+local tbls2 = { placeables = placeables, groups = groups, tabs = tabs, sections = sections, unlocks = unlocks }
+local extraPiece = dofile(mods .. '/Extra/WiseCore/pieces.lua')[1]
+check(pcall(T2.apply, tbls2, { mod = 'Extra', dir = mods .. '/Extra', piece = extraPiece }, 'WiseCore')
+    and T2.present(tbls2, { 'WC_Extra' }), 'present: the piece\'s rows are all in their tables')
+extraTable.rows.WC_Extra = nil
+check(not T2.present(tbls2, { 'WC_Extra' }), 'present: a row gone from the other table counts as missing')
+run(5000)
+check(extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0 and extraTable.rows.WC_Extra.m_Other == 1
+    and extraTable.rows.SpiceSilo_Placeable.m_Rate == 5, 'a row lost from the other table is added again')
+
+print = realPrint
+os.execute('rm -rf "' .. tmp .. '"')
+print(string.format('main_test: %d passed, %d failed', passed, failed))
+os.exit(failed == 0 and 0 or 1)

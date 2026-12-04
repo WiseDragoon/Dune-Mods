@@ -1,0 +1,8 @@
+.xwin/
+.shots/
+build/
+__pycache__/
+luac.out
+*~
+# third-party code ("All rights reserved", local edits only: MODDING-NOTES "Licenses")
+tools/patches/

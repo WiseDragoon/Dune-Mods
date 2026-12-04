@@ -1,0 +1,64 @@
+; Model Viewer: an item for NBS Core, written in NBS Core's documented item.ini format (see NBSCore/README.txt).
+; It contains no NBS code or data. NBS Core reads it at game start: restart after editing.
+;
+; SAVE SAFETY: once a viewer is placed, never change [item] id, [class] name or [class] package. A world with a placed
+; viewer needs NBS Core and this mod installed to load.
+;
+; A console that shows the game's models one by one beside it (Scripts/main.lua finds it by its class). Built on the
+; game's Small Storage Container, like the Elevator Call Console: that kind can be renamed in Manage > General
+; Settings, and the name is the viewer's search. Its storage has no slots and its crate model is the CHOAM console.
+
+[nbs]
+schema = 1
+
+[item]
+id        = ModelViewer_Console
+name      = Model Viewer
+menu_set  = BasicContainer_Patent
+category  = Decorative
+faction   = NBS
+power     = 0
+icon      = /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|SpiceSilo_Placeable|m_BuildableIcon
+icon_file = Icons/ModelViewer.png
+
+[base]
+placeable = SpiceSilo_Placeable
+class     = /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+
+[class]
+name    = BP_ModelViewer_Console_C               ; NEVER change once a viewer is placed (Scripts/main.lua finds it by it)
+package = /NBS/Buildables/BP_ModelViewer_Console ; NEVER change once a viewer is placed
+
+[clone]
+ModelViewer_Console_BuildGroup@/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData = StorageContainer
+
+[cost]
+group = ModelViewer_Console_BuildGroup
+Stone = 10                              ; Granite Stone
+
+[rows]
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ModelViewer_Console|m_BuildableGroupType.Name = ModelViewer_Console_BuildGroup
+/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData|ModelViewer_Console|m_StaticMesh = path:/Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+
+; The crate's model replaced by the console, on the floor.
+[part.SM_Base]
+StaticMesh       = /Game/Dune/Environment/Props/Choam/Exchange_Console/Meshes/SM_Env_Prop_Choam_Exchange_Console.SM_Env_Prop_Choam_Exchange_Console
+RelativeLocation = 0,0,1.4                ; on the floor: a placed piece's pivot sits 0 to 1 cm over the floor surface
+RelativeRotation = 0,0,0
+
+; The crate's animated part: no mesh at all (build ghosts draw every mesh they find), no collision.
+[part.SkeletalMeshComponent]
+SkinnedAsset      = none
+SkeletalMeshAsset = none
+SkeletalMesh      = none
+bVisible          = false
+CollisionProfile  = NoCollision
+
+; A console, not a chest: no slots.
+[part.ContainerInventory]
+m_InitialMaxItemCount = 0
+m_MaxItemVolume       = 0
+
+[placement]
+box     = 0,0,81 | 32,50,72 | 0
+corners = -32,-50 / -32,50 / 32,-50 / 32,50
