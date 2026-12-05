@@ -22,7 +22,7 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 | [ModelViewer](ModelViewer) | A modding tool: shows the game's models one by one beside a console in your base. | WiseCore |
 | [SinglePlayerPause](SinglePlayerPause) | Freezes the world while the Escape menu is open; the Pause key toggles a freeze. | |
 | [HitchMeter](HitchMeter) | Diagnostics: logs every long frame, with a summary each minute. | |
-| [ConsoleHookDeferral](ConsoleHookDeferral) | A Linux/Proton workaround for a start-up crash when a mod registers a console command early (NBS Core does). | |
+| [ConsoleHookDeferral](ConsoleHookDeferral) | A Linux/Proton workaround for a start-up crash when a C++ mod registers a console command during start-up. No longer needed with NBS Core 1.6.17 and later. | |
 | [DevBridge](DevBridge) | Development only: runs Lua sent from files in the running game. | |
 
 Each mod's folder has a README with the details: how it works, its settings and its history.

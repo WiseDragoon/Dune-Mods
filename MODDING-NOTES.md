@@ -1,6 +1,6 @@
 # Dune: Awakening modding notes (Linux / Proton)
 
-Everything learned while porting the WPS launcher to Linux, fixing the NBS start-up crash, building our own mods
+Everything learned while porting the WPS launcher to Linux, fixing a start-up crash under Proton, building our own mods
 and hunting the WPS stutter. Written 2026-11-25 for game build **26592269** (2026-11-12, game 1.5.20) and UE4SS
 **3.0.1-1140-gf58e8f84**. Offsets, RVAs and class layouts are build-specific: re-check them after a game patch.
 
@@ -139,8 +139,9 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
 - **Known crash under Proton:** calling `RegisterProcessConsoleExecCallback` during `on_unreal_init` makes UE4SS
   inline-patch `UObject::ProcessConsoleExec` while the game is still starting. About 30 ms later the game dies with
   "Ran out of memory allocating 64/80/128 GB" (a garbage `TArray` count). The same registration at the menu is fine.
-  NBS Core does this for its `nbs` command. `ConsoleHookDeferral` fixes it by queueing these registrations until 2 s
-  after the first `on_update`. Never register console hooks early in your own C++ mods.
+  NBS Core did this for its `nbs` command until 1.6.17 (2026-12-02), which no longer registers it during start-up.
+  `ConsoleHookDeferral` fixes it by queueing these registrations until 2 s after the first `on_update`. Never register
+  console hooks early in your own C++ mods.
 
 ---
 

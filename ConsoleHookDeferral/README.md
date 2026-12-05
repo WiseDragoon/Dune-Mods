@@ -1,9 +1,14 @@
 # Console Hook Deferral (UE4SS C++ mod, Linux/Proton fix)
 
-A native UE4SS mod for Dune: Awakening that stops **NBS Core** (and any other C++ mod) from freezing the game at
-start-up under Proton. It does not touch NBS: it changes one UE4SS function in memory, for the first seconds of the game.
+A native UE4SS mod for Dune: Awakening that lets C++ mods register a console command early in start-up under Proton,
+where UE4SS's hook for it froze the game (NBS Core 1.6.15 registered one there). It touches no other mod: it changes
+one UE4SS function in memory, for the first seconds of the game.
 
 Status (2026-11-24): works. With it enabled, NBS Core 1.6.15 loads, the game reaches the menu and saves load.
+
+**Not needed any more (2026-12-04):** since 1.6.17 (2026-12-02), NBS Core no longer registers its console command
+during start-up, and the mod has had nothing to hold back in any session since (`defer.log`: "registering 0 deferred
+callback(s)"). It is harmless to keep, and can be retired.
 
 ## The problem
 
@@ -22,15 +27,17 @@ An independent probe mod (`research/probe.cpp`, no NBS code) registered the same
 - LoadMap pre/post, EndPlay pre, StaticConstructObject post and EngineTick pre are all fine.
 - The same console callback registered 30 s later, from `on_update` at the menu, is fine.
 
+So the crash is in UE4SS's hook path under Proton, not in NBS Core's own code.
+
 When this is called, UE4SS inline-patches the game's `UObject::ProcessConsoleExec` (build 26592269: RVA `0xDE48D0`,
 VTableLayout slot 88 / offset `0x2C0`, 6705 vtable entries point at it). The first 14 bytes become
 `mov rax, <hook>; push rax; ret`. Doing that while the game is still starting (frame-0 asset loading or the shader
 precompile) makes a game or render thread read a garbage `TArray` count under Proton, and `ResizeGrow` asks for
 INT32_MAX × 64 bytes. UE4SS's own Lua layer installs the same hook a little later in every session without harm.
 
-NBS registers its `nbs` console command this way in `on_unreal_init`. The full report, with logs and winedbg backtraces
-of every thread, is in `~/Downloads/Mods/Dune/NBS-Core-Proton-crash-report/REPORT.md`. It was sent to the NBS author
-the week before 2026-11-24, with no reply.
+NBS Core 1.6.15 registered its `nbs` console command this way in `on_unreal_init`. We sent its author a report with
+logs and winedbg backtraces of every thread (November 2026). Since 1.6.17, NBS Core no longer registers it during
+start-up, and the crash doesn't happen with it.
 
 ## What the mod does (`src/defer.cpp`)
 
@@ -119,6 +126,6 @@ pointers to it before and after registering, then logs every change to those byt
   hook timing, the mod can be retired.
 - **New game build:** the mod itself doesn't depend on game addresses. Only `mod.json` `supportedBuilds` and the probe's
   `ConsoleExecRva` do.
-- **NBS registers the command later** (the real fix): `defer.log` will then show no deferred callbacks, and the mod can
-  be removed.
+- **NBS Core registers the command later** (since 1.6.17, 2026-12-02): `defer.log` has shown no deferred callbacks
+  since, so the mod can be removed.
 - **Ideas not done:** ship and enable it automatically from the Linux Dune Launcher.

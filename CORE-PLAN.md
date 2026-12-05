@@ -4,10 +4,9 @@ Started 2026-12-01 (game build 26983797). Status: **research**. Nothing is built
 
 ## Why
 
-NBS Core is closed. Its author is slow to update and doesn't answer bug reports, and nobody else can pick it up. Six of
-our mods (Elevator, Storage Sorter with the Trash Bin, Blood Tanks, ATM, Model Viewer, Damage Numbers' Training Dummy)
-need it only to put pieces in the build menu; everything the pieces do is our own Lua. The replacement must be open,
-in this repository, so the community can carry it on.
+Six of our mods (Elevator, Storage Sorter with the Trash Bin, Blood Tanks, ATM, Model Viewer, Damage Numbers' Training
+Dummy) used NBS Core only to put pieces in the build menu; everything the pieces do is our own Lua. We wanted that part
+open source, in this repository, so that we can change it as the game changes and anyone can carry it on.
 
 ## Rules
 
