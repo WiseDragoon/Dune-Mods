@@ -1,4 +1,4 @@
-# Elevator (0.13.2)
+# Elevator (1.0.0)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -39,7 +39,7 @@ The keys are the game's own: E is its Interact, and F is its tap and hold action
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
 console.
 
-Needs **WiseCore** (0.2.2 or newer; the pieces are WiseCore pieces). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.0.0 or newer; the pieces are WiseCore pieces). It no longer needs NBS Core. **Updating from
 0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
 build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
 its tiles back.

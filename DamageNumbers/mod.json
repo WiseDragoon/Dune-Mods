@@ -1,12 +1,18 @@
 {
   "schemaVersion": 2,
-  "version": "0.3.0",
+  "version": "1.0.0",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
   "id": "DamageNumbers",
   "name": "Damage Numbers",
   "type": "lua",
-  "description": "Singleplayer: floating numbers where your hits land, showing the damage each did as a whole number (the game's own numbers, which it ships switched off), placed right on any screen shape, ultrawide included. Plus Training Dummies to hit (WiseCore build tab, Special): they never die or move, take headshots and lock-on abilities, and their armor is a setting. Size, numbers for the damage you take and the dummies' armor are settings in Mod Settings or the NBS Settings menu (F10). The dummies need WiseCore (not NBS Core).",
-  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "0.2.0" } ],
-  "loadAfter": [ "WiseCore" ]
+  "description": "Singleplayer: floating numbers where your hits land, showing the damage each did as a whole number (the game's own numbers, which it ships switched off), placed right on any screen shape, ultrawide included. Plus Training Dummies to hit (WiseCore build tab, Special): they never die or move, take headshots and lock-on abilities, and their armor is a setting. Size, numbers for the damage you take and the dummies' armor are settings in Mod Settings or the NBS Settings menu. The dummies need WiseCore.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "1.0.0" } ],
+  "loadAfter": [ "WiseCore" ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 117,
+    "fileId": 900,
+    "channel": "stable"
+  }
 }

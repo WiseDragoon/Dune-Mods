@@ -2,7 +2,7 @@
 
 UE4SS mods for **Dune: Awakening**, with the tools, tests and research behind them. They are for single-player worlds,
 with the game started without BattlEye (UE4SS mods need that). They are developed and played on Linux under Proton,
-and packaged for the WPS launcher. Tested on Steam build 27097626 (December 2026).
+and packaged for the [WPS Launcher](https://www.nexusmods.com/duneawakening/mods/18). Tested on Steam build 27097626 (December 2026).
 
 Unofficial fan work, not affiliated with or endorsed by Funcom.
 
@@ -12,7 +12,7 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 |---|---|---|
 | [WiseCore](WiseCore) | An open-source core for new buildable pieces, as an alternative to NBS Core. It adds the pieces of every enabled mod (`<Mod>/WiseCore/pieces.lua`) to the build menu, in a WiseCore tab. A world loaded without it keeps working: its pieces load as the game pieces they are built on. | |
 | [StorageSorter](StorageSorter) | Keeps a base's storage sorted by the names you give your storages (an item or a category), and unloads parked vehicles. Adds a Trash Bin, which recycles what you leave in it, and a Storage Terminal that shows every base's storage. Building and crafting can draw on every base's storage. | WiseCore |
-| [DragBuild](DragBuild) | One click builds a piece. Hold and drag to fill an area with foundations and floors, walls, doors, railings, roofs or pillars. F7 flies inside your own claims. | |
+| [Better Building](DragBuild) | One click builds a piece. Hold and drag to fill an area with foundations and floors, walls, doors, railings, roofs or pillars. F7 flies inside your own claims. | |
 | [Elevator](Elevator) | Elevator platforms (1x1 up to 5x9) ride their shaft between floors, and call consoles name and call each floor. Vehicles ride along. | WiseCore |
 | [MorePlots](MorePlots) | More plots per base (6 to 49, 12 unless changed) and more vertical levels (10 unless changed), still claimed with Staking Units. Building limits keep growing with the claims. | |
 | [PlacementSnap](PlacementSnap) | Placeables turn in 45-degree steps of the building grid, and snap flush beside one of the same kind. | |
@@ -36,7 +36,7 @@ installed).
 
 ## Building
 
-- **Lua mods:** `tools/package.sh <Id>...` runs the mod's tests and writes `~/Downloads/Mods/Dune/<Id>.zip`. ATM and
+- **Lua mods:** `tools/package.sh <Id>...` runs the mod's tests and writes `~/Downloads/Mods/Dune/<Name>-<version>.zip`, with the LICENSE. ATM and
   BloodTanks have their own `package.sh`.
 - **Mods with a DLL** (WiseCore, StorageSorter, DragBuild, ConsoleHookDeferral): `<Mod>/build.sh` cross-compiles the
   DLL on Linux, and `build.sh package` also writes the zip (all but ConsoleHookDeferral). The build needs clang-cl,

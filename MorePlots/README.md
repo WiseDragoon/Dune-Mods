@@ -1,4 +1,4 @@
-# More Plots (0.3.0)
+# More Plots (1.0.0)
 
 Single-player: a base can claim more than the game's 6 plots. The game allows the Sub-Fief Console's own plot plus 5
 claimed with Staking Units, so a 2x3 at best. With this mod the limit is a setting, 6 to 49:

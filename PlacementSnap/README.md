@@ -1,4 +1,4 @@
-# Placement Snap (0.3.4)
+# Placement Snap (1.0.0)
 
 Single-player placement help for Dune: Awakening. Two snaps for placeables (chests, stations, furniture, generators...),
 each switched on and off at once from the NBS Settings menu:
