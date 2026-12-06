@@ -21,11 +21,13 @@ local function writeFile(path, s) local f = realOpen(path, 'w') f:write(s) f:clo
 local iniText = readFile('MorePlots/mod.ini')
 local iniFile = os.tmpname()
 redirect['MorePlots/mod.ini'] = iniFile
-local function setIni(plots, grow, levels)
+local function setIni(plots, grow, levels, polar, polarLevels)
     local text = iniText
     if plots then text = text:gsub('MaxPlots=%d+', 'MaxPlots=' .. plots) end
     if grow ~= nil then text = text:gsub('GrowBuildingLimits=%a+', 'GrowBuildingLimits=' .. tostring(grow)) end
     if levels then text = text:gsub('MaxVerticalLevels=%d+', 'MaxVerticalLevels=' .. levels) end
+    if polar then text = text:gsub('MaxPlotsPolarCap=%d+', 'MaxPlotsPolarCap=' .. polar) end
+    if polarLevels then text = text:gsub('MaxVerticalLevelsPolarCap=%d+', 'MaxVerticalLevelsPolarCap=' .. polarLevels) end
     writeFile(iniFile, text)
 end
 
@@ -60,6 +62,19 @@ end, __newindex = function(_, k) touched('null write ' .. tostring(k)) end })
 local cdo, writes
 local function newSettings(limit)
     local fields = { m_MaxNumLandclaimSegments = limit }
+    -- the per-map table: a TMap<FName, int32> read through ForEach(function(key, value)), values with get/set
+    local function newMap(initial)
+        local st = { value = initial, sets = 0 }
+        return st, { ForEach = function(_, fn)
+            fn({ get = function() return { Name = { ToString = function() return 'PolarCap_1' end } } end },
+                { get = function() return st.value end, set = function(_, v)
+                    if math.type(v) ~= 'integer' then error('an IntProperty takes an integer, got ' .. tostring(v)) end
+                    st.value, st.sets = v, st.sets + 1
+                end })
+        end }
+    end
+    fields.polar, fields.m_MaxLandclaimSegmentsPerMap = newMap(1)
+    fields.polarLevels, fields.m_MaxLandclaimVerticalLevelsPerMap = newMap(3)
     writes = 0
     return setmetatable({}, {
         __index = function(_, k)
@@ -271,7 +286,7 @@ boot(6)
 check(fields.m_MaxNumLandclaimSegments == 12 and writes == 1, 'start: the game\'s 6 raised to the default 12, once')
 check(logged('the game\'s own limit: 6 plots per base'), 'the game\'s own limit logged')
 check(logged('limit set: 12 plots per base (up to a 3x4)'), 'the new limit logged, with its shape')
-check(logged('ready (1.0.0): 12 plots per base (up to a 3x4), 10 vertical levels, building limits keep growing'),
+check(logged('ready (1.1.2): 12 plots per base (up to a 3x4), Polar Cap 1 plots and 2 vertical levels, 10 vertical levels, building limits keep growing'),
     'ready, with the version')
 check(#loops == 1 and loops[1].ms == 2000, 'one loop, every 2 s')
 check(link and link.id == 'MorePlots' and type(link.onApply) == 'function', 'Mod Settings link started, with an apply')
@@ -536,6 +551,30 @@ consoleTable.rows.Totem_Small_Placeable.m_VerticalRangeLevels = newLevelArray({ 
 setIni(12, true, 10)
 realDofile('MorePlots/Scripts/main.lua')
 check(#levels('Totem_Small_Placeable') == 2 and #levels('Totem_Placeable') == 11, 'only consoles that can be extended grow')
+
+-- ---- the Polar Cap's own limit --------------------------------------------------------------------------------------
+cdo, fields = newSettings(6)
+check(fields.polar.value == 1, 'the game\'s Polar Cap limit: 1')
+setIni(12, true, 10, 4)
+realDofile('MorePlots/Scripts/main.lua')
+check(fields.polar.value == 4 and fields.polar.sets == 1, 'the Polar Cap limit raised to the setting, once')
+check(logged('the game\'s own Polar Cap limit: 1 plot per base') and logged('Polar Cap limit set: 4 plots per base'), 'logged')
+check(fields.polarLevels.value == 3 and fields.polarLevels.sets == 0, 'the vertical limit left at the game\'s 3 by default')
+tick(5)
+check(fields.polar.sets == 1, 'nothing written while the game keeps it')
+fields.polar.value = 1
+tick(1)
+check(fields.polar.value == 4 and fields.polar.sets == 2, 'put back if the game resets it')
+setIni(12, true, 10, 1)
+check(link.onApply(), 'applying the setting again')
+check(fields.polar.value == 1, 'lowered to the game\'s own at once')
+setIni(12, true, 10, 1, 6)
+check(link.onApply(), 'applying the vertical setting')
+check(fields.polarLevels.value == 7 and fields.polarLevels.sets == 1, '6 Vertical Staking Units: the map\'s number is 7')
+check(logged('the game\'s own Polar Cap limit: 2 Vertical Staking Units per base') and
+    logged('Polar Cap limit set: 6 Vertical Staking Units per base'), 'vertical logged in units')
+setIni(12, true, 10, 1, 2)
+check(link.onApply() and fields.polarLevels.value == 3, 'lowered to the game\'s own 3 at once')
 
 check(#violations == 0, 'no array read or written past its end:\n' .. table.concat(violations, '\n'))
 check(#touches == 0, 'no null object was used:\n' .. table.concat(touches, '\n'))

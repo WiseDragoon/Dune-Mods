@@ -25,6 +25,8 @@ for id in "$@"; do
     for part in mod.json mod.ini README.md Scripts WiseCore NBS Icons dlls native; do
         [ -e "$id/$part" ] && cp -r "$id/$part" "$stage/$id/"
     done
+    # the settings file again, untouched, for Scripts/settings_upgrade.lua (a launcher keeps the user's mod.ini on updates)
+    if [ -f "$id/Scripts/settings_upgrade.lua" ]; then cp "$id/mod.ini" "$stage/$id/mod.ini.default"; fi
     PACKAGE_DIR="$out" tools/zip_mod.sh "$stage" "$id"
     rm -rf "$stage"
 done

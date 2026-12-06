@@ -6,7 +6,7 @@
 -- (plots)"):
 -- - The limit is UBuildingSettings.m_MaxNumLandclaimSegments, a class default the game's config sets to 6 (its code's
 --   own default is 25). A map can have its own limit in m_MaxLandclaimSegmentsPerMap (only the Polar Cap does: 1);
---   this mod leaves those alone.
+--   the Polar Cap's has a setting of its own (default: the game's 1).
 -- - The game reads it on every check, from the class default: when a Staking Unit is placed (the build preview) and
 --   again when its claim completes ("segments < limit", the console's plot counted). So writing the class default
 --   raises the limit at once, without a restart.
@@ -141,6 +141,67 @@ local function apply()
     end
     enforced = target
     return plotsReport()
+end
+
+-- ---- the Polar Cap's own limits -----------------------------------------------------------------------------------
+-- Two per-map tables of the building settings beat the limits above on the maps listed in them: only PolarCap_1.
+-- m_MaxLandclaimSegmentsPerMap (1 plot) and m_MaxLandclaimVerticalLevelsPerMap (3: the game allows a level while it is
+-- under that number, so 2 Vertical Staking Units). They are TMap<EDuneMapId, int32>: the key is a struct, its name in
+-- .Name. A value is read and written in place through ForEach (value:get / value:set). Looking an entry up by key
+-- (Find, Contains) crashes the game (2026-12-06). The game's own value is kept the first time it is read, and a
+-- setting never goes under it.
+local POLAR = 'PolarCap_1'
+local MAP_LIMITS = {
+    { field = 'm_MaxLandclaimSegmentsPerMap', what = 'plot limit', want = function() return cfg.polar end,
+      say = function(n) return string.format('%d plot%s per base', n, n == 1 and '' or 's') end },
+    { field = 'm_MaxLandclaimVerticalLevelsPerMap', what = 'vertical level limit', want = function() return cfg.polarLevels + 1 end,
+      say = function(n) return string.format('%d Vertical Staking Unit%s per base', n - 1, n == 2 and '' or 's') end },
+}
+for _, spec in ipairs(MAP_LIMITS) do spec.report = reporter() end
+
+local function applyMapLimit(spec)
+    local report = spec.report
+    local s = settingsObject -- found (or not yet, as apply() says) by the plot limit's pass just before
+    if not valid(s) then return report() end
+    local map = call(function() return s[spec.field] end)
+    if map == nil then return report('could not read the per-map ' .. spec.what .. 's (' .. spec.field .. ')') end
+    local slot, seen = nil, 0
+    local ok = pcall(function()
+        map:ForEach(function(k, v)
+            seen = seen + 1
+            if call(function() return k:get().Name:ToString() end) == POLAR then slot = v end
+        end)
+    end)
+    if not ok then return report('could not read the per-map ' .. spec.what .. 's (ForEach failed)') end
+    if not slot then
+        if seen == 0 then return report() end -- no per-map limits at all: nothing to do
+        return report('the per-map ' .. spec.what .. 's have no ' .. POLAR .. ' entry: left alone')
+    end
+    local current = call(function() return slot:get() end)
+    if math.type(current) ~= 'integer' then return report('could not read the Polar Cap\'s ' .. spec.what) end
+    if spec.own == nil then
+        spec.own = current
+        log('the game\'s own Polar Cap limit: ' .. spec.say(current))
+    end
+    local target = P.target(spec.want(), spec.own)
+    if current == target then return report() end
+    local wrote = pcall(function() slot:set(target) end)
+    if not wrote or call(function() return slot:get() end) ~= target then
+        return report('could not write the Polar Cap\'s ' .. spec.what)
+    end
+    if spec.enforced ~= target then log('Polar Cap limit set: ' .. spec.say(target)) end
+    spec.enforced = target
+    return report()
+end
+
+-- Both limits; true when each is as wanted, else false and why (the first).
+local function applyPolar()
+    local allOk, firstWhy = true, nil
+    for _, spec in ipairs(MAP_LIMITS) do
+        local ok, why = applyMapLimit(spec)
+        if not ok and allOk then allOk, firstWhy = false, why end
+    end
+    return allOk, firstWhy
 end
 
 -- ---- data table rows, grown in place ----------------------------------------------------------------------------
@@ -342,9 +403,19 @@ local function version()
 end
 
 -- ---- start --------------------------------------------------------------------------------------------------------
+-- A launcher's update keeps the user's mod.ini, so a new version's settings (1.1.0: the Polar Cap's) would show in no
+-- menu. The package ships its own as mod.ini.default; mod.ini is rebuilt from it with the user's values, before reading.
+do
+    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    if added and #added > 0 then
+        log('settings added to mod.ini by this version: ' .. table.concat(added, ', '))
+    elseif not added and not why:find('^no ') then
+        log('mod.ini could not be updated with this version\'s settings: ' .. why)
+    end
+end
 loadSettings()
 local function settingsText()
-    return shapeText(cfg.plots) .. ', ' .. cfg.levels .. ' vertical levels, building limits '
+    return shapeText(cfg.plots) .. ', Polar Cap ' .. cfg.polar .. ' plots and ' .. cfg.polarLevels .. ' vertical levels, ' .. cfg.levels .. ' vertical levels, building limits '
         .. (cfg.grow and 'keep growing' or 'the game\'s own')
 end
 -- mod.ini changed (Mod Settings wrote it): read it again and apply it.
@@ -355,6 +426,8 @@ local function applySettings()
     local plotsOk, plotsWhy = apply()
     local limitsOk, limitsWhy = applyLimits()
     local levelsOk, levelsWhy = applyLevels()
+    local polarOk, polarWhy = applyPolar()
+    if not polarOk then return false, polarWhy end
     if not plotsOk then return false, plotsWhy end
     if not limitsOk then return false, limitsWhy end
     if not levelsOk then return false, levelsWhy end
@@ -372,6 +445,7 @@ LoopInGameThreadWithDelay(EVERY_MS, function()
         apply()
         applyLimits()
         applyLevels()
+        applyPolar()
         reportBases()
     end)
     if not ok then
@@ -384,4 +458,5 @@ end)
 pcall(apply)
 pcall(applyLimits)
 pcall(applyLevels)
+pcall(applyPolar)
 log(string.format('ready (%s): %s', version(), settingsText()))
