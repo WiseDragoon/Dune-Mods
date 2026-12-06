@@ -271,7 +271,7 @@ boot(6)
 check(fields.m_MaxNumLandclaimSegments == 12 and writes == 1, 'start: the game\'s 6 raised to the default 12, once')
 check(logged('the game\'s own limit: 6 plots per base'), 'the game\'s own limit logged')
 check(logged('limit set: 12 plots per base (up to a 3x4)'), 'the new limit logged, with its shape')
-check(logged('ready (0.3.0): 12 plots per base (up to a 3x4), 10 vertical levels, building limits keep growing'),
+check(logged('ready (1.0.0): 12 plots per base (up to a 3x4), 10 vertical levels, building limits keep growing'),
     'ready, with the version')
 check(#loops == 1 and loops[1].ms == 2000, 'one loop, every 2 s')
 check(link and link.id == 'MorePlots' and type(link.onApply) == 'function', 'Mod Settings link started, with an apply')

@@ -222,7 +222,7 @@ Two variants to keep in mind:
 - **Client prediction:** `m_ClientPredictedBuildablesPlaced` / `m_CurrentClientPredictedBuildableBrush` may keep
   entries for pieces the mod placed. Watch for stale entries.
 - **Other mods:** PlacementSnap and Elevator steer placeable previews only (`m_BuildingMode` 1). This mod is for
-  Structures (0), so honour `PreviewSteeredBy` anyway. Don't run Building Plus's fast build alongside FastBuild.
+  Structures (0), so honour `PreviewSteeredBy` anyway.
 - **Game updates:** the mod would use only reflected classes, fields and the RPC. The exe addresses above are for
   understanding, not for the mod.
 - **Single-player only:** the payload carries a pointer, which only works in-process. That matches every mod here.

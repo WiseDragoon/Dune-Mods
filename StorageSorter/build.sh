@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Storage Sorter's native bridge (dlls/main.dll, Windows x64) on Linux and, with "package", the mod zip.
 #   ./build.sh            the bridge only: build/main.dll
-#   ./build.sh package    the bridge, then ~/Downloads/Mods/Dune/StorageSorter.zip (the whole mod, without tests)
+#   ./build.sh package    the bridge, then ~/Downloads/Mods/Dune/<Name>-<version>.zip (the whole mod, without tests)
 # Same toolchain as ConsoleHookDeferral (see its README "Toolchain"): clang-cl, llvm-dlltool-21, objdump, zip,
 # rust-lld from a Rust toolchain, and the MSVC CRT + Windows SDK splatted by xwin in ../.xwin.
 set -euo pipefail
@@ -61,7 +61,5 @@ if [[ "${1:-}" == package ]]; then
   done
   cp "$out/main.dll" "$stage/StorageSorter/dlls/main.dll"
   mkdir -p "$stage/StorageSorter/native" && cp "$here/native/"*.cpp "$here/native/"*.hpp "$stage/StorageSorter/native/"
-  zip_path="$HOME/Downloads/Mods/Dune/StorageSorter.zip"
-  rm -f "$zip_path"; (cd "$stage" && zip -qr "$zip_path" StorageSorter)
-  echo "packaged $zip_path"
+  "$here/../tools/zip_mod.sh" "$stage" StorageSorter
 fi

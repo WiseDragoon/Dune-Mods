@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Packages Lua mods for the launcher: tools/package.sh <Id> [<Id>...] runs each mod's tests and the shared-file test,
-# syntax-checks its scripts, then writes ~/Downloads/Mods/Dune/<Id>.zip with the mod's runtime parts only (mod.json,
-# mod.ini, README.md, Scripts, WiseCore, NBS, Icons, dlls, and native sources when present; no tests, no research).
+# syntax-checks its scripts, then writes ~/Downloads/Mods/Dune/<Name>-<version>.zip (tools/zip_mod.sh) with the mod's
+# runtime parts only (mod.json, mod.ini, README.md, Scripts, WiseCore, NBS, Icons, dlls, and native sources when
+# present; no tests, no research) and the LICENSE.
 # ATM and BloodTanks keep their own package.sh.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,8 +25,6 @@ for id in "$@"; do
     for part in mod.json mod.ini README.md Scripts WiseCore NBS Icons dlls native; do
         [ -e "$id/$part" ] && cp -r "$id/$part" "$stage/$id/"
     done
-    rm -f "$out/$id.zip"
-    (cd "$stage" && zip -qr "$out/$id.zip" "$id")
+    PACKAGE_DIR="$out" tools/zip_mod.sh "$stage" "$id"
     rm -rf "$stage"
-    echo "packaged $out/$id.zip ($(grep -oE '"version"\s*:\s*"[^"]+"' "$id/mod.json" | grep -oE '[0-9][^"]*'))"
 done

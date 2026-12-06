@@ -1,4 +1,4 @@
-# Storage Sorter 0.8.0
+# Storage Sorter (1.0.0)
 
 **New in 0.8.0: every base's storage, everywhere.** Building and crafting in one base take what they lack from your
 other bases' chests, and the new **Storage Terminal** shows the storage of all your bases in one window (below). No
@@ -34,7 +34,7 @@ Item names come first, then parts of item names ("Iron"), categories, parts of c
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (0.2.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.0.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -54,7 +54,7 @@ Brought from your base 2.7 km away, for the Spice-Powered Generator: 8 Advanced 
 ```
 
 - **How much:** for structures (walls, foundations, roofs...), enough for 100 pieces (the "Bring materials for" setting),
-  topped up again when fewer than half that many are left, so DragBuild areas and long walls never wait. Placeables
+  topped up again when fewer than half that many are left, so Better Building areas and long walls never wait. Placeables
   (fabricators, generators, refineries...) get exactly what one more needs. The amounts are the game's own: the build
   table's cost times your world's building cost multiplier.
 - **From where:** every other base you may build in, the one holding the most of an item first, its biggest stacks first.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "version": "0.3.0",
+  "version": "1.0.0",
   "author": "Dune Launcher (Linux)",
   "game": {
     "editions": [
@@ -16,7 +16,7 @@
   "id": "BloodTanks",
   "name": "Blood Tanks",
   "type": "lua",
-  "description": "Singleplayer: Blood Tanks (WiseCore build tab, Storage). Each holds 100,000 ml of blood, deposited from your blood sacks through the tank's window like a blood purifier's. A base's tanks are one pool: each shows the base's total, one deposit fills them all, and its blood purifiers draw from them. Needs WiseCore (not NBS Core).",
+  "description": "Singleplayer: Blood Tanks (WiseCore build tab, Storage). Each holds 100,000 ml of blood, deposited from your blood sacks through the tank's window like a blood purifier's. A base's tanks are one pool: each shows the base's total, one deposit fills them all, and its blood purifiers draw from them. Needs WiseCore.",
   "requires": [
     {
       "id": "wps-launcher",
@@ -29,10 +29,16 @@
     },
     {
       "id": "WiseCore",
-      "minVersion": "0.2.2"
+      "minVersion": "1.0.0"
     }
   ],
   "loadAfter": [
     "WiseCore"
-  ]
+  ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 116,
+    "fileId": 899,
+    "channel": "stable"
+  }
 }
