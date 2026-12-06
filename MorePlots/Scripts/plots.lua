@@ -4,6 +4,8 @@ local P = {}
 P.VANILLA = 6               -- the game's own limit (its config; build 26983797): the console's plot plus 5 Staking Units
 P.MIN, P.MAX = 6, 49        -- the setting's range: never under the game's own; 49 is a 7x7 square
 P.DEFAULT = 12              -- room for a 3x4, or a 3x3 and three more
+P.POLAR_MIN, P.POLAR_DEFAULT = 1, 1 -- the Polar Cap's own limit (the game's per-map table): one plot, the console's
+P.POLAR_VMIN, P.POLAR_VDEFAULT = 2, 2 -- its vertical limit: 2 Vertical Staking Units (the map's number is 3: level 0 counts)
 P.VGAME = 5                 -- the game's top vertical level (the console's row has 6 level ranges, 0 to 5)
 P.VMIN, P.VMAX = 5, 20      -- the vertical setting's range: never under the game's own
 P.VDEFAULT = 10             -- twice the game's: 233 m above the console and 177 m below it
@@ -27,7 +29,15 @@ function P.settings(values)
     if not v or v ~= v or v == math.huge or v == -math.huge then v = P.VDEFAULT end
     v = math.floor(v + 0.5)
     if v < P.VMIN then v = P.VMIN elseif v > P.VMAX then v = P.VMAX end
-    return { plots = n, grow = grow, levels = v }
+    local pc = tonumber(values.MaxPlotsPolarCap)
+    if not pc or pc ~= pc or pc == math.huge or pc == -math.huge then pc = P.POLAR_DEFAULT end
+    pc = math.floor(pc + 0.5)
+    if pc < P.POLAR_MIN then pc = P.POLAR_MIN elseif pc > P.MAX then pc = P.MAX end
+    local pl = tonumber(values.MaxVerticalLevelsPolarCap)
+    if not pl or pl ~= pl or pl == math.huge or pl == -math.huge then pl = P.POLAR_VDEFAULT end
+    pl = math.floor(pl + 0.5)
+    if pl < P.POLAR_VMIN then pl = P.POLAR_VMIN elseif pl > P.VMAX then pl = P.VMAX end
+    return { plots = n, grow = grow, levels = v, polar = pc, polarLevels = pl }
 end
 
 -- The console row's vertical levels, { { lt, lv, ut, uv } } (level k at index k + 1: each a range around the console,

@@ -18,6 +18,15 @@ check(P.settings({ MaxPlots = '12.6' }).plots == 13 and P.settings({ MaxPlots = 
 check(P.settings({ MaxPlots = ' 16 ' }).plots == 16, 'spaces around the number')
 check(math.type(P.settings({ MaxPlots = '9.0' }).plots) == 'integer', 'an integer, as the game\'s field is')
 
+-- the Polar Cap's own limit: 1 (the game's) unless set
+check(P.settings({}).polar == 1 and P.settings({ MaxPlotsPolarCap = '4' }).polar == 4, 'Polar Cap: 1 by default, read')
+check(P.settings({ MaxPlotsPolarCap = '0' }).polar == 1 and P.settings({ MaxPlotsPolarCap = '100' }).polar == 49 and
+    P.settings({ MaxPlotsPolarCap = 'x' }).polar == 1, 'Polar Cap: kept within 1..49, junk is the default')
+
+check(P.settings({}).polarLevels == 2 and P.settings({ MaxVerticalLevelsPolarCap = '6' }).polarLevels == 6, 'Polar Cap vertical: 2 by default, read')
+check(P.settings({ MaxVerticalLevelsPolarCap = '1' }).polarLevels == 2 and P.settings({ MaxVerticalLevelsPolarCap = '99' }).polarLevels == 20,
+    'Polar Cap vertical: kept within 2..20')
+
 -- growing building limits: on unless the file says otherwise
 check(P.settings({}).grow == true, 'building limits grow by default')
 check(P.settings({ GrowBuildingLimits = 'false' }).grow == false and P.settings({ GrowBuildingLimits = '0' }).grow == false,

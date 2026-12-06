@@ -1293,6 +1293,10 @@ Details and addresses: `MorePlots/research/exe.md`; live values: `tools/bridge.s
     the row through a cache of pointers to the table's own rows: appending ranges from Lua counts at once (nested
     struct assignment, checked byte by byte live).
   - The game reads a base's range as `levels[min(level, last)]`: past the list, a base counts as the top level.
+- **Per-map limits from Lua** (2026-12-06): `m_MaxLandclaimSegmentsPerMap` is a `TMap<EDuneMapId, int32>`; its key is a
+  struct (`k:get().Name:ToString()` = `PolarCap_1`), not an FName. `map:ForEach(function(k, v) ... v:get() / v:set(n))`
+  reads and writes the value in place (checked live: 1 -> 4 -> 4). **`map:Find(FName(..))` / `Contains` crash the game**
+  (twice). MorePlots 1.1.1 sets the Polar Cap's this way.
   - Trap (2026-12-02): a DevBridge chunk that extended this row errored (a bad `string.unpack` format) before its
     restore step, leaving 11 levels in the live game for a minute; restored by hand (the save showed no change).
     In a probe that changes game data and undoes it, wrap everything between the change and the undo in `pcall`, so
