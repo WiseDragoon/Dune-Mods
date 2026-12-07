@@ -6,6 +6,8 @@ P.MIN, P.MAX = 6, 49        -- the setting's range: never under the game's own; 
 P.DEFAULT = 12              -- room for a 3x4, or a 3x3 and three more
 P.POLAR_MIN, P.POLAR_DEFAULT = 1, 1 -- the Polar Cap's own limit (the game's per-map table): one plot, the console's
 P.POLAR_VMIN, P.POLAR_VDEFAULT = 2, 2 -- its vertical limit: 2 Vertical Staking Units (the map's number is 3: level 0 counts)
+P.BASES_MIN, P.BASES_MAX = 1, 20 -- the bases setting's range (the game's own is the floor at run time: 3 on Hagga Basin, 1 on the Polar Cap)
+P.BASES_DEFAULT, P.BASES_POLAR_DEFAULT = 3, 1 -- the game's own, so an update changes nothing until the setting is raised
 P.VGAME = 5                 -- the game's top vertical level (the console's row has 6 level ranges, 0 to 5)
 P.VMIN, P.VMAX = 5, 20      -- the vertical setting's range: never under the game's own
 P.VDEFAULT = 10             -- twice the game's: 233 m above the console and 177 m below it
@@ -37,7 +39,15 @@ function P.settings(values)
     if not pl or pl ~= pl or pl == math.huge or pl == -math.huge then pl = P.POLAR_VDEFAULT end
     pl = math.floor(pl + 0.5)
     if pl < P.POLAR_VMIN then pl = P.POLAR_VMIN elseif pl > P.VMAX then pl = P.VMAX end
-    return { plots = n, grow = grow, levels = v, polar = pc, polarLevels = pl }
+    local function bases(key, default)
+        local b = tonumber(values[key])
+        if not b or b ~= b or b == math.huge or b == -math.huge then b = default end
+        b = math.floor(b + 0.5)
+        if b < P.BASES_MIN then b = P.BASES_MIN elseif b > P.BASES_MAX then b = P.BASES_MAX end
+        return b
+    end
+    return { plots = n, grow = grow, levels = v, polar = pc, polarLevels = pl,
+        bases = bases('MaxBases', P.BASES_DEFAULT), basesPolar = bases('MaxBasesPolarCap', P.BASES_POLAR_DEFAULT) }
 end
 
 -- The console row's vertical levels, { { lt, lv, ut, uv } } (level k at index k + 1: each a range around the console,
@@ -99,6 +109,13 @@ end
 function P.target(plots, own)
     if math.type(own) == 'integer' and own > plots then return own end
     return plots
+end
+
+-- A building limits row with every entry's max at least `n` (the console row: one entry, the game's 3). A copy.
+function P.raiseMax(entries, n)
+    local out = {}
+    for i, e in ipairs(entries) do out[i] = { target = e.target, max = math.max(e.max, n) } end
+    return out
 end
 
 -- The biggest square, or nearly square (one side one plot longer), a number of plots can make: 6 -> 2, 3; 7 -> 2, 3;

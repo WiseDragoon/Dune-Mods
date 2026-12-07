@@ -7,6 +7,9 @@ local function check(cond, what)
     passed = passed + 1
 end
 
+check(table.concat(plan.words('Iron.Ingots'), '|') == 'iron|ingots', 'a dot splits words like a space')
+check(table.concat(plan.words("Spice-infused Hunter's"), '|') == "spice-infused|hunter's", 'dash and apostrophe keep a word whole')
+
 local function item(name, tags, stack, size) return { name = name, tags = tags, stack = stack or 1000, size = size or 1 } end
 local VB, VE = 'Items.Holsters.Deployables.VehicleBase.', 'Items.Holsters.Deployables.VehicleExtra.'
 local catalog = {

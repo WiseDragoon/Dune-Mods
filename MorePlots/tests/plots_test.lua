@@ -119,4 +119,10 @@ check(P.basesText({ { x = 0, y = 49, plots = 1 } }) == '1 base: 1 plot at (0, 0)
 check(P.basesText({ { x = 254066, y = -183668, plots = 16 }, { x = 128424, y = 50907, plots = 6 } }) ==
     '2 bases: 6 plots at (1284, 509) m, 16 plots at (2541, -1837) m', 'by position: 16 plots does not jump ahead of 6')
 
+check(P.settings({}).bases == 3 and P.settings({}).basesPolar == 1, 'bases: the game\'s 3 and 1 by default')
+check(P.settings({ MaxBases = '8', MaxBasesPolarCap = '2' }).bases == 8 and P.settings({ MaxBases = '8', MaxBasesPolarCap = '2' }).basesPolar == 2, 'bases: read')
+check(P.settings({ MaxBases = '99', MaxBasesPolarCap = '0' }).bases == 20 and P.settings({ MaxBasesPolarCap = '0' }).basesPolar == 1
+    and P.settings({ MaxBases = 'x' }).bases == 3, 'bases: kept within 1..20, junk is the default')
+local raised = P.raiseMax({ { target = 1, max = 3 } }, 8)
+check(raised[1].max == 8 and raised[1].target == 1 and P.raiseMax({ { target = 1, max = 3 } }, 2)[1].max == 3, 'raiseMax: only up')
 print(passed .. ' checks passed')

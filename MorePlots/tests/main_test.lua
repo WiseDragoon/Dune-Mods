@@ -244,7 +244,36 @@ local function isGameLevels(name, game)
     return true
 end
 
+-- The composed limits table: TotemsTotal holds the consoles' limit per map (a TMap<EDuneMapId, int32> read through
+-- ForEach, values with get/set) and per server (an int), as read live 2026-12-06: PolarCap_1 1, DeepDesert 3, HaggaBasin 3; 3.
+local COMPOSED_PATH = '/Game/Dune/Systems/Building/Data/DT_BuildableStructureComposedLimitsData.DT_BuildableStructureComposedLimitsData'
+local composedTable, composedRow
+local function newComposed()
+    local vals = { PolarCap_1 = 1, DeepDesert = 3, HaggaBasin = 3 }
+    local order = { 'PolarCap_1', 'DeepDesert', 'HaggaBasin' }
+    composedRow = { vals = vals, m_LimitNumberOfBuildablesPerMap = { ForEach = function(_, fn)
+        for _, name in ipairs(order) do
+            fn({ get = function() return { Name = { ToString = function() return name end } } end },
+                { get = function() return vals[name] end, set = function(_, v)
+                    if math.type(v) ~= 'integer' then error('an IntProperty takes an integer, got ' .. tostring(v)) end
+                    vals[name] = v
+                end })
+        end
+    end } }
+    local row = setmetatable({}, { __index = function(_, k)
+        if k == 'm_LimitNumberOfBuildablesPerServer' then return vals.server end
+        return composedRow[k]
+    end, __newindex = function(_, k, v)
+        if k ~= 'm_LimitNumberOfBuildablesPerServer' or math.type(v) ~= 'integer' then error('unexpected write ' .. tostring(k)) end
+        vals.server = v
+    end })
+    vals.server = 3
+    composedTable = { IsValid = function() return true end, FindRow = function(_, name) if name == 'TotemsTotal' then return row end end }
+end
+newComposed()
+
 function LoadAsset(path)
+    if path == COMPOSED_PATH then return composedTable, true end
     if path == LIMITS_PATH and tableLoaded then return limitsTable, true end
     if path == LEVELS_PATH and consoleLoaded then return consoleTable, true end
     return NULL, false
@@ -276,6 +305,7 @@ local function boot(limit, plots, grow, vertical)
     cdo, fields = newSettings(limit)
     limitsTable = newTable() -- a game start: the game's own table
     consoleTable = newConsoleTable()
+    newComposed()
     setIni(plots, grow, vertical)
     realDofile('MorePlots/Scripts/main.lua')
 end
@@ -286,7 +316,7 @@ boot(6)
 check(fields.m_MaxNumLandclaimSegments == 12 and writes == 1, 'start: the game\'s 6 raised to the default 12, once')
 check(logged('the game\'s own limit: 6 plots per base'), 'the game\'s own limit logged')
 check(logged('limit set: 12 plots per base (up to a 3x4)'), 'the new limit logged, with its shape')
-check(logged('ready (1.1.2): 12 plots per base (up to a 3x4), Polar Cap 1 plots and 2 vertical levels, 10 vertical levels, building limits keep growing'),
+check(logged('ready (1.2.1): 12 plots per base (up to a 3x4), Polar Cap 1 plots and 2 vertical levels, 10 vertical levels, 3 bases (Polar Cap 1), building limits keep growing'),
     'ready, with the version')
 check(#loops == 1 and loops[1].ms == 2000, 'one loop, every 2 s')
 check(link and link.id == 'MorePlots' and type(link.onApply) == 'function', 'Mod Settings link started, with an apply')
@@ -576,8 +606,31 @@ check(logged('the game\'s own Polar Cap limit: 2 Vertical Staking Units per base
 setIni(12, true, 10, 1, 2)
 check(link.onApply() and fields.polarLevels.value == 3, 'lowered to the game\'s own 3 at once')
 
+-- ---- the bases limit: the game's values untouched by default, raised per map by the settings -------------------------
+boot(6)
+tick()
+check(composedRow.vals.HaggaBasin == 3 and composedRow.vals.PolarCap_1 == 1 and composedRow.vals.DeepDesert == 3
+    and composedRow.vals.server == 3 and limits('Totem')[1] == 3, 'bases: the game\'s own values by default')
+local function setBases(h, p)
+    local text = iniText:gsub('MaxBases=%d+', 'MaxBases=' .. h):gsub('MaxBasesPolarCap=%d+', 'MaxBasesPolarCap=' .. p)
+    writeFile(iniFile, text)
+end
+setBases(6, 2)
+check(link.onApply() == true, 'bases: apply accepted')
+check(composedRow.vals.HaggaBasin == 6 and composedRow.vals.PolarCap_1 == 2, 'bases: raised per map')
+check(composedRow.vals.DeepDesert == 3, 'bases: the Deep Desert left alone')
+check(composedRow.vals.server == 11 and limits('Totem')[1] == 11, 'bases: the per-server and the Totem category limits are the total over the maps (6 + 2 + the Deep Desert\'s 3)')
+check(logged('Hagga Basin limit set: 6 bases') and logged('Polar Cap limit set: 2 bases'), 'bases: logged')
+composedRow.vals.HaggaBasin = 3 -- a table reloaded: written again
+tick()
+check(composedRow.vals.HaggaBasin == 6, 'bases: written again when put back')
+setBases(3, 1)
+check(link.onApply() == true and composedRow.vals.HaggaBasin == 3 and composedRow.vals.PolarCap_1 == 1
+    and composedRow.vals.server == 3 and limits('Totem')[1] == 3, 'bases: back to the game\'s')
+
 check(#violations == 0, 'no array read or written past its end:\n' .. table.concat(violations, '\n'))
 check(#touches == 0, 'no null object was used:\n' .. table.concat(touches, '\n'))
 os.remove(iniFile)
 print = function(...) io.stdout:write(table.concat({ ... }, '\t') .. '\n') end
 print(passed .. ' checks passed')
+
