@@ -16,6 +16,13 @@
 --     leaves the base's (the crate's stripes floated around the Storage Sorter's and the Trash Bin's models, 2026-12-02).
 --     So one pass after the swap (time for the engine's update), a decal component not showing the new model's "_MD" is
 --     hidden: on placed pieces once, on previews on every pass (SetHiddenInGame, which the game leaves alone).
+--   * swatches: the game's colour swatch (DunePlaceableBase.m_CurrentSwatchCustomization: "None", or a swatch name,
+--     restored with the save; set with the Customize tool) puts a dynamic copy of the BASE's material on the part's slot 0: the
+--     crate's on the Trash Bin's canister, the purifier's on the Blood Tank's barrels, which draw magenta. Live
+--     2026-12-07: the six old pieces with the swatch "Watershippers Global" (4 tanks, a bin, a Call Console) were
+--     magenta, every piece with "None" and every piece built since was right. A swatched placed piece gets its model's
+--     own material back on every slot, checked on every pass (the swatch can change at any time; the check costs
+--     nothing on the other pieces). The swatch can't colour our models: it is made for the base's.
 -- RULE: valid(x) before any access to x (a null object's GetFName crashes the game; pcall can't catch it).
 local L = {}
 
@@ -128,6 +135,30 @@ local function decals(actor, look, preview)
     end
 end
 
+-- Whether the game's colour swatch is set on a piece (its name is "None" when it is not).
+local function swatched(actor)
+    local swatch = call(function() return actor.m_CurrentSwatchCustomization:ToString() end)
+    return swatch ~= nil and swatch ~= '' and swatch ~= 'None'
+end
+
+-- Gives every slot of the piece's model part its model's own material back (the swatch put the base's there). A part
+-- showing another mesh is its mod's now (the ATM's box): left alone. True if a slot was changed.
+local function ownMaterials(actor, look)
+    local comp = partNamed(actor, look.model.part)
+    local mesh = comp and call(function() return comp.StaticMesh end)
+    if not (valid(mesh) and meshName(comp) == look.model.meshName) then return false end
+    local changed = false
+    for i = 0, (call(function() return comp:GetNumMaterials() end) or 0) - 1 do
+        local own = call(function() return mesh:GetMaterial(i) end)
+        local now = call(function() return comp:GetMaterial(i) end)
+        if valid(own) and valid(now) and call(function() return now:GetAddress() ~= own:GetAddress() end) then
+            pcall(function() comp:SetMaterial(i, own) end)
+            changed = true
+        end
+    end
+    return changed
+end
+
 -- Dresses one placed piece; returns true when it looks right.
 function L.dress(actor, look)
     local ok = true
@@ -218,6 +249,7 @@ function L.pass()
                             decals(actor, look, false) -- the pass after the swap: the engine's turn first
                             known.decals = true
                         end
+                        if look.model and swatched(actor) then ownMaterials(actor, look) end
                     end
                 end
             end
