@@ -11,10 +11,11 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 | Mod | What it does | Needs |
 |---|---|---|
 | [WiseCore](WiseCore) | An open-source core for new buildable pieces, as an alternative to NBS Core. It adds the pieces of every enabled mod (`<Mod>/WiseCore/pieces.lua`) to the build menu, in a WiseCore tab. A world loaded without it keeps working: its pieces load as the game pieces they are built on. | |
-| [StorageSorter](StorageSorter) | Keeps a base's storage sorted by the names you give your storages (an item or a category), and unloads parked vehicles. Adds a Trash Bin, which recycles what you leave in it, and a Storage Terminal that shows every base's storage. Building and crafting can draw on every base's storage. | WiseCore |
+| [StorageSorter](StorageSorter) | Keeps a base's storage sorted by the names you give your storages (an item or a category), and unloads parked vehicles. Adds a Trash Bin, which recycles what you leave in it, and a Storage Terminal that shows every base's storage, with a search box. Building and crafting can draw on every base's storage. | WiseCore |
 | [Better Building](DragBuild) | One click builds a piece. Hold and drag to fill an area with foundations and floors, walls, doors, railings, roofs or pillars. F7 flies inside your own claims. | |
 | [Elevator](Elevator) | Elevator platforms (1x1 up to 5x9) ride their shaft between floors, and call consoles name and call each floor. Vehicles ride along. | WiseCore |
 | [MorePlots](MorePlots) | More plots per base (6 to 49, 12 unless changed) and more vertical levels (10 unless changed), still claimed with Staking Units. Building limits keep growing with the claims. | |
+| [GameTweaks](GameTweaks) | Small changes to the game's rules, each a setting. So far: the vehicle limit, from the game's 10 up to 50 (20 unless changed); and learning schematics anywhere, not only in a watersealed shelter, when your world loses nothing on death. | |
 | [PlacementSnap](PlacementSnap) | Placeables turn in 45-degree steps of the building grid, and snap flush beside one of the same kind. | |
 | [ATM](ATM) | A buildable ATM with the bankers' options: deposit, withdraw and the bank storage. Pick from nine models. | WiseCore |
 | [BloodTanks](BloodTanks) | 100,000 ml blood tanks, pooled per base, that feed the base's blood purifiers. | WiseCore |
