@@ -91,3 +91,24 @@ for id in pairs(grades) do
     if not (real[recipe] and real[recipe][q]) then bad[#bad + 1] = id .. '@' .. q end
 end
 report(#bad == 0, graded .. ' graded offers sold at a real grade' .. (#bad > 0 and (', not: ' .. table.concat(bad, ' ')) or ''))
+
+-- 5. Completeness: every schematic sold whose recipe has a real grade above 0 is graded, and sold at the highest one
+-- (the list in vendor_item_qualities.lua is by hand: the 2026-12-04 read missed 51 Blood and Ice schematics, Hannivar's
+-- stillsuit among them, which the mod sold at no grade). FNames compare case-insensitively, so look up in lower case.
+local recipeLower, realLower = {}, {}
+for k, v in pairs(recipeOf) do recipeLower[k:lower()] = v end
+for k, v in pairs(real) do realLower[k:lower()] = v end
+local ungraded, sold = {}, 0
+for _, spec in pairs(Definitions) do
+    for id in pairs(spec.offers) do
+        if id:lower():find('schematic', 1, true) then
+            sold = sold + 1
+            local set, top = realLower[(recipeLower[id:lower()] or ''):lower()], 0
+            for g = 1, 5 do if set and set[g] then top = g end end
+            if top > 0 and QualityItems.grade(id) ~= top then ungraded[#ungraded + 1] = id .. '@' .. QualityItems.grade(id) .. '<' .. top end
+        end
+    end
+end
+table.sort(ungraded)
+report(#ungraded == 0, sold .. ' schematic offers, all with a real grade above 0 sold at their highest'
+    .. (#ungraded > 0 and (', not: ' .. table.concat(ungraded, ' ')) or ''))
