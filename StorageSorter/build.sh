@@ -60,6 +60,9 @@ if [[ "${1:-}" == package ]]; then
     [[ -e "$here/$part" ]] && cp -r "$here/$part" "$stage/StorageSorter/"
   done
   cp "$out/main.dll" "$stage/StorageSorter/dlls/main.dll"
+  # the settings as this version ships them: mod.ini is rebuilt from it at start (Scripts/settings_upgrade.lua), since
+  # launchers keep the user's mod.ini on updates
+  cp "$here/mod.ini" "$stage/StorageSorter/mod.ini.default"
   mkdir -p "$stage/StorageSorter/native" && cp "$here/native/"*.cpp "$here/native/"*.hpp "$stage/StorageSorter/native/"
   "$here/../tools/zip_mod.sh" "$stage" StorageSorter
 fi

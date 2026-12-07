@@ -183,5 +183,23 @@ do -- the status line
         '2 stacks waiting: open and close the bin to have them recycled')
 end
 
+do -- scrap (state.always, while "Recycle scrap" is on): recycled without the bin being opened and closed on it
+    local s = B.newState()
+    local b = bin('b', { 'ScrapIron', 'Latticing' })
+    B.observe(s, { b })
+    check('never closed: nothing approved', B.next(s, { b }, { recycler('r') }, NOW) == nil)
+    s.always = { ScrapIron = true }
+    local job = B.next(s, { b }, { recycler('r') }, NOW)
+    check('scrap goes without a close', job and job.item.template == 'ScrapIron')
+    check('scrap is work for the tick', B.hasWork(s, { b }, NOW))
+    b.items[1].count = 50 -- the sorter merged more onto it
+    check('a bigger scrap stack still goes', (B.next(s, { b }, { recycler('r') }, NOW) or {}).item == b.items[1])
+    table.remove(b.items, 1)
+    check('other items still wait for a close', B.next(s, { b }, { recycler('r') }, NOW) == nil)
+    b.open = true
+    b.items = { { id = 'b:x', template = 'ScrapIron', count = 1 } }
+    check('not while the bin is open', B.next(s, { b }, { recycler('r') }, NOW) == nil)
+end
+
 print(string.format('bin_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)
