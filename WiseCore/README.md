@@ -1,4 +1,4 @@
-# WiseCore (1.0.0)
+# WiseCore (1.0.1)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -65,7 +65,8 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
 - `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
   other tables, whose tables it keeps loaded).
-- `Scripts/looks.lua`: models and hidden parts, on placed pieces and the build preview.
+- `Scripts/looks.lua`: models and hidden parts, on placed pieces and the build preview; a piece with a colour swatch keeps
+  its model's own materials (the swatch would put the base piece's on it: magenta).
 - `Scripts/main.lua`: waits for the build tables at game start (before any world loads), applies everything, then
   dresses pieces every 250 ms and checks every 5 s that its rows are still there (in every table they went in).
 - Tests: `lua5.4 WiseCore/tests/pieces_test.lua`, `lua5.4 WiseCore/tests/main_test.lua` (a fake game).

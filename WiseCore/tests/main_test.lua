@@ -192,10 +192,18 @@ libs[EXTRA_TABLE] = extraTable
 local NULL = { IsValid = function() return false end }
 local assets = {}
 function StaticFindObject(path) return libs[path] or assets[path] or NULL end
+-- a mesh's own material of a slot (the same object every time, as UStaticMesh::GetMaterial gives it)
+local owns = {}
+local function own(path, i)
+    owns[path .. '#' .. i] = owns[path .. '#' .. i]
+        or object({ cls = 'MaterialInstanceDynamic', name = 'MID_own_' .. i, Parent = object({ name = 'MI_Own' }) })
+    return owns[path .. '#' .. i]
+end
 -- a mesh keeps its non-Nanite geometry only if the console variable is 1 while it loads (the exe's rule)
 function LoadAsset(path)
     if not assets[path] then
-        assets[path] = object({ cls = 'StaticMesh', path = path, geometry = cvars[FALLBACK] == 1 })
+        assets[path] = object({ cls = 'StaticMesh', path = path, geometry = cvars[FALLBACK] == 1,
+            GetMaterial = function(self, i) return own(self.path, i) end })
     end
     return assets[path]
 end
@@ -205,7 +213,10 @@ local pc = object({ cls = 'MainMenuPlayerController', name = 'pc', isPC = true }
 local actors = {}
 local function component(n, mesh)
     return object({ name = n, StaticMesh = mesh, visible = true, collision = 1, bHiddenInGame = false, materials = {},
-        GetMaterial = function(self, i) return self.materials[i] or NULL end,
+        GetMaterial = function(self, i)
+            local mesh = self.StaticMesh
+            return self.materials[i] or (mesh and mesh.GetMaterial and mesh:GetMaterial(i)) or NULL
+        end,
         SetMaterial = function(self, i, m) self.materials[i] = m end,
         GetNumMaterials = function(self) return self.slots or 1 end,
         SetHiddenInGame = function(self, v) self.bHiddenInGame = v end,
@@ -219,7 +230,6 @@ local function md(path) return (path:gsub('/(SM_[%w_]+)%.(SM_[%w_]+)$', '/%1_MD.
 local hasMD = {}
 local SLOTS = {} -- material slots per mesh path (1 if not listed)
 local BUILD_MATERIAL = object({ cls = 'MaterialInstanceConstant', name = 'MI_Building_Materialization_Brush' })
-local function own(path, i) return object({ cls = 'MaterialInstanceDynamic', name = 'MID_own_' .. i, Parent = object({ name = 'MI_Own' }) }) end
 local function container(row, hologram)
     local a = object({ cls = 'BP_SpiceSiloContainer_C', name = 'BP_SpiceSiloContainer_C_' .. (#actors + 1),
         m_BuildingType = { Name = name(row) }, m_bIsHologram = hologram or false })
@@ -313,7 +323,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.0.0): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.0.1): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
 check(extra and extra.m_BuildableIcon.path == '/Game/UI/T_Sardaukar.T_Sardaukar' and rooted[assets['/Game/UI/T_Sardaukar.T_Sardaukar'].address],
@@ -471,6 +481,36 @@ check(part(atm, 'SM_Base').StaticMesh == cube, 'once dressed, a piece is left to
 local second = container('WC_ATM')
 run(250)
 check(part(second, 'SM_Base').StaticMesh.path == TERMINAL, 'a newly placed ATM is dressed within 250 ms')
+
+-- swatches (live 2026-12-07: the game's colour swatch puts a dynamic copy of the BASE's material on slot 0, magenta on
+-- our model): a swatched piece gets its model's own materials back, every time; others and taken-over parts are left alone
+local function swatch(a, n) a.m_CurrentSwatchCustomization = FName(n) end
+local function dynamicOfBase(n) return object({ cls = 'MaterialInstanceLayeredDynamic', name = n, Parent = object({ name = 'ML_Crate' }) }) end
+local terminal = LoadAsset(TERMINAL)
+local swatched, plain = container('WC_ATM'), container('WC_ATM')
+swatch(plain, 'None')
+run(250) -- both dressed
+check(part(swatched, 'SM_Base').StaticMesh.path == TERMINAL, 'swatch: the piece is dressed')
+swatch(swatched, 'Watershippers Global')
+part(swatched, 'SM_Base').materials[0] = dynamicOfBase('MIL_swatch')
+part(swatched, 'SM_Base').materials[2] = dynamicOfBase('MIL_swatch_2')
+part(plain, 'SM_Base').materials[0] = dynamicOfBase('MIL_other')
+run(250)
+local sb = part(swatched, 'SM_Base')
+check(sb.materials[0] == terminal:GetMaterial(0) and sb.materials[2] == terminal:GetMaterial(2)
+    and sb:GetMaterial(1) == terminal:GetMaterial(1), 'a swatched piece: every slot has its model\'s own material again')
+check(part(plain, 'SM_Base').materials[0].name == 'MIL_other', 'a piece with no swatch (None) is left alone')
+part(swatched, 'SM_Base').materials[0] = dynamicOfBase('MIL_again') -- the player customizes it again
+run(250)
+check(part(swatched, 'SM_Base').materials[0] == terminal:GetMaterial(0), 'a swatch applied again is undone again')
+swatch(swatched, 'None')
+part(swatched, 'SM_Base').materials[0] = dynamicOfBase('MIL_mod')
+run(250)
+check(part(swatched, 'SM_Base').materials[0].name == 'MIL_mod', 'with the swatch gone it is left alone (its mod\'s material stays)')
+swatch(atm, 'Watershippers Global') -- the ATM mod's part shows the cube: not ours to touch
+part(atm, 'SM_Base').materials[0] = dynamicOfBase('MIL_atm')
+run(250)
+check(part(atm, 'SM_Base').materials[0].name == 'MIL_atm', 'a swatched piece whose mod took the part over is left alone')
 
 -- a table rebuilt (rows lost): they come back within 5 s, without copies twice
 placeables.rows.WC_ATM = nil
