@@ -9,6 +9,11 @@
 -- of its base (a storage can be fuller than the game lets anything back in: MODDING-NOTES, "First live transfer").
 -- What the player puts in goes into the terminal's own base's storage. What fits nowhere stays in the terminal.
 --
+-- The window has a search box (the user, 2026-12-06): with something typed, only the stacks whose item name has every
+-- typed word in it are gathered. A new search first sends everything gathered home, then gathers the matches into the
+-- empty terminal, so they fill it from its first slot in the order of the names (the grid keeps every stack in its
+-- slot: taking some out would leave holes between the matches).
+--
 -- Every gathered stack is recorded before it moves, by what lasts across loads: its database id, the storage it came
 -- from (that inventory's entity id), its base, and the terminal holding it. The records are saved in terminal.txt, so
 -- a crash or a reload while the window is open still sends everything home (the next time the terminal is seen closed).
@@ -16,6 +21,8 @@ local T = {}
 
 T.MOVES_PER_TICK = 50 -- stacks moved per tick at most (a tick is 100 ms; a move with its check takes well under 1 ms)
 T.STUCK_RETRY_S = 60  -- a stack that fit nowhere is tried again after this long (or when the window opens and closes)
+T.SETTLE_TICKS = 4    -- a typed search must stay the same this many ticks before the terminal follows it (not every key)
+T.REFOCUS_TICKS = 3   -- after a search has moved its stacks, the search box gets the keyboard back for this many quiet ticks
 
 function T.newState()
     return { records = {}, gather = nil, stuck = {}, next = {}, told = {}, saved = '' }
@@ -43,13 +50,39 @@ function T.parse(text)
     return records
 end
 
+-- ---- the search ---------------------------------------------------------------------------------------------------------
+-- What is typed as its words: lower case, split at spaces ({} for none).
+function T.words(text)
+    local list = {}
+    for w in tostring(text or ''):lower():gmatch('%S+') do list[#list + 1] = w end
+    return list
+end
+
+-- What is typed as the search itself: its words with single spaces ('' for none).
+function T.query(text)
+    return table.concat(T.words(text), ' ')
+end
+
+-- Whether every word is part of an item's name (no words: every name).
+function T.matches(name, words)
+    local lower = tostring(name or ''):lower()
+    for _, w in ipairs(words) do
+        if not lower:find(w, 1, true) then return false end
+    end
+    return true
+end
+
 -- ---- order and places -------------------------------------------------------------------------------------------------
 -- Every stack to gather, in the order the window shows them: by item name, then the biggest first. storages: { { key
--- (its inventory's entity id), base (its base's console entity id), inv, items = { { id, template, count } } } }.
-function T.gatherOrder(storages, nameOf)
+-- (its inventory's entity id), base (its base's console entity id), inv, items = { { id, template, count } } } }. Only
+-- the names that match the search's words (all of them if there are none).
+function T.gatherOrder(storages, nameOf, words)
     local list = {}
     for _, s in ipairs(storages) do
-        for _, it in ipairs(s.items or {}) do list[#list + 1] = { storage = s, item = it, name = nameOf(it.template) } end
+        for _, it in ipairs(s.items or {}) do
+            local name = nameOf(it.template)
+            if T.matches(name, words or {}) then list[#list + 1] = { storage = s, item = it, name = name } end
+        end
     end
     table.sort(list, function(a, b)
         if a.name ~= b.name then return a.name < b.name end
@@ -61,7 +94,8 @@ end
 
 -- Where a stack of the terminal goes: a recorded one to its own storage first, then the other storages of its base;
 -- one the player put in to the terminal's own base; storages holding that item first, then those with the most free
--- slots (full ones left out). byKey: storage key -> storage; byBase: base -> { storages }.
+-- slots (full ones left out, and specialized ones, which take only some items, unless they hold the item). byKey:
+-- storage key -> storage; byBase: base -> { storages }.
 function T.homes(template, record, byKey, byBase, hereBase)
     local list, seen = {}, {}
     local function add(s)
@@ -83,7 +117,7 @@ function T.homes(template, record, byKey, byBase, hereBase)
             if it.template == template then held = held + it.count end
         end
         local free = math.max(0, (s.slots or 0) - used)
-        if held > 0 or free > 0 then ranked[#ranked + 1] = { s = s, held = held, free = free } end
+        if held > 0 or (free > 0 and not s.specialized) then ranked[#ranked + 1] = { s = s, held = held, free = free } end
     end
     table.sort(ranked, function(a, b)
         if a.held ~= b.held then return a.held > b.held end
@@ -98,9 +132,15 @@ end
 function T.status(st, term, now)
     local g = st.gather
     if g and g.terminal == term.key then
+        if not g.list then return string.format('Putting things back: %d stacks left', term.returning or 0) end
         if g.i <= #g.list and not g.full then return string.format('Gathering: %d of %d stacks', g.i - 1, #g.list) end
-        local text = string.format('Every base: %d stacks from %d storages in %d base%s', g.moved, g.storages, g.bases,
-            g.bases == 1 and '' or 's')
+        local text
+        if g.query ~= '' then
+            text = string.format('Search "%s": %d stack%s', g.query, g.moved, g.moved == 1 and '' or 's')
+        else
+            text = string.format('Every base: %d stacks from %d storages in %d base%s', g.moved, g.storages, g.bases,
+                g.bases == 1 and '' or 's')
+        end
         if g.full then text = text .. string.format(' (full: %d more not shown)', #g.list - g.i + 1) end
         return text
     end
@@ -122,7 +162,9 @@ end
 -- g: the game side: player(), terminals() (known terminals: { key (its inventory's entity id), actor, inv, base, open }),
 --   everyStorage(pawn) (every storage of every base the player may use: { key, base, inv, label, slots, items }),
 --   items(pawn, inv), itemDb(pawn, id), context(pc, pawn), move(ctx, id, inv), itemName(template),
---   setHeader(actor, text), showMessage(text).
+--   setHeader(actor, text), showMessage(text), query(terminal) (what is typed in its window's search box; nil when
+--   there is no box to read just now, and then a second value: why the window got none), searchHasFocus(terminal) (the
+--   user is typing in the box), searchFocus(terminal) (gives it the keyboard back if it lost it: true if it had to).
 -- io: { save(text) } (terminal.txt). log(text). now: os.time(). Returns nothing.
 function T.step(g, st, io, log, now)
     local pc, pawn = g.player()
@@ -141,54 +183,6 @@ function T.step(g, st, io, log, now)
         if text ~= st.saved and io.save(text) then st.saved = text end
     end
     local budget = T.MOVES_PER_TICK
-
-    if open then
-        -- ---- open: gather everything into it (a plan made once per opening) ----
-        local gat = st.gather
-        if not gat or gat.terminal ~= open.key then
-            local storages = g.everyStorage(pawn)
-            local bases, n = {}, 0
-            for _, s in ipairs(storages) do if not bases[s.base] then bases[s.base] = true n = n + 1 end end
-            gat = { terminal = open.key, list = T.gatherOrder(storages, g.itemName), i = 1, moved = 0,
-                storages = #storages, bases = n }
-            st.gather = gat
-            st.stuck, st.next = {}, {} -- opening and closing again tries every stuck stack again
-        end
-        local c = context()
-        if c then
-            -- record the batch first (write-ahead), then move it
-            local batch = {}
-            while gat.i <= #gat.list and #batch < budget and not gat.full do
-                local e = gat.list[gat.i]
-                local db = g.itemDb(pawn, e.item.id)
-                if db then
-                    st.records[db] = { terminal = open.key, origin = e.storage.key, base = e.storage.base }
-                    batch[#batch + 1] = { e = e, db = db }
-                end
-                gat.i = gat.i + 1
-            end
-            if #batch > 0 then save() end
-            for k, b in ipairs(batch) do
-                if g.move(c, b.e.item.id, open.inv) then
-                    gat.moved = gat.moved + 1
-                else
-                    st.records[b.db] = nil -- still where it was
-                    if #(g.items(pawn, open.inv) or {}) >= (open.slots or math.huge) then
-                        gat.full = true -- the terminal is full: the rest stays where it is
-                        gat.i = gat.i - (#batch - k + 1) -- back to this stack: the first not moved
-                        for j = k + 1, #batch do st.records[batch[j].db] = nil end
-                        break
-                    end
-                end
-            end
-            if #batch > 0 then save() end
-        end
-        g.setHeader(open.actor, T.title(st, open, now))
-        return
-    end
-
-    -- ---- every window closed: send everything home ----
-    st.gather = nil
     local byKey, byBase
     local function places()
         if byKey then return end
@@ -199,54 +193,148 @@ function T.step(g, st, io, log, now)
             table.insert(byBase[s.base], s)
         end
     end
-    local seenDb, read = {}, {}
-    for _, term in ipairs(terms) do
+
+    -- Sends a terminal's stacks home, as many as this tick's moves allow: all of them, or only the recorded ones (what
+    -- it gathered: the player's own stay). Sets term.returning (still on their way) and term.stuck (fit nowhere, set
+    -- aside). seenDb collects the database ids found there. False if the terminal can't be read.
+    local function sendHome(term, onlyRecorded, seenDb)
         local items = g.items(pawn, term.inv)
-        if items then
-            read[term.key] = true
-            term.returning, term.stuck = 0, 0
-            local list = {}
-            for i, it in ipairs(items) do list[i] = it end -- a copy: the moves change the cached list
-            for _, it in ipairs(list) do
-                local db = g.itemDb(pawn, it.id)
-                if db then seenDb[db] = true end
-                local rec = db and st.records[db]
-                if db and st.stuck[db] and now - st.stuck[db] < T.STUCK_RETRY_S then
-                    term.stuck = term.stuck + 1 -- fit nowhere a moment ago: not tried again yet
-                elseif budget <= 0 then
-                    term.returning = term.returning + 1
-                else
-                    -- its places in turn, from where the last tick stopped (st.next): one that fits nowhere can never
-                    -- hold up the others (0.8.0's first build tried the same stack's 53 places every tick)
-                    places()
-                    local c = context()
-                    local homes = c and T.homes(it.template, rec, byKey, byBase, term.base) or {}
-                    local k = (db and st.next[db]) or 1
-                    local done = false
-                    while c and k <= #homes and budget > 0 do
-                        local s = homes[k]
-                        k = k + 1
-                        if not g.fits or g.fits(pawn, s, it) then
-                            budget = budget - 1
-                            if g.move(c, it.id, s.inv) then
-                                done = true
-                                break
-                            end
+        if not items then return false end
+        term.returning, term.stuck = 0, 0
+        local list = {}
+        for i, it in ipairs(items) do list[i] = it end -- a copy: the moves change the cached list
+        for _, it in ipairs(list) do
+            local db = g.itemDb(pawn, it.id)
+            if db and seenDb then seenDb[db] = true end
+            local rec = db and st.records[db]
+            if onlyRecorded and not rec then
+                -- the player's own stack: it stays while the window is open
+            elseif db and st.stuck[db] and now - st.stuck[db] < T.STUCK_RETRY_S then
+                term.stuck = term.stuck + 1 -- fit nowhere a moment ago: not tried again yet
+            elseif budget <= 0 then
+                term.returning = term.returning + 1
+            else
+                -- its places in turn, from where the last tick stopped (st.next): one that fits nowhere can never
+                -- hold up the others (0.8.0's first build tried the same stack's 53 places every tick)
+                places()
+                local c = context()
+                local homes = c and T.homes(it.template, rec, byKey, byBase, term.base) or {}
+                local k = (db and st.next[db]) or 1
+                local done = false
+                while c and k <= #homes and budget > 0 do
+                    local s = homes[k]
+                    k = k + 1
+                    if not g.fits or g.fits(pawn, s, it) then
+                        budget = budget - 1
+                        if g.move(c, it.id, s.inv) then
+                            done = true
+                            break
                         end
                     end
-                    if done then
-                        if db then st.records[db], st.next[db] = nil, nil end
-                    elseif c and k > #homes then
-                        if db then st.stuck[db], st.next[db] = now, nil end
-                        term.stuck = term.stuck + 1
-                        log(string.format('Storage Terminal: %d %s fit nowhere in %s; it stays in the terminal',
-                            it.count, g.itemName(it.template), rec and 'its base' or 'this base'))
-                    else
-                        if db then st.next[db] = k end
-                        term.returning = term.returning + 1 -- the next tick goes on from there
-                    end
+                end
+                if done then
+                    if db then st.records[db], st.next[db] = nil, nil end
+                elseif c and k > #homes then
+                    if db then st.stuck[db], st.next[db] = now, nil end
+                    term.stuck = term.stuck + 1
+                    log(string.format('Storage Terminal: %d %s fit nowhere in %s; it stays in the terminal',
+                        it.count, g.itemName(it.template), rec and 'its base' or 'this base'))
+                else
+                    if db then st.next[db] = k end
+                    term.returning = term.returning + 1 -- the next tick goes on from there
                 end
             end
+        end
+        return true
+    end
+
+    if open then
+        -- ---- open: gather what the search asks for into it (a plan made once per opening and per search) ----
+        local gat = st.gather
+        if not gat or gat.terminal ~= open.key then
+            gat = { terminal = open.key, settle = 0 }
+            st.gather = gat
+            st.stuck, st.next = {}, {} -- opening and closing again tries every stuck stack again
+        end
+        -- the search box: what is typed counts once it has stayed the same for a moment (not at every key). No box to
+        -- read just now (the window is still opening, or its tab is hidden): the search stays as it is.
+        local typed, why
+        if g.query then typed, why = g.query(open) end
+        if why and not gat.told then
+            gat.told = true
+            log('Storage Terminal: no search box in its window: ' .. why)
+        end
+        if typed ~= nil then typed = T.query(typed) else typed = gat.typed or '' end
+        if gat.query == nil then
+            gat.query, gat.typed = typed, typed -- what is typed as the window opens counts at once
+        elseif typed ~= gat.typed then
+            gat.typed, gat.settle = typed, 0
+        else
+            gat.settle = gat.settle + 1
+        end
+        if typed ~= gat.query and gat.settle >= T.SETTLE_TICKS then
+            gat.query, gat.list = typed, nil -- a new search: a new plan, once the terminal is emptied
+            -- the user is typing in the box: the list changing under it may take the keyboard from it (given back below)
+            gat.refocus = g.searchHasFocus and g.searchHasFocus(open) and T.REFOCUS_TICKS or nil
+        end
+        local c = context()
+        local gathered = 0 -- stacks this tick's batch moved in
+        if c then
+            if not gat.list and sendHome(open, true) and open.returning == 0 then
+                local storages = g.everyStorage(pawn)
+                local bases, n = {}, 0
+                for _, s in ipairs(storages) do if not bases[s.base] then bases[s.base] = true n = n + 1 end end
+                gat.list = T.gatherOrder(storages, g.itemName, T.words(gat.query))
+                gat.i, gat.moved, gat.full, gat.storages, gat.bases = 1, 0, false, #storages, n
+            end
+            if gat.list then
+                -- record the batch first (write-ahead), then move it
+                local batch = {}
+                while gat.i <= #gat.list and #batch < budget and not gat.full do
+                    local e = gat.list[gat.i]
+                    local db = g.itemDb(pawn, e.item.id)
+                    if db then
+                        st.records[db] = { terminal = open.key, origin = e.storage.key, base = e.storage.base }
+                        batch[#batch + 1] = { e = e, db = db }
+                    end
+                    gat.i = gat.i + 1
+                end
+                if #batch > 0 then save() end
+                gathered = #batch
+                for k, b in ipairs(batch) do
+                    if g.move(c, b.e.item.id, open.inv) then
+                        gat.moved = gat.moved + 1
+                    else
+                        st.records[b.db] = nil -- still where it was
+                        if #(g.items(pawn, open.inv) or {}) >= (open.slots or math.huge) then
+                            gat.full = true -- the terminal is full: the rest stays where it is
+                            gat.i = gat.i - (#batch - k + 1) -- back to this stack: the first not moved
+                            for j = k + 1, #batch do st.records[batch[j].db] = nil end
+                            break
+                        end
+                    end
+                end
+                if #batch > 0 then save() end
+            end
+        end
+        -- the search has moved its stacks and a quiet tick follows: the grid has taken the change, so if it took the
+        -- keyboard from the box too, the box gets it back (once the user clicked elsewhere, it is left alone)
+        if gat.refocus and gat.list and (gat.i > #gat.list or gat.full) and gathered == 0 and budget == T.MOVES_PER_TICK then
+            gat.refocus = gat.refocus > 1 and gat.refocus - 1 or nil
+            if g.searchFocus and g.searchFocus(open) then
+                log('Storage Terminal: the search box had lost the keyboard when the list changed: given back')
+            end
+        end
+        g.setHeader(open.actor, T.title(st, open, now))
+        return
+    end
+
+    -- ---- every window closed: send everything home ----
+    st.gather = nil
+    local seenDb, read = {}, {}
+    for _, term in ipairs(terms) do
+        if sendHome(term, false, seenDb) then
+            read[term.key] = true
             if term.stuck > 0 and term.returning == 0 and not st.told[term.key] then
                 st.told[term.key] = true
                 g.showMessage(string.format('Storage Terminal: %d stack%s stayed in it: no room in %s base',

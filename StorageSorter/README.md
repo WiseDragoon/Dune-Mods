@@ -1,4 +1,22 @@
-# Storage Sorter (1.2.1)
+# Storage Sorter (1.4.1)
+
+**New in 1.4.1: the Ice Refinery** is emptied like the other refineries (a refinery output goes to the generators and
+coolers first, then to the storages).
+
+**New in 1.4.0: the Ice and Blood storages.** The six specialized storages (Ammunition Chest, Medical Storage Bin,
+Mineral Vault, Salvage Locker, Sand Silo and Schematic Archive) come before every name and category: an item one of
+them can hold goes there, and nothing else ever does ("Where an item goes", below, lists what each takes). A base
+without them sorts as before. The new Rapid Refinery is emptied like the other refineries.
+
+**New in 1.3.1: deathstills no longer shuffle corpses.** A deathstill whose base has its water storage full is paused
+and refuses every corpse; the sorter used to lift a corpse out of storage for it every 30 seconds, and now and then one
+could not go back and stayed in your backpack. Paused deathstills are left alone until some water is used, and a corpse
+that is refused goes back to a storage (the one it came from, else another with room) or, if none will take it yet,
+waits in your backpack and is put away as soon as one does.
+
+**New in 1.3.0: a search box in the Storage Terminal.** Type a few letters under its title and only the stacks whose
+name has them stay in it ("fuel" shows every fuel; "iron ore" needs both words); clear it (the X) and everything is
+back.
 
 **New in 1.2.1:** a dot in a storage's name counts as a space ("Granite.Basalt" is two keywords); a dash or apostrophe still
 keeps its word whole.
@@ -113,8 +131,14 @@ in the game's own storage window. Take what you need, put things in, as with any
 back to the storage it came from** (if that one is too full: another storage of the same base). What you put in goes to
 the terminal's own base.
 
-- Looking at it shows its status: "Every base: 322 stacks from 58 storages in 2 bases" while open, "Putting things
-  back: 40 stacks left" for a moment after closing.
+- **Search:** the game's own search box sits under the terminal's title, right before the items. Type, and after a
+  moment the terminal sends the stacks that don't match back home and gathers the ones that do: every word you type must
+  be part of the item's name, in any order ("fuel cell" finds Fuel Cells, "ore" every ore). It is the terminal itself
+  that changes, so what you see is what is in it. The X empties the box and everything comes back; every opening starts
+  with an empty box. Typing in it takes no key from the window, also with the mouse over an item. Stacks you put in
+  while a search is on stay where you put them.
+- Looking at it shows its status: "Every base: 322 stacks from 58 storages in 2 bases" while open ("Search "fuel": 3
+  stacks" with a search), "Putting things back: 40 stacks left" for a moment after closing.
 - It holds 600 stacks. If your bases hold more, the rest stays where it is (the title says how many).
 - Nothing gets lost in a crash: where each stack came from is written to `terminal.txt` (the mod's folder) before it
   moves, so a stack still in the terminal after a reload goes home the next time the terminal is seen closed. What
@@ -144,12 +168,15 @@ In every base with a Storage Sorter, each round (every 10 seconds):
   base has none of the better one left; off, the other way round. "To the brim" is the game's own count: a Directional
   Wind Turbine holds 499 lubricant (500 is a hair over its 100 volume).
 - **Deathstills get corpses:** a Fremen Deathstill or Advanced Fremen Deathstill with no corpse in it gets one from the
-  base's storage, wherever you are. The game takes a corpse only from your backpack and only with you next to the
+  base's storage, wherever you are (not while the base's water storage is full: the deathstill is paused then and
+  takes none). The game takes a corpse only from your backpack and only with you next to the
   deathstill (as the Recycler recycles only for a player next to it), so for that one instant your character stands
   next to the deathstill: the corpse goes into your backpack, the deathstill's own Deposit takes it, and you are back
   where you were, in the same frame (nothing is drawn in between). Not while you sit in a vehicle: then it waits until
-  you are on foot. Needs a free backpack slot and 75 volume; a corpse the deathstill doesn't take goes straight back,
-  and that deathstill is asked again 30 seconds later.
+  you are on foot. Needs a free backpack slot and 75 volume; a corpse the deathstill doesn't take goes straight back
+  to a storage (the one it came from, else another of the base with room; right after a game loads, a storage holding
+  more than the game's default limits allow takes nothing for a few minutes, so a corpse may wait in your backpack until
+  one does), and that deathstill is asked again 30 seconds later.
 - **Scrap is recycled:** Scrap Aluminum, Scrap Duraluminum, Scrap Iron, Scrap Steel, Scrap Plastanium, Chromium Scraps,
   Salvaged Plastic, Scrap Textile Shipment, Scrap Military Cache, Scrap Specialty Kit, Scrap Service Parts and Scrap
   Machinery go from the base's storage into one of its Trash Bins (the one nearest a Recycler; never one you have
@@ -212,12 +239,13 @@ size (solid, and the tool can pick it to move or dismantle it).
 ## What it sorts
 
 - **Emptied, never filled:** Recycler, Small/Medium/Large Ore Refinery, Small/Medium Chemical Refinery, Spice
-  Refinery, Medium/Large Spice Refinery (their output; the Recycler's one inventory is its output), any storage
+  Refinery, Medium/Large Spice Refinery, Rapid Refinery, Ice Refinery (their output; the Recycler's one inventory is its output), any storage
   named **Dump**, and the sorter's own hidden storage (other mods can put items there; 0.4.2 and earlier left them
   stuck).
 - Trash Bins are left to themselves (scrap goes into them with "Recycle scrap": above).
 - Generators, wind turbines and windtraps are only ever filled, with what they burn ("Refill generators": above).
-- **Filled and sorted:** Chest, Small Storage Container, Storage Container, Medium Storage Container.
+- **Filled and sorted:** Chest, Small Storage Container, Storage Container, Medium Storage Container, and the six
+  specialized storages of Ice and Blood (they take only what they can hold: "Where an item goes").
 - Everything else (your inventory, vehicles, generators, fabricators...) is left alone, and so is every other base:
   a sorter only serves the base whose totem it stands in. (Building is another matter: see "Building with every
   base's storage".)
@@ -239,7 +267,29 @@ keyword is one of three things:
   word is one word, so "Spice-infused" takes spice-infused materials only), and part of category names ("Tools" takes
   every kind of tool, "Resources" the raw and refined ones, "Blades" short and long blades).
 
-Best first:
+**Specialized storages come first.** The Ice and Blood storages hold only some items, by a rule of the game's own (the
+sorter reads it from the game's data, so it follows the game's updates). When your base has one, it beats every name
+and category: an item it can hold goes there, and nothing else is ever put in, not even as the last resort. Its name
+doesn't matter (one you gave a name of your own, "Misc", is yours: left alone, like any storage). What is in it
+stays, since the game let it in. When it is full, the rest follows the list below. Two of one kind (two Mineral
+Vaults) gather each item in the one holding more of it.
+
+| Storage | What the game lets it hold |
+|---|---|
+| **Ammunition Chest** | everything tagged as ammunition (Light Darts, Heavy Darts, Missiles, Rockets, Incendiary Gel), Welding Wire and Survey Probes |
+| **Medical Storage Bin** | Healkits (all tiers), Iodine Pills, Thermo-caps (Potent too), Thermal Stabilizers, Vials of Pestilent Mien |
+| **Mineral Vault** | Aluminum, Carbon, Copper, Iron and Titanium Ore; Aluminum, Chromium, Copper, Duraluminum, Iron, Plastanium and Steel Ingots; Chromium Mass and Scraps, Cobalt Paste, Stravidium Fiber and Mass, Erythrite and Jasmium Crystals, Silicone Block, Salvaged Metal, the Scrap Aluminum, Duraluminum, Iron, Plastanium and Steel, Deuterium, Granite and Basalt Stone |
+| **Salvage Locker** | the 77 components the game tags as crafted resources or loot components: Servoks, machinery, pumps, thermocores, plates, blade and gun parts, fabrics, regulators, the Spice-infused dusts, Schematic Patterns, Scrap Machinery and the other scrap kits... |
+| **Sand Silo** | Spice Sand, Spice Residue, Flour Sand, Spice Melange |
+| **Schematic Archive** | every schematic the game tags as one (639); a few untagged schematics (38 of them, "Healkit", "Chromium Buggy Schematic"...) are not accepted by it, so they follow the names |
+
+(Read live 2026-12-07 from the game's `DT_ItemTableContainerItems`: an item is taken when its template is listed or it
+has a tag inside a listed one: `Items.Ammo`, `Items.Consumables.Health`, `Items.RawResources.Metal`,
+`Items.CraftedResources` and `Loot.Component`, `Items.Schematics`.) With "Recycle scrap" on, scrap still goes to the
+Trash Bin first; what the bin can't take yet waits in these storages (the Mineral Vault takes the metal scrap, the
+Salvage Locker the scrap kits) and goes in when there is room.
+
+Everything else, best first:
 
 1. A storage named after the item, the one named with its tier first.
 2. A storage whose name is part of the item's name. Then the word found first in the item's name wins ("Iron" over

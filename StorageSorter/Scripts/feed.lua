@@ -186,12 +186,13 @@ function F.scrapMoves(bin, storages, catalog, avoid)
     return moves
 end
 
--- A deathstill to give a corpse now: idle (no corpse in it), not waited for. deathstills = { { key, deposited } };
--- waitUntil[key] = when a refused deposit may be tried again.
+-- A deathstill to give a corpse now: idle (no corpse in it, and not paused because the base's water storage is full:
+-- the game refuses a corpse then), not waited for. deathstills = { { key, deposited, waterFull } }; waitUntil[key] =
+-- when a refused deposit may be tried again.
 function F.idleDeathstills(deathstills, waitUntil, now)
     local list = {}
     for _, d in ipairs(deathstills) do
-        if not d.deposited and (waitUntil[d.key] or 0) <= now then list[#list + 1] = d end
+        if not d.deposited and not d.waterFull and (waitUntil[d.key] or 0) <= now then list[#list + 1] = d end
     end
     return list
 end

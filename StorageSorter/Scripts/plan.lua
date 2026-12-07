@@ -1,8 +1,9 @@
 -- Storage Sorter: which items to move where. Pure Lua (no game calls), so tests/plan_test.lua runs it with lua5.4.
 --
 -- A storage: { id, kind = 'output' | 'storage', name (as given in Manage; '' when never named, or named its own kind),
--- slots, volume, items = { { slot, template, count, id }, ... } } (id: the game's item id, passed on to the move). A
--- storage named "Dump" is sorted like an output and never receives anything.
+-- slots, volume, items = { { slot, template, count, id }, ... }, specialized (a specialized storage's rule, see M.accepts) }
+-- (item id: the game's, passed on to the move). A storage named "Dump" is sorted like an output and never receives
+-- anything.
 -- The catalog: template -> { name (as the game shows it), tags = { 'Items.RawResources.Metal', ... }, stack (most per
 -- slot), size (volume per unit) }. An item missing from the catalog is never moved.
 -- names (optional): every item name in the game (game.lua itemNames), with names.schematic = { [name] = true }.
@@ -19,6 +20,10 @@
 --     is both an item's and a category's takes both ("Cutteray": the Cutteray and its tiers, and every cutteray).
 --   - anything else: part of item names ("Iron" takes Iron Ore and Iron Ingots, "Knives" the Jolt-knife), and part of
 --     category names ("Tools" takes every "... Tools" category, "Resources" the raw and refined ones).
+-- The specialized storages (Ice and Blood: Ammunition Chest, Medical Storage Bin, Mineral Vault, Salvage Locker, Sand Silo,
+-- Schematic Archive) come before all of this (the user, 2026-12-07): an item one of them can contain goes there, over
+-- any name or category, and nothing else ever goes in. Their name doesn't matter, unless it is the player's own (a
+-- label: left alone, like any storage's). What one can contain is the game's rule, read by game.lua (see M.accepts).
 -- Where an item goes, best first:
 --   1. a storage named after it, the one named with its tier first;
 --   2. a storage whose name is part of its name: a longer part first, then the part found first in its name ("Iron"
@@ -368,10 +373,28 @@ local function match(ctx, name, info)
     return best
 end
 
--- How a storage ranks for an item (bigger is better): { level, a, b, c, held } (levels as for match; 1: it holds the
--- item and its name doesn't take it; 0: none of these). ctx: from M.context.
-function M.rank(storage, info, held, ctx)
+-- Can a specialized storage contain the item? rule: { label, items = { [template] = true }, tags = { tag, ... }, invert },
+-- the game's own (DT_ItemTableContainerItems, read by game.lua; the test is UGameItemUtils', read in the executable
+-- 2026-12-07): the item's template is listed, or it has a tag inside a listed one (the game looks at its tags and their
+-- parents); `invert` turns that round (none of the six does). By tags and template only: not the description, which the
+-- category "Schematics" also goes by, so a schematic without the schematic tag is not the Schematic Archive's.
+function M.accepts(rule, template, info)
+    local hit = template ~= nil and rule.items[template] == true
+    if not hit then
+        for _, q in ipairs(rule.tags) do
+            for _, t in ipairs(info.tags or {}) do hit = hit or under(t, q) end
+        end
+    end
+    return hit ~= (rule.invert == true)
+end
+
+-- How a storage ranks for an item (bigger is better): { level, a, b, c, held } (levels as for match; 7: a specialized
+-- storage that can contain it; 1: it holds the item and its name doesn't take it; 0: none of these). What a specialized
+-- storage holds is taken as what it can contain (the game let it in), so a rule read wrongly can't empty one. ctx: from
+-- M.context; template (optional): the item's, as the rule lists templates.
+function M.rank(storage, info, held, ctx, template)
     held = held or 0
+    if storage.specialized and (held > 0 or M.accepts(storage.specialized, template, info)) then return { 7, 0, 0, 0, held } end
     local m = match(ctx, storage.name, info)
     if m then return { m[1], m[2], m[3], m[4], held } end
     if held > 0 then return { 1, held, 0, 0, 0 } end
@@ -407,7 +430,8 @@ M.room = room
 -- ---- the storage report ------------------------------------------------------------------------------------------
 -- One line per storage name, with the volume used and held by all the storages of that name: "Iron: 1688/4000 (42%)"
 -- (the user, 2026-11-29). Items' names first, then parts of item names, categories, parts of category names, the
--- player's own names, and the default storages last, as "Uncategorized"; alphabetical within each. A name counts where
+-- player's own names, the specialized storages never renamed (a line per kind: "Mineral Vault"), and the default
+-- storages last, as "Uncategorized"; alphabetical within each. A name counts where
 -- its strongest keyword does (a category's name with the categories, even when an item trims to it: "Fuel Mk2",
 -- "Regis Component"), and storages count only under their own name ("Iron Ore" isn't added to "Raw Resources").
 -- Outputs and Dump are left out. catalog and names as for M.plan.
@@ -417,7 +441,7 @@ function M.report(storages, catalog, names)
     for _, s in ipairs(storages) do
         if receives(s) and (s.volume or 0) > 0 then
             local w = words(s.name)
-            local key, label, order = '', 'Uncategorized', 6
+            local key, label, order = '', 'Uncategorized', 7
             if #w > 0 then
                 key, label, order = table.concat(w, ' '), s.name:match('^%s*(.-)%s*$'), 5
                 for _, kw in ipairs(M.keywords(s.name, ctx)) do
@@ -425,6 +449,8 @@ function M.report(storages, catalog, names)
                     if kw.category then o = 3 elseif kw.item then o = 1 elseif kw.parts then o = 4 elseif kw.takes then o = 2 end
                     order = math.min(order, o)
                 end
+            elseif s.specialized then
+                key, label, order = '#' .. s.specialized.label, s.specialized.label, 6 -- no word makes a key starting with #
             end
             local g = groups[key]
             if not g then
@@ -486,17 +512,19 @@ function M.plan(storages, catalog, limit, names, avoid)
     table.sort(targets, function(a, b) return tostring(a.id) < tostring(b.id) end)
 
     -- The best storage with room for some of the `count` of the item, ranked better than floor (nil: any rank), and
-    -- how many it takes. A named storage takes what its name takes; a default one what it holds already, and anything
-    -- when overflowOk. Between equals, the one taking more of them, then the one with more room, so a stack isn't
-    -- spread over small chests while an empty container could take it whole.
+    -- how many it takes. A specialized storage takes what it can contain, never overflow; a named storage takes what its
+    -- name takes; a default one what it holds already, and anything when overflowOk. Between equals, the one taking
+    -- more of them, then the one with more room, so a stack isn't spread over small chests while an empty container
+    -- could take it whole.
     local function destination(template, count, info, from, floor, overflowOk)
         local best, bestRank, bestTakes, bestRoom = nil, nil, 0, 0
         local refused = avoid and avoid[template] or {}
         for _, t in ipairs(targets) do
             if t ~= from and not refused[t.id] then
-                local r = M.rank(t, info, heldIn(t, template), ctx)
+                local r = M.rank(t, info, heldIn(t, template), ctx, template)
                 local ok
-                if named(t) then ok = r[1] >= 2 else ok = r[1] >= 1 or overflowOk end
+                if t.specialized then ok = r[1] == 7
+                elseif named(t) then ok = r[1] >= 2 else ok = r[1] >= 1 or overflowOk end
                 if ok and (not floor or better(r, floor))
                     and (not bestRank or better(r, bestRank) or not better(bestRank, r)) then
                     local n = room(t, template, info)
@@ -540,7 +568,7 @@ function M.plan(storages, catalog, limit, names, avoid)
             if info and it.count > 0 and it.slot >= 0 then -- slot -1: placed by this plan, not in the game yet
                 local floor, overflowOk = nil, isOutput
                 if not isOutput then
-                    floor = M.rank(source, info, heldIn(source, it.template), ctx)
+                    floor = M.rank(source, info, heldIn(source, it.template), ctx, it.template)
                     if named(source) and floor[1] < 2 then floor, overflowOk = nil, true end
                 end
                 while it.count > 0 and #moves < limit do

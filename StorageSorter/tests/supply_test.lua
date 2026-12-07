@@ -83,6 +83,22 @@ check('destinations: none holds it: the most free slots first (ties by id)', #d 
 d = M.destinations({ { id = 'full', slots = 1, items = { it(16, 'Silicone', 2) } } }, 'Silicone')
 check('destinations: a full storage holding the item still takes it onto its stack', #d == 1)
 
+-- a specialized storage (Ice and Blood) takes only some items: a destination only for what it holds already
+local dstores = {
+    { id = 'ammo', slots = 150, specialized = {}, items = { it(21, 'Darts', 40) } },
+    { id = 'bin', slots = 150, specialized = {}, items = {} },
+    { id = 'chest', slots = 20, items = {} },
+}
+d = M.destinations(dstores, 'Darts')
+check('destinations: a specialized storage holding the item takes it first, an empty one never',
+    #d == 2 and d[1].id == 'ammo' and d[2].id == 'chest')
+d = M.destinations(dstores, 'Silicone')
+check('destinations: a specialized storage not holding the item is left out', #d == 1 and d[1].id == 'chest')
+d = M.loanDestinations(dstores, 'Silicone')
+check('loan destinations: a specialized storage not holding the item is left out', #d == 1 and d[1].id == 'chest')
+d = M.loanDestinations(dstores, 'Darts')
+check('loan destinations: one holding the item comes after the storages without it', #d == 2 and d[1].id == 'chest' and d[2].id == 'ammo')
+
 -- ---- telling the player -------------------------------------------------------------------------------------------
 check('amounts written as the game does', M.amount(28) == '28' and M.amount(1800) == '1,800' and M.amount(1234567) == '1,234,567')
 local text = M.message('Spice-Powered Generator', {

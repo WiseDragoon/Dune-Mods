@@ -192,6 +192,12 @@ do
     local idle = F.idleDeathstills(list, { c = 200 }, 100)
     check('idle and not waited for: b only', #idle == 1 and idle[1].key == 'b')
     check('after the wait: c too', #F.idleDeathstills(list, { c = 200 }, 200) == 2)
+    -- water storage full: paused, refuses a corpse, though empty; idle again once the state changes
+    list[2].waterFull = true
+    local paused = F.idleDeathstills(list, {}, 100)
+    check('water storage full: not idle', #paused == 1 and paused[1].key == 'c')
+    list[2].waterFull = false
+    check('water used: idle again', #F.idleDeathstills(list, {}, 100) == 2)
     local corpses = F.corpses({ storage('s', { { 'Corpse', 1, 10 }, { 'IronIngot', 1 } }),
         storage('out', { { 'Corpse', 1, 11 } }, 'output') })
     check('corpses: two, the output\'s first', #corpses == 2 and corpses[1].it.id == 11 and corpses[2].it.id == 10)

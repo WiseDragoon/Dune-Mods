@@ -151,7 +151,8 @@ local function readStorages(pawn, stores)
                     catalog[it.template] = game.catalogEntry(pawn, it.template, it.id) or false
                 end
             end
-            list[#list + 1] = { id = s.id, kind = s.kind, name = s.name, slots = s.slots, volume = s.volume, items = copy }
+            list[#list + 1] = { id = s.id, kind = s.kind, name = s.name, slots = s.slots, volume = s.volume, items = copy,
+                specialized = s.specialized }
             byId[s.id] = s
         end
     end
@@ -276,14 +277,73 @@ end
 -- Deathstills (Scripts/feed.lua): an idle one of the base gets a corpse from its storage, wherever the player is in the
 -- world (the user, 2026-12-06: "it has to work from far away"). A deathstill has no storage of its own: the corpse goes
 -- into the backpack, and the deathstill window's own request takes it from there, sent with the player's character
--- next to the deathstill for that instant (game.depositCorpse). A corpse not taken goes back where it came from, and
--- that deathstill is asked again after DEATHSTILL_RETRY_S. Returns the number of corpses deposited.
+-- next to the deathstill for that instant (game.depositCorpse). A corpse not taken goes back to a storage, and that
+-- deathstill is asked again after DEATHSTILL_RETRY_S. One paused because the base's water storage is full refuses
+-- every corpse: it isn't asked at all. Returns the number of corpses deposited.
 local DEATHSTILL_RETRY_S = 30
 local deathstillWait = {} -- deathstill path -> when it may be asked again
 local deathstillTold = {} -- deathstill path -> its refusal was logged (until one is taken)
+local waterTold = {} -- base -> its paused deathstills were logged (until none is paused)
+-- Corpses no storage would take back, waiting in the backpack: item id -> { totem, it, fromId }. (Right after a load the
+-- game's limits are its defaults for minutes, and a storage holding more than they allow refuses anything: the user's
+-- Medium Storage Container, 152 stacks in it, 2026-12-07.) Tried again every round. Item ids are handed out anew at
+-- every load, so a new world forgets them.
+local stranded = {}
+
+-- Puts a corpse (it) back in a storage: the one it came from (fromId), else another storage of the base with room for
+-- it. Returns that storage, or nil.
+local function giveBack(ctx, pawn, it, fromId, list, byId)
+    local from = byId[fromId]
+    if from and game.move(ctx, it.id, from.inv) then return from end
+    for _, s in ipairs(list) do
+        local to = s.kind == 'storage' and not s.specialized and s.id ~= fromId and byId[s.id]
+        if to and game.fits(pawn, to, it) and game.move(ctx, it.id, to.inv) then return to end
+    end
+    return nil
+end
+
+-- Tries again to put this base's stranded corpses back (whether or not deathstills are fed). Not while the backpack
+-- can't be read (you are in a vehicle): they wait. Returns how many went back.
+local function returnStranded(pc, pawn, totem, list, byId)
+    if next(stranded) == nil then return 0 end
+    local backpack = game.backpack(pawn)
+    local ctx = backpack and game.context(pc, pawn)
+    if not ctx then return 0 end
+    local n = 0
+    for id, s in pairs(stranded) do
+        if s.totem == totem then
+            local held = game.contains(backpack, id)
+            if held == false then
+                stranded[id] = nil -- not there any more: taken after all, or you put it away
+            elseif held then
+                local to = giveBack(ctx, pawn, s.it, s.fromId, list, byId)
+                if to then
+                    stranded[id] = nil
+                    n = n + 1
+                    log('deathstill: the corpse left in your backpack is back in ' .. to.label)
+                end
+            end
+        end
+    end
+    return n
+end
+
 local function feedDeathstills(pc, pawn, totem, list, byId)
     local now = os.time()
-    local idle = feed.idleDeathstills(game.deathstills(totem), deathstillWait, now)
+    local all = game.deathstills(totem)
+    local paused = 0
+    for _, d in ipairs(all) do
+        if d.waterFull and not d.deposited then paused = paused + 1 end
+    end
+    if paused == 0 then
+        waterTold[totem] = nil
+    elseif not waterTold[totem] then
+        waterTold[totem] = true
+        log(string.format('deathstill: the base\'s water storage is full, so %d deathstill%s paused and get no corpse until some water is used',
+            paused, paused == 1 and ' is' or 's are'))
+    end
+    if next(stranded) ~= nil then return 0 end -- a corpse still waits in the backpack: no more taken out until it is back
+    local idle = feed.idleDeathstills(all, deathstillWait, now)
     if #idle == 0 then return 0 end
     local corpses = feed.corpses(list)
     if #corpses == 0 then return 0 end
@@ -304,18 +364,23 @@ local function feedDeathstills(pc, pawn, totem, list, byId)
             break
         end
         local sent, why = game.depositCorpse(ctx, d.actor)
-        if not game.holds(backpack, c.it.id) then
+        local held = game.contains(backpack, c.it.id) -- nil: the backpack can't be read, so not known to be gone
+        if held == false then
             done = done + 1
             deathstillTold[d.key] = nil
             if cfg.logMoves then log('deposited: 1 Corpse from ' .. from.label .. ' in a deathstill') end
         else
-            local back = game.move(ctx, c.it.id, from.inv)
+            local to = held and giveBack(ctx, pawn, c.it, c.s.id, list, byId)
             deathstillWait[d.key] = now + DEATHSTILL_RETRY_S
-            if not back then
-                log('deathstill: refused a corpse, left in your backpack (' .. from.label .. ' had no room for it again)')
+            if not to then
+                stranded[c.it.id] = { totem = totem, it = c.it, fromId = c.s.id }
+                log('deathstill: a corpse is waiting in your backpack (' .. from.label .. ' would not take it back, nor did the'
+                    .. ' base\'s other storages); tried again every round')
+                break
             elseif not deathstillTold[d.key] then
                 deathstillTold[d.key] = true
                 log('deathstill: ' .. (sent and 'refused a corpse' or ('could not ask for a corpse: ' .. tostring(why)))
+                    .. (to ~= from and (', put in ' .. to.label .. ' (' .. from.label .. ' had no room for it)') or '')
                     .. '; tried again every ' .. DEATHSTILL_RETRY_S .. ' s')
             end
         end
@@ -323,9 +388,15 @@ local function feedDeathstills(pc, pawn, totem, list, byId)
     return done
 end
 
+local unreadTold = false -- the specialized storages' rules were reported unreadable (until they are read)
+
 -- Sorts one base. Returns the number of moves made and nil, or that number and the first refusal's reason.
 local function sortBase(pc, pawn, totem)
-    local stores = game.storages(totem)
+    local stores, unread = game.storages(totem)
+    if unread > 0 and not unreadTold then
+        log(string.format('%d specialized storage(s) left alone: the game\'s list of what they take could not be read (tried again soon)', unread))
+    end
+    unreadTold = unread > 0
     local left = game.leftovers(pawn) -- what a failed move left in the staging inventory: sorted like an output's
     if left then stores[#stores + 1] = left end
     local unloading = {} -- this base's parked vehicles due: { d, rec (their cargo as an output), before (its stacks) }
@@ -343,6 +414,7 @@ local function sortBase(pc, pawn, totem)
         done, first = done + n, first or why
         if n > 0 then list, catalog, byId = readStorages(pawn, stores) end
     end
+    if returnStranded(pc, pawn, totem, list, byId) > 0 then list, catalog, byId = readStorages(pawn, stores) end
     if cfg.deathstills then
         if feedDeathstills(pc, pawn, totem, list, byId) > 0 then list, catalog, byId = readStorages(pawn, stores) end
     end
@@ -804,6 +876,7 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
     RegisterLoadMapPostHook(function()
         game.forgetWorld()
         refused = {}
+        stranded = {}
         if binState.pending then log('a stack being recycled when the world changed may be in your backpack') end
         binState, known = bin.newState(), { bins = {}, recyclers = {} }
         vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
@@ -853,7 +926,7 @@ LoopInGameThreadWithDelay(1000, function()
         if not okV then warnOnce('vehicles error: ' .. tostring(vErr)) end
     end
     -- a round: sorting, and the generators, deathstills and scrap, each when switched on
-    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap
+    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap or next(stranded) ~= nil
     if not (ready and active) or now < S.nextPass then return end
     S.nextPass = now + cfg.interval
     if now >= S.nextStacks then
