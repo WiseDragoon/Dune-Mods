@@ -1,4 +1,6 @@
-# Drag Build (0.3.5)
+# Better Building (1.0.0)
+
+Its mod id and folder are `DragBuild`.
 
 Single-player building help for Dune: Awakening, Windrose style.
 
@@ -69,7 +71,7 @@ At most 4 pieces are sent per frame, since the game kicks a player who sends mor
 part was found and proven in game: `research/feasibility.md`.
 
 One click uses FastBuild's approach (NckDotCom, public domain): the game's build timers are set near zero while the
-mod runs and put back when it stops. Don't run FastBuild or Building Plus's fast building alongside.
+mod runs and put back when it stops. Don't run FastBuild alongside.
 
 The previews are the mod's own objects: never saved, gone when you leave the world. Nothing is written to the save
 except the pieces the game builds.

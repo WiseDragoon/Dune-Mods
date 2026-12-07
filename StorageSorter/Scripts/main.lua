@@ -20,6 +20,7 @@ local N = dofile(ROOT .. '/Scripts/native.lua')
 local plan = dofile(ROOT .. '/Scripts/plan.lua')
 local game = dofile(ROOT .. '/Scripts/game.lua')
 local bin = dofile(ROOT .. '/Scripts/bin.lua')
+local feed = dofile(ROOT .. '/Scripts/feed.lua')
 local vehicles = dofile(ROOT .. '/Scripts/vehicles.lua')
 local supply = dofile(ROOT .. '/Scripts/supply.lua')
 local terminal = dofile(ROOT .. '/Scripts/terminal.lua')
@@ -53,6 +54,17 @@ local function readIni(path)
     return values
 end
 
+-- A launcher's update keeps the user's mod.ini, so a new version's settings never reached it (1.1.0: its four new ones
+-- showed in no menu). The package ships its own as mod.ini.default; mod.ini is rebuilt from it, with the user's values.
+do
+    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    if added and #added > 0 then
+        print(TAG .. 'settings added to mod.ini by this version: ' .. table.concat(added, ', ') .. '\n')
+    elseif not added and not why:find('^no ') then
+        print(TAG .. 'mod.ini could not be updated with this version\'s settings: ' .. why .. '\n')
+    end
+end
+
 local cfg = {}
 local function loadSettings()
     local ini = readIni(ROOT .. '/mod.ini')
@@ -74,15 +86,24 @@ local function loadSettings()
     cfg.build = flag('BuildFromAllBases', true)
     cfg.stock = number('BuildStock', 100, 1, 1000)
     cfg.craft = flag('CraftFromAllBases', true)
+    cfg.generators = flag('RefillGenerators', true)
+    cfg.bestFirst = flag('BestQualityFirst', true)
+    cfg.coolers = flag('RefillCoolers', true)
+    cfg.deathstills = flag('RefillDeathstills', true)
+    cfg.scrap = flag('RecycleScrap', true)
 end
 loadSettings()
 
 local function settingsText()
-    return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s', cfg.enabled and 'on' or 'off',
+    return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s, '
+        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s', cfg.enabled and 'on' or 'off',
         cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
         cfg.vehicles and 'unloaded after each trip' or 'left alone',
         cfg.build and string.format('with every base\'s storage (materials for %d pieces)', cfg.stock) or 'with this base\'s storage only',
-        cfg.craft and 'with every base\'s storage (counted in the window, brought on order)' or 'with this base\'s storage only')
+        cfg.craft and 'with every base\'s storage (counted in the window, brought on order)' or 'with this base\'s storage only',
+        cfg.generators and ('refilled, ' .. (cfg.bestFirst and 'best' or 'lowest') .. ' quality first') or 'left alone',
+        cfg.coolers and 'refilled' or 'left alone',
+        cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted')
 end
 
 local function manifest()
@@ -99,15 +120,18 @@ end
 -- the stack limits were the game's defaults, would work minutes later).
 local refused = {}
 
+-- byId: the round's targets; a refusal for one not among them (a generator, when only the storages are planned) is
+-- kept until it expires.
 local function standingRefusals(byId)
     local avoid = {}
     for k, r in pairs(refused) do
         local template, id = k:match('^(.-)\n(.*)$')
-        if byId[id] and game.checksum(byId[id].inv) == r.sum and os.time() - r.at < REFUSED_FOR_S then
+        local stale = os.time() - r.at >= REFUSED_FOR_S or (byId[id] and game.checksum(byId[id].inv) ~= r.sum)
+        if stale then
+            refused[k] = nil
+        elseif byId[id] then
             avoid[template] = avoid[template] or {}
             avoid[template][id] = true
-        else
-            refused[k] = nil
         end
     end
     return avoid
@@ -192,6 +216,113 @@ end
 
 local runMoves -- below: a round's moves
 
+-- A storage-like target's items, copied (plan.lua and feed.lua change them), with their catalog entries added. nil if
+-- unreadable.
+local function readTarget(pawn, t, catalog)
+    local items = game.items(pawn, t.inv)
+    if not items then return nil end
+    local copy = {}
+    for i, it in ipairs(items) do
+        copy[i] = { slot = it.slot, id = it.id, template = it.template, count = it.count }
+        if not catalog[it.template] then catalog[it.template] = game.catalogEntry(pawn, it.template, it.id) end
+    end
+    return copy
+end
+
+-- Generators and scrap (Scripts/feed.lua): the base's generators, wind turbines and windtraps get what they burn from
+-- its storage, filled to the brim; its scrap goes into one of its Trash Bins (the one nearest a Recycler), which
+-- recycles it once the player is next to the Recycler. Both are moves like the sorter's (adds the targets to byId).
+-- Returns the number of moves made and the first refusal's reason, or nil.
+local function feedBase(pc, pawn, totem, list, catalog, byId)
+    local moves = {}
+    local avoid
+    local targets = {}
+    if cfg.generators or cfg.coolers then
+        for _, m in ipairs(game.machines(totem, feed.rows(cfg.generators, cfg.coolers))) do
+            m.items = readTarget(pawn, m, catalog)
+            if m.items then
+                targets[#targets + 1] = m
+                byId[m.id] = m
+            end
+        end
+    end
+    local target
+    if cfg.scrap then
+        local bins = game.baseBins(totem)
+        if #bins > 0 then
+            for _, r in ipairs(game.recyclers()) do
+                if r.totem == totem then
+                    for _, b in ipairs(bins) do
+                        local d = b.x and math.sqrt((b.x - r.x) ^ 2 + (b.y - r.y) ^ 2 + (b.z - r.z) ^ 2)
+                        if d and (not b.nearest or d < b.nearest) then b.nearest = d end
+                    end
+                end
+            end
+            target = feed.scrapBin(bins)
+            if target then
+                target.items = readTarget(pawn, target, catalog)
+                if target.items then byId[target.id] = target else target = nil end
+            end
+        end
+    end
+    if #targets == 0 and not target then return 0, nil end
+    avoid = standingRefusals(byId)
+    for _, mv in ipairs(feed.feedMoves(targets, list, catalog, cfg.bestFirst, avoid)) do moves[#moves + 1] = mv end
+    for _, mv in ipairs(feed.scrapMoves(target, list, catalog, avoid)) do moves[#moves + 1] = mv end
+    if #moves == 0 then return 0, nil end
+    return runMoves(pc, pawn, moves, catalog, byId)
+end
+
+-- Deathstills (Scripts/feed.lua): an idle one of the base gets a corpse from its storage, wherever the player is in the
+-- world (the user, 2026-12-06: "it has to work from far away"). A deathstill has no storage of its own: the corpse goes
+-- into the backpack, and the deathstill window's own request takes it from there, sent with the player's character
+-- next to the deathstill for that instant (game.depositCorpse). A corpse not taken goes back where it came from, and
+-- that deathstill is asked again after DEATHSTILL_RETRY_S. Returns the number of corpses deposited.
+local DEATHSTILL_RETRY_S = 30
+local deathstillWait = {} -- deathstill path -> when it may be asked again
+local deathstillTold = {} -- deathstill path -> its refusal was logged (until one is taken)
+local function feedDeathstills(pc, pawn, totem, list, byId)
+    local now = os.time()
+    local idle = feed.idleDeathstills(game.deathstills(totem), deathstillWait, now)
+    if #idle == 0 then return 0 end
+    local corpses = feed.corpses(list)
+    if #corpses == 0 then return 0 end
+    local backpack = game.backpack(pawn)
+    local ctx = backpack and game.context(pc, pawn)
+    if not ctx then return 0 end
+    local done = 0
+    for _, d in ipairs(idle) do
+        local c = table.remove(corpses, 1)
+        if not c then break end
+        local from = byId[c.s.id]
+        if game.freeSlots(backpack) < 1 or not game.move(ctx, c.it.id, backpack) then -- refused: it stays where it is
+            deathstillWait[d.key] = now + DEATHSTILL_RETRY_S
+            if not deathstillTold[d.key] then
+                deathstillTold[d.key] = true
+                log('deathstill: no room in your backpack for a corpse')
+            end
+            break
+        end
+        local sent, why = game.depositCorpse(ctx, d.actor)
+        if not game.holds(backpack, c.it.id) then
+            done = done + 1
+            deathstillTold[d.key] = nil
+            if cfg.logMoves then log('deposited: 1 Corpse from ' .. from.label .. ' in a deathstill') end
+        else
+            local back = game.move(ctx, c.it.id, from.inv)
+            deathstillWait[d.key] = now + DEATHSTILL_RETRY_S
+            if not back then
+                log('deathstill: refused a corpse, left in your backpack (' .. from.label .. ' had no room for it again)')
+            elseif not deathstillTold[d.key] then
+                deathstillTold[d.key] = true
+                log('deathstill: ' .. (sent and 'refused a corpse' or ('could not ask for a corpse: ' .. tostring(why)))
+                    .. '; tried again every ' .. DEATHSTILL_RETRY_S .. ' s')
+            end
+        end
+    end
+    return done
+end
+
 -- Sorts one base. Returns the number of moves made and nil, or that number and the first refusal's reason.
 local function sortBase(pc, pawn, totem)
     local stores = game.storages(totem)
@@ -206,10 +337,20 @@ local function sortBase(pc, pawn, totem)
         end
     end
     local list, catalog, byId = readStorages(pawn, stores)
-    local moves = plan.plan(list, catalog, cfg.moves, game.itemNames(), standingRefusals(byId))
     local done, first = 0, nil
+    if cfg.generators or cfg.coolers or cfg.scrap then
+        local n, why = feedBase(pc, pawn, totem, list, catalog, byId)
+        done, first = done + n, first or why
+        if n > 0 then list, catalog, byId = readStorages(pawn, stores) end
+    end
+    if cfg.deathstills then
+        if feedDeathstills(pc, pawn, totem, list, byId) > 0 then list, catalog, byId = readStorages(pawn, stores) end
+    end
+    if not cfg.enabled then return done, first end
+    local moves = plan.plan(list, catalog, cfg.moves, game.itemNames(), standingRefusals(byId))
     if #moves > 0 then
-        done, first = runMoves(pc, pawn, moves, catalog, byId)
+        local n, why = runMoves(pc, pawn, moves, catalog, byId)
+        done, first = done + n, first or why
     end
     finishVehicles(pawn, unloading, #moves >= cfg.moves)
     return done, first
@@ -352,7 +493,9 @@ local function recycleSome(pc, pawn, bins, recyclers, now)
 end
 
 -- Every bin tick: the known bins again (a bin just closed is noticed here), and their stacks recycled if any wait.
+-- Scrap is recycled without the bin being opened and closed on it while "Recycle scrap" is on (the sorter puts it there).
 local function binsTick()
+    binState.always = cfg.scrap and feed.SCRAP or nil
     if #known.bins == 0 then return end
     local now = os.time()
     local pc, pawn = game.player()
@@ -375,6 +518,7 @@ end
 
 -- Every second: the bins and Recyclers searched for again, and each bin's status in its title.
 local function binsSecond()
+    binState.always = cfg.scrap and feed.SCRAP or nil
     local bins = game.bins()
     known.bins = {}
     for _, b in ipairs(bins) do
@@ -708,7 +852,9 @@ LoopInGameThreadWithDelay(1000, function()
         local okV, vErr = pcall(vehiclesSecond, now)
         if not okV then warnOnce('vehicles error: ' .. tostring(vErr)) end
     end
-    if not (ready and cfg.enabled) or now < S.nextPass then return end
+    -- a round: sorting, and the generators, deathstills and scrap, each when switched on
+    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap
+    if not (ready and active) or now < S.nextPass then return end
     S.nextPass = now + cfg.interval
     if now >= S.nextStacks then
         S.nextStacks = now + STACKS_EVERY_S

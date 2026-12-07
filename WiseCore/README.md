@@ -1,4 +1,4 @@
-# WiseCore (0.2.3)
+# WiseCore (1.0.0)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the

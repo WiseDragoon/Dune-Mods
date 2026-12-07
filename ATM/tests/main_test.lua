@@ -357,7 +357,7 @@ makeAtm({ hidden = true, loc = { X = 0, Y = 0, Z = -5000 } })
 local chest = makeAtm({ row = 'SpiceSilo_Placeable', entity = 11, totem = 99, loc = { X = 3000, Y = 2000, Z = 300 } })
 
 dofile(dir .. '/ATM/Scripts/main.lua')
-check(logged('[ATM] ready (0.4.0)'), 'starts ready')
+check(logged('[ATM] ready (1.0.0)'), 'starts ready')
 check(loops[1000] and loops[250], 'two loops: the ATMs every second, the conversation every 250 ms')
 check(hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'] and hooks['/Script/DuneSandbox.Interaction:OnCompleteInteraction'],
     'the prompt hooks')

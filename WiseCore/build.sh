@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds WiseCore's native core (dlls/main.dll, Windows x64) on Linux and, with "package", the mod zip.
 #   ./build.sh            the core only: build/main.dll
-#   ./build.sh package    the core, then ~/Downloads/Mods/Dune/WiseCore.zip (the mod without tests and research)
+#   ./build.sh package    the core, then ~/Downloads/Mods/Dune/<Name>-<version>.zip (the mod without tests and research)
 # Toolchain (as ConsoleHookDeferral and StorageSorter): clang-cl, llvm-dlltool-21, objdump, zip, rust-lld from a Rust
 # toolchain, and the MSVC CRT + Windows SDK splatted by xwin in ../.xwin.
 set -euo pipefail
@@ -60,7 +60,5 @@ if [[ "${1:-}" == package ]]; then
   done
   cp "$out/main.dll" "$stage/WiseCore/dlls/main.dll"
   mkdir -p "$stage/WiseCore/native" && cp "$here/native/"*.cpp "$here/native/"*.hpp "$stage/WiseCore/native/"
-  zip_path="$HOME/Downloads/Mods/Dune/WiseCore.zip"
-  rm -f "$zip_path"; (cd "$stage" && zip -qr "$zip_path" WiseCore)
-  echo "packaged $zip_path"
+  "$here/../tools/zip_mod.sh" "$stage" WiseCore
 fi

@@ -1,4 +1,4 @@
-# Damage Numbers (0.3.0)
+# Damage Numbers (1.0.0)
 
 Single-player floating combat text for Dune: Awakening. When you hit something, a number pops up where the hit landed,
 showing the damage it did, as a whole number. Numbers are colored by damage type, and crits and shield hits are
@@ -9,7 +9,7 @@ The numbers are the game's own. It ships them in its HUD but switched off, with 
 them on, puts them in the right place on any screen shape, and lets you choose their size.
 
 The numbers need nothing else and never touch the save. The Training Dummy is a WiseCore piece, so the mod needs
-WiseCore (0.2.0 or newer; it no longer needs NBS Core).
+WiseCore (1.0.0 or newer; it no longer needs NBS Core).
 
 ## Settings
 

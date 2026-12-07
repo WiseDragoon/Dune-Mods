@@ -18,6 +18,15 @@ check(P.settings({ MaxPlots = '12.6' }).plots == 13 and P.settings({ MaxPlots = 
 check(P.settings({ MaxPlots = ' 16 ' }).plots == 16, 'spaces around the number')
 check(math.type(P.settings({ MaxPlots = '9.0' }).plots) == 'integer', 'an integer, as the game\'s field is')
 
+-- the Polar Cap's own limit: 1 (the game's) unless set
+check(P.settings({}).polar == 1 and P.settings({ MaxPlotsPolarCap = '4' }).polar == 4, 'Polar Cap: 1 by default, read')
+check(P.settings({ MaxPlotsPolarCap = '0' }).polar == 1 and P.settings({ MaxPlotsPolarCap = '100' }).polar == 49 and
+    P.settings({ MaxPlotsPolarCap = 'x' }).polar == 1, 'Polar Cap: kept within 1..49, junk is the default')
+
+check(P.settings({}).polarLevels == 2 and P.settings({ MaxVerticalLevelsPolarCap = '6' }).polarLevels == 6, 'Polar Cap vertical: 2 by default, read')
+check(P.settings({ MaxVerticalLevelsPolarCap = '1' }).polarLevels == 2 and P.settings({ MaxVerticalLevelsPolarCap = '99' }).polarLevels == 20,
+    'Polar Cap vertical: kept within 2..20')
+
 -- growing building limits: on unless the file says otherwise
 check(P.settings({}).grow == true, 'building limits grow by default')
 check(P.settings({ GrowBuildingLimits = 'false' }).grow == false and P.settings({ GrowBuildingLimits = '0' }).grow == false,
@@ -110,4 +119,10 @@ check(P.basesText({ { x = 0, y = 49, plots = 1 } }) == '1 base: 1 plot at (0, 0)
 check(P.basesText({ { x = 254066, y = -183668, plots = 16 }, { x = 128424, y = 50907, plots = 6 } }) ==
     '2 bases: 6 plots at (1284, 509) m, 16 plots at (2541, -1837) m', 'by position: 16 plots does not jump ahead of 6')
 
+check(P.settings({}).bases == 3 and P.settings({}).basesPolar == 1, 'bases: the game\'s 3 and 1 by default')
+check(P.settings({ MaxBases = '8', MaxBasesPolarCap = '2' }).bases == 8 and P.settings({ MaxBases = '8', MaxBasesPolarCap = '2' }).basesPolar == 2, 'bases: read')
+check(P.settings({ MaxBases = '99', MaxBasesPolarCap = '0' }).bases == 20 and P.settings({ MaxBasesPolarCap = '0' }).basesPolar == 1
+    and P.settings({ MaxBases = 'x' }).bases == 3, 'bases: kept within 1..20, junk is the default')
+local raised = P.raiseMax({ { target = 1, max = 3 } }, 8)
+check(raised[1].max == 8 and raised[1].target == 1 and P.raiseMax({ { target = 1, max = 3 } }, 2)[1].max == 3, 'raiseMax: only up')
 print(passed .. ' checks passed')

@@ -1040,6 +1040,118 @@ function G.recycle(ctx, recycler, id, count)
     return true
 end
 
+-- ---- generators and deathstills (Scripts/feed.lua has the rules) --------------------------------------------------
+-- A placed piece of the base (not a hologram, not one of the build menu's hidden copies: those have no entity).
+local function placedIn(a, totem)
+    return valid(a) and not call(function() return a.m_bIsHologram end) and not call(function() return a.bHidden end)
+        and (call(function() return a.EntityId.m_Id end) or 0) ~= 0
+        and call(function() return a.m_TotemOwnerEntityId.m_Id end) == totem
+end
+
+-- The base's machines whose row is in `rows` (feed.rows: row -> { label }): wind turbines, windtraps, generators,
+-- cooling systems (found among every placed piece: not every one may be a FuelPoweredPlaceable). Their fuel is in a
+-- plain inventory (m_ContainerInventoryComponent: 5 slots; 100 volume on a Directional
+-- Wind Turbine, 25 on a Large Windtrap, live 2026-12-06), which the game's move fills like any storage, and the machine
+-- sees it: its OnNonCircuitGeneratorItemAdded fired for our moves. Each { id (inventory path), inv, kind = 'machine',
+-- row, label, name = '', slots, volume }.
+function G.machines(totem, rows)
+    local list = {}
+    for _, a in ipairs(FindAllOf('DunePlaceableBase') or {}) do
+        local row = valid(a) and rowOf(a)
+        if row and rows[row] and placedIn(a, totem) then
+            local comp = call(function() return a.m_ContainerInventoryComponent end)
+            local inv = valid(comp) and call(function() return comp.m_Inventory end)
+            if valid(inv) then
+                local name = G.customName(a)
+                list[#list + 1] = { id = pathOf(inv), inv = inv, kind = 'machine', row = row, name = '',
+                    label = name ~= '' and ('"' .. name .. '"') or rows[row].label,
+                    slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
+                    volume = call(function() return inv.m_MaxItemVolume end) or 0 }
+            end
+        end
+    end
+    table.sort(list, function(x, y) return x.id < y.id end)
+    return list
+end
+
+-- The base's deathstills (Fremen Deathstill and Advanced Fremen Deathstill: DeathstillPlaceable). They have no
+-- inventory: one corpse at a time goes in (m_bIsCorpseDeposited) and is turned into water. Each { key (path), path,
+-- actor, deposited, x, y, z }.
+function G.deathstills(totem)
+    local list = {}
+    for _, a in ipairs(FindAllOf('DeathstillPlaceable') or {}) do
+        if placedIn(a, totem) then
+            local x, y, z = G.position(a)
+            local path = pathOf(a)
+            list[#list + 1] = { key = path, path = path, actor = a, x = x, y = y, z = z,
+                deposited = call(function() return a.m_bIsCorpseDeposited end) ~= false }
+        end
+    end
+    return list
+end
+
+-- Runs f() with the player's character standing next to `actor`, then puts it back where it was, in the same frame
+-- (teleported, no sweep; nothing is drawn in between). Requests the game takes only from a player near the piece go
+-- through from anywhere this way: a corpse deposit from 79 m (live 2026-12-06; refused from 33-50 m without it). Only
+-- on foot: in a vehicle the controller's pawn is the vehicle (false, 'in a vehicle'). Returns true and f's result, or
+-- false and why.
+function G.withPlayerNear(ctx, actor, f)
+    local char = call(function() return ctx.pc.Character end)
+    if not (valid(char) and valid(ctx.pawn) and char:GetAddress() == ctx.pawn:GetAddress()) then return false, 'in a vehicle' end
+    local home = call(function() return char:K2_GetActorLocation() end)
+    local rot = call(function() return char:K2_GetActorRotation() end)
+    local at = call(function() return actor:K2_GetActorLocation() end)
+    if not (home and rot and at) then return false, 'no position' end
+    local dx, dy = home.X - at.X, home.Y - at.Y
+    local len = math.max(1, math.sqrt(dx * dx + dy * dy))
+    -- 2 m from the piece, on the player's side, a metre up (the request takes it from 3 m)
+    local spot = { X = at.X + dx / len * 200, Y = at.Y + dy / len * 200, Z = at.Z + 100 }
+    if not call(function() return char:K2_SetActorLocation(spot, false, {}, true) end) then return false, 'could not move' end
+    local ok, result = pcall(f)
+    call(function() char:K2_SetActorLocation({ X = home.X, Y = home.Y, Z = home.Z }, false, {}, true) end)
+    call(function() char:K2_SetActorRotation({ Pitch = rot.Pitch, Yaw = rot.Yaw, Roll = rot.Roll }, true) end)
+    if not ok then return false, tostring(result) end
+    return true, result
+end
+
+-- Puts the corpse in the player's backpack into a deathstill: the request its window's Deposit sends,
+-- PlaceableActionDepositCorpse (m_Placeable, m_Instigator; no fields of its own), sent like the recycle request, with
+-- the player next to the deathstill for it (G.withPlayerNear): the game takes it only from a player near it, as the
+-- Recycler's request (refused silently from 33-50 m, taken at once from 3 m, and from 79 m this way; live
+-- 2026-12-06). The game doesn't answer: the corpse is gone from the backpack and m_bIsCorpseDeposited is set once it
+-- took it. True if it was sent, else false and why.
+function G.depositCorpse(ctx, deathstill)
+    local cls = find(SCRIPT .. 'PlaceableActionDepositCorpse')
+    if not (cls and valid(deathstill)) then return false, 'no deposit request (has the game changed?)' end
+    local act = StaticConstructObject(cls, ctx.handler)
+    if not valid(act) then return false, 'no deposit request' end
+    act.m_Instigator = ctx.pc
+    act.m_Placeable = deathstill
+    return G.withPlayerNear(ctx, deathstill, function() ctx.handler:ServerPerformAction({ m_ActionMessage = act }) end)
+end
+
+-- Whether a deathstill holds a corpse now.
+function G.corpseDeposited(deathstill)
+    return valid(deathstill) and call(function() return deathstill.m_bIsCorpseDeposited end) == true
+end
+
+-- A placed Trash Bin of the base, as a target for the round's moves: { id (inventory path), inv, kind = 'bin', label,
+-- name = '', slots, volume, open, x, y, z }. Its size is its placeable row's (100 slots, 4000), checked by the game's
+-- move as it is (a bin isn't one of the storages the game's windows enlarge).
+function G.baseBins(totem)
+    local list = {}
+    for _, a in ipairs(FindAllOf(G.BIN_CLASS) or {}) do
+        local b = binRecord(a)
+        if b and b.totem == totem then
+            local x, y, z = G.position(a)
+            list[#list + 1] = { id = b.key, inv = b.inv, kind = 'bin', label = b.label, name = '', open = b.open,
+                slots = call(function() return b.inv.m_InitialMaxItemCount end) or 0,
+                volume = call(function() return b.inv.m_MaxItemVolume end) or 0, x = x, y = y, z = z }
+        end
+    end
+    return list
+end
+
 -- ---- vehicles (Scripts/vehicles.lua has the rules) -----------------------------------------------------------------
 -- Every vehicle with a cargo component: a pawn whose m_VehicleInventoryComponent is a real component (on other pawns
 -- the field doesn't exist and reads as a placeholder that is not valid: check valid(), live 2026-12-02). Each:

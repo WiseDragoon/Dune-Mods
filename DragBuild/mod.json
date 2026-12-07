@@ -1,12 +1,18 @@
 {
   "schemaVersion": 2,
-  "version": "0.3.5",
+  "version": "1.0.0",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26983797" ] } ] },
   "id": "DragBuild",
-  "name": "Drag Build",
+  "name": "Better Building",
   "type": "native",
   "description": "Singleplayer: one click builds a piece (no more holding); hold the click a moment and drag to fill a whole area, like Windrose: foundations and floors across (or up, looking at the air), walls, doors, passages and gates along and up their wall, railings and angled roofs in a line, pillars and rounded walls straight up or down. The preview is solid: walk on it. F7 flies (rising and sinking on your flying vehicles' keys, Shift for speed), inside your own land claims only. Cells already built, outside your claim or beyond your materials are left out; the game checks and charges every piece itself. Settings in the launcher's gear or the game's Settings (Mod Settings): keys, flying speeds, one click, dragging, hold time, vertical drags.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ],
-  "conflicts": [ "FastBuild", "BuildingPlus" ]
+  "conflicts": [ "FastBuild" ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 111,
+    "fileId": 894,
+    "channel": "stable"
+  }
 }

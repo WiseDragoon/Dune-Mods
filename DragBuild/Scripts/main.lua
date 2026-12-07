@@ -21,7 +21,7 @@ local call, valid = G.call, G.valid
 
 -- Development reloads (DevBridge runs this file again in its own Lua state): stop the earlier instance first.
 if _G.DragBuildApp and _G.DragBuildApp.stop then pcall(_G.DragBuildApp.stop) end
-local app = { on = true, version = '0.3.4' }
+local app = { on = true, version = '1.0.0' }
 _G.DragBuildApp = app
 
 -- No fixed size: the player's land claim and materials are the limits (the user, 2026-12-03: "the fief plots are our

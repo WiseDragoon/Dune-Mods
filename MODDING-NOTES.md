@@ -210,7 +210,7 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
 | NBS_* (VehiclePad, DeathstillAutoFill, MiningDrill, StashMustFlow, Settings, ImprovedMining, Minimap) | various | Lua | depend on NBSCore |
 | DuneUnveiled | 1.0.080 | native | disabled |
 | HitchMeter | 1.0.0 | Lua | ours, diagnostics |
-| SpiceVendor ("Thirteen Vendor Bundle", by Joseph) | 0.6.31 since 2026-12-02 (0.6.16 when this table was made) | Lua | thirteen buildable vendors. **Locally patched** (2026-12-04, game build 27097626): 0.6.26 and later only run with our fix (see "SpiceVendor 0.6.26 and 0.6.31" below); augment schematics, and the Schematic Vendor's 85 graded plastanium armor and weapon schematics, are sold at grade 5 (see "SpiceVendor's augment grades" below) |
+| SpiceVendor ("Thirteen Vendor Bundle", by Joseph) | 0.6.32 since 2026-12-04 17:03 (0.6.16 when this table was made) | Lua | thirteen buildable vendors. **Locally patched** (2026-12-04, game build 27097626): 0.6.26 and later only run here with our name-case fix (see "SpiceVendor 0.6.26 to 0.6.32" below); augment schematics, and the Schematic Vendor's 85 graded plastanium armor and weapon schematics, are sold at grade 5 (see "SpiceVendor's augment grades" below) |
 
 ### New buildables and custom content (researched 2026-11-26 for `Elevator`)
 
@@ -250,7 +250,7 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
     `T6LandsraadCraftedComponent` in place of Silicone. Its other offers (T1 to T5, and T6 vehicle modules, tools,
     belts...) have grade 0 only. Each of the 85 schematics is its recipe id with `_recipe`/`_Recipe` -> `_Schematic`
     (checked against `DT_ItemTableSchematics`).
-  - Our edit for 0.6.31 (`quality_items.lua` `M.grade`, in the diff below): every graded schematic is sold at grade 5,
+  - Our edit (0.6.31, again for 0.6.32; `quality_items.lua` `M.grade`, in the local diff below): every graded schematic is sold at grade 5,
     the 160 augment schematics and those 85 schematics, appended to `vendor_item_qualities.lua` at 5. Finished augments
     keep the author's grade. Grade 5 is real for all 245 recipes (read live, build 27097626). Not yet confirmed by a
     purchase: buy one (they are free) and check its permit's grade.
@@ -258,7 +258,7 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
     grade 1, or below the first valid grade, to grade 5 (`GRADE=5`, `VENDOR_GRADE=1`), because 0.6.16's offers had no
     grade and the game made those schematics at grade 1. Confirmed in game then: Armor17 schematics learned at grade 5
     (the user: "they are good"). On 0.6.31 it still applies, but would only lift grade-1 permits.
-- **SpiceVendor 0.6.26 and 0.6.31 never ran here; fixed locally 2026-12-04 (game build 27097626):** every session since
+- **SpiceVendor 0.6.26 to 0.6.32 never ran here; fixed locally 2026-12-04 (game build 27097626):** every session since
   0.6.26 (2026-12-01) stopped the mod's tick at its catalog set-up (`STOP:` in UE4SS.log and in the mod's own
   `console-test.log`), so no console got its shop: the anchors stand, with no "E Shop". Two causes, found live with
   DevBridge:
@@ -270,18 +270,28 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
     range element (UE4SS), so the mod copies a native offer that has exactly one (its "typed template") into each
     graded offer and rewrites the bounds. NBS clones that template row, `VendorBundle_QualityTemplate`, from
     `TradingPost_Vendor1`, whose `Schematic_UniqueLiterjon` had the range 1..2; this build sells it ungraded.
-  - The fix, `tools/patches/SpiceVendor-0.6.31-local.diff` (a copy in `~/Downloads/Mods/Dune/`; originals kept as
-    `*.orig`): `NBS/item.ini` clones `B1C4_PolarCap_Ice_Vendor` instead; `quality_items.lua` takes any offer with
-    exactly one range from it (and still stops when there is none), and adds `M.id`, which resolves a native key to the
-    catalog id case-insensitively, used by `catalog_items.lua`, `stock.lua` and `pricing.lua`. The same diff has the
-    grade-5 edit above.
-  - A launcher update of the mod overwrites all of it. Re-apply in the mod's folder with
-    `patch -b -p0 < ~/Git/dune-mods/tools/patches/SpiceVendor-0.6.31-local.diff` (`-b` keeps the originals as
-    `*.orig`, which the test also runs), unless the new version fixes both causes itself.
-  - Offline test: `lua5.4 tools/spicevendor_catalog_test.lua` (1477 checks, on the installed files, with a mocked UE4SS
+  - Our 0.6.31 fix (`tools/patches/SpiceVendor-0.6.31-local.diff`, 0.6.31 only): `NBS/item.ini` cloned
+    `B1C4_PolarCap_Ice_Vendor` instead, `quality_items.lua` took any offer with exactly one range from it, and the
+    name-case fix below; plus the grade-5 edit. It ran in game (its `console-test.log`, kept in the launcher's backup
+    of 0.6.31: `OWNED_CATALOGS_READY: initialized=13`, then all 13 placed consoles connected, on two world loads).
+  - **0.6.32 (2026-12-04, the author's "Vendor menu recovery")** fixed the template itself, the same way: it clones
+    `B1C4_PolarCap_Ice_Vendor` and takes `Stillsuit_Unique_ThermalSuit_06_Boots_Schematic` (must be 5..5). The name
+    casing is still broken there (`STOP` on `Unexpected owned catalog key` again), so the fix left is the name-case one:
+    `quality_items.lua` `M.id` resolves a native key to the catalog id case-insensitively, used by `catalog_items.lua`,
+    `stock.lua` and `pricing.lua`.
+  - **For the author**, the fix alone: `tools/patches/SpiceVendor-0.6.32-name-case-fix.diff` (a copy in
+    `~/Downloads/Mods/Dune/`; neutral comments, paths `a/Scripts/...`, apply in the mod folder with `patch -p1`; the
+    files keep their CRLF line ends, so does the diff). It has no grade-5 edit.
+  - **Ours**, the fix plus the grade-5 edit: `tools/patches/SpiceVendor-0.6.32-local.diff`. A launcher update of the mod
+    overwrites it all; re-apply in the mod's folder with
+    `patch -b -p0 < ~/Git/dune-mods/tools/patches/SpiceVendor-0.6.32-local.diff` (`-b` keeps the originals as
+    `*.orig`, which the test also runs), unless the new version fixes the casing itself. 0.6.32 changed only
+    `item.ini`, `quality_items.lua` (now CRLF) and `main.lua`, so a later version may need the diff redone by hand.
+  - Offline test: `lua5.4 tools/spicevendor_catalog_test.lua` (1476 checks, on the installed files, with a mocked UE4SS
     and `DT_VendorTable` rows read live): the author's files must stop exactly as they did here and pass with the
     author's casing; the edited files set up all 13 catalogs (1005 offers) with their grades and prices, and keep the
-    mod's tripwires (an unknown offer, a wrong stock, a template row with no one-range offer).
+    mod's tripwires (an unknown offer, a wrong stock, a changed template). `... <folder> fix-only` expects the author's
+    grades: a fresh 0.6.32 with only the author diff passes it (1391 checks); without the diff it stops on the Healkits.
   - After a game update: `tools/bridge.sh tools/spicevendor_live_check.lua` (read-only; holds the game thread about
     2.5 s): the template row, the owned rows, every offer an item whose name resolves, the recipe grades.
   - Expected at a game start: NBS's `native.log` `VendorBundle_QualityTemplate <- B1C4_PolarCap_Ice_Vendor: created`,
@@ -909,6 +919,33 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     Fabric. `m_RecyclingDurationInSec` is 5. Whether a second request right after is accepted is unknown (bin.lua
     treats a refusal within that time as "busy").
   - `IsPlaceableOn()` tells whether a piece is switched on. No reflected power-supply flag was found.
+- **Generators, wind turbines, windtraps (live 2026-12-06, for the Storage Sorter's refills):** all
+  `FuelPoweredPlaceable` (rows `WindTurbineOmnidirectional_Placeable`, `WindTurbineDirectional_Placeable`,
+  `Windtrap_Placeable`, `LargeWindtrap_Placeable`, `Generator_Placeable`, `SpiceGenerator_Placeable`, in
+  `DT_PlaceableData_Functional`; `IsotopeGenerator_Placeable` in the PolarCap table, 5 slots / 100 volume, fuel
+  `IsotopeFuel` (0.27); `SuperCooler_Placeable`, the Industrial Cooling System, `BP_SuperCooler_Placeable_C` (a
+  `SuperCoolerPlaceable`, itself a `FuelPoweredPlaceable`), 5 slots / 25 volume, fuel `ProcessedIce` (0.001)). Both
+  classes' defaults name their own rows (read after `LoadAsset('<pkg>.<BP name>')`). Their fuel is in
+  `m_ContainerInventoryComponent.m_Inventory`, a plain 5-slot inventory: 100 volume on a Directional Wind Turbine (499
+  Industrial-grade Lubricant fill it: 500 x 0.2000000030 is over 100), 25 on a Large Windtrap (5 filters of 5). The
+  cheat move and the staging split/join work on it as on a chest, and the machine's own
+  `OnNonCircuitGeneratorItemAdded`/`Removed` fire for those moves. `m_SupportedFuelTypes` (a TSet) read empty through
+  UE4SS; `m_Replicator` has no reflected fields. `G.freeVolume`'s tracker read returns nil for these inventories.
+  Templates: `WindTurbineLubricant1`/`2` (Low-grade/Industrial-grade Lubricant), `WindTrapFilter1`-`4` (Makeshift,
+  Standard, Particulate, Advanced Particulate; size 5), `Oil` (Fuel Cell), `SpicedFuelCell`. Also there, unused:
+  `PlaceableActionFuelPoweredPlaceableAddFromBackpack` (`m_SpecificFuelId`) and `PlaceableActionTotemRefuelGenerators`.
+- **Deathstills (live 2026-12-06):** `DeathstillPlaceable` (`BP_Deathstill_C`; rows `Deathstill_Placeable`,
+  `Fremen_Deathstill_Placeable`) has no inventory: `m_bIsCorpseDeposited` (one corpse at a time), `m_DeathstillState`,
+  `m_TotalConversionTimeInSeconds` 3000, `m_ConversionYield` 45000. The item `Corpse` (size 75, max stack 1) sits in
+  storage like any item. `PlaceableActionDepositCorpse` has no fields of its own (`m_Placeable`, `m_Instigator`): with a
+  corpse in the backpack it did nothing from 33-50 m (no log line), and took the corpse at once from 3 m (Storage
+  Sorter 1.1.0, 2026-12-06: two deposits the moment the user walked up): handled when sent, within reach only, like
+  the Recycler's request. The exact reach is unknown. **From anywhere:** the character teleported 2 m from the
+  deathstill (`K2_SetActorLocation(spot, false, {}, true)`), the request sent, and teleported back in the same call:
+  taken from 79 m, the character back within 0.0 cm (Storage Sorter `game.withPlayerNear`). Untried on the Recycler.
+- **Scrap:** the 12 recyclable scraps carry `Items.Recyclables.1`-`12` (Salvaged Plastic, Chromium Scraps, Scrap
+  Specialty Kit `RecyclableComponents1`, Machinery `2`, Military Cache `3`, Textile Shipment `4`, Service Parts `5`,
+  Scrap Iron, Steel, Aluminum, Duraluminum, Plastanium).
 - **A piece in use: `m_PlayersInteracting`** (DunePlaceableBase, int8) went 0 -> 1 when the user opened a Medium Storage
   Container and back to 0 when they closed it (live 2026-11-29).
 - **A storage's size comes from its placeable row:** `CDT_PlaceableData` `m_InventoryMaxItemCount` and
@@ -1256,11 +1293,23 @@ Details and addresses: `MorePlots/research/exe.md`; live values: `tools/bridge.s
   (allowed while plots < limit), called by `CanExtendLandclaim` both for the build preview (`StakingUnitCanBePlaced`)
   and when a claim completes. Nothing else reads it but an unused-looking reach estimate. **Writing the class default
   from Lua raises the limit at once** (an IntProperty: reads and writes Lua integers; checked live). MorePlots does it.
+- **Per-map limits from Lua** (2026-12-06): `m_MaxLandclaimSegmentsPerMap` is a `TMap<EDuneMapId, int32>`; its key is a
+  struct (`k:get().Name:ToString()` = `PolarCap_1`), not an FName. `map:ForEach(function(k, v) ... v:get() / v:set(n))`
+  reads and writes the value in place (checked live: 1 -> 4 -> 4). **`map:Find(FName(..))` / `Contains` crash the game**
+  (twice). MorePlots 1.1.1 sets the Polar Cap's this way.
 - **The save**: one `landclaim_segments` row per claimed plot (`totem_id`, `grid_location_x/y`), inserted when a claim
   completes, never deleted on its own (only with the console, `ON DELETE CASCADE`). Loading selects them all with no
   limit, in claim order, then adds the console's plot. So a base keeps plots past the limit if the limit drops (mod
   removed): it only refuses new Staking Units. `totems` holds the grid's origin and yaw
   (`landclaim_original_global_location_*`, `_yaw_rotation`) and `landclaim_vertical_level`.
+- **Bases (consoles) per player** (MorePlots 1.2.0, 2026-12-06): `DT_BuildableStructureComposedLimitsData` row `TotemsTotal`
+  (`BuildableStructureCategoryComposedLimitsDataRow`): `m_LimitNumberOfBuildablesPerMap` (TMap<EDuneMapId, int32>:
+  PolarCap_1 1, DeepDesert 3, HaggaBasin 3), `m_LimitNumberOfBuildablesPerServer` 3, two category types. Plus the
+  `Totem` category row (one entry, 3; counts a player's consoles across all maps, so it must be the sum of the maps' limits) and `Totem_Small` (2) in DT_BuildableStructureCategoryData (their per-map maps are
+  empty). The failure shows the log "Totem limit reached" (the permission check, `IsUnderBuildableStructureLimit`'s
+  caller). From Lua: the map's value `set` through `ForEach`, and `row.m_LimitNumberOfBuildablesPerServer = n`, both
+  written and read back through a fresh `FindRow` (then put back). Placing a console past the game's limit with the
+  write: not yet seen.
 - **Per-plot tables elsewhere**: claim time (single-player: `m_StakingUnitExtensionDefaultTimeInSingleplayer`, 60 s;
   else `m_StakingUnitExtensionDefaultTimes`, 60 to 30720 s, clamped to the last); taxes per plot (6 entries,
   `TaxationSettings.m_bTaxationEnabled` false in single-player).
