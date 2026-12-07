@@ -128,6 +128,13 @@ paths per world in one session.
 Never keep a `UObject` userdata across frames and dereference it later: the object may have been freed. Keep paths or
 addresses instead. Addresses may only be **compared**, never dereferenced.
 
+Console variables: `KismetSystemLibrary:GetConsoleVariableIntValue(name)` (a static function on
+`/Script/Engine.Default__KismetSystemLibrary`; **0 for a variable the game does not have**) reads one, and
+`ExecuteConsoleCommand(pc, 'name value', pc)` writes it (read it back to know it took).
+
+The `call(f)` helper the mods use (`local ok, v = pcall(f) if ok then return v end`) returns *no values* when `f` fails,
+not nil, so `tonumber(call(...))` raises "value expected" exactly when the call failed: assign to a local first.
+
 ### C++ mods
 
 - UE4SS's `UEPseudo` (Unreal) submodule is private, so the official headers don't build. `ConsoleHookDeferral`
@@ -210,7 +217,7 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
 | NBS_* (VehiclePad, DeathstillAutoFill, MiningDrill, StashMustFlow, Settings, ImprovedMining, Minimap) | various | Lua | depend on NBSCore |
 | DuneUnveiled | 1.0.080 | native | disabled |
 | HitchMeter | 1.0.0 | Lua | ours, diagnostics |
-| SpiceVendor ("Thirteen Vendor Bundle", by Joseph) | 0.6.32 since 2026-12-04 17:03 (0.6.16 when this table was made) | Lua | thirteen buildable vendors. **Locally patched** (2026-12-04, game build 27097626): 0.6.26 and later only run here with our name-case fix (see "SpiceVendor 0.6.26 to 0.6.32" below); augment schematics, and the Schematic Vendor's 85 graded plastanium armor and weapon schematics, are sold at grade 5 (see "SpiceVendor's augment grades" below) |
+| SpiceVendor ("Thirteen Vendor Bundle", by Joseph) | 0.6.32 since 2026-12-04 17:03 (0.6.16 when this table was made) | Lua | thirteen buildable vendors. **Locally patched** (2026-12-04, game build 27097626): 0.6.26 and later only run here with our name-case fix (see "SpiceVendor 0.6.26 to 0.6.32" below); augment schematics, and the Schematic Vendor's 136 graded plastanium and Blood and Ice armor and weapon schematics (85 until 2026-12-07), are sold at grade 5, and 18 schematics the mod never sold, which the game's vendors sell, were added (see "SpiceVendor's augment grades" below) |
 
 ### New buildables and custom content (researched 2026-11-26 for `Elevator`)
 
@@ -250,10 +257,53 @@ addresses instead. Addresses may only be **compared**, never dereferenced.
     `T6LandsraadCraftedComponent` in place of Silicone. Its other offers (T1 to T5, and T6 vehicle modules, tools,
     belts...) have grade 0 only. Each of the 85 schematics is its recipe id with `_recipe`/`_Recipe` -> `_Schematic`
     (checked against `DT_ItemTableSchematics`).
+  - **That count of 85 was incomplete (found 2026-12-07):** it was taken when the vendor sold 355 recipes. The mod's
+    0.6.20+ Blood and Ice catalog added more, and 51 of them have six real grades too: Hannivar's Insulated Stillsuit
+    (`ExplorationSuit_Choam_06_Unique_*`), Larik's (`InsulatedCryo_Combat_*06_Unique_*`), the Auditor and Liquidator
+    sets (`Insulated_Combat_Choam_*06_Unique_*`), the thermal stillsuit (`Stillsuit_Unique_ThermalSuit_06_*`) and 22
+    `B1C4_`/`B1C6_Unique_*` weapons. They were sold ungraded, so the user's Hannivar's set came out at rank 0. The
+    Schematic Vendor now has 136 graded schematics (545 offers whose id ends in `_Schematic`, 296 graded in all). 37 of
+    its older offers have other names (`Schematic_UniqueForge...`, `Flamethrower1Schematic`...); the live check
+    (check 5 matches any id containing "schematic") shows none of them has a real grade above 0.
+  - **Schematics the mod did not sell at all (found 2026-12-07, the user could not find the "Coldstart Scout Generator
+    Mk6" schematic):** the game has 1636 rows in `DT_ItemTableSchematics` or tagged as schematics; the mod sold 582.
+    Of the 1054 left, 765 are not items (`CDT_BaseItems` has no row: old recipe rows), 140 are the "D_" legacy item
+    rows (not in `DT_ItemTableSchematics`), and 48 of the other 149 are cut or placeholder content (names starting
+    `XX_`, `PH_`, `NA_`, `xx_notplayerfacing`, untranslated keys, the `_FastRefinery_` and `T6SchematicFragmentQL`
+    rows, `QualityLevelTest`). The other 101 are real, named items, but they include starter and tutorial schematics
+    (Healkit, Stilltent, Cutteray, Damaged Stillsuit, the Manual of the Friendly Desert, the Landsraad contract
+    schematics...) and unreleased vehicle sets, which the user called trash ("Healkit should not be there"). The
+    original catalog is loot-table schematics only, so a schematic is added only if a player can really get it. I
+    first added all 101 (minus a tutorial duplicate): wrong. Now only the 18 that the game's own vendors sell
+    (`B1C4_PolarCap_Ice_Vendor`, `LandsraadVendor`, `LandsraadVendor_Utilities`, read from `DT_VendorTable`) and the
+    mod's catalog lacks: the Coldstart generators (scout, assault, carrier, buggy, sandbike, treadwheel), the Longhaul
+    sandcrawler generator, the Deepwell water storages, the Carrier water container, Ironhide Sandcrawler Cabin,
+    Dampened Sandcrawler Treads, Upgraded Regis Spice Container, Prospectors Power Pack, The Last Joint, Sentinel
+    Belt, Flickering Aegis. Schematic Vendor 440 offers; the Augment Schematic Vendor is as the author made it.
+  - **Chest (loot table) schematics: nothing to add (read live 2026-12-07).** The game has 1285 `LootTableRow` /
+    `LootWeightedTableRow` data tables (6079 rows). A row's item is `row.ItemTemplateId.Name` (the row names are
+    `NewRow_N`; 3585 rows have no item and point to other tables through `row.LootTable`). 581 schematics appear in
+    some loot table and the mod already sold every one of them, so the original catalog is complete for chests. The 19
+    offers that are in no loot table are the 18 we added (11 of them tagged `Items.ExcludeFromLootSystem`) and 1 of
+    the author's (`SandbikeEngine_Unique_Speed_5_Schematic`). None of the 101 other schematics from the first audit
+    (the starter, tutorial, contract and unreleased ones, 3 of them `bIsDeprecated`) is in any loot table, and we do
+    not add them. Do not walk `RowStruct:GetSuperStruct()` to find fields: it crashed the game
+    (2026-12-04 04:51); read by name instead.
+  - **New or changed offers show in the vendor window only after the next restock (2026-12-07).** After a restart
+    with changed offers, the Schematic Vendor window listed 435 of 521, then 389 of 440 (the Blood and Ice schematics
+    that had become graded, Hannivar's among them, were missing from the alphabetical list). Once the vendor
+    restocked (the window's "Time Until Restock" timer read 1h 56m 40s at 05:03, so the restock was about 05:00) it
+    listed 440 of 440 and the Hannivar's showed. The cause is
+    probably the vendor's stock for the running cycle being keyed by offer and grade, so a new or regraded offer waits
+    for the next cycle; the evidence is the counts and the timer, not the game's code. After a grade or catalog change,
+    restart, then wait for the next restock before concluding an offer is missing. Offline test 1547 checks.
   - Our edit (0.6.31, again for 0.6.32; `quality_items.lua` `M.grade`, in the local diff below): every graded schematic is sold at grade 5,
-    the 160 augment schematics and those 85 schematics, appended to `vendor_item_qualities.lua` at 5. Finished augments
-    keep the author's grade. Grade 5 is real for all 245 recipes (read live, build 27097626). Not yet confirmed by a
-    purchase: buy one (they are free) and check its permit's grade.
+    the 160 augment schematics and those 136 schematics, appended to `vendor_item_qualities.lua` at 5. Finished augments
+    keep the author's grade. Grade 5 is real for all 296 recipes (read live, build 27097626). Not yet confirmed by a
+    purchase: buy one (they are free) and check its permit's grade. Permits already learned at grade 0 stay; a new
+    purchase adds the grade-5 permit (the file is read at game start, so restart first).
+  - After a mod or game update, `tools/spicevendor_live_check.lua` check 5 lists every sold schematic whose recipe has a
+    real grade above 0 but is not sold at its highest: the list is by hand and that is how the 51 were missed.
   - Retired: the 0.6.16 edit (`~/Downloads/Mods/Dune/SpiceVendor-augment-grade5.diff`) made the repair send permits at
     grade 1, or below the first valid grade, to grade 5 (`GRADE=5`, `VENDOR_GRADE=1`), because 0.6.16's offers had no
     grade and the game made those schematics at grade 1. Confirmed in game then: Armor17 schematics learned at grade 5
@@ -943,6 +993,12 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   the Recycler's request. The exact reach is unknown. **From anywhere:** the character teleported 2 m from the
   deathstill (`K2_SetActorLocation(spot, false, {}, true)`), the request sent, and teleported back in the same call:
   taken from 79 m, the character back within 0.0 cm (Storage Sorter `game.withPlayerNear`). Untried on the Recycler.
+  **`m_DeathstillState` is `EDeathstillState`:** Inactive 0, Paused_NoPower 1, Paused_WaterStorageFull 2, Processing 3
+  (read by name with `UEnum:ForEachName`; the enum object is `/Script/DuneSandbox.EDeathstillState`). With the base's
+  water storage full a deathstill reads state 2, `m_bIsCorpseDeposited` false, `m_ActiveConversionTimeInSeconds` 0 (so
+  it looks idle), and the game refuses every corpse; the state clears once water is used (the 4 deposits of 2026-12-06
+  23:03 came 8 minutes after the first refusals). Storage Sorter 1.3.1 skips such a deathstill. Not verified: which
+  states beyond 2 refuse (Paused_NoPower on an empty one).
 - **Scrap:** the 12 recyclable scraps carry `Items.Recyclables.1`-`12` (Salvaged Plastic, Chromium Scraps, Scrap
   Specialty Kit `RecyclableComponents1`, Machinery `2`, Military Cache `3`, Textile Shipment `4`, Service Parts `5`,
   Scrap Iron, Steel, Aluminum, Duraluminum, Plastanium).
@@ -1085,6 +1141,59 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   server share the data.
 - **NBS licence:** NBS mods (NBS Core, Bene Gasoline's pads, The Stash Must Flow) move items too, but AI tools may not
   read NBS code to re-create it. Work only from the game's own reflection.
+
+### Specialized storages of Ice and Blood (read 2026-12-07, for `StorageSorter` 1.4.0)
+
+- **The six storages** are ordinary placeables (`DunePlaceableBase`, `m_ContainerInventoryComponent.m_Inventory`, 150
+  slots), so the sorter finds them by row like the chests: `AmmoContainer_Placeable` (Ammunition Chest, volume 5000),
+  `MedicalContainer_Placeable` (Medical Storage Bin, 6000), `OreContainer_Placeable` (Mineral Vault, 24000),
+  `ComponentsContainer_Placeable` (Salvage Locker, 7500), `SandContainer_Placeable` (Sand Silo, 7500),
+  `SchematicContainer_Placeable` (Schematic Archive, volume 150). The Rapid Refinery is `FastRefinery_Placeable`
+  (`BP_FastRefinery_C`), its output `m_OutcomeInventoryComponent` like the other refineries (the Ice Refinery is
+  `IceRefinery_Placeable`, an output since 1.4.1; its output inventory has NOT been read yet: the sorter takes
+  `m_OutcomeInventoryComponent` and leaves the machine alone if there is none, since only the Recycler's container is
+  its output). `m_InitialInventoryType` reads 4 for every placed storage, chests included:
+  the type doesn't tell the specialized ones apart.
+- **What each takes is data, not a property:** `/Game/Dune/Systems/Items/DT_ItemTableContainerItems` (row struct
+  `ContainerItemTableRow` > `ContainerItemStats`), one row per placeable, keyed by the row name above (the key is
+  `PlaceableBase.m_BuildingType.Name`, actor +0x5a0). A row has `AllowedItems` (a set of structs with a `Name`: item
+  templates), `AllowedTags` (`FGameplayTagContainer`) and `bInvertListLogic` (false in all six). Through UE4SS Lua:
+  `dt:FindRow(row).ContainerItemStats`; `AllowedItems:ForEach(function(elem) elem:get().Name:ToString() end)` (a set: the
+  callback gets the element first), `AllowedTags.GameplayTags:ForEach(function(i, t) t:get().TagName:ToString() end)`.
+- **The test** is the function at RVA 0x46930d0 (build of 2026-12-07; no row for the building = takes everything):
+  the item's template is in `AllowedItems`, or any tag of the item's container (its tags and their parents) equals an
+  allowed tag, XOR `bInvertListLogic`. An item with the tag `Items.Ammo.Light` is taken by `Items.Ammo` (the parents are
+  tested too); `Items.Consumables` is not taken by `Items.Consumables.Health`. It goes by tags only: the description is
+  never looked at. Called from `UItemInventory::SpawnItem`/`SpawnAndDistributeItem` (log: "Item %s not allowed in inventory
+  %s") and from callers near `UGameItemUtils::CanItemMoveTo` (RVA 0x471c140); whether the cheat `InventoryMoveItem` goes
+  through it is NOT verified.
+- **The rules** (live, 2026-12-07; item counts by distinct template in the item tables): Ammunition Chest: templates
+  `WeldingMaterial`, `SurveyProbe_1`, tag `Items.Ammo` (7 items: Heavy/Light Darts, Incendiary Gel, Missile, Rocket, Survey
+  Probe, Welding Wire). Medical Storage Bin: `AntiRadiationPill`, `B1C4_ThermalNeutralizer`, `B1C4_Unique_Consumable`,
+  `B1C4_Unique_Consumable_T2`, `Halloween_Consumable`, `HeatConsumable`, tag `Items.Consumables.Health` (10 items,
+  9 names: Healkit, Mk2, Mk4, Mk6, Iodine Pill, Potent Thermo-cap, Thermo-cap twice, Thermal Stabilizer, Vial of Pestilent Mien). Mineral Vault: `AluminiumBar`,
+  `Basalt`, `ChromiumIngot`, `CobaltBar`, `CopperBar`, `Deuterium`, `DuraluminumRod`, `ErythriteCrystal`, `IronBar`,
+  `Silicone`, `SteelBar`, `Stone`, `T6RefinedResourceA`, `T6RefinedResourceB`, `T6ResourceB`, tag
+  `Items.RawResources.Metal` (29 items). Salvage Locker: tags `Items.CraftedResources` and `Loot.Component` (77 items,
+  the components, the Spice-infused dusts, the Schematic Patterns and the scrap kits `RecyclableComponents1-5`). Sand Silo:
+  `SpiceSand`, `SpiceResidue`, `FlourSand`, `MelangeSpice`, no tags. Schematic Archive: tag `Items.Schematics` (639 items;
+  38 real items the sorter's category calls schematics by description, such as `HealthPackSchematic` "Healkit", carry no
+  schematic tag and are not taken). No item is taken by two of them. Of the user's scrap list, the metal scraps
+  (`ScrapIron`, ...) go to the Mineral Vault and `RecyclableComponents1-5` to the Salvage Locker; no generator fuel and no
+  corpse is taken by any.
+- **Checks:** `tools/specialized_live_check.lua` (read-only, through DevBridge) loads the repository's modules and checks
+  the rules, the storages found, the stacks' tags against the item tables', and a dry-run plan. It also writes the
+  names each storage takes, in full, to `StorageSorter/research/specialized_items.txt` (766 items; the Salvage Locker's
+  77 and the Schematic Archive's 639 are too long for this page). Run on 2026-12-07 in a base with all six storages
+  (empty) and a Rapid Refinery: the rules read, the tags of 115 stacks equal the item tables', no item is taken by two
+  storages, and the plan makes 86 moves (the Rapid Refinery's Chromium Ingot to the Mineral Vault among them).
+- **Open:** no item has been moved into one of them yet (all six were empty, and the probes were read-only). Whether the
+  cheat move refuses an item the storage doesn't take is not known (the sorter never asks for one). If it refuses the
+  ones the rule says it takes, the log shows `FAILED, ...` lines naming the storage: each refused pair is remembered
+  for 5 minutes (the empty storage's content doesn't change) and a round stops after 3 refusals, so sorting slows
+  down for as long as that goes on. Whether the world's `InventoryVolumeMultiplier` (10 on the user's world) applies to
+  these storages' windows as it does to chests is not known either: the sorter counts their nominal volume and moves
+  into them without raising their limit (`volumes()` in game.lua leaves them out), so it can under-fill, never over-fill.
 
 ### A C++ mod giving Lua native functions (`StorageSorter/native`, 2026-11-28)
 
@@ -1244,6 +1353,18 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   - Dead ends, for the record: the swap's timing, the class template (`BP_..._C:SM_Base_GEN_VARIABLE`), the row's
     `m_StaticMesh`, the parent or the mesh's own materials, an invalid placement, `SetForceDisableNanite`, PSO
     precaching (`r.PSOPrecache.*`, a hidden actor with the pair mesh + material), `SetForceMipLevelsToBeResident`.
+- **Colour swatches turn our models magenta (live 2026-12-07, fixed in WiseCore 1.0.1):** `DunePlaceableBase`
+  has `m_CurrentSwatchCustomization` (NameProperty @2168, `OnRep_CurrentSwatchCustomization`; "None", or a swatch
+  name such as "Watershippers Global", set with the Customize tool and restored with the save; the user had swatched
+  the six pieces below to try it, 2026-12-07).
+  Applying one gives
+  the part's slot 0 a `MaterialInstanceLayeredDynamic` whose parent is the **base's** material (the crate's
+  `ML_Env_Prop_Neut_Crate_Spice_A_B` on a Trash Bin's canister or an Elevator Call Console, the purifier's
+  `ML_Env_Prop_Choam_Blood_Purifier_Advanced` on a Blood Tank's barrels), which draws magenta on another mesh.
+  The six old pieces with the swatch (4 tanks, 1 bin, 1 Call Console) were magenta; all 19 with "None" and every
+  piece built since were right (the other slots keep the mesh's own material). Found by reading `comp:GetMaterial(i)`
+  against `mesh:GetMaterial(i)` per slot. WiseCore puts the mesh's own material back on every slot of a swatched
+  piece's model part, on every pass (a swatch can be applied at any time).
 - `SpiceSilo_Placeable` (the base of most of our items) is the game's **Small Storage Container**.
 - **A placeable row of our own on a game class works (WiseCore experiment 1, 2026-12-01):** a row added to
   `CDT_PlaceableData` (a copy of a game row under a new name) gets its own build-menu entry, builds, saves as
@@ -1398,6 +1519,53 @@ Measured through DevBridge with the user's sandbike and buggy; the harness is `E
   every `...WhenUnpossessed` (300 s), as a row of `actors` in the save (location, rotation).
 - **Console variables:** `dw.ImmediatePhysics.*` (50, with help texts in the exe), `Vehicle.*`, `p.Vehicle.*`
   (Chaos Vehicles' own). Read them with `KismetSystemLibrary:GetConsoleVariableFloatValue(name)`.
+
+### Vehicles: the limit per player (researched 2026-12-07 for `GameTweaks`, live and in the exe)
+
+Details and addresses: `GameTweaks/research/vehicle_limit.md`; live values: `tools/bridge.sh GameTweaks/research/probe_vehicle_limit.lua`.
+- **The limit is a console variable**, `Vehicle.MaxVehiclesPerPlayer` (starts at 10; help text: "Limits players to spawn
+  or claim vehicles up to the number set in this variable. If 0: no limit."). At it the player gets "Vehicle limit
+  reached 10/10": the FText `UI/VEHICLE_LIMIT_REACHED` with the named arguments `current` and `max`, and `max` is this
+  variable.
+- **The game reads it through the variable's object**, `GetInt()` (vtable +0x90) on `[0xc159940]`, on every check:
+  the server's check (a count at the limit fails with result 0x12), its bool wrappers, the message, the count notice and a
+  client list cut to it. The `int` the variable refers to has no reader, and nothing in the exe writes the variable, so a
+  write through the console takes effect on the next check. Nothing deletes, recovers or moves a vehicle over the limit.
+- **Its neighbours**: `Vehicle.MaxVehiclesWarning` (8) is where the count notice turns from info to warning (at the limit
+  it is an error; the notice holds the count and the limit as bytes). `Vehicle.MaxVehicles` (-1) and
+  `Vehicle.MaxActiveVehicles` (-1) are world-wide caps (none), `Vehicle.MaxVehiclesForSpawner` (400) is the game's own
+  spawners'.
+- **From Lua**: `ExecuteConsoleCommand(pc, 'Vehicle.MaxVehiclesPerPlayer 50', pc)`, read back with
+  `GetConsoleVariableIntValue` (0 for a variable the game does not have). GameTweaks does it. The same call is
+  proven in the shipping game for `dw.UseBuildingSystemActionMaxAllowedDistanceCheck` (DragBuild), and **for these two
+  variables it was seen live 2026-12-07** (`vehicle limit set: 20 (warning at 18)` in `UE4SS.log`, reported after the
+  read-back; `Vehicle.MaxVehiclesPerPlayer = "20"` in `DuneSandbox.log`). An 11th vehicle is not yet seen.
+
+### Schematics: where the game lets you learn them (researched 2026-12-07 for `GameTweaks` 0.2.0, in the exe only)
+
+Details and addresses: `GameTweaks/research/schematic_location.md`; read-only live check: `GameTweaks/research/probe_schematic_rules.lua`.
+- **The rule**: a schematic is refused (text key `UI/INVENTORY_CANT_CONSUME_SCHEMATIC_IN_LOCATION`) unless the player's
+  `m_ShelterState` is `EShelterState::Watersealed` (Unsheltered 0, Sheltered 1, Enclosed 2, **Watersealed 3**; the
+  character's property at offset 0x2d3b) and a location test passes, or one of a few other branches lets it through.
+  The condition is a vtable function (0x405a310) that calls one decision (0x3943f50, three callers) and returns its
+  opposite. Only schematics whose stat group (`TStatGroupData<FMultiSchematicStats>`) has a flag at +0xa0 are subject to
+  it, and not those with +0xa1: read, with the variable's name, as **unique** schematics that are not auto-consumed.
+  Not seen in game.
+- **The game's own switch**: the console variable **`AllowConsumeUniqueSchematicsInInvalidLocation`** (no prefix; starts
+  at 0; help text "Allow and prohibit consuming unique schematics in an invalid location."; flags 0). The decision's last
+  branch returns its `GetBool()` (`IConsoleVariable` vtable +0x88; `GetInt` is +0x90), read through the variable's object
+  on every check and by nothing else, so writing it with the console command lifts the rule for every caller at once.
+- **The world's death rules** are properties of `UserServerCustomSettings` (read on `Default__UserServerCustomSettings`, as
+  `BuildingCostMultiplier` is): `DropEquipmentOnDeath` ("Dropped on death", +0xa4) and `SandwormConsequences` ("Lost on
+  sandworm death", +0xa8), both `EServerCustomEquipmentLossRule`: **All 0, Backpack 1, Default 2, None 3** (the menu's
+  "Nothing" is None; Default is not None). The user's world file has both at None. `PlayerDeathLootRule` is another enum
+  (`EWhoCanLootPlayerCorpse`).
+- **From Lua**: `StaticFindObject('/Script/DuneSandbox.EServerCustomEquipmentLossRule'):GetNameByValue(n):ToString()` gives
+  `EServerCustomEquipmentLossRule::None`; a value the list does not have comes back as a bare `None`, so match `::None`.
+  GameTweaks 0.2.0 turns the variable on while both rules are None (by name) and puts the game's value back otherwise.
+- **Finding a game switch like this**: `strings -a -n 5` the exe (ASCII and UTF-16) for the topic's words; a console
+  variable shows as a name string next to its help text; `probe_strings.py` gives the initializer, whose `call [rax+0x38 or
+  0x40]` registers the variable; the global it fills (`rip_refs`) has the readers.
 
 ### Building many pieces from Lua (researched 2026-12-02 for `DragBuild`, live and in the exe)
 
@@ -1585,6 +1753,59 @@ Probes: `StorageSorter/research/probe_network.lua` (read-only), `supply_tick_liv
   5539 + 643. Not used in 0.8 (the Storage Terminal gathers into a real inventory instead), but it is the way to show
   any one storage.
 
+### A search box in a storage window (live 2026-12-06, for StorageSorter 1.3)
+
+The Storage Terminal's window (an ordinary storage window of a placeable) has no search box; the game's own one can be
+made from Lua and put in it, and typed text read back. Scripts/searchbar.lua does it (tests/searchbar_test.lua); the
+research scripts are in `StorageSorter/research/` (`lib_tree.lua` walks a widget tree, `inject_bar.lua` is the first
+recipe, which put the box in the row above the list).
+
+- **The window:** `W_PlaceableWindowMenu_C` (a `DuneTabbedWindowWidget`; tabs STORAGE, GENERAL SETTINGS; its
+  `m_MenuWidgetSwitcher` held one child) > `W_PlaceableCircuitInventory_C` (`PlaceableInventoryWidget`; **`m_Placeable`
+  is the actor**: the way to tell whose window it is; `m_ContainerView`, `m_InventoryView` = the list on the right and the
+  backpack on the left, both `W_InventoryGridView_C`). The tab's right column: row `CircuitBoxright` (two hidden
+  `W_ComboBoxString_C` and the placeable's icon), then the list. A tab opened for another placeable (a chest) is the same
+  class: compare `m_Placeable` with the terminal.
+- **The list's header:** `m_ContainerView.m_GridView` is a `W_InventoryGridViewWithHeader_C` (its own `m_GridViewSecondary`
+  is the collapsed "LOADOUT" one; a Blueprint variable of the view, so `view.m_GridView` works from Lua). It is a grid
+  panel "SecondaryContainer": row 0 `Header_Sizebox` (width override 580, no height override) holding `HeaderVBox`, row 1
+  the items (`GridBackground`), row 2 the bottom scroll arrow; the header scrolls with the items (it is inside the scroll
+  box). `HeaderVBox` and `Header_Sizebox` are properties of the widget. `HeaderVBox` has two children: `W_GridHeader_C` (the
+  title row, "Storage Terminal 4,163", 40 px) and `W_ScrollArrow_C "W_ScrollArrow_Top"`, **hidden but still taking 32 px**.
+  Adding the box with `HeaderVBox:AddChildToVerticalBox(bar)` and collapsing the arrow (`SetVisibility(1)`) puts it right
+  under the title, 92 px of header instead of 72 (the user's pick: "under the Storage Terminal box, right before the
+  items"; the first try, in `CircuitBoxright` above the list, was fine apart from its position).
+- **The box:** `/Game/Dune/GUI/Widgets/Components/W_TextInputSearchBar.W_TextInputSearchBar_C` (`TextInputSearchBarWidget`:
+  `SetInputFieldText(FText)`, `SetInputFieldHintText(FText)`, `GetInputFieldText()` -> FText, `CleanSearchTextInputField()`,
+  `OnSearchTextInputChanged(FText)` (hookable), `GetTextInputFieldWidget()`; `m_TextInputField` = `W_TextInputField_C`, whose
+  own `m_TextInputField` is the `EditableTextBox`). It shows a magnifier, the hint, an X that empties it and a little `[-]`
+  to its left. **It is a Blueprint class that must be loaded:** UMG classes are `WidgetBlueprintGeneratedClass`;
+  `StaticFindObject` on the path fails until something loads it (and again after a GC), `LoadAsset(<the path with its `_C`>)`
+  returns the class. It is made with `StaticFindObject('/Script/UMG.Default__WidgetBlueprintLibrary'):Create(pc, cls, pc)`
+  (world context, class, owning player; `FindFirstOf('PlayerController')`). 475 x 40 px.
+- **Typing:** a click puts the keyboard in the box (`EditableTextBox:HasKeyboardFocus()` true). Typed with the mouse over
+  an item, keys are typed, not taken by the item (the user); F and E typed in it left the window open and took nothing
+  ("fueleeeeeee" in the box). `SetKeyboardFocus()` on the inner `EditableTextBox` gives it the keyboard (read back true).
+- **Reading it costs nothing:** `FindAllOf('W_PlaceableCircuitInventory_C')` 0.3 ms, a whole lookup (tab, header, box,
+  text) 0.36 ms; the terminal does it every 100 ms tick, with nothing kept between ticks: the window is looked up each
+  time, so the box of a closed window is never read, and one already in the header is found, not made twice.
+- **A window's life** (log of a watcher in the game, 2026-12-06): `W_PlaceableWindowMenu_C` is one object that stays and
+  only turns `IsVisible()` false and true; the storage tab is **made new at every opening** (`..._2147273188`, then
+  `..._2147221775`, `..._2147218338`: the numbers count down, newer = smaller) and **is gone from `FindAllOf` the moment
+  the window closes**: no lingering object to mistake for the open window (a widget detached by hand lingers about 80 s,
+  below). A new tab has no box. So "the visible tab whose `m_Placeable` is the terminal" is always the open window's.
+- **Works in game** (StorageSorter 1.3.0, the user's checks of 2026-12-06 all passed: typing filters, keys with an `e`
+  typed on, the X, GENERAL SETTINGS and back, closing and reopening, closing during a search, Take All under a search).
+  The log has no "no search box" and no "given back" line: the list changing under the box never took its keyboard
+  (the code that gives it back stayed a safety net).
+- **Lua cannot call** `GetWidgetFromName` / `FindWidget` (not reflected functions: "attempt to call a TrivialObject value").
+  Walk `GetChildAt` through panels and `WidgetTree.RootWidget` through user widgets (`lib_tree.lua`), or read the Blueprint
+  variables (`tab.m_ContainerView.m_GridView.HeaderVBox`). `GetCachedGeometry():GetLocalSize()` gave 0 x 0 for every widget
+  (not usable); `GetDesiredSize()` works after the next layout pass (a moved widget reads 0 x 0 for a moment).
+- **A widget taken out of its parent (`RemoveFromParent`) stays a valid object for about 80 s (until the next GC) but
+  `IsVisible()` turns false** (seen on the first box after it was moved): `valid()` alone does not say a widget is
+  still in a window.
+
 ### Licenses: what we may touch
 
 - **This repository (ours):** public at https://github.com/WiseDragoon/Dune-Mods since 2026-12-04, under MIT
@@ -1743,6 +1964,7 @@ cheap class listing (`FindAllOf`) and compare addresses, or track objects from `
 | `DamageNumbers` | 0.2.1 works in game (2026-11-30, the user: "working fine"): numbers as whole numbers (the text rewritten on the number's first tick). 0.2.0 works in game (2026-11-30, the user: "everything working!"): the Training Dummy, an NBS piece in the Special section, placed, moved and dismantled; hits show numbers; the armor setting applies live (offline tests: 19 + 26 + 48 checks). 0.1.0 works in game: numbers on at every map load, centered on 32:9, the size setting | the game's hidden floating damage numbers switched on with its own developer cheats; a HUD widget moved out of the 16:9 box; new widgets scaled through their class default; an NPC with no AI made damageable (hostile effect, team), unkillable (attributes) and frozen, inside an NBS piece |
 | `ATM` | 0.3.3 packaged, offline-tested (32 + 91 checks): the terminal drawn on a view actor of its own (0.3.2's view on the piece got a plain, humming copy from the base's Sub-Fief Console; a view actor like 0.3.3's, spawned live, got none in 76 s). 0.3.2 runs in game (no small talk; the hum back, from that copy): no small talk (reply 8 left out of the welcome line's `Links` for an ATM's conversation and put back after; the list's Empty and refill checked live). 0.3.1 runs in game (2026-11-30, the user: "perfect"): the terminal's view attached to the piece explicitly (0.3.0 ran in game with the terminals invisible: the view was at the world's origin, see "Ambient sounds"; attaching it live put it on the ATM). 0.3.0 (checks among them: a humming terminal chosen, saved and loaded again never puts a humming model on a part the ambient rules look at, a check shown to catch even a moment of one): silent terminals (the item's part and build preview Harkonnen Terminal 2, the one terminal no ambient rule lists; the chosen terminal drawn by a `ControlPointMeshComponent`, which the rules ignore, tested silent live). 0.2.0 runs in game (2026-11-30: no voices, the title's model line; it hummed, and its hum outlived model changes and dismantling): the woman is Velma Udec (her mesh is filed as Landsraad Dyvetz), E borrows `PetAnimal` (0.1.0 borrowed `PlayShigawireReel`; the "console sound" the user meant was the ambient hum, not that), every model silent (the conversation asset's per-node `AudioEvent` / `Animation` soft pointers emptied for the conversation and put back after; the user: "the voice lines are gone"), the title names the model for 10 s after a change. 0.1.0 runs in game (2026-11-30, the user's feedback list: no complaint about the bank or the models' facing): a buildable ATM in the Storage section (20 Aluminum Ingots, 10 Iron Ingots); E opens the bankers' own conversation in place, F / hold E cycle nine models (seven terminals, Urbano Montag, Velma Udec) | the game's NPC conversations started from Lua with any asset and speaker; soft pointers made in pure Lua; an AI-less NPC copy as a stand-in; a game bug's stuck state found in unreflected bytes and repaired |
 | `MorePlots` | 0.3.0 packaged, offline-tested (355 checks): vertical levels as a setting (5 to 20, 10 unless changed), the longer list checked live byte by byte. 0.2.0 works in game (2026-12-02: the user's second base went from 6 to 16 plots with the limit at 25): a base can claim more than 6 plots (a setting, 6 to 49, 12 unless changed; Staking Units still claim each one), and its building limits keep growing past 6 claims by the game's own steps, the world's multiplier on top (a setting, on) | a game rule raised by writing a class default from Lua; a data table's rows grown in place from Lua (the game caches row pointers); reading a feature end to end in the exe (checks, save, load, deletions) to prove removal safe |
+| `GameTweaks` | 0.2.0, offline-tested (81 + 120 checks): the vehicle limit as a setting (10 to 50, 20 unless changed; the write seen live, an 11th vehicle not yet), the count notice's warning kept 2 below it; learning schematics anywhere (the game's own console variable, on while the world's "Dropped on death" and "Lost on sandworm death" are both None; not yet seen in game) | a game rule that is a console variable, raised from Lua by the console command and read back; reading a variable's readers in the exe (the code reads its object, not the int) to prove the write takes effect and removal is safe; reading the world's settings from the class default and naming an enum value through its list |
 | `DragBuild` | 0.3.5 (packaged, offline-tested): affordability counts the world's building cost multiplier (0.3.4 used the table's cost: a fifth of the possible area at 0.2). 0.1.0 packaged and installed, works in game (2026-12-02, the user: "working!": 80 foundations on one release, while flying): one click, a 250 ms hold drags foundations, F7 flies inside claims (15 m/s, 30 with Shift). Its own build of StorageSorter's native bridge (`DragBuild/build.sh package`) | building through the game's own action from Lua; snapping the game's brush; the range console variable; previews without Nanite |
 | `DevBridge` | development only | file-driven Lua REPL. Each chunk gets fresh globals: keep state in the table `S` |
 
