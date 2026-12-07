@@ -1,4 +1,4 @@
-# Blood Tanks 0.3.0
+# Blood Tanks (1.0.0)
 
 A buildable **Blood Tank** (WiseCore build tab, Storage section): a group of barrels that holds **100,000 ml of blood**.
 
@@ -13,7 +13,7 @@ A buildable **Blood Tank** (WiseCore build tab, Storage section): a group of bar
 Unlocked together with the Improved Blood Purifier; it costs what one does. It is in the build menu's Storage section
 (0.2.3 and earlier: under Refineries, in the purifiers' build group; 0.2.4: only under All). 0.2.3 builds without No Placement Block on
 floors: the placement box of 0.2.2 and earlier reached the floor, which blocked it. It needs no power and stores no water.
-Needs **WiseCore** (0.2.2 or newer; the tank is a WiseCore piece) and the WPS launcher's UE4SS. Single-player. It no
+Needs **WiseCore** (1.0.0 or newer; the tank is a WiseCore piece) and the WPS launcher's UE4SS. Single-player. It no
 longer needs NBS Core. **Updating from 0.2.x:** tanks placed with 0.2.x are NBS pieces; dismantle them before updating
 (with NBS Core still installed; their blood is lost with them), then build them again.
 

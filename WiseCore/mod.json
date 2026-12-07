@@ -1,11 +1,17 @@
 {
   "schemaVersion": 2,
-  "version": "0.2.3",
+  "version": "1.0.0",
   "author": "WiseDragoon",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26983797", "27097626" ] } ] },
   "id": "WiseCore",
   "name": "WiseCore",
   "type": "native",
-  "description": "Open-source core for new buildable pieces (an alternative to NBS Core). Reads each enabled mod's WiseCore/pieces.lua at game start and adds its pieces to the build menu in a WiseCore tab: a copy of a game piece with its own name, cost, section, unlock, icon and model. A world loaded without WiseCore keeps working: its pieces load as their base game piece.",
-  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+  "description": "Open-source core for new buildable pieces. Reads each enabled mod's WiseCore/pieces.lua at game start and adds its pieces to the build menu in a WiseCore tab: a copy of a game piece with its own name, cost, section, unlock, icon and model. A world loaded without WiseCore keeps working: its pieces load as their base game piece.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 109,
+    "fileId": 892,
+    "channel": "stable"
+  }
 }

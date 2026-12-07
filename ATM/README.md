@@ -1,4 +1,4 @@
-# ATM 0.4.0
+# ATM (1.0.0)
 
 A buildable **ATM** that gives the bankers' options anywhere you build it: **deposit** Solaris, **withdraw** them (any
 amount, in the game's own amount box, or all at once), and open your **bank storage** to put items in or take them out.
@@ -38,7 +38,7 @@ with 0.3.x are NBS pieces: dismantle them *before* updating (with NBS Core still
 WiseCore and build them again from the WiseCore tab. Restart the game after installing (WiseCore adds its pieces at
 game start).
 
-Needs **WiseCore** (0.1.0 or newer; it puts the ATM in the build menu) and the WPS launcher's UE4SS. It no longer needs
+Needs **WiseCore** (1.0.0 or newer; it puts the ATM in the build menu) and the WPS launcher's UE4SS. It no longer needs
 NBS Core.
 
 ## If it won't open

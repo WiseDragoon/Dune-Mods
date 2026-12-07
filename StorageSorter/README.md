@@ -1,4 +1,14 @@
-# Storage Sorter 0.8.0
+# Storage Sorter (1.2.1)
+
+**New in 1.2.1:** a dot in a storage's name counts as a space ("Granite.Basalt" is two keywords); a dash or apostrophe still
+keeps its word whole.
+
+**New in 1.2.0:** the Isotope Generator (Isotope Fuel) and the Industrial Cooling System (Processed Ice, its own setting)
+are refilled too.
+
+**New in 1.1.0: generators, deathstills and scrap.** The sorter keeps its base's generators, wind turbines and
+windtraps filled from its storage, gives idle deathstills a corpse, and sends the base's scrap
+to a Trash Bin to be recycled (below). Each can be switched off.
 
 **New in 0.8.0: every base's storage, everywhere.** Building and crafting in one base take what they lack from your
 other bases' chests, and the new **Storage Terminal** shows the storage of all your bases in one window (below). No
@@ -34,7 +44,7 @@ Item names come first, then parts of item names ("Iron"), categories, parts of c
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (0.2.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.0.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -54,7 +64,7 @@ Brought from your base 2.7 km away, for the Spice-Powered Generator: 8 Advanced 
 ```
 
 - **How much:** for structures (walls, foundations, roofs...), enough for 100 pieces (the "Bring materials for" setting),
-  topped up again when fewer than half that many are left, so DragBuild areas and long walls never wait. Placeables
+  topped up again when fewer than half that many are left, so Better Building areas and long walls never wait. Placeables
   (fabricators, generators, refineries...) get exactly what one more needs. The amounts are the game's own: the build
   table's cost times your world's building cost multiplier.
 - **From where:** every other base you may build in, the one holding the most of an item first, its biggest stacks first.
@@ -112,6 +122,44 @@ the terminal's own base.
 - Don't dismantle a terminal while it holds anything: close it and let it empty first.
 - Building and crafting don't take from it (it is not part of the base's shared storage), and the sorter leaves it alone.
 
+## Generators, deathstills and scrap
+
+In every base with a Storage Sorter, each round (every 10 seconds):
+
+- **Generators are refilled** from the base's storage (refinery outputs first, then the smallest stacks), to the brim,
+  whenever one has room:
+
+  | Machine | Gets |
+  |---|---|
+  | Wind Turbine Omnidirectional | Low-grade Lubricant |
+  | Wind Turbine Directional | Industrial-grade Lubricant |
+  | Windtrap | Standard Filter, Makeshift Filter |
+  | Large Windtrap | Advanced Particulate Filter, Particulate Filter |
+  | Fuel-Powered Generator | Fuel Cell |
+  | Spice-Powered Generator | Spice-infused Fuel Cell |
+  | Isotope Generator | Isotope Fuel |
+  | Industrial Cooling System | Processed Ice ("Refill cooling systems", a setting of its own) |
+
+  Where a machine takes two, **Best quality first** (on) puts the better one in first, and the other only when the
+  base has none of the better one left; off, the other way round. "To the brim" is the game's own count: a Directional
+  Wind Turbine holds 499 lubricant (500 is a hair over its 100 volume).
+- **Deathstills get corpses:** a Fremen Deathstill or Advanced Fremen Deathstill with no corpse in it gets one from the
+  base's storage, wherever you are. The game takes a corpse only from your backpack and only with you next to the
+  deathstill (as the Recycler recycles only for a player next to it), so for that one instant your character stands
+  next to the deathstill: the corpse goes into your backpack, the deathstill's own Deposit takes it, and you are back
+  where you were, in the same frame (nothing is drawn in between). Not while you sit in a vehicle: then it waits until
+  you are on foot. Needs a free backpack slot and 75 volume; a corpse the deathstill doesn't take goes straight back,
+  and that deathstill is asked again 30 seconds later.
+- **Scrap is recycled:** Scrap Aluminum, Scrap Duraluminum, Scrap Iron, Scrap Steel, Scrap Plastanium, Chromium Scraps,
+  Salvaged Plastic, Scrap Textile Shipment, Scrap Military Cache, Scrap Specialty Kit, Scrap Service Parts and Scrap
+  Machinery go from the base's storage into one of its Trash Bins (the one nearest a Recycler; never one you have
+  open). The bin recycles scrap without being opened and closed (only scrap: anything else still waits for that), as
+  soon as you are next to its Recycler. With no bin, or the bin full, scrap is sorted as usual.
+
+These work whether sorting is on or off. UE4SS.log lists them like the sorter's moves: `[StorageSorter] split and
+merged: 1 Industrial-grade Lubricant from "Fuel" to Wind Turbine Directional`, `deposited: 1 Corpse from "Corpses" in a
+deathstill`.
+
 ## Parked vehicles
 
 A vehicle parked in a base with a sorter is **unloaded once after each trip**: when you get out of it (or a Carrier
@@ -167,7 +215,8 @@ size (solid, and the tool can pick it to move or dismantle it).
   Refinery, Medium/Large Spice Refinery (their output; the Recycler's one inventory is its output), any storage
   named **Dump**, and the sorter's own hidden storage (other mods can put items there; 0.4.2 and earlier left them
   stuck).
-- Trash Bins are left to themselves.
+- Trash Bins are left to themselves (scrap goes into them with "Recycle scrap": above).
+- Generators, wind turbines and windtraps are only ever filled, with what they burn ("Refill generators": above).
 - **Filled and sorted:** Chest, Small Storage Container, Storage Container, Medium Storage Container.
 - Everything else (your inventory, vehicles, generators, fabricators...) is left alone, and so is every other base:
   a sorter only serves the base whose totem it stands in. (Building is another matter: see "Building with every
@@ -175,7 +224,7 @@ size (solid, and the tool can pick it to move or dismantle it).
 
 ## Where an item goes
 
-Rename storages in **Manage → General Settings**. A name is read as keywords: commas and slashes separate them, and
+Rename storages in **Manage → General Settings**. A name is read as keywords, side by side (a dot counts as a space; a dash or apostrophe stays in its word, so "Spice-infused" is one word):
 words that belong together count as one ("Iron Ingots", "Power Packs", "Light Armor"; "Granite Basalt" is two). Each
 keyword is one of three things:
 
@@ -250,7 +299,9 @@ Spice Sand and Spice Residue by name.
 ## Settings
 
 `mod.ini`, the launcher's gear, the NBS Settings menu (F10), or Mod Settings (the game's Settings page, with
-NckDotCom's Mod Settings installed). All apply at once:
+NckDotCom's Mod Settings installed). All apply at once. A launcher keeps your `mod.ini` when it updates the mod, so
+at start the mod adds the settings a new version brings to it (from `mod.ini.default`, the version's own copy), keeping
+your values; they show in the menus from then on (the launcher's gear: the next time it lists the mod).
 
 | Setting | Default | |
 |---|---|---|
@@ -262,6 +313,11 @@ NckDotCom's Mod Settings installed). All apply at once:
 | Build with every base's storage | on | building in one base takes what it lacks from your other bases (above) |
 | Bring materials for (pieces) | 100 | how many structure pieces the brought materials pay for (placeables: one) |
 | Craft with every base's storage | on | crafting counts all your bases; an order brings what this base lacks (above) |
+| Refill generators | on | generators, wind turbines and windtraps kept full from the base's storage (above) |
+| Best quality first | on | windtraps get the better filter first; off: the lower one first |
+| Refill cooling systems | on | Industrial Cooling Systems kept full of Processed Ice from the base's storage |
+| Refill deathstills | on | an idle deathstill gets a corpse from the base's storage, wherever you are |
+| Recycle scrap | on | the base's scrap goes into a Trash Bin, recycled when you are next to the Recycler |
 
 ## Removing it
 
@@ -300,6 +356,19 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   has both pieces: the bin is the Small Storage Container with the Ecolab canister, its size from its placeable row
   (`m_InventoryMaxItemCount`, `m_InventoryMaxItemVolume`). Sorters and bins are `BP_SpiceSiloContainer_C` actors whose
   building type is `WC_StorageSorter` / `WC_TrashBin` (`Scripts/game.lua`: `G.sorters`, `G.bins`, `G.isSorter`).
+- `Scripts/feed.lua`: generators, deathstills and scrap, pure Lua (`tests/feed_test.lua`): what each machine burns
+  (by its row: `WindTurbineOmnidirectional_Placeable`, `WindTurbineDirectional_Placeable`, `Windtrap_Placeable`,
+  `LargeWindtrap_Placeable`, `Generator_Placeable`, `SpiceGenerator_Placeable`, `IsotopeGenerator_Placeable`;
+  `SuperCooler_Placeable` under its own setting: `feed.rows`), how much fits (the game's room check,
+  in doubles on the float sizes), from which stacks, and the bin for scrap. A machine's fuel is in its
+  `m_ContainerInventoryComponent` (a `FuelPoweredPlaceable`: 5 slots; 100 volume on a Directional Wind Turbine, 25 on
+  a Large Windtrap, live 2026-12-06), filled by the sorter's own moves; the machine's own `OnNonCircuitGeneratorItemAdded`
+  fires for them as for a player's deposit. Deathstills (`DeathstillPlaceable`) have no inventory: `m_bIsCorpseDeposited`
+  says whether one holds a corpse, and `PlaceableActionDepositCorpse` (the deathstill, the player; no fields of its own)
+  takes the corpse from the backpack, only with the player near: refused silently from 33-50 m, taken from 3 m. So
+  `game.withPlayerNear` teleports the character 2 m from the deathstill for the request and back in the same frame
+  (taken from 79 m, live 2026-12-06; skipped in a vehicle, whose pawn is the vehicle). Scrap counts as approved in a bin (`bin.lua`,
+  `state.always`).
 - `Scripts/plan.lua`: where items go, pure Lua. Its categories come from the game's `ItemCategoryData` assets
   (`/Game/Dune/GUI/Data/ItemCategories`: a display name and a gameplay tag query each).
 - `Scripts/prompt.lua`: the sorter's "Next look" (E), "Previous look" (F) and "Storage report" (hold E) lines, on
@@ -336,7 +405,9 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 - Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
   and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
   building and crafting, from where, to where), `terminal_test.lua`, `native_test.lua` (the call guard),
-  `bin_test.lua` (the Trash Bin's rules).
+  `bin_test.lua` (the Trash Bin's rules), `feed_test.lua` (generators, deathstills, scrap).
 - `research/`: the DevBridge probes used to find all this; MODDING-NOTES, "Inventories and items", has the findings.
+- `Scripts/settings_upgrade.lua` (canonical copy: `shared/settings_upgrade.lua`, tested by
+  `tools/settings_upgrade_test.lua`): rebuilds `mod.ini` from `mod.ini.default` with the user's values, at start.
 - Build: `StorageSorter/build.sh` (the DLL and its guard test), `StorageSorter/build.sh package` (the mod zip in
   ~/Downloads/Mods/Dune).

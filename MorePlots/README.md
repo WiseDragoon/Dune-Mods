@@ -1,4 +1,4 @@
-# More Plots (0.3.0)
+# More Plots (1.2.1)
 
 Single-player: a base can claim more than the game's 6 plots. The game allows the Sub-Fief Console's own plot plus 5
 claimed with Staking Units, so a 2x3 at best. With this mod the limit is a setting, 6 to 49:
@@ -24,7 +24,23 @@ game's own step higher and deeper (below).
 **Building limits keep growing** with the base (a setting, on unless changed): the game raises a base's limits for
 each claim but stops at 6 claims; the mod continues each limit by the game's own step (below).
 
-Maps where the game sets its own plot limit keep it: the only one today is the Polar Cap (1 plot, no extending there).
+**The Polar Cap** has a limit of its own in the game: 1 plot (just the console's, no Staking Units). It has its own
+setting, `MaxPlotsPolarCap` (1 to 49, **1 unless changed**: the game's), written over the game's value for that map the
+same way. 4 means the console plus 3 Staking Units. The game's per-map table (`m_MaxLandclaimSegmentsPerMap`) is keyed by a map-id struct
+(`EDuneMapId`, its name in `.Name`), written through `ForEach` and the value's `set` (read back live 2026-12-06: 1, set 4,
+read 4). Never look an entry up by key from Lua (`Find`, `Contains`): both crash the game. Not yet seen: a Staking Unit
+claimed on the Polar Cap with the mod's own write.
+
+**How many bases** you can have is limited by the game too: 3 consoles on Hagga Basin, 1 on the Polar Cap (the Deep
+Desert's 3 is left alone). `MaxBases` (Hagga Basin, 3 to 20) and `MaxBasesPolarCap` (1 to 20) raise them; **both are the
+game's values unless changed**, and a setting never goes under the game's own. Each extra base is a Sub-Fief Console
+placed as usual, with the game's other checks. The game's other limits (the world's piece caps) still apply to all
+bases together. How it works: the game's `TotemsTotal` row (`DT_BuildableStructureComposedLimitsData`) holds the limit per
+map and one per server (3), and the `Totem` category row of the building limits (3) caps the consoles themselves, counted across all maps. So when a setting is above the game's, the
+mod sets the `Totem` row and the per-server number to the total of every map's limit (7 on Hagga Basin + 3 on the Polar Cap
++ the Deep Desert's 3 = 13); the maps' own values stay per map. The mod writes all three the same way as its other tables (the map's value through `ForEach` and `set`, the per-server number
+through the row; both checked live 2026-12-06: written and read back through a fresh `FindRow`, then put back). Not yet seen: a
+console placed past the game's limit with the mod's own write.
 
 No NBS Core, WiseCore or new items needed. The mod never writes to the save: the game saves the plots you claim
 itself.
@@ -46,7 +62,9 @@ the setting:
 - Every level is claimed with a Vertical Staking Unit as in the game, with its checks (another base's land, blocked
   areas): a taller range can hit those sooner.
 - Each level also counts as a claim for the building limits, as in the game (see below).
-- The Polar Cap keeps its own limit (3 levels).
+- **The Polar Cap** has its own vertical limit too (the game's map table says 3: level 0 counts, so 2 Vertical Staking Units).
+  `MaxVerticalLevelsPolarCap` (2 to 20, **2 unless changed**: the game's) raises it, the same way as its plots; the
+  list of levels above still ends at the setting for vertical levels per base, so that is the most it can reach.
 - **Lowered, or the mod removed**: the game reads a base's height as `levels[min(level, last)]`, so a base above the
   list counts as the top one: its land stops at the top level's height, and pieces built higher or deeper are left
   outside it (they stay part of the base; nothing deletes them, but the game treats that space as outside its land,
@@ -162,6 +180,8 @@ game). Research probes: `research/` (DevBridge chunks; `probe_limits.lua` reads 
 
 ## Versions
 
+- **1.2.1**: the total of bases over all maps is the sum of the maps' limits (1.2.0 stopped at the biggest one: with 3 + 5 bases and 7 on Hagga Basin, the game refused the 9th).
+- **1.2.0**: base limits per map (Hagga Basin and Polar Cap), the game's values unless changed.
 - **0.3.0**: vertical levels as a setting (5 to 20, 10 unless changed), by the game's own step; the bases in the log in
   order of position. Checked live: the longer list writes and reads back as the game's own (the bytes the game reads),
   and the game's cache holds the table's own rows.

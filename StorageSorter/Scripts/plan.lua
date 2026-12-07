@@ -7,7 +7,8 @@
 -- slot), size (volume per unit) }. An item missing from the catalog is never moved.
 -- names (optional): every item name in the game (game.lua itemNames), with names.schematic = { [name] = true }.
 --
--- The user's rules (2026-11-28). A storage's name is read as keywords: commas, slashes and the like separate them, and
+-- The user's rules (2026-11-28). A storage's name is read as keywords: a dot is a space (as is any mark but a hyphen or
+-- apostrophe), and
 -- a run of words that is an item's name, a category's name, or found together in item names is one keyword ("Power
 -- Pack"; "Granite Basalt" is two). A keyword is:
 --   - an item's name: that item only ("Fuel Cells" takes Fuel Cells, not Large Vehicle Fuel Cells). A size or grade in
@@ -35,7 +36,8 @@
 local M = {}
 
 -- ---- words -------------------------------------------------------------------------------------------------------
--- A text's words, lower case. A hyphen or an apostrophe inside a word keeps it whole: "Spice-infused" is one word,
+-- A text's words, lower case. Dots and any other mark split words like a space does (the game allows only . - ' in names).
+-- A hyphen or an apostrophe inside a word keeps it whole: "Spice-infused" is one word,
 -- so a storage named so takes spice-infused materials, not everything with "spice" in it (the user, 2026-11-28).
 local function words(text)
     local list = {}
@@ -297,25 +299,23 @@ function M.keywords(name, ctx)
     local hit = ctx.keywords[name]
     if hit then return hit end
     local out = { takes = false }
-    for piece in tostring(name or ''):gmatch('[^,;/|+&]+') do
-        local w = words(piece)
-        local i = 1
-        while i <= #w do
-            local took = 1
-            for n = math.min(#w - i + 1, ctx.longest), 2, -1 do
-                local k = key(w, i, i + n - 1)
-                if BY_NAME[k] or BY_PART[k] or known(ctx, 'runs', k) then took = n break end
-            end
-            local list = { table.unpack(w, i, i + took - 1) }
-            local k = key(list)
-            local kw = { words = list, key = k, category = BY_NAME[k] }
-            kw.item = known(ctx, 'full', k) or known(ctx, 'trim', k)
-            if not (kw.item or kw.category) then kw.part, kw.parts = true, BY_PART[k] end
-            kw.takes = kw.item or kw.category ~= nil or kw.parts ~= nil or known(ctx, 'runs', k)
-            out.takes = out.takes or kw.takes
-            out[#out + 1] = kw
-            i = i + took
+    local w = words(name)
+    local i = 1
+    while i <= #w do
+        local took = 1
+        for n = math.min(#w - i + 1, ctx.longest), 2, -1 do
+            local k = key(w, i, i + n - 1)
+            if BY_NAME[k] or BY_PART[k] or known(ctx, 'runs', k) then took = n break end
         end
+        local list = { table.unpack(w, i, i + took - 1) }
+        local k = key(list)
+        local kw = { words = list, key = k, category = BY_NAME[k] }
+        kw.item = known(ctx, 'full', k) or known(ctx, 'trim', k)
+        if not (kw.item or kw.category) then kw.part, kw.parts = true, BY_PART[k] end
+        kw.takes = kw.item or kw.category ~= nil or kw.parts ~= nil or known(ctx, 'runs', k)
+        out.takes = out.takes or kw.takes
+        out[#out + 1] = kw
+        i = i + took
     end
     ctx.keywords[name] = out
     return out

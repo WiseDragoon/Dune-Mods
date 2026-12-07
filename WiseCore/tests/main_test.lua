@@ -313,7 +313,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (0.2.3): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.0.0): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
 check(extra and extra.m_BuildableIcon.path == '/Game/UI/T_Sardaukar.T_Sardaukar' and rooted[assets['/Game/UI/T_Sardaukar.T_Sardaukar'].address],

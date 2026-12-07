@@ -8,7 +8,8 @@
 -- into the bin and stays: it is offered again once the bin has been opened, or after RETRY_S (a Recycler without power
 -- refuses everything for a while).
 --
--- Only what the bin held when the player closed its window is recycled (B.observe): the stacks they saw there. Other
+-- Only what the bin held when the player closed its window is recycled (B.observe): the stacks they saw there (and
+-- scrap, while the sorter sends it there: state.always). Other
 -- mods put items in a base's storages too (NBS's Stash deposits, vehicle pads unloading), and the Storage Sorter's own
 -- hidden storage got an item that way; such stacks, and anything left in a bin from before a reload (item ids change),
 -- wait until the bin has been opened and closed again.
@@ -32,9 +33,10 @@ B.RETRY_S = 600        -- a refused stack is offered again after this long, or o
 function B.newState()
     -- pending: the request waiting for its outcome; approved[bin key][item id] = its count when the bin was closed;
     -- wasOpen[bin key]; refused[bin key][template] = when; lastRecycled[recycler key] = when; busy[recycler key] = until
-    -- when; noRoom = when the backpack last had no room; instant = requests were seen handled when sent
+    -- when; noRoom = when the backpack last had no room; instant = requests were seen handled when sent; always[template]
+    -- = recycled without the bin being closed on it (main.lua sets it)
     return { pending = nil, approved = {}, wasOpen = {}, refused = {}, lastRecycled = {}, busy = {}, noRoom = nil,
-        instant = false }
+        instant = false, always = nil }
 end
 
 -- Once a tick, before B.next: notes which bins were just closed, approving what they hold then, and forgets what was
@@ -53,8 +55,10 @@ function B.observe(state, bins)
     end
 end
 
--- Whether a stack was in its bin when the bin was last closed (no bigger since: nothing was added to it).
+-- Whether a stack was in its bin when the bin was last closed (no bigger since: nothing was added to it), or is of an
+-- item always recycled (state.always[template]: the scrap the sorter sends to bins, while "Recycle scrap" is on).
 local function isApproved(state, bin, it)
+    if state.always and state.always[it.template] then return true end
     local ok = state.approved[bin.key]
     local count = ok and ok[it.id]
     return count ~= nil and it.count <= count
@@ -96,7 +100,7 @@ end
 -- Whether any closed bin holds an approved stack not refused (cheap: no Recyclers needed).
 function B.hasWork(state, bins, now)
     for _, bin in ipairs(bins) do
-        if not bin.open and bin.totem and state.approved[bin.key] then
+        if not bin.open and bin.totem then
             for _, it in ipairs(bin.items) do
                 if isApproved(state, bin, it) and not isRefused(state, bin, it.template, now) then return true end
             end

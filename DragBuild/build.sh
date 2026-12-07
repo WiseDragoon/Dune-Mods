@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds DragBuild's native bridge (dlls/main.dll) on Linux and, with "package", the mod zip.
 #   ./build.sh            tests, then the bridge only: build/main.dll
-#   ./build.sh package    tests, the bridge, then ~/Downloads/Mods/Dune/DragBuild.zip (without tests and research)
+#   ./build.sh package    tests, the bridge, then ~/Downloads/Mods/Dune/<Name>-<version>.zip (without tests and research)
 # The bridge is StorageSorter's (StorageSorter/native/bridge.cpp), built with BRIDGE_ALLOWED_MODS = L"DragBuild": its
 # functions go into DragBuild's Lua state only. Toolchain and checks as in StorageSorter/build.sh (clang-cl,
 # llvm-dlltool-21, objdump, zip, rust-lld, the xwin splat in ../.xwin, Proton Wine for the guards' proof).
@@ -76,7 +76,5 @@ if [[ "${1:-}" == package ]]; then
   for part in mod.json mod.ini README.md Scripts; do cp -r "$here/$part" "$stage/DragBuild/"; done
   cp "$out/main.dll" "$stage/DragBuild/dlls/main.dll"
   cp "$ss/native/bridge.cpp" "$ss/native/guarded.hpp" "$ss/native/ue4ss_abi.hpp" "$stage/DragBuild/native/"
-  zip_path="$HOME/Downloads/Mods/Dune/DragBuild.zip"
-  rm -f "$zip_path"; (cd "$stage" && zip -qr "$zip_path" DragBuild)
-  echo "packaged $zip_path ($(grep -oE '"version"\s*:\s*"[^"]+"' "$here/mod.json" | grep -oE '[0-9][^"]*'))"
+  "$here/../tools/zip_mod.sh" "$stage" DragBuild
 fi

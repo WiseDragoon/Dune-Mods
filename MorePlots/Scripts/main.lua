@@ -6,7 +6,7 @@
 -- (plots)"):
 -- - The limit is UBuildingSettings.m_MaxNumLandclaimSegments, a class default the game's config sets to 6 (its code's
 --   own default is 25). A map can have its own limit in m_MaxLandclaimSegmentsPerMap (only the Polar Cap does: 1);
---   this mod leaves those alone.
+--   the Polar Cap's has a setting of its own (default: the game's 1).
 -- - The game reads it on every check, from the class default: when a Staking Unit is placed (the build preview) and
 --   again when its claim completes ("segments < limit", the console's plot counted). So writing the class default
 --   raises the limit at once, without a restart.
@@ -143,6 +143,140 @@ local function apply()
     return plotsReport()
 end
 
+-- ---- the Polar Cap's own limits -----------------------------------------------------------------------------------
+-- Two per-map tables of the building settings beat the limits above on the maps listed in them: only PolarCap_1.
+-- m_MaxLandclaimSegmentsPerMap (1 plot) and m_MaxLandclaimVerticalLevelsPerMap (3: the game allows a level while it is
+-- under that number, so 2 Vertical Staking Units). They are TMap<EDuneMapId, int32>: the key is a struct, its name in
+-- .Name. A value is read and written in place through ForEach (value:get / value:set). Looking an entry up by key
+-- (Find, Contains) crashes the game (2026-12-06). The game's own value is kept the first time it is read, and a
+-- setting never goes under it.
+local POLAR, HAGGA = 'PolarCap_1', 'HaggaBasin'
+local function settingsMap(field) -- a per-map table of the building settings
+    return function()
+        local s = settingsObject -- found (or not yet, as apply() says) by the plot limit's pass just before
+        return valid(s) and call(function() return s[field] end) or nil
+    end
+end
+-- The bases: the composed limits table's TotemsTotal row (DT_BuildableStructureComposedLimitsData) holds how many
+-- consoles a player can have in all, per map (PolarCap_1 1, DeepDesert 3, HaggaBasin 3) and per server (3). Its map is
+-- written in place like the settings' (a row's struct: the game reads the row itself, as with the other tables).
+local COMPOSED = '/Game/Dune/Systems/Building/Data/DT_BuildableStructureComposedLimitsData.DT_BuildableStructureComposedLimitsData'
+local BASES_ROW, BASES_MAP, BASES_SERVER = 'TotemsTotal', 'm_LimitNumberOfBuildablesPerMap', 'm_LimitNumberOfBuildablesPerServer'
+local function basesRow()
+    local t = call(function() local x = LoadAsset(COMPOSED) return x end)
+    return valid(t) and call(function() return t:FindRow(BASES_ROW) end) or nil
+end
+local function basesMap()
+    local row = basesRow()
+    return row and call(function() return row[BASES_MAP] end) or nil
+end
+local function basesText(n) return string.format('%d base%s', n, n == 1 and '' or 's') end
+local MAP_LIMITS = {
+    { map = settingsMap('m_MaxLandclaimSegmentsPerMap'), key = POLAR, where = 'Polar Cap', what = 'plot limit',
+      want = function() return cfg.polar end,
+      say = function(n) return string.format('%d plot%s per base', n, n == 1 and '' or 's') end },
+    { map = settingsMap('m_MaxLandclaimVerticalLevelsPerMap'), key = POLAR, where = 'Polar Cap', what = 'vertical level limit',
+      want = function() return cfg.polarLevels + 1 end,
+      say = function(n) return string.format('%d Vertical Staking Unit%s per base', n - 1, n == 2 and '' or 's') end },
+    { map = basesMap, key = HAGGA, where = 'Hagga Basin', what = 'base limit', want = function() return cfg.bases end, say = basesText },
+    { map = basesMap, key = POLAR, where = 'Polar Cap', what = 'base limit', want = function() return cfg.basesPolar end, say = basesText },
+}
+for _, spec in ipairs(MAP_LIMITS) do spec.report = reporter() end
+
+-- The most consoles a player can have in all: the game counts them across every map against the Totem category's
+-- limit, so it is the sum of every map's limit (the settings' for Hagga Basin and the Polar Cap, the game's own for the
+-- others, the Deep Desert's 3). 0 while no setting is above the game's own (the game's total stands: 3), nil when the
+-- table is not loaded.
+local function basesTotal()
+    local map = basesMap()
+    if map == nil then return nil end
+    local want = {}
+    for _, spec in ipairs(MAP_LIMITS) do
+        if spec.map == basesMap then want[spec.key] = spec end
+    end
+    local total, seen, raised = 0, 0, false
+    local ok = pcall(function()
+        map:ForEach(function(k, v)
+            local name, current = call(function() return k:get().Name:ToString() end), call(function() return v:get() end)
+            local spec = want[name]
+            if math.type(current) == 'integer' then
+                seen = seen + 1
+                local n = spec and P.target(spec.want(), spec.own or current) or current
+                if spec and n > (spec.own or current) then raised = true end
+                total = total + n
+            end
+        end)
+    end)
+    if not ok or seen == 0 then return nil end
+    return raised and total or 0
+end
+
+local function applyMapLimit(spec)
+    local report = spec.report
+    local map = spec.map()
+    if map == nil then return report() end -- its table is not loaded yet: the next pass
+    local slot, seen = nil, 0
+    local ok = pcall(function()
+        map:ForEach(function(k, v)
+            seen = seen + 1
+            if call(function() return k:get().Name:ToString() end) == spec.key then slot = v end
+        end)
+    end)
+    if not ok then return report('could not read the per-map ' .. spec.what .. 's (ForEach failed)') end
+    if not slot then
+        if seen == 0 then return report() end -- no per-map limits at all: nothing to do
+        return report('the per-map ' .. spec.what .. 's have no ' .. spec.key .. ' entry: left alone')
+    end
+    local current = call(function() return slot:get() end)
+    if math.type(current) ~= 'integer' then return report('could not read the ' .. spec.where .. '\'s ' .. spec.what) end
+    if spec.own == nil then
+        spec.own = current
+        log('the game\'s own ' .. spec.where .. ' limit: ' .. spec.say(current))
+    end
+    local target = P.target(spec.want(), spec.own)
+    if current == target then return report() end
+    local wrote = pcall(function() slot:set(target) end)
+    if not wrote or call(function() return slot:get() end) ~= target then
+        return report('could not write the ' .. spec.where .. '\'s ' .. spec.what)
+    end
+    if spec.enforced ~= target then log(spec.where .. ' limit set: ' .. spec.say(target)) end
+    spec.enforced = target
+    return report()
+end
+
+-- The row's own per-server number (3): the total over the maps, never under the game's own, so it never holds a
+-- raised map back. The Totem category's limit (building limits, below) gets the same number.
+local serverOwn, serverReport = nil, reporter()
+local function applyServerBases()
+    local row = basesRow()
+    if not row then return serverReport() end
+    local current = call(function() return row[BASES_SERVER] end)
+    if math.type(current) ~= 'integer' then return serverReport('could not read the base limit per server') end
+    if serverOwn == nil then serverOwn = current end
+    local target = P.target(basesTotal() or 0, serverOwn)
+    if current == target then return serverReport() end
+    local wrote = pcall(function() row[BASES_SERVER] = target end)
+    if not wrote or call(function() return row[BASES_SERVER] end) ~= target then
+        return serverReport('could not write the base limit per server')
+    end
+    log('base limit per server set: ' .. basesText(target))
+    return serverReport()
+end
+
+-- Every per-map limit, and the bases' per-server one; true when each is as wanted, else false and why (the first).
+local function applyPolar()
+    local allOk, firstWhy = true, nil
+    do
+        local ok, why = applyServerBases()
+        if not ok then allOk, firstWhy = false, why end
+    end
+    for _, spec in ipairs(MAP_LIMITS) do
+        local ok, why = applyMapLimit(spec)
+        if not ok and allOk then allOk, firstWhy = false, why end
+    end
+    return allOk, firstWhy
+end
+
 -- ---- data table rows, grown in place ----------------------------------------------------------------------------
 -- The game keeps pointers to the rows of the two tables this mod grows (building limits, the console's vertical levels),
 -- so a row's array edited in place counts at once. A row's array is read and written as a plain list through a kind:
@@ -243,6 +377,7 @@ local function applyLimits()
             else
                 want = originals[c.row]
             end
+            if c.row == 'Totem' then want = P.raiseMax(originals[c.row], basesTotal() or 0) end
             if not syncRow(arr, now, want, originals[c.row], LIMIT_ENTRY) then
                 limitsBroken = 'could not write the building limits of ' .. c.row
                 return limitsReport(limitsBroken)
@@ -342,9 +477,19 @@ local function version()
 end
 
 -- ---- start --------------------------------------------------------------------------------------------------------
+-- A launcher's update keeps the user's mod.ini, so a new version's settings (1.1.0: the Polar Cap's) would show in no
+-- menu. The package ships its own as mod.ini.default; mod.ini is rebuilt from it with the user's values, before reading.
+do
+    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    if added and #added > 0 then
+        log('settings added to mod.ini by this version: ' .. table.concat(added, ', '))
+    elseif not added and not why:find('^no ') then
+        log('mod.ini could not be updated with this version\'s settings: ' .. why)
+    end
+end
 loadSettings()
 local function settingsText()
-    return shapeText(cfg.plots) .. ', ' .. cfg.levels .. ' vertical levels, building limits '
+    return shapeText(cfg.plots) .. ', Polar Cap ' .. cfg.polar .. ' plots and ' .. cfg.polarLevels .. ' vertical levels, ' .. cfg.levels .. ' vertical levels, ' .. basesText(cfg.bases) .. ' (Polar Cap ' .. cfg.basesPolar .. '), building limits '
         .. (cfg.grow and 'keep growing' or 'the game\'s own')
 end
 -- mod.ini changed (Mod Settings wrote it): read it again and apply it.
@@ -355,6 +500,8 @@ local function applySettings()
     local plotsOk, plotsWhy = apply()
     local limitsOk, limitsWhy = applyLimits()
     local levelsOk, levelsWhy = applyLevels()
+    local polarOk, polarWhy = applyPolar()
+    if not polarOk then return false, polarWhy end
     if not plotsOk then return false, plotsWhy end
     if not limitsOk then return false, limitsWhy end
     if not levelsOk then return false, levelsWhy end
@@ -372,6 +519,7 @@ LoopInGameThreadWithDelay(EVERY_MS, function()
         apply()
         applyLimits()
         applyLevels()
+        applyPolar()
         reportBases()
     end)
     if not ok then
@@ -384,4 +532,5 @@ end)
 pcall(apply)
 pcall(applyLimits)
 pcall(applyLevels)
+pcall(applyPolar)
 log(string.format('ready (%s): %s', version(), settingsText()))
