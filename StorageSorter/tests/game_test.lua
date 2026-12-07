@@ -411,6 +411,104 @@ got, where, stuck, why = bring(w, 'S', 40)
 check('bring: refused everywhere: reported stuck in staging, not lost', got == 0 and stuck == 1
     and total(w.inv.trade, 'Oil') == 100)
 
+-- ---- the specialized storages (Ice and Blood): their rows, the game's rule for each, and the storages list -------------------
+do
+    local ROWS = { AmmoContainer_Placeable = 'Ammunition Chest', MedicalContainer_Placeable = 'Medical Storage Bin',
+        OreContainer_Placeable = 'Mineral Vault', ComponentsContainer_Placeable = 'Salvage Locker',
+        SandContainer_Placeable = 'Sand Silo', SchematicContainer_Placeable = 'Schematic Archive' }
+    local allThere = true
+    for row, label in pairs(ROWS) do
+        allThere = allThere and G.SPECIALIZED_ROWS[row] == label and G.STORAGE_ROWS[row] == label and G.OUTPUT_ROWS[row] == nil
+    end
+    check('the six specialized storages are storages (not outputs), under the names the game shows', allThere)
+    check('the Rapid Refinery is an output, emptied like the other refineries', G.OUTPUT_ROWS.FastRefinery_Placeable == 'Rapid Refinery'
+        and G.STORAGE_ROWS.FastRefinery_Placeable == nil)
+    check('the Ice Refinery is an output too', G.OUTPUT_ROWS.IceRefinery_Placeable == 'Ice Refinery'
+        and G.STORAGE_ROWS.IceRefinery_Placeable == nil)
+
+    local function name(text) return { ToString = function() return text end } end
+    local function elem(v) return { get = function() return v end } end
+    -- a row of the game's table as UE4SS shows it: the items are a set (its callback gets the element), the tags an array
+    -- (the index, then the element)
+    local function row(items, tags, invert, fail)
+        local stats = { bInvertListLogic = invert or false }
+        stats.AllowedItems = { ForEach = function(_, f)
+            for _, t in ipairs(items) do f(elem({ Name = name(t) })) end
+            if fail then error('read failed') end
+        end }
+        stats.AllowedTags = { GameplayTags = { ForEach = function(_, f)
+            for i, t in ipairs(tags) do f(i - 1, elem({ TagName = name(t) })) end
+        end } }
+        return { ContainerItemStats = stats }
+    end
+    local rows = {
+        AmmoContainer_Placeable = row({ 'WeldingMaterial', 'SurveyProbe_1' }, { 'Items.Ammo' }),
+        SandContainer_Placeable = row({ 'SpiceSand' }, {}, true),
+        OreContainer_Placeable = row({}, {}),                                       -- nothing read: not a rule
+        MedicalContainer_Placeable = row({ 'AntiRadiationPill' }, { 'Items.Consumables.Health' }, false, true), -- fails midway
+    }
+    local dt = { IsValid = function() return true end, FindRow = function(_, r) return rows[r] end }
+    local ammo = G.readRule(dt, 'AmmoContainer_Placeable')
+    check('readRule: the listed templates, the tags and the name', ammo and ammo.items.WeldingMaterial and ammo.items.SurveyProbe_1
+        and #ammo.tags == 1 and ammo.tags[1] == 'Items.Ammo' and ammo.invert == false and ammo.label == 'Ammunition Chest')
+    local sand = G.readRule(dt, 'SandContainer_Placeable')
+    check('readRule: templates only, and the inverted flag', sand and sand.items.SpiceSand and #sand.tags == 0 and sand.invert == true)
+    check('readRule: a row that is missing, empty, or fails midway is no rule (a part would let in too much or too little)',
+        G.readRule(dt, 'SchematicContainer_Placeable') == nil and G.readRule(dt, 'OreContainer_Placeable') == nil
+        and G.readRule(dt, 'MedicalContainer_Placeable') == nil)
+
+    -- the storages of a base, with fake actors
+    local function inventory(id) return { IsValid = function() return true end, GetFullName = function() return 'ItemInventory /T/' .. id end,
+        m_InitialMaxItemCount = 150, m_MaxItemVolume = 5000 } end
+    local function actor(rowName, totem, custom, output)
+        local comp = { IsValid = function() return true end, m_Inventory = inventory(rowName .. totem) }
+        local a = { IsValid = function() return true end, m_BuildingType = { Name = name(rowName) }, m_bIsHologram = false,
+            m_TotemOwnerEntityId = { m_Id = totem }, m_PlaceableDisplayCustomName = name(custom or ('##' .. rowName)) }
+        if output then a.m_OutcomeInventoryComponent = comp else a.m_ContainerInventoryComponent = comp end
+        return a
+    end
+    local world = { actor('AmmoContainer_Placeable', 1), actor('GenericContainer_Placeable', 1),
+        actor('FastRefinery_Placeable', 1, nil, true), actor('AmmoContainer_Placeable', 2),
+        actor('MedicalContainer_Placeable', 1),
+        actor('IceRefinery_Placeable', 4, nil, true), -- base 4: an Ice Refinery with an output inventory
+        actor('IceRefinery_Placeable', 5), actor('Recycler_Placeable', 5) } -- base 5: neither has one, only a container
+    local realTime, now, loads, found = os.time, 1000, 0, nil
+    os.time = function() return now end
+    FindAllOf = function(class) if class == 'DunePlaceableBase' then return world end end
+    StaticFindObject = function(path) if path:find('DT_ItemTableContainerItems', 1, true) then return found end end
+    LoadAsset = function() loads = loads + 1 return found end
+    local list, unread = G.storages(1)
+    check('storages: the game\'s table can\'t be found: the specialized ones are left out and counted, the rest listed',
+        #list == 2 and unread == 2 and list[1].row ~= 'AmmoContainer_Placeable' and list[2].row ~= 'AmmoContainer_Placeable')
+    check('storages: ... the table was asked for with LoadAsset too', loads == 1)
+    list, unread = G.storages(1)
+    check('storages: not looked for again at once', loads == 1 and unread == 2)
+    found = dt
+    now = now + 31
+    list, unread = G.storages(1)
+    local byRow = {}
+    for _, s in ipairs(list) do byRow[s.row] = s end
+    check('storages: found later: the Ammunition Chest is listed with its rule, the Medical Storage Bin (its row can\'t be read) is not',
+        #list == 3 and unread == 1 and byRow.AmmoContainer_Placeable and byRow.MedicalContainer_Placeable == nil
+        and byRow.AmmoContainer_Placeable.specialized.items.WeldingMaterial)
+    check('storages: it is a storage, named as the game names it, with its slots and volume',
+        byRow.AmmoContainer_Placeable.kind == 'storage' and byRow.AmmoContainer_Placeable.label == 'Ammunition Chest'
+        and byRow.AmmoContainer_Placeable.name == '' and byRow.AmmoContainer_Placeable.slots == 150
+        and byRow.AmmoContainer_Placeable.volume == 5000)
+    check('storages: an ordinary chest has no rule; the Rapid Refinery is an output', byRow.GenericContainer_Placeable.specialized == nil
+        and byRow.FastRefinery_Placeable.kind == 'output' and byRow.FastRefinery_Placeable.label == 'Rapid Refinery')
+    local other = G.storages(2)
+    check('storages: only the base asked for', #other == 1 and other[1].row == 'AmmoContainer_Placeable')
+    local ice = G.storages(4)
+    check('storages: an Ice Refinery with an output inventory is listed as an output, emptied',
+        #ice == 1 and ice[1].kind == 'output' and ice[1].label == 'Ice Refinery')
+    local bare = G.storages(5)
+    check('storages: a machine with no output inventory is left alone, its container could be what it works from (the Ice Refinery);'
+        .. ' only the Recycler\'s container is its output', #bare == 1 and bare[1].row == 'Recycler_Placeable'
+        and bare[1].kind == 'output')
+    os.time = realTime
+end
+
 -- the crafted item's name in a crafting window's title (live 2026-12-03: "Melange Spiced Liquor [x5]")
 check('craft title: the count of a recipe making several is left out', G.craftTitle('Melange Spiced Liquor [x5]')
     == 'Melange Spiced Liquor' and G.craftTitle('Healkit Mk6') == 'Healkit Mk6' and G.craftTitle(nil) == ''

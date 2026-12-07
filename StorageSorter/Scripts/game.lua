@@ -26,16 +26,26 @@ local SCRIPT = '/Script/DuneSandbox.'
 -- written into saves: never change them once pieces are placed.
 G.SORTER_CLASS = 'BP_SpiceSiloContainer_C'
 G.SORTER_ROW = 'WC_StorageSorter'
-G.STORAGE_ROWS = { -- input and output: the storages that receive items
+-- The specialized storages (Ice and Blood): they take only some items, by a rule of the game's (G.readRule reads it).
+-- Names as the game shows them (read live 2026-12-07).
+G.SPECIALIZED_ROWS = {
+    AmmoContainer_Placeable = 'Ammunition Chest', MedicalContainer_Placeable = 'Medical Storage Bin',
+    OreContainer_Placeable = 'Mineral Vault', ComponentsContainer_Placeable = 'Salvage Locker',
+    SandContainer_Placeable = 'Sand Silo', SchematicContainer_Placeable = 'Schematic Archive',
+}
+G.STORAGE_ROWS = { -- input and output: the storages that receive items (and the specialized ones, added below)
     GenericContainer_Placeable = 'Chest', SpiceSilo_Placeable = 'Small Storage Container',
     StorageContainer_Placeable = 'Storage Container', MediumStorageContainer_Placeable = 'Medium Storage Container',
 }
+for row, label in pairs(G.SPECIALIZED_ROWS) do G.STORAGE_ROWS[row] = label end
 G.OUTPUT_ROWS = { -- output only: emptied, never filled (their output inventory; the Recycler's only inventory, below)
     Recycler_Placeable = 'Recycler', SmallOreRefinery_Placeable = 'Small Ore Refinery',
     MediumOreRefinery_Placeable = 'Medium Ore Refinery', LargeOreRefinery_Placeable = 'Large Ore Refinery',
     SmallChemicalRefinery_Placeable = 'Small Chemical Refinery', MediumChemicalRefinery_Placeable = 'Medium Chemical Refinery',
     SpiceRefinery_Placeable = 'Spice Refinery', MediumSpiceRefinery_Placeable = 'Medium Spice Refinery',
     LargeSpiceRefinery_Placeable = 'Large Spice Refinery',
+    FastRefinery_Placeable = 'Rapid Refinery', -- Ice and Blood; its output is m_OutcomeInventoryComponent like the others'
+    IceRefinery_Placeable = 'Ice Refinery', -- Ice and Blood; its output inventory not read yet (left alone if it has none)
     -- the sorter's own storage (its base's 10 slots; its prompt has no Open): other mods can put items there (a
     -- Radiation Shielded Latticing was found in it, live 2026-11-29), and nobody could take them out
     WC_StorageSorter = 'Storage Sorter',
@@ -474,22 +484,66 @@ function G.sorters()
     return list
 end
 
--- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume }.
+-- ---- the specialized storages' rules ------------------------------------------------------------------------------
+-- What a specialized storage takes is the game's own data: DT_ItemTableContainerItems, a row per placeable (read live
+-- 2026-12-07; the test is UGameItemUtils', see plan.lua's M.accepts). A rule: { label, items = { [template] = true },
+-- tags = { tag, ... }, invert }.
+local RULES_PATH = '/Game/Dune/Systems/Items/DT_ItemTableContainerItems.DT_ItemTableContainerItems'
+local RULES_RETRY_S = 30
+local rules = {} -- specialized row -> its rule, once read
+local rulesTriedAt = -math.huge
+
+-- A row's rule of the data table dt, read whole, or nil: a part of a rule would let in too much or too little. (A
+-- set's ForEach callback gets the element first, an array's the index and then the element: live 2026-12-07.)
+function G.readRule(dt, row)
+    return call(function()
+        local stats = dt:FindRow(row).ContainerItemStats
+        local rule = { label = G.SPECIALIZED_ROWS[row], items = {}, tags = {}, invert = stats.bInvertListLogic == true }
+        stats.AllowedItems:ForEach(function(a, b) rule.items[(b or a):get().Name:ToString()] = true end)
+        stats.AllowedTags.GameplayTags:ForEach(function(a, b)
+            rule.tags[#rule.tags + 1] = (b or a):get().TagName:ToString()
+        end)
+        if next(rule.items) == nil and #rule.tags == 0 then return nil end -- nothing read: not a rule
+        return rule
+    end)
+end
+
+-- The rule of a specialized storage's row, or nil while the game's table can't be read (looked for again every
+-- RULES_RETRY_S: it may not be loaded yet, and LoadAsset fetches it).
+local function specializedRule(row)
+    if rules[row] then return rules[row] end
+    if os.time() - rulesTriedAt < RULES_RETRY_S then return nil end
+    rulesTriedAt = os.time()
+    local dt = find(RULES_PATH) or asset(RULES_PATH)
+    if dt then
+        for r in pairs(G.SPECIALIZED_ROWS) do rules[r] = rules[r] or G.readRule(dt, r) end
+    end
+    return rules[row]
+end
+
+-- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume,
+-- specialized (the rule, for a specialized storage) }, and how many specialized ones were left out because the game's rule
+-- for them could not be read (without it nothing is known about what they take: they are left alone).
 function G.storages(totem)
-    local list = {}
+    local list, unread = {}, 0
     for _, a in ipairs(FindAllOf('DunePlaceableBase') or {}) do
         if valid(a) then
             local row = call(function() return a.m_BuildingType.Name:ToString() end)
             local kind = row and ((G.STORAGE_ROWS[row] and 'storage') or (G.OUTPUT_ROWS[row] and 'output'))
-            if kind and not call(function() return a.m_bIsHologram end)
-                and call(function() return a.m_TotemOwnerEntityId.m_Id end) == totem then
+            local rule = G.SPECIALIZED_ROWS[row] and specializedRule(row)
+            local here = kind and not call(function() return a.m_bIsHologram end)
+                and call(function() return a.m_TotemOwnerEntityId.m_Id end) == totem
+            if here and G.SPECIALIZED_ROWS[row] and not rule then
+                unread = unread + 1
+            elseif here then
                 local comp = call(function()
                     if kind == 'storage' then return a.m_ContainerInventoryComponent end
                     return a.m_OutcomeInventoryComponent
                 end)
-                if kind == 'output' and not valid(comp) then
+                if kind == 'output' and not valid(comp) and row == 'Recycler_Placeable' then
                     -- the Recycler has no output inventory: its one inventory (its container, 25 slots) is what it
-                    -- gives out; what it recycles comes straight from the player's inventory (the user, 2026-11-29)
+                    -- gives out; what it recycles comes straight from the player's inventory (the user, 2026-11-29).
+                    -- No other machine falls back to it: its container could be what the machine works from.
                     comp = call(function() return a.m_ContainerInventoryComponent end)
                 end
                 local inv = valid(comp) and call(function() return comp.m_Inventory end)
@@ -501,13 +555,13 @@ function G.storages(totem)
                     list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
                         label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
                         name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
-                        volume = call(function() return inv.m_MaxItemVolume end) or 0 }
+                        volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule }
                 end
             end
         end
     end
     table.sort(list, function(x, y) return x.id < y.id end)
-    return list
+    return list, unread
 end
 
 -- ---- messages ----------------------------------------------------------------------------------------------------
@@ -592,12 +646,13 @@ local function volumeMultiplier()
 end
 
 -- A placed storage's volume: its m_MaxItemVolume, and what the game lets it hold (times the world's multiplier); nil
--- for anything else (the player's own inventories, outputs, our pieces).
+-- for anything else (the player's own inventories, outputs, our pieces) and for the specialized storages, whose windows
+-- are not known to apply the multiplier: they are counted at their own volume (it can leave room unused, never overfill).
 local function volumes(inv)
     local comp = call(function() return inv:GetOuter() end)
     local actor = valid(comp) and call(function() return comp:GetOwner() end)
     local row = valid(actor) and rowOf(actor)
-    if not (row and G.STORAGE_ROWS[row]) then return nil end
+    if not (row and G.STORAGE_ROWS[row]) or G.SPECIALIZED_ROWS[row] then return nil end
     local nominal = call(function() return inv.m_MaxItemVolume end)
     if type(nominal) ~= 'number' or nominal <= 0 then return nil end
     return nominal, nominal * volumeMultiplier()
@@ -1011,6 +1066,14 @@ function G.backpack(pawn) return owned(pawn, 'BackpackInventory.BackpackInventor
 function G.holds(inv, id) return slotOf(inv, id) ~= nil end
 G.freeSlots = freeSlots
 
+-- Whether item id is in inventory inv: true or false, or nil when the inventory can't be read (which isn't "no").
+function G.contains(inv, id)
+    local ids = slotIds(inv)
+    if not ids then return nil end
+    for _, v in pairs(ids) do if v == id then return true end end
+    return false
+end
+
 -- Moves a whole stack into inv with the game's server-side move (it picks a free slot). True if it is there.
 function G.move(ctx, id, inv) return move(ctx, id, inv) end
 
@@ -1074,9 +1137,29 @@ function G.machines(totem, rows)
     return list
 end
 
+-- EDeathstillState::Paused_WaterStorageFull's number (the enum's: Inactive 0, Paused_NoPower 1, Paused_WaterStorageFull
+-- 2, Processing 3, live 2026-12-07), found by name once; false if the game has no such enum.
+local waterFullState
+local function deathstillWaterFull()
+    if waterFullState == nil then
+        waterFullState = false
+        local e = find(SCRIPT .. 'EDeathstillState')
+        if e then
+            call(function()
+                e:ForEachName(function(name, value)
+                    if name:ToString():find('Paused_WaterStorageFull', 1, true) then waterFullState = value end
+                end)
+            end)
+        end
+    end
+    return waterFullState
+end
+
 -- The base's deathstills (Fremen Deathstill and Advanced Fremen Deathstill: DeathstillPlaceable). They have no
--- inventory: one corpse at a time goes in (m_bIsCorpseDeposited) and is turned into water. Each { key (path), path,
--- actor, deposited, x, y, z }.
+-- inventory: one corpse at a time goes in (m_bIsCorpseDeposited) and is turned into water. While the base's water
+-- storage is full the state is Paused_WaterStorageFull, with or without a corpse, and the game refuses a corpse
+-- (all four of the user's, 2026-12-07: every 30 s of a session, a corpse out of storage and back). Each { key (path),
+-- path, actor, deposited, waterFull, x, y, z }.
 function G.deathstills(totem)
     local list = {}
     for _, a in ipairs(FindAllOf('DeathstillPlaceable') or {}) do
@@ -1084,7 +1167,8 @@ function G.deathstills(totem)
             local x, y, z = G.position(a)
             local path = pathOf(a)
             list[#list + 1] = { key = path, path = path, actor = a, x = x, y = y, z = z,
-                deposited = call(function() return a.m_bIsCorpseDeposited end) ~= false }
+                deposited = call(function() return a.m_bIsCorpseDeposited end) ~= false,
+                waterFull = call(function() return a.m_DeathstillState end) == deathstillWaterFull() }
         end
     end
     return list
@@ -1724,6 +1808,14 @@ function G.terminals()
     end
     return list
 end
+
+-- The search box in the terminal's window (Scripts/searchbar.lua): what is typed in it (nil: no box to read just now; a
+-- second value says why a window got none), whether the user is typing in it, and giving it the keyboard back.
+local searchbar = dofile(DIR .. '/searchbar.lua')
+local searchState = searchbar.new()
+function G.query(term) return searchbar.query(searchState, term.path) end
+function G.searchHasFocus(term) return searchbar.hasFocus(term.path) end
+function G.searchFocus(term) return searchbar.focus(term.path) end
 
 -- The bases the player may use (their land: the game's own check): { { id (console entity id), actor } }.
 local function myBases(pawn)

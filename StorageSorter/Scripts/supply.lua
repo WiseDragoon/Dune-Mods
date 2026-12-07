@@ -82,7 +82,8 @@ function M.pick(sources, template, amount)
 end
 
 -- Where a brought item goes in this base, best first: the storages holding it (it is merged onto its stack there),
--- the most first, then those with the most free slots. storages: { { id, slots, items } }; full ones are left out.
+-- the most first, then those with the most free slots. storages: { { id, slots, items, specialized } }; full ones are
+-- left out, and so is a specialized storage (Ice and Blood: it takes only some items) that doesn't hold the item yet.
 function M.destinations(storages, template)
     local list = {}
     for _, s in ipairs(storages or {}) do
@@ -92,7 +93,7 @@ function M.destinations(storages, template)
             if it.template == template then held = held + it.count end
         end
         local free = math.max(0, (s.slots or 0) - used)
-        if held > 0 or free > 0 then list[#list + 1] = { storage = s, held = held, free = free } end
+        if held > 0 or (free > 0 and not s.specialized) then list[#list + 1] = { storage = s, held = held, free = free } end
     end
     table.sort(list, function(a, b)
         if a.held ~= b.held then return a.held > b.held end
@@ -116,7 +117,8 @@ function M.loanDestinations(storages, template)
             if it.template == template then held = held + it.count end
         end
         local free = math.max(0, (s.slots or 0) - used)
-        if held == 0 and free > 0 then without[#without + 1] = { storage = s, n = free }
+        if held == 0 and free > 0 then
+            if not s.specialized then without[#without + 1] = { storage = s, n = free } end -- it takes only some items
         elseif held > 0 then with[#with + 1] = { storage = s, n = held } end
     end
     local function order(a, b)

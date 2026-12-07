@@ -273,6 +273,91 @@ local placed = st('a-loose', '', { { 'IronOre', 5 } })
 placed.items[1].slot = -1 -- placed by this plan, not in the game yet
 check(#run({ placed, st('b-iron', 'Iron') }) == 0, 'a stack placed by the plan is not moved on in the same pass')
 
+-- ---- specialized storages (Ice and Blood): the game's rule decides what they take, and they come first --------------
+-- The rules are the game's (DT_ItemTableContainerItems, read live 2026-12-07), shortened: a listed template, or a tag.
+local AMMO = { label = 'Ammunition Chest', items = { WeldingMaterial = true }, tags = { 'Items.Ammo' } }
+local MEDICAL = { label = 'Medical Storage Bin', items = { Iodine = true }, tags = { 'Items.Consumables.Health' } }
+local SALVAGE = { label = 'Salvage Locker', items = {}, tags = { 'Loot.Component', 'Items.CraftedResources' } }
+local SAND = { label = 'Sand Silo', items = { Melange = true }, tags = {} }
+local ARCHIVE = { label = 'Schematic Archive', items = {}, tags = { 'Items.Schematics' } }
+local function ded(id, rule, items, slots, volume, name)
+    local s = st(id, name or '', items, slots, volume)
+    s.specialized = rule
+    return s
+end
+local function takes(rule, template, info) return plan.accepts(rule, template, info or catalog[template]) end
+
+check(takes(AMMO, 'Darts') and takes(AMMO, 'WeldingWire') and not takes(AMMO, 'Healkit'),
+    'a listed tag takes everything inside it: Items.Ammo the darts and the welding wire, not healkits')
+check(takes(AMMO, 'WeldingMaterial', { tags = {} }) and not takes(AMMO, 'Battery'), 'a listed template is taken whatever its tags')
+check(takes(MEDICAL, 'Iodine') and takes(MEDICAL, 'Healkit4') and not takes({ items = {}, tags = { 'Items.Consumables.Health' } }, 'Iodine'),
+    'the item\'s tag must be the listed one or inside it: Items.Consumables is above Items.Consumables.Health')
+check(takes(SALVAGE, 'Servok') and takes(SALVAGE, 'SpiceIronDust') and not takes(SALVAGE, 'IronOre'), 'any of several tags')
+check(takes(SAND, 'Melange') and not takes(SAND, 'Plastone'), 'a rule of templates only')
+check(takes(ARCHIVE, 'SandbikeSchematic') and takes(ARCHIVE, 'RadSuitSchematic') and not takes(ARCHIVE, 'SandbikeEngine3'),
+    'the Schematic Archive takes what has a schematic tag')
+check(plan.inCategory('Schematics', { name = 'Sandbike', tags = {} }, NAMES.schematic)
+    and not takes(ARCHIVE, 'Sandbike', { name = 'Sandbike', tags = {} }),
+    'a schematic only the description gives away is the category "Schematics"\', not the Archive\'s: the game goes by tags')
+check(takes({ items = { Darts = true }, tags = { 'Items.Ammo' }, invert = true }, 'Plastone')
+    and not takes({ items = { Darts = true }, tags = {}, invert = true }, 'Darts')
+    and not takes({ items = {}, tags = { 'Items.Ammo' }, invert = true }, 'Darts'), 'inverted')
+check(plan.accepts(AMMO, nil, catalog.Darts) and not plan.accepts(SAND, nil, catalog.Melange), 'without a template, tags only')
+
+local function drank(rule, template, held, name)
+    return plan.rank({ name = name or '', specialized = rule }, catalog[template], held or 0, ctx, template)
+end
+check(drank(AMMO, 'Darts')[1] == 7 and drank(AMMO, 'Healkit')[1] == 0, 'a specialized storage ranks 7 for what it takes')
+check(plan.better(drank(AMMO, 'Darts'), rank('Light Darts', 'Darts')) and plan.better(drank(MEDICAL, 'Healkit'), rank('Healkit', 'Healkit')),
+    '... above a storage named after the item')
+check(drank(AMMO, 'Healkit', 5)[1] == 7, 'what it holds counts as what it takes: the game let it in')
+
+-- an output's items: each to the specialized storage that takes it, over the storage named after it
+moves = run({ out('a-out', { { 'Darts', 500 }, { 'Healkit', 3 }, { 'IronOre', 40 } }), ded('b-ammo', AMMO), st('c-darts', 'Light Darts'),
+    st('d-heal', 'Healkit'), ded('e-med', MEDICAL) })
+check(#moves == 2 and find(moves, 'a-out', 'Darts').to == 'b-ammo' and find(moves, 'a-out', 'Healkit').to == 'e-med',
+    'a specialized storage beats the storage named after the item; what no storage takes stays')
+-- nothing it doesn't take goes in, not even as the last resort
+moves = run({ out('a-out', { { 'Battery', 2 }, { 'IronOre', 5 } }), ded('b-ammo', AMMO), ded('c-med', MEDICAL) })
+check(#moves == 0, 'a specialized storage is no default storage')
+moves = run({ out('a-out', { { 'Battery', 2 } }), ded('b-ammo', AMMO), st('c-plain', '') })
+check(#moves == 1 and moves[1].to == 'c-plain', '... the default one takes it')
+moves = run({ out('a-out', { { 'IronOre', 5 }, { 'Darts', 5 } }), ded('b-ammo', AMMO, {}, nil, nil, 'Iron') })
+check(#moves == 1 and moves[1].template == 'Darts', 'its name doesn\'t make it take more: "Iron" takes no ore into the Ammunition Chest')
+-- what a named storage holds moves to a specialized one
+moves = run({ st('a-heal', 'Healkit', { { 'Healkit', 3 }, { 'Healkit2', 2 } }), ded('b-med', MEDICAL) })
+check(#moves == 2 and moves[1].to == 'b-med' and moves[2].to == 'b-med', 'a named storage\'s items go to the specialized one')
+moves = run({ st('a-misc', 'Misc', { { 'Healkit', 3 } }), ded('b-med', MEDICAL) })
+check(#moves == 0, '... but never out of the player\'s own storage')
+moves = run({ out('a-out', { { 'Healkit', 3 } }), ded('b-med', MEDICAL, {}, nil, nil, 'Misc') })
+check(#moves == 0, 'a specialized storage the player gave their own name is left alone too')
+moves = run({ st('a-dump', 'Dump', { { 'Darts', 20 } }), ded('b-ammo', AMMO) })
+check(#moves == 1 and moves[1].to == 'b-ammo', 'a Dump is emptied into it')
+-- what it holds stays, whatever the rest of the base says
+moves = run({ ded('a-med', MEDICAL, { { 'Healkit', 3 } }), st('b-heal', 'Healkit') })
+check(#moves == 0, 'what a specialized storage holds stays: no storage named after it beats it')
+moves = run({ ded('a-med', MEDICAL, { { 'Battery', 3 } }), st('b-bat', 'Battery') })
+check(#moves == 0, '... even what its rule doesn\'t list, so a rule read wrongly empties nothing')
+-- full: the rest follows the usual rules
+moves = run({ out('a-out', { { 'Healkit', 10 } }), ded('b-med', MEDICAL, {}, 45, 2), st('c-plain', '') })
+check(#moves == 2 and moves[1].to == 'b-med' and moves[1].count == 4 and moves[1].partial
+    and moves[2].to == 'c-plain' and moves[2].count == 6, 'filled to the brim, the rest to the next best')
+-- two of a kind: piles gather; stacks merge
+moves = run({ ded('a-med', MEDICAL, { { 'Healkit', 2 } }), ded('b-med', MEDICAL, { { 'Healkit', 7 } }) })
+check(#moves == 1 and moves[1].from == 'a-med' and moves[1].to == 'b-med', 'two storages of one kind: the pile gathers where more is')
+moves = run({ ded('a-med', MEDICAL, { { 'Healkit', 3 }, { 'Healkit', 4 } }) })
+check(#moves == 1 and moves[1].from == 'a-med' and moves[1].to == 'a-med', 'stacks of one item in it are merged')
+-- no specialized storage in the base: nothing changes
+moves = run({ out('a-out', { { 'Darts', 500 }, { 'Healkit', 3 } }), st('b-darts', 'Light Darts'), st('c-heal', 'Healkit') })
+check(#moves == 2 and find(moves, 'a-out', 'Darts').to == 'b-darts' and find(moves, 'a-out', 'Healkit').to == 'c-heal',
+    'without specialized storages the names rule, as before')
+
+-- the report: a line per kind of specialized storage, between the player's names and "Uncategorized"
+local rep = plan.report({ ded('a-med', MEDICAL, { { 'Healkit', 10 } }, 45, 100), st('b', '', { { 'Battery', 30 } }, 45, 4000),
+    ded('c-ammo', AMMO, {}, 45, 1000), ded('d-ammo', AMMO, {}, 45, 1000), st('e', 'Misc', {}, 45, 750) }, catalog, NAMES)
+check(#rep == 4 and rep[1] == 'Misc: 0/750 (0%)' and rep[2] == 'Ammunition Chest: 0/2000 (0%)'
+    and rep[3] == 'Medical Storage Bin: 5/100 (5%)' and rep[4] == 'Uncategorized: 30/4000 (1%)', 'the report: ' .. table.concat(rep, ' | '))
+
 -- ---- the storage report ------------------------------------------------------------------------------------------
 local report = plan.report({
     st('a', 'Iron', { { 'IronOre', 1000 } }, 100, 4000),               -- 500 used
