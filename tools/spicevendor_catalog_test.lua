@@ -1,15 +1,17 @@
--- Offline test of the local fix to SpiceVendor 0.6.31 (2026-12-04): its catalog set-up (catalog_items, stock, pricing,
--- quality_items) against a mocked UE4SS and a DT_VendorTable shaped like the game's, read live:
---  * build 27097626 sells TradingPost_Vendor1's Literjon schematic with no quality range (build 26983797 had one range,
---    1..2: what 0.6.31 checks its template for), and B1C4_PolarCap_Ice_Vendor's stillsuit schematics with one, 5..5;
+-- Offline test of SpiceVendor 0.6.32 with our name-case fix (2026-12-04): its catalog set-up (catalog_items, stock,
+-- pricing, quality_items) against a mocked UE4SS and a DT_VendorTable shaped like the game's (build 27097626, read live):
+--  * the template row NBS clones per NBS/item.ini, B1C4_PolarCap_Ice_Vendor, whose stillsuit schematics carry one
+--    quality range, 5..5 (0.6.32's own fix; 0.6.31 cloned TradingPost_Vendor1, whose Literjon lost its range);
 --  * an FName reads back with the casing of its first registration, and this game registers the Healkits as
---    healthpack_channeled* (the author's catalog says HealthPack_Channeled*).
--- It also checks the restored grade-5 choice: graded schematics (160 augment, 85 plastanium) sold at grade 5, finished
--- augments at the author's grade, everything else with no grade.
--- The author's files (*.orig, kept next to the edited ones) run too: they must stop as they did in game (both STOP
--- messages), and pass in the author's game (the Healkits registered with the catalog's casing).
--- Run: lua5.4 tools/spicevendor_catalog_test.lua [<SpiceVendor folder>]
+--    healthpack_channeled* (the author's catalog says HealthPack_Channeled*): the bug the fix is for.
+-- It also checks our local grade-5 choice: graded schematics (160 augment, 136 others) sold at grade 5, finished
+-- augments at the author's grade, everything else with no grade. 'fix-only' expects the author's grades instead, for a
+-- copy with only the fix applied (tools/patches/SpiceVendor-0.6.32-name-case-fix.diff).
+-- The author's files (*.orig, kept next to the edited ones) run too: they must stop as they did in game, and pass in
+-- the author's game (the Healkits registered with the catalog's casing).
+-- Run: lua5.4 tools/spicevendor_catalog_test.lua [<SpiceVendor folder> [fix-only]]
 local root = arg[1] or (os.getenv('HOME') .. '/Downloads/Mods/Dune/Dune Launcher/Mods/SpiceVendor')
+local FIX_ONLY = arg[2] == 'fix-only'
 
 local function readFile(path)
     local f = io.open(path, 'rb')
@@ -77,16 +79,10 @@ local SPICE_MERCHANT = { -- what NBS clones the 13 owned rows from
     { 'T4_Gadget_SeismicProbe_Schematic', {}, { { 0, 0, 100.0, 'Solaris' } } },
     { 'ChoamCom1', {}, { { 0, 0, 200.0, 'Solaris' } } },
     { 'T5_Tool_HeavyStaticCompactor_Schematic', {}, { { 0, 0, 500.0, 'Solaris' } } } }
-local function tradingPost(literjonRanges, literjonData)
-    local row = { { 'Schematic_UniqueLiterjon', literjonRanges, literjonData } }
-    for _, id in ipairs({ 'Ammo', 'healthpack_channeled', 'HeavyAmmo', 'FuelCanister', 'Oil', 'Powerpack', 'WeldingMaterial' }) do
-        row[#row + 1] = { id, {}, { { 0, 0, 1.0, 'Solaris' } } }
-    end
-    return row
+local TRADING_POST = { { 'Schematic_UniqueLiterjon', {}, { { 0, 1, 500.0, 'Solaris' } } } } -- 0.6.31's template source
+for _, id in ipairs({ 'Ammo', 'healthpack_channeled', 'HeavyAmmo', 'FuelCanister', 'Oil', 'Powerpack', 'WeldingMaterial' }) do
+    TRADING_POST[#TRADING_POST + 1] = { id, {}, { { 0, 0, 1.0, 'Solaris' } } }
 end
-local TRADING_POST_27097626 = tradingPost({}, { { 0, 1, 500.0, 'Solaris' } })
--- Build 26983797: one range, 1..2 (0.6.31's check); its stock and prices are assumed.
-local TRADING_POST_26983797 = tradingPost({ { 1, 2 } }, { { 1, 1, 500.0, 'Solaris' }, { 2, 1, 500.0, 'Solaris' } })
 local POLAR_CAP = {
     { 'SandcrawlerGenerator_PolarCap_6_Unique_Schematic', {}, { { 0, 1, 7500.0, 'Ice' } } },
     { 'ExplorationSuit_Choam_06_Unique_Boots_Schematic', { { 1, 1 }, { 5, 5 } }, { { 1, 1, 2900.0, 'Ice' }, { 5, 1, 17500.0, 'Ice' } } },
@@ -176,16 +172,14 @@ local function check(name, cond, detail)
     count = count + 1
     if not cond then failures = failures + 1; print('FAIL ' .. name .. (detail and (': ' .. tostring(detail)) or '')) end
 end
-local FIXTURES = { TradingPost_Vendor1 = TRADING_POST_27097626, B1C4_PolarCap_Ice_Vendor = POLAR_CAP }
+local FIXTURES = { TradingPost_Vendor1 = TRADING_POST, B1C4_PolarCap_Ice_Vendor = POLAR_CAP }
 
 -- 1. The author's files, as they ran in this game.
 do
-    check('orig template source', templateSource(true) == 'TradingPost_Vendor1', templateSource(true))
-    local r = run({ orig = true, template = FIXTURES[templateSource(true)] }) -- build 27097626: the last 7 sessions
-    check('orig stops on build 27097626', not r.ok and r.error:find('Owned native range template changed', 1, true), r.error)
-    r = run({ orig = true, template = TRADING_POST_26983797 }) -- build 26983797, 0.6.26 and 0.6.31: the 27 sessions before
+    check('orig template source', templateSource(true) == 'B1C4_PolarCap_Ice_Vendor', templateSource(true))
+    local r = run({ orig = true, template = FIXTURES[templateSource(true)] }) -- 0.6.32 in this game
     check('orig stops on the Healkits', not r.ok and r.error:find('Unexpected owned catalog key during initialization', 1, true), r.error)
-    r = run({ orig = true, template = TRADING_POST_26983797, casing = AUTHOR_CASING }) -- the author's game
+    r = run({ orig = true, template = FIXTURES[templateSource(true)], casing = AUTHOR_CASING }) -- the author's game
     check('orig passes in the author\'s game', r.ok and r.ready == true and r.initialized == 13, r.error)
 end
 
@@ -203,7 +197,7 @@ if r.ok then
         check('offer count ' .. spec.row, n == spec.count, n)
         offers = offers + n
     end
-    check('1005 offers', offers == 1005, offers)
+    check('offers', offers == (FIX_ONLY and 1005 or 1023), offers) -- 1023: our 18 added schematics
     local ok, ready, again = pcall(r.catalog.ensure, r.catalog, r.dt)
     check('second pass idle', ok and ready == true and again == 0, ok and again or ready)
 
@@ -215,14 +209,14 @@ if r.ok then
             and data and data.StockAmount == 10000 and data.PercentToApplyOnBaseItemPrice > 0)
     end
 
-    -- Grades (local edit, the user's choice): every graded schematic is sold at grade 5, the finished augments at the
-    -- author's grade (vendor_item_qualities.lua.orig), everything else with no grade. A graded offer has one range
-    -- q..q and one quality q, in storage of its own.
+    -- Grades (local edit, the user's choice; not with 'fix-only'): every graded schematic is sold at grade 5, the
+    -- finished augments at the author's grade (vendor_item_qualities.lua.orig), everything else with no grade. A graded
+    -- offer has one range q..q and one quality q, in storage of its own.
     local edited = r.require('vendor_item_qualities')
     local author = assert(load(assert(readFile(root .. '/Scripts/vendor_item_qualities.lua.orig')
         or readFile(root .. '/Scripts/vendor_item_qualities.lua'))))()
     local function expected(id)
-        if edited[id] and id:sub(-10) == '_Schematic' then return 5 end
+        if not FIX_ONLY and edited[id] and id:sub(-10) == '_Schematic' then return 5 end
         return author[id] or 0
     end
     local addresses = { [entry(r.dt.rows.VendorBundle_QualityTemplate, 'Stillsuit_Unique_ThermalSuit_06_Boots_Schematic').QualityLevelRange.address] = 'template' }
@@ -247,12 +241,25 @@ if r.ok then
             end
         end)
     end
-    check('augment schematics at 5', byGrade['AugmentSchematicVendor_Stock@5'] == 160 and graded.AugmentSchematicVendor_Stock == 160)
-    check('plastanium schematics at 5', byGrade['LootSchematicVendor_Stock@5'] == 85 and graded.LootSchematicVendor_Stock == 85)
+    if FIX_ONLY then
+        check('augment schematics at the author\'s grade', graded.AugmentSchematicVendor_Stock == 160
+            and (byGrade['AugmentSchematicVendor_Stock@5'] or 0) == 8)
+        check('plastanium schematics ungraded', graded.LootSchematicVendor_Stock == nil)
+    else
+        check('augment schematics at 5', byGrade['AugmentSchematicVendor_Stock@5'] == 160 and graded.AugmentSchematicVendor_Stock == 160)
+        check('Schematic Vendor schematics at 5', byGrade['LootSchematicVendor_Stock@5'] == 136 and graded.LootSchematicVendor_Stock == 136)
+    end
     check('finished augments at the author\'s grade', graded.Tier6AugmentVendor_Stock == 160 and (byGrade['Tier6AugmentVendor_Stock@5'] or 0) == 8)
     local q = r.require('quality_items').grade
-    check('grade examples', q('T6_Augment_Armor1_Schematic') == 5 and q('T6_Augment_Armor1') == 3 and q('UniqueSword_05_Schematic') == 5
+    local five = FIX_ONLY and { 3, 0 } or { 5, 5 }
+    check('grade examples', q('T6_Augment_Armor1_Schematic') == five[1] and q('T6_Augment_Armor1') == 3
+        and q('UniqueSword_05_Schematic') == five[2] and q('ExplorationSuit_Choam_06_Unique_Boots_Schematic') == five[2]
         and q('HealthPack_Channeled') == 0 and q('UniqueSword_04_Schematic') == 0)
+    if not FIX_ONLY then -- the schematics we added
+        check('Coldstart Scout Generator Mk6 sold, ungraded', entry(r.dt.rows.LootSchematicVendor_Stock, 'OrnithopterLightGenerator_PolarCap_6_Unique_Schematic') ~= nil
+            and q('OrnithopterLightGenerator_PolarCap_6_Unique_Schematic') == 0)
+        check('Healkit not sold', entry(r.dt.rows.LootSchematicVendor_Stock, 'HealthPackSchematic') == nil)
+    end
     local stillsuit = entry(r.dt.rows.VendorBundle_QualityTemplate, 'Stillsuit_Unique_ThermalSuit_06_Boots_Schematic')
     check('template untouched', #stillsuit.QualityLevelRange == 1 and stillsuit.QualityLevelRange.items[1].Min == 5
         and stillsuit.QualityLevelRange.items[1].Max == 5 and stillsuit.DataPerQualityLevel.keys[1] == 5
@@ -301,12 +308,15 @@ do
     end
 end
 
--- 4. The edited template choice on other data.
+-- 4. The author's template rules (0.6.32), unchanged by the fix.
 do
-    local old = run({ template = TRADING_POST_26983797 }) -- the build before: Literjon's 1..2 still serves
-    check('old build template', old.ok and old.initialized == 13, old.error)
-    local none = run({ template = TRADING_POST_27097626 }) -- a template row with no one-range offer stops the mod
-    check('no usable template stops', not none.ok and none.error:find('Owned native range template changed', 1, true), none.error)
+    local changed = {}
+    for i, e in ipairs(POLAR_CAP) do changed[i] = e end
+    changed[4] = { 'Stillsuit_Unique_ThermalSuit_06_Boots_Schematic', { { 1, 1 }, { 5, 5 } }, { { 1, 1, 1.0, 'Ice' }, { 5, 1, 1.0, 'Ice' } } }
+    local stop = run({ template = changed }) -- the stillsuit's range changes in a game update: stop
+    check('changed template stops', not stop.ok and stop.error:find('Owned native range template changed', 1, true), stop.error)
+    local other = run({ template = TRADING_POST }) -- a template row without the stillsuit: wait
+    check('template row without the stillsuit waits', other.ok and other.ready == false, other.error)
     local missing = run({}) -- NBS hasn't cloned the row (yet): wait, write nothing
     local untouched = missing.ok and missing.ready == false
     if untouched then
