@@ -1,4 +1,6 @@
-# Storage Sorter (1.5.0)
+# Storage Sorter (1.5.1)
+
+**New in 1.5.1:** the vehicle service no longer waits to refuel a Carrier Ornithopter's Cargo Container (it has no fuel tank).
 
 **New in 1.5.0: the Vehicle Service Crane.** A crane in your base (a build-menu piece, in the WiseCore tab) keeps your
 parked vehicles in shape: after each trip it repairs them with Welding Wire from the base's storage, restocks their

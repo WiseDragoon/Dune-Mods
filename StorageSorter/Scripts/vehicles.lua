@@ -61,6 +61,10 @@ function V.unloaded(state, key, x, y, z)
     s.armed, s.still, s.at = false, 0, { x = x, y = y, z = z }
 end
 
+-- Whether a vehicle class has a fuel tank to refuel: the Cargo Container (the box a Carrier Ornithopter carries) has none, and
+-- the service waited for fuel cells for it (live 2026-12-08).
+function V.hasTank(className) return not className:find('ContainerVehicle', 1, true) end
+
 -- The name shown for a vehicle class (other factions' variants share the stem), or the class name without its
 -- prefix and suffix.
 local NAMES = {
