@@ -538,7 +538,9 @@ local function serveVehicle(pc, pawn, ctx, v, list, byId, now)
     if w and not w.fuelDone then
         local seen, after = fuelSeen[v.key], fuelAfter[v.key]
         fuelAfter[v.key] = nil
-        if seen and seen >= 0.999 then
+        if not vehicles.hasTank(v.class) then
+            w.fuelDone = true
+        elseif seen and seen >= 0.999 then
             w.fuelDone = true
         elseif after then
             if after.result == 'full' then
