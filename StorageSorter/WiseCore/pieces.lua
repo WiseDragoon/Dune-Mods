@@ -68,4 +68,28 @@ return {
             corners = { { -65, -32 }, { -65, 46 }, { 65, -32 }, { 65, 46 } },
         },
     },
+    {
+        -- 1.5.0: the Vehicle Service Crane. A base with one keeps its parked vehicles repaired, fuelled and stocked with rockets
+        -- (Scripts/service.lua). The crane's base is the model (75% of its size); Scripts/game.lua adds its arm, claws and three
+        -- props at run time (components are not saved: a scan adds them again after every load), as the Elevator's buttons.
+        row = 'WC_VehicleCrane',
+        base = 'SpiceSilo_Placeable',
+        name = 'Vehicle Service Crane',
+        section = 'Storage',                 -- no section was chosen: with the sorter and the bin
+        unlock = 'BasicContainer_Patent',
+        cost = { IronBar = 50, T2MachineComponent = 20, OldImperialComponent2 = 5, OldImperialComponent1 = 10, WeldingMaterial = 1000 },
+        icon = 'Icons/VehicleCrane.png',
+        -- the MotorCrane's base, at 0.75 of its size, its foot on the pivot (0 to 1 cm over the floor)
+        model = { part = 'SM_Base', location = { 0, 0, 1 }, scale = { 0.75, 0.75, 0.75 },
+            mesh = '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/SM_Env_Prop_Neut_MotorCrane_Base_01.SM_Env_Prop_Neut_MotorCrane_Base_01' },
+        hide = { 'SkeletalMeshComponent' },  -- the container's animated lid
+        -- no storage, and out of the base's shared storage
+        values = { m_InventoryMaxItemCount = 0, m_InventoryMaxItemVolume = 0, m_bCanConnectToInventoryCircuit = false },
+        -- the base: 668 x 668 x 267 cm at 0.75 = 501 x 501 x 200; the box from 5 to 205 cm. The arm and the props hang off it
+        -- and are not checked: they never collide.
+        placement = {
+            box = { offset = { 0, 0, 105 }, extent = { 250, 250, 100 } },
+            corners = { { -245, -245 }, { -245, 245 }, { 245, -245 }, { 245, 245 } },
+        },
+    },
 }

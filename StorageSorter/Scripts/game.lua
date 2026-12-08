@@ -350,6 +350,7 @@ function G.forgetStacks() stacks = {} end
 -- (the game's defaults right after loading, WPS Stacks' later). Item names stay: they come from the item tables.
 function G.forgetWorld()
     itemCache, invCache, stagingPaths, stacks = {}, {}, {}, {}
+    G.forgetFuel()
 end
 
 -- ---- the base ----------------------------------------------------------------------------------------------------
@@ -466,10 +467,11 @@ function G.isSorter(a)
         and rowOf(a) == G.SORTER_ROW
 end
 
-function G.sorters()
+-- The placed pieces of a row of ours: { { actor, totem, entity } } (see G.sorters).
+local function placedPieces(row)
     local list = {}
     for _, a in ipairs(FindAllOf(G.SORTER_CLASS) or {}) do
-        if valid(a) and rowOf(a) == G.SORTER_ROW and not call(function() return a.m_bIsHologram end)
+        if valid(a) and rowOf(a) == row and not call(function() return a.m_bIsHologram end)
             and not call(function() return a.bHidden end) then
             local totem = call(function() return a.m_TotemOwnerEntityId.m_Id end)
             local entity = call(function() return a.EntityId.m_Id end)
@@ -482,6 +484,102 @@ function G.sorters()
         end
     end
     return list
+end
+
+function G.sorters() return placedPieces(G.SORTER_ROW) end
+
+-- Whether an actor is a placed-or-previewed Vehicle Service Crane (its class and row).
+function G.isCrane(a)
+    return valid(a) and call(function() return a:GetClass():GetFName():ToString() end) == G.SORTER_CLASS
+        and rowOf(a) == G.CRANE_ROW
+end
+
+-- ---- the Vehicle Service Crane (WiseCore/pieces.lua: WC_VehicleCrane) ------------------------------------------------
+-- The piece's own model is the MotorCrane's base, at 0.75 of its size. Its arm, its claws and three props are added to
+-- that model at run time, as components attached to it (relative, so they follow it and share its scale), and added
+-- again by the scan after every load: components are not saved (as the Elevator's buttons). The layout was found by
+-- eye with the user, 2026-12-08: offsets in the mesh frame (unscaled), the crane's +X toward the player; the props'
+-- (x, y) are where the middle of the mesh's bounds goes, in real cm in the crane's frame, turn in degrees from its +X.
+G.CRANE_ROW = 'WC_VehicleCrane'
+local CRANE_SCALE = 0.75
+local MOTOR = '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/'
+local CRANE_PARTS = {
+    { mesh = MOTOR .. 'SM_Env_Prop_Neut_MotorCrane_Actuator_01.SM_Env_Prop_Neut_MotorCrane_Actuator_01', at = { -8.27, -4.34, 226.67 } },
+    { mesh = MOTOR .. 'SM_Env_Prop_Neut_MotorCrane_Claws_01.SM_Env_Prop_Neut_MotorCrane_Claws_01', at = { -508.27, 18.66, 336.67 } },
+}
+local CRANE_PROPS = {
+    { mesh = '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c', x = 260, y = 200, turn = -135 },
+    { mesh = '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d', x = -214.91, y = 186.88, turn = 40 },
+    { mesh = '/Game/DLC/MTX/Environment/Props/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox.SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox', x = -183.12, y = -188.59, turn = 0 },
+}
+local CRANE_MARK = 'SM_Env_Prop_Neut_MotorCrane_Actuator_01' -- the arm: where it is, the crane is whole
+local CRANE_FOOT = 1 -- the model's own height over the piece's pivot (WiseCore/pieces.lua: model.location z)
+local IDENTITY = { Translation = { X = 0, Y = 0, Z = 0 }, Rotation = { X = 0, Y = 0, Z = 0, W = 1 }, Scale3D = { X = 1, Y = 1, Z = 1 } }
+
+function G.cranes() return placedPieces(G.CRANE_ROW) end
+
+-- One component added to the crane's model: a mesh at `at` (the model's frame), turned `yaw`, at `scale` of the model's, solid
+-- with the model's own collision profile (every part has collision shapes of its own: boxes and convex hulls, read live
+-- 2026-12-08; the user wanted every part solid, not only the base).
+local function craneComponent(actor, model, mesh, at, yaw, scale)
+    local cls = StaticFindObject('/Script/Engine.StaticMeshComponent')
+    local c = valid(cls) and call(function() return actor:AddComponentByClass(cls, true, IDENTITY, false) end) or nil
+    if not valid(c) then return nil end
+    call(function() c:K2_AttachToComponent(model, NAME_None, 0, 0, 0, false) end) -- keep relative: `at` is in the model's frame
+    call(function() c:K2_SetRelativeLocationAndRotation({ X = at[1], Y = at[2], Z = at[3] }, { Pitch = 0, Yaw = yaw, Roll = 0 }, false, {}, false) end)
+    call(function() c:SetRelativeScale3D({ X = scale, Y = scale, Z = scale }) end)
+    call(function() c:SetStaticMesh(mesh) end)
+    local profile = call(function() return model:GetCollisionProfileName() end)
+    call(function() c:SetCollisionProfileName(profile or FName('PlaceableStructure'), true) end)
+    call(function() c:SetCollisionEnabled(3) end) -- QueryAndPhysics
+    return c
+end
+
+-- Adds the arm, the claws and the props to a placed crane, unless the arm is there. True when it added them.
+function G.fitCrane(actor)
+    local model = call(function() return actor.SM_Base end)
+    if not valid(model) then return false end
+    for _, c in ipairs(call(function() return actor:K2_GetComponentsByClass(StaticFindObject('/Script/Engine.StaticMeshComponent')) end) or {}) do
+        local comp = call(function() return c:get() end)
+        local m = valid(comp) and call(function() return comp.StaticMesh end)
+        if valid(m) and call(function() return m:GetFName():ToString() end) == CRANE_MARK then return false end
+    end
+    local meshes = {}
+    for _, part in ipairs(CRANE_PARTS) do
+        meshes[#meshes + 1] = asset(part.mesh)
+        if not meshes[#meshes] then return false end
+    end
+    local props = {}
+    for _, prop in ipairs(CRANE_PROPS) do
+        local mesh = asset(prop.mesh)
+        local b = valid(mesh) and call(function() return mesh:GetBoundingBox() end)
+        if not b then return false end
+        props[#props + 1] = { mesh = mesh, b = b, prop = prop }
+    end
+    -- the props first, the arm (the mark) last: what was added is taken away again when one part fails, so the next scan
+    -- does not add the props twice
+    local added = {}
+    local function add(mesh, at, yaw, scale)
+        local c = craneComponent(actor, model, mesh, at, yaw, scale)
+        if c then added[#added + 1] = c end
+        return c
+    end
+    local function undo()
+        for _, c in ipairs(added) do call(function() c:K2_DestroyComponent(c) end) end
+        return false
+    end
+    for _, p in ipairs(props) do
+        local cx, cy = (p.b.Min.X + p.b.Max.X) / 2, (p.b.Min.Y + p.b.Max.Y) / 2
+        local r = math.rad(p.prop.turn)
+        local px = p.prop.x - (math.cos(r) * cx - math.sin(r) * cy) -- the mesh's pivot, real cm, so its bounds' middle is at (x, y)
+        local py = p.prop.y - (math.sin(r) * cx + math.cos(r) * cy)
+        local z = -p.b.Min.Z - CRANE_FOOT                           -- its foot on the piece's floor
+        if not add(p.mesh, { px / CRANE_SCALE, py / CRANE_SCALE, z / CRANE_SCALE }, p.prop.turn, 1 / CRANE_SCALE) then return undo() end
+    end
+    for i = #CRANE_PARTS, 1, -1 do
+        if not add(meshes[i], CRANE_PARTS[i].at, 0, 1) then return undo() end
+    end
+    return true
 end
 
 -- ---- the specialized storages' rules ------------------------------------------------------------------------------
@@ -660,13 +758,13 @@ end
 
 -- Moves stack id into inv (the game's own move, any inventory; -1: the game picks a free slot). Into a placed storage,
 -- with the room the game's windows give it: its limit raised to that for the move, and put back right after.
-local function move(ctx, id, inv)
+local function move(ctx, id, inv, slot)
     local target = entityOf(inv)
     if not target then return false end
     local nominal, real = volumes(inv)
     local raise = real and real > nominal
     if raise then call(function() inv.m_MaxItemVolume = real end) end
-    call(function() ctx.mover:InventoryMoveItem(id, target, -1) end)
+    call(function() ctx.mover:InventoryMoveItem(id, target, slot or -1) end)
     if raise then call(function() inv.m_MaxItemVolume = nominal end) end
     return slotOf(inv, id) ~= nil
 end
@@ -1074,8 +1172,8 @@ function G.contains(inv, id)
     return false
 end
 
--- Moves a whole stack into inv with the game's server-side move (it picks a free slot). True if it is there.
-function G.move(ctx, id, inv) return move(ctx, id, inv) end
+-- Moves a whole stack into inv with the game's server-side move (it picks a free slot, or the one given). True if it is there.
+function G.move(ctx, id, inv, slot) return move(ctx, id, inv, slot) end
 
 -- Asks a Recycler to recycle `count` of item id, which must be in the player's backpack: the request the Recycler
 -- window sends ("Recycle Stack"), PlaceableActionRecycleItem (m_Placeable, m_ItemDatabaseId, m_Quantity), sent like
@@ -1308,6 +1406,308 @@ function G.vehicleCargo(path, label)
     if not (inv and valid(inv)) then return nil end
     return { id = pathOf(inv), inv = inv, kind = 'output', row = 'vehicle', label = label, name = '',
         slots = call(function() return inv.m_InitialMaxItemCount end) or 0, volume = 0 }
+end
+
+-- ---- the vehicle service (Scripts/service.lua has the rules; Scripts/main.lua runs it) ---------------------------------
+-- A parked vehicle's modules: { { uid, max (raw durability), rel (0..1), type } }, or nil when it is gone or unreadable.
+-- Read live 2026-12-08: the vehicle's m_VehicleModules.m_Items, one record per module (UniqueID, MaxDurability,
+-- RelativeDurability); a wrecked module reads 0.
+function G.vehicleModules(path)
+    local v = find(path)
+    if not v then return nil end
+    local items = call(function() return v.m_VehicleModules.m_Items end)
+    local n = items and call(function() return items:GetArrayNum() end)
+    if not n then return nil end
+    local list = {}
+    for i = 1, n do
+        local m = call(function() return items[i] end)
+        local uid = m and call(function() return m.UniqueID end)
+        local max = m and call(function() return m.MaxDurability end)
+        local rel = m and call(function() return m.RelativeDurability end)
+        if type(uid) == 'number' and type(max) == 'number' and type(rel) == 'number' then
+            list[#list + 1] = { uid = uid, max = max, rel = rel, type = call(function() return m.ModuleType end) }
+        end
+    end
+    return list
+end
+
+-- The rocket magazine of a parked vehicle as a record { inv, label, slots }, or nil (no rocket launcher: the ammo
+-- inventory goes with it). A component named AmmoInventory_<n> (the number differs per vehicle: 300, 427, 428) of the
+-- class VehicleModuleInventory, whose m_Inventory is the magazine (one slot, no volume limit; live 2026-12-08).
+function G.vehicleAmmo(path, label)
+    local v = find(path)
+    if not v then return nil end
+    for _, e in ipairs(call(function() return v:K2_GetComponentsByClass(StaticFindObject('/Script/Engine.ActorComponent')) end) or {}) do
+        local c = call(function() return e:get() end)
+        if valid(c) and (call(function() return c:GetFName():ToString() end) or ''):find('^AmmoInventory_') then
+            local inv = call(function() return c.m_Inventory end)
+            if valid(inv) then return { inv = inv, label = label, slots = call(function() return inv.m_InitialMaxItemCount end) or 1 } end
+        end
+    end
+    return nil
+end
+
+-- Sets modules' durability on a PARKED vehicle with the game's own setter (DuneCheatManager:SetVehicleModuleRelativeDurability:
+-- the one that is saved: a raw write to the module record is lost at the next save, live 2026-12-08). It acts on the
+-- controller's pawn, which is the vehicle while its player sits in it, so the pawn is the vehicle for these calls and
+-- is put back at once, in this very call (the game thread: no tick between). `sets`: { { uid, rel } }. The player must be
+-- on foot (their pawn is the character), and nobody in the vehicle. The setter applies on the next tick: read it back
+-- then. A module that was wrecked (0) is announced as repaired, for the vehicle's looks and HUD. True, or false and why.
+local cheatManager
+local function restorePawn(pc, pawn)
+    for _ = 1, 2 do
+        call(function() pc.Pawn = pawn end)
+        local back = call(function() return pc:K2_GetPawn() end)
+        if valid(back) and back:GetAddress() == pawn:GetAddress() then return true end
+    end
+    call(function() pc:Possess(pawn) end)
+    local back = call(function() return pc:K2_GetPawn() end)
+    return valid(back) and back:GetAddress() == pawn:GetAddress()
+end
+
+-- Whether durability can be set on the parked vehicle now: the vehicle (and the cheat manager, made once), or nil and why.
+function G.redirectReady(pc, pawn, path)
+    local v = find(path)
+    if not v then return nil, 'the vehicle is gone' end
+    local now = call(function() return pc:K2_GetPawn() end)
+    if not (valid(now) and valid(pawn) and now:GetAddress() == pawn:GetAddress()
+        and (call(function() return pawn:GetClass():GetFName():ToString() end) or ''):find('PlayerCharacter', 1, true)) then
+        return nil, 'the player is not on foot'
+    end
+    local seated = call(function() return v:GetSeatedCharacters() end)
+    if seated and #seated > 0 then return nil, 'someone sits in it' end
+    if not valid(cheatManager) then
+        local cls = find(SCRIPT .. 'DuneCheatManager')
+        cheatManager = valid(cls) and call(function() return StaticConstructObject(cls, pc) end) or nil
+        if not valid(cheatManager) then return nil, 'no cheat manager' end
+    end
+    return v
+end
+
+function G.setDurabilities(pc, pawn, path, sets, wrecked)
+    local v, why = G.redirectReady(pc, pawn, path)
+    if not v then return false, why end
+    local swapped = call(function() pc.Pawn = v return true end)
+    local failed
+    if swapped then
+        for _, set in ipairs(sets) do
+            if not call(function() cheatManager:SetVehicleModuleRelativeDurability(set.uid, set.rel) return true end) then failed = set.uid end
+        end
+    end
+    if not restorePawn(pc, pawn) then error('the player\'s pawn could not be put back after a repair', 0) end
+    if not swapped then return false, 'the pawn could not be set' end
+    for _, set in ipairs(sets) do
+        if wrecked and wrecked[set.uid] then call(function() v:MulticastOnVehicleModuleRepaired(set.uid, set.rel) end) end
+    end
+    if failed then return false, 'the game refused module ' .. tostring(failed) end
+    return true
+end
+
+-- Deletes `qty` of stack `it` ({ id, slot, count }) straight out of storage inventory `inv`, as the game's own delete
+-- (InventoryActionDeleteItem, reason Repair). The server allows it on an inventory the player owns or has open, so the
+-- owner actor's Role byte is 1 (simulated proxy: the access check's shortcut) for the one call and put back at once.
+-- Verified live 2026-12-08 on a Medium Storage Container (1 Fuel Cell). True if the content changed.
+local deleteOffsets, roleAt
+function G.deleteItem(ctx, pawn, inv, it, qty)
+    local cls = find(SCRIPT .. 'InventoryActionDeleteItem')
+    local data = G.item(pawn, it.id)
+    local sum = checksumOf(inv)
+    if not (cls and data and sum and qty > 0 and qty <= it.count) then return false end
+    if not deleteOffsets then
+        deleteOffsets = {}
+        cls:ForEachProperty(function(p) deleteOffsets[p:GetFName():ToString()] = p:GetOffset_Internal() end)
+    end
+    if not roleAt then
+        local actorClass = find('/Script/Engine.Actor')
+        if valid(actorClass) then actorClass:ForEachProperty(function(p) if p:GetFName():ToString() == 'Role' then roleAt = p:GetOffset_Internal() end end) end
+    end
+    local owner = call(function() return inv.m_OwningComponent:GetOwner() end)
+    if not (roleAt and valid(owner) and deleteOffsets.m_ItemDatabaseId) then return false end
+    local act = StaticConstructObject(cls, ctx.handler)
+    if not valid(act) then return false end
+    act.m_Instigator = ctx.pc
+    act.m_Inventory = inv
+    act.m_ItemIndex = it.slot
+    act.m_Quantity = qty
+    act.m_ItemAddReason = 15 -- Repair
+    act.m_InventoryChecksum = sum
+    if not N.write(act:GetAddress() + deleteOffsets.m_ItemDatabaseId, data.db) then return false end
+    local at = owner:GetAddress() + roleAt
+    local original = N.read(at, 1)
+    if not original then return false end
+    N.write(at, string.char(1))
+    local sent = pcall(function() ctx.handler:ServerPerformAction({ m_ActionMessage = act }) end)
+    N.write(at, original)
+    return sent and checksumOf(inv) ~= sum
+end
+
+-- ---- fuel: the refuel of the vehicle service (Scripts/refuel.lua is the machine, these are its hands) -------------------
+-- The game's refuel (DunePlayerController:ServerRefuelVehicle) takes the cell with the least fuel from the player's backpack and
+-- empties it into the vehicle; live 2026-12-08 (bike, thopter, treadwheel; see the memory notes). Everything here finds its
+-- objects again by path on every call: a session lasts many ticks and the garbage collector frees what nothing keeps.
+local fuelRead      -- the per-item fuel component's accessor: { lib, fn, ret, at }
+local fuelLast = {} -- cell id -> the last amount read (a read that fails while the cell is still there answers with this)
+local refuelSaid    -- what the game said about the last refuel: { relative = 0..1 }
+
+function G.forgetFuel() fuelLast, refuelSaid = {}, nil end
+
+-- A fuel cell's amount and capacity now, or nil (unreadable; and gone: the game deletes a cell it emptied).
+local function cellRead(pawn, id)
+    if not fuelRead then
+        local lib = find(SCRIPT .. 'Default__FuelContainerComponent_BlueprintAcessLibrary')
+        local fn = find(SCRIPT .. 'FuelContainerComponent_BlueprintAcessLibrary:FglGetFuelContainerComponent')
+        if not (lib and fn) then return nil end
+        local params = N.params(fn)
+        fuelRead = { lib = lib, fn = fn, ret = params.ReturnValue.offset, at = params.OutFuelContainerComponent.offset + 48 }
+    end
+    local raw = N.call(fuelRead.lib, fuelRead.fn, { WorldContextObject = N.ptr(pawn), InEntityId = N.pack(id) })
+    if not raw or N.u8(raw, fuelRead.ret) ~= 0 then return nil end
+    local amount, capacity = N.f32(raw, fuelRead.at), N.f32(raw, fuelRead.at + 4)
+    if amount ~= amount or amount < 0 then return nil end
+    return amount, capacity
+end
+function G.cellAmount(pawn, id) return (cellRead(pawn, id)) end
+
+-- The vehicle fuel cells of an inventory ({ id, template, amount, slot }), by slot: nil if the inventory or one of its cells
+-- cannot be read (a cell left out would be a cell not looked after).
+local function fuelCellsIn(pawn, inv, templates)
+    local items = G.items(pawn, inv)
+    if not items then return nil end
+    local out = {}
+    for _, it in ipairs(items) do
+        if templates[it.template] then
+            local a = cellRead(pawn, it.id)
+            if not a then return nil end
+            out[#out + 1] = { id = it.id, template = it.template, amount = a, slot = it.slot }
+        end
+    end
+    return out
+end
+
+-- The fuel cells in a base's storages ('storage' records only: not outputs, machines or bins): { id, template, amount, store
+-- (the storage's path) }. A cell that cannot be read is left out: it is not used.
+function G.baseFuelCells(pawn, records, templates)
+    local out = {}
+    for _, r in ipairs(records) do
+        if r.kind == 'storage' and valid(r.inv) then
+            for _, it in ipairs(G.items(pawn, r.inv) or {}) do
+                if templates[it.template] then
+                    local a = cellRead(pawn, it.id)
+                    if a and a > 0 then out[#out + 1] = { id = it.id, template = it.template, amount = a, store = r.id } end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Whether the player is on foot: their controller's character is the pawn it controls. (Seated, the controller's Character is a
+-- null object: methods are never called on it before it is checked.)
+function G.onFoot(pc, pawn)
+    local char = call(function() return pc.Character end)
+    return valid(char) and valid(pawn) and char:GetAddress() == pawn:GetAddress()
+end
+
+-- While the player sits in a vehicle: the vehicle's path and its fuel as a fraction (0..1), read from the status widget the game
+-- shows (the same number for a bike and a thopter, live 2026-12-08); nil on foot or when it is not readable.
+function G.seatedFuel()
+    local pc, pawn = G.player()
+    if not pc or G.onFoot(pc, pawn) then return nil end
+    local fraction
+    for _, w in ipairs(FindAllOf('PlayerStatusWidget') or {}) do
+        if valid(w) and not w:GetFName():ToString():find('^Default__') and call(function() return w:IsVisible() end) == true then
+            local f = call(function() return w.m_CachedCurrentFuelPercentage end)
+            if type(f) == 'number' then fraction = f end
+        end
+    end
+    if not fraction then return nil end
+    return pathOf(pawn), fraction
+end
+
+-- What the game says when a refuel call ends: the vehicle's relative fuel after the cell was used up (1.0 = full). Hooked once.
+function G.hookRefuel()
+    local ok, err = pcall(RegisterHook, SCRIPT .. 'DunePlayerCharacter:ClientOnPartialVehicleRefuelFinished', function(self, rel)
+        local v
+        pcall(function() v = rel:get() end)
+        if type(v) == 'number' then refuelSaid = { relative = v } end
+    end)
+    return ok, err
+end
+
+-- The ops of a refuel session (Scripts/refuel.lua), for one tick. env: { pc, pawn, ctx (fresh), vehicle (the actor's path),
+-- templates (the cell templates, as a set), journal (function(list) -> done), base (the base's storage records, only for the
+-- tick that begins a session or recovers), cells (the base's cells, from G.baseFuelCells), fallbacks (function() -> the paths of
+-- the storages a cell may go back to when its own is full) }. nil and why if the player's backpack cannot be found.
+function G.fuelOps(env)
+    local pawn, ctx = env.pawn, env.ctx
+    local bag = G.backpack(pawn)
+    if not bag then return nil, 'your backpack was not found' end
+    local ops, parkInv = {}, nil
+    local function slotFree(slot)
+        local ids, n = slotIds(bag)
+        if not ids or not slot then return false end
+        if slot < n then return ids[slot] == 0 end
+        return slot < (call(function() return bag.m_InitialMaxItemCount end) or 0)
+    end
+    function ops.own() return fuelCellsIn(pawn, bag, env.templates) end
+    ops.bagCells = ops.own
+    function ops.parkRoom()
+        local best, room = nil, 0
+        for _, r in ipairs(env.base or {}) do
+            if r.kind == 'storage' and not r.specialized and valid(r.inv) then
+                local free = freeSlots(r.inv)
+                if free > room then best, room = r, free end
+            end
+        end
+        parkInv = best and best.inv
+        return room
+    end
+    function ops.park(c) return parkInv ~= nil and valid(parkInv) and move(ctx, c.id, parkInv) end
+    function ops.unpark(c)
+        if G.contains(bag, c.id) then return true end
+        if slotFree(c.slot) and move(ctx, c.id, bag, c.slot) then return true end
+        return move(ctx, c.id, bag)
+    end
+    function ops.stored() return G.baseFuelCells(pawn, env.base or {}, env.templates) end
+    function ops.cells() return env.cells or {} end
+    function ops.stage(c)
+        local from = find(c.store)
+        if not (from and G.contains(from, c.id) == true) then return false end
+        if not move(ctx, c.id, bag) then return false end
+        fuelLast[c.id] = c.amount
+        return true
+    end
+    function ops.unstage(c)
+        local paths = { c.store }
+        if G.contains(bag, c.id) == false then return true end
+        for round = 1, 2 do
+            for _, path in ipairs(paths) do
+                local to = find(path)
+                if to and move(ctx, c.id, to) then return true end
+            end
+            if round == 1 then paths = env.fallbacks and env.fallbacks() or {} end
+        end
+        return false
+    end
+    function ops.amount(id)
+        local a = cellRead(pawn, id)
+        if a then fuelLast[id] = a return a end
+        if G.contains(bag, id) == false then fuelLast[id] = nil return nil end
+        return fuelLast[id]
+    end
+    function ops.send()
+        local v = find(env.vehicle)
+        if not v then return false, 'the vehicle is gone' end
+        local seated = call(function() return v:GetSeatedCharacters() end)
+        if seated ~= nil and #seated > 0 then return false, 'someone sits in it' end
+        local done, why = G.withPlayerNear(ctx, v, function() env.pc:ServerRefuelVehicle(v) return true end)
+        if not done then return false, why end
+        return true
+    end
+    function ops.signal() local said = refuelSaid refuelSaid = nil return said end
+    ops.journal = env.journal
+    ops.now = os.time
+    return ops
 end
 
 -- ---- building with every base's storage (Scripts/supply.lua has the rules) -----------------------------------------

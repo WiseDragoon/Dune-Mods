@@ -2,7 +2,7 @@
 """Draws the build-menu icons of the NBS items in this repository (NBS item.ini: icon_file = Icons/<name>.png).
 
     python3 tools/icons.py            all of them
-    python3 tools/icons.py TrashBin   one (Storage Sorter, Trash Bin, Blood Tank, ATM)
+    python3 tools/icons.py TrashBin   one (Storage Sorter, Vehicle Crane, Trash Bin, Blood Tank, ATM)
 
 The style of the set (the Elevator's and the Model Viewer's icons, drawn earlier): flat shapes with thick dark
 outlines in three sand tones, 512 x 512 with a transparent background; an item's thing, and a round badge saying what
@@ -196,6 +196,35 @@ def storage_terminal():
     c.save(ROOT / 'StorageSorter' / 'Icons' / 'StorageTerminal.png')
 
 
+def vehicle_crane():
+    """A crane (a tower, a long boom with its counterweight, a cable and claws), and a badge with a wrench: the service."""
+    c = Canvas()
+    # the slab it stands on: its top face lighter than its edge
+    c.rect(40, 392, 292, 444, MID, radius=8)
+    c.rect(40, 392, 292, 412, LIGHT, radius=8)
+    # the tower, and the strut from it to the boom
+    c.line([(170, 322), (258, 152)], width=12)
+    c.rect(110, 110, 170, 392, LIGHT)
+    c.line([(140, 150), (140, 392)], width=6)
+    # the boom, with its counterweight at the short end
+    c.rect(56, 96, 446, 150, MID, radius=6)
+    c.rect(56, 96, 446, 114, LIGHT, radius=6)
+    c.rect(34, 90, 100, 176, SHADE, radius=8)
+    # the cable and the claws
+    c.line([(404, 150), (404, 180)], width=8)
+    c.rect(382, 174, 426, 202, MID, radius=6)
+    c.poly([(384, 202), (400, 202), (378, 238), (358, 226)], LIGHT)
+    c.poly([(408, 202), (424, 202), (450, 226), (430, 238)], LIGHT)
+    # the badge: a wrench (a handle, and an open end at its top right)
+    cx, cy = 372, 372
+    c.badge(cx, cy)
+    c.line([(cx - 36, cy + 38), (cx + 14, cy - 12)], width=18)
+    c.ellipse(cx - 2, cy - 46, cx + 46, cy + 2, DARK, outline=None)
+    c.ellipse(cx + 13, cy - 31, cx + 31, cy - 13, LIGHT, outline=None)
+    c.poly([(cx + 22, cy - 22), (cx + 46, cy - 52), (cx + 58, cy - 34)], LIGHT, outline=None)
+    c.save(ROOT / 'StorageSorter' / 'Icons' / 'VehicleCrane.png')
+
+
 def elevator_platform(a, b):
     """An Elevator Platform of a x b tiles (Elevator 0.12), as the hand-drawn 1x1 and 2x2 ones: a slab seen from a
     corner with its tiles, a console standing at its right corner, and the up/down arrow above. Any size fills the same
@@ -230,7 +259,7 @@ def elevator_platform(a, b):
     c.save(ROOT / 'Elevator' / 'Icons' / f'ElevatorPlatform{a}x{b}.png')
 
 
-ICONS = {'StorageSorter': storage_sorter, 'TrashBin': trash_bin, 'StorageTerminal': storage_terminal, 'BloodTank': blood_tank, 'ATM': atm,
+ICONS = {'StorageSorter': storage_sorter, 'VehicleCrane': vehicle_crane, 'TrashBin': trash_bin, 'StorageTerminal': storage_terminal, 'BloodTank': blood_tank, 'ATM': atm,
          'ElevatorPlatform3x3': lambda: elevator_platform(3, 3), 'ElevatorPlatform3x4': lambda: elevator_platform(3, 4),
          'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9)}
 

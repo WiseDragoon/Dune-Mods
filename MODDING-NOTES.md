@@ -1806,6 +1806,43 @@ recipe, which put the box in the row above the list).
   `IsVisible()` turns false** (seen on the first box after it was moved): `valid()` alone does not say a widget is
   still in a window.
 
+### The vehicle service: repair, rockets, refuel (live 2026-12-08, for StorageSorter 1.5.0)
+
+The Vehicle Service Crane (WiseCore row `WC_VehicleCrane`, a Spice Silo placeable) gates it; the service runs in the sorter's
+rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when one is due). Everything below was seen live.
+
+- **The crane's look:** one model part (the MotorCrane base) from the piece table; the arm, claws and three props are added at
+  run time (`AddComponentByClass` + `K2_AttachToComponent`, like the Elevator) and are not saved, so a scan adds them again.
+  All six meshes carry their own collision: every part gets the model's collision profile and `SetCollisionEnabled(3)`. The
+  game adds `_MD` companion components beside each part; they stay non-colliding. Emptying `m_InteractionsComponent.m_InteractionList`
+  removes Use, Manage and Quick Deposit, but the game then also hides the piece's title: it needs one line, so the crane keeps one
+  borrowed prompt line (EnterTurretSeatInteraction, no effect) whose text is its status.
+- **Repair:** writing the module record's float raw does NOT persist across a relog. What does: while the player is on foot,
+  `pc.Pawn = parkedVehicle`, `DuneCheatManager:SetVehicleModuleRelativeDurability(uid, rel)` (a cheat manager built once with
+  `StaticConstructObject(cls, pc)`), `pc.Pawn = character` again, all in ONE Lua call (game thread: no tick between). The setter applies
+  on the next tick; several modules in one swap work; a module at 0 also needs `vehicle:MulticastOnVehicleModuleRepaired(uid, rel)`.
+  A Welding Wire is 25 raw points. The wires are deleted from the storage with the game's own `InventoryActionDeleteItem`
+  (`m_Inventory`, `m_ItemIndex`, `m_Quantity`, `m_ItemAddReason` 15, `m_InventoryChecksum`, `m_ItemDatabaseId`) through
+  `PlayerActionSystemHandler:ServerPerformAction` with the owner actor's `Role` byte (offset read by reflection) set to 1 around the call.
+- **Rockets:** a vehicle with a launcher has a component `AmmoInventory_<n>` (class `VehicleModuleInventory`, `.m_Inventory`); one
+  without has none. Stacks move with the ordinary move.
+- **Refuel:** `DunePlayerController:ServerRefuelVehicle(vehicle)`, called with the player next to the vehicle (`withPlayerNear`; it
+  works for a vehicle 393 m away), takes ONE Vehicle Fuel Cell per call (`FuelCanister` 200, `FuelCanister_Medium` 400,
+  `FuelCanister_Large` 800), the one with the least fuel, ONLY from `BackpackInventory_Inner` (not the bank, not the trading
+  inventory, not a sub-inventory), drains it at the vehicle's `m_RefuelRate` and deletes it when empty. It says
+  `DunePlayerCharacter:ClientOnPartialVehicleRefuelFinished(NewRelativeFuel)` (< 1.0: call again) and `DuneVehicle:ClientSfxRefuel`; a full
+  tank says nothing. A cell's amount: `FglGetFuelContainerComponent` (out wrapper: current at +48, capacity at +52). The vehicle's own fuel
+  cannot be read from the actor, but while the player SITS in it the visible `PlayerStatusWidget.m_CachedCurrentFuelPercentage` is its
+  fraction (bike and thopter alike; the HUD's absolute numbers are scaled by about 79). Engine start costs a hair of fuel.
+  The player's own cells are therefore parked in a storage of the base (a player's `BackpackInventory_Inner.SubInventory_<n>` is not
+  always there), the base's cells staged one at a time, and all put back with `InventoryMoveItem(id, inventoryEntity, slot)` (an exact
+  slot; the entity id at the reflected `EntityId` offset, never a fixed one: a wrong one put a cell in the user's bank without a
+  word). Item ids are handed out again at every load, so the journal (`fuelcells.txt`) holds template, amount and slot, and a
+  recovery matches by template and the CLOSEST amount.
+- **Pitfalls met:** a method call on a null object crashes UE4SS and `pcall` does not catch it (`pc.Character` is null while the player sits;
+  check `IsValid()` first); a DevBridge call keeps no state (globals are gone in the next call), so a multi-tick test is one call with its
+  own `LoopInGameThreadWithDelay` and a log file; the rounds must not sort what a session holds (the parked and queued cells).
+
 ### Licenses: what we may touch
 
 - **This repository (ours):** public at https://github.com/WiseDragoon/Dune-Mods since 2026-12-04, under MIT
