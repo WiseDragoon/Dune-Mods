@@ -1,4 +1,8 @@
-# Storage Sorter (1.4.1)
+# Storage Sorter (1.5.0)
+
+**New in 1.5.0: the Vehicle Service Crane.** A crane in your base (a build-menu piece, in the WiseCore tab) keeps your
+parked vehicles in shape: after each trip it repairs them with Welding Wire from the base's storage, restocks their
+rocket launchers and refuels them with the base's Vehicle Fuel Cells ("Vehicle Service Crane", below).
 
 **New in 1.4.1: the Ice Refinery** is emptied like the other refineries (a refinery output goes to the generators and
 coolers first, then to the storages).
@@ -203,6 +207,29 @@ trip, until you drive it (or it is carried) again.
 - Stacks that fit nowhere stay in the vehicle (logged), and nothing more is taken from it until its next trip.
 - Switch it off with the "Unload parked vehicles" setting.
 
+## Vehicle Service Crane
+
+Build a **Vehicle Service Crane** (WiseCore tab, Storage: 50 Iron Ingots, 20 Complex Machinery, 5 Particle
+Capacitors, 10 Advanced Servoks and 1000 Welding Wire) in a base that has a Storage Sorter, and every vehicle parked in
+that base is served once after each trip, wherever the crane stands in it:
+
+- **Repair.** Welding Wire from the base's storages repairs the vehicle: one wire at a time on the most damaged part
+  (a wrecked part counts as the most damaged), until the wires or the damage run out, so that when the wires run out
+  every part at least works. A wire restores 25 points of durability (the torch's own). Nothing has to be in your
+  inventory, and no torch: the mod takes the wires out of the storage and sets the durability. It does not wear the
+  vehicle's maximum durability down, as the welding torch does. It needs you on foot and nobody in the vehicle.
+- **Rockets.** A vehicle with a rocket launcher gets its rocket magazine topped up to "Rockets per vehicle" (250) from
+  the rockets in the base's storages.
+- **Fuel.** The game's own refuel, with the Vehicle Fuel Cells of the base's storages: the cell with the least fuel
+  first, one after the other, until the game says the tank is full or the cells run out. Your own fuel cells (your
+  emergency fuel) are never used: while it works they are kept in a storage of the base, and they are back in the
+  same backpack slots when it is done (a short list of them is written to `fuelcells.txt` first, so that a crash
+  cannot lose them: the mod puts them back at the next start). If no storage of the base has room to keep them, it
+  waits. It needs you on foot, takes a few seconds a cell, and never touches your bank. A vehicle you left with a
+  full tank is not refuelled. The mod never assumes a fuel capacity (augments change it): the game says when it is full.
+- Whatever the base cannot give (no wires, no rockets, no fuel cells) is tried again every round, so it happens once
+  the stock arrives.
+
 ## Trash Bin
 
 The mod's second buildable (WiseCore build tab, Storage section): a canister to throw things in. **Close it, and a
@@ -357,6 +384,8 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 |---|---|---|
 | Sort | on | switch the sorter off without removing it |
 | Unload parked vehicles | on | empty a vehicle's cargo once after each trip (above) |
+| Vehicle service | on | a base with a Vehicle Service Crane repairs, restocks and refuels its parked vehicles (above) |
+| Rockets per vehicle | 250 | how many rockets each vehicle's launcher is topped up to; 0 leaves them alone |
 | Every (seconds) | 10 | how often it goes through the base |
 | Moves per round | 20 | the most moves each time (a split stack counts once per part) |
 | Log moves | on | every move in UE4SS.log (failures are always logged) |

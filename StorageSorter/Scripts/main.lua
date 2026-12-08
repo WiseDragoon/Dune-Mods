@@ -22,6 +22,8 @@ local game = dofile(ROOT .. '/Scripts/game.lua')
 local bin = dofile(ROOT .. '/Scripts/bin.lua')
 local feed = dofile(ROOT .. '/Scripts/feed.lua')
 local vehicles = dofile(ROOT .. '/Scripts/vehicles.lua')
+local service = dofile(ROOT .. '/Scripts/service.lua')
+local refuel = dofile(ROOT .. '/Scripts/refuel.lua')
 local supply = dofile(ROOT .. '/Scripts/supply.lua')
 local terminal = dofile(ROOT .. '/Scripts/terminal.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
@@ -34,6 +36,28 @@ local MAX_FAILURES = 3     -- a round stops after this many refused moves (somet
 local REFUSED_FOR_S = 300  -- a refused move is tried again after this long, or once the storage's content changes
 
 local function log(text) print(TAG .. text .. '\n') end
+
+-- Files: written whole (renamed over the old one), and read whole.
+local function saveText(path, text)
+    if text == '' then
+        os.remove(path)
+        return true
+    end
+    local tmp = path .. '.tmp'
+    local f = io.open(tmp, 'w')
+    if not f then return false end
+    f:write(text)
+    f:close()
+    os.remove(path) -- rename doesn't replace a file on Windows
+    return os.rename(tmp, path) ~= nil
+end
+local function readFile(path)
+    local f = io.open(path, 'r')
+    if not f then return nil end
+    local text = f:read('a')
+    f:close()
+    return text
+end
 
 -- ---- settings (mod.ini, edited in the launcher or the NBS Settings menu) ------------------------------------------
 local function readIni(path)
@@ -91,19 +115,22 @@ local function loadSettings()
     cfg.coolers = flag('RefillCoolers', true)
     cfg.deathstills = flag('RefillDeathstills', true)
     cfg.scrap = flag('RecycleScrap', true)
+    cfg.service = flag('ServiceVehicles', true)
+    cfg.rockets = number('RocketsPerVehicle', 250, 0, 100000)
 end
 loadSettings()
 
 local function settingsText()
     return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s, '
-        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s', cfg.enabled and 'on' or 'off',
+        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s', cfg.enabled and 'on' or 'off',
         cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
         cfg.vehicles and 'unloaded after each trip' or 'left alone',
         cfg.build and string.format('with every base\'s storage (materials for %d pieces)', cfg.stock) or 'with this base\'s storage only',
         cfg.craft and 'with every base\'s storage (counted in the window, brought on order)' or 'with this base\'s storage only',
         cfg.generators and ('refilled, ' .. (cfg.bestFirst and 'best' or 'lowest') .. ' quality first') or 'left alone',
         cfg.coolers and 'refilled' or 'left alone',
-        cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted')
+        cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted',
+        cfg.service and (cfg.rockets > 0 and string.format('on (rockets up to %d)', cfg.rockets) or 'on (rockets left alone)') or 'off')
 end
 
 local function manifest()
@@ -139,16 +166,32 @@ end
 
 -- The storages' contents, as plan.lua takes them: the list, the catalog of their items, and the storages by id. One
 -- unreadable this time is left out.
+-- The refuel session in flight (below, with the rest of the service), and whether the player's own fuel cells are recorded as
+-- parked on disk: the rounds leave those cells alone, wherever they were parked.
+local fuel, fuelJournal = nil, false
+local function heldCells()
+    local held = {}
+    if fuel then
+        for _, c in ipairs(fuel.s.parked) do held[c.id] = true end -- the player's own, parked in a storage
+        for _, c in ipairs(fuel.s.queue) do held[c.id] = true end  -- the base's, waiting to be staged (one moved away fails the session)
+        if fuel.s.cell then held[fuel.s.cell.id] = true end
+    end
+    return held
+end
+
 local function readStorages(pawn, stores)
     local list, catalog, byId = {}, {}, {}
+    local held = heldCells()
     for _, s in ipairs(stores) do
         local items = game.items(pawn, s.inv)
         if items then
             local copy = {}
-            for i, it in ipairs(items) do
-                copy[i] = { slot = it.slot, id = it.id, template = it.template, count = it.count }
-                if catalog[it.template] == nil then
-                    catalog[it.template] = game.catalogEntry(pawn, it.template, it.id) or false
+            for _, it in ipairs(items) do
+                if not held[it.id] then
+                    copy[#copy + 1] = { slot = it.slot, id = it.id, template = it.template, count = it.count }
+                    if catalog[it.template] == nil then
+                        catalog[it.template] = game.catalogEntry(pawn, it.template, it.id) or false
+                    end
                 end
             end
             list[#list + 1] = { id = s.id, kind = s.kind, name = s.name, slots = s.slots, volume = s.volume, items = copy,
@@ -167,10 +210,34 @@ local S = { nextPass = 0, nextStacks = os.time() + STACKS_EVERY_S, errors = 0, l
     due = {}, started = {} }
 local vstate = vehicles.newState()
 
+-- The vehicle service (Scripts/service.lua): a vehicle due in a base with a Vehicle Service Crane waits for it, and is
+-- served by the rounds. svcCranes: the totems with a crane (this second); svcSeen: the vehicles seen this second.
+local svc = service.newState()
+local svcCranes, svcSeen = {}, {}
+local svcRetry = {}  -- [vehicle key] = when to try again after a failure (not before: a failure may repeat every round)
+local svcExpect = {} -- [vehicle key] = { at, sets }: a repair sent, to be read back (the game's setter applies on the next tick)
+local SVC_RETRY_S, SVC_LANDS_S = 60, 3
+-- Fuel (the session itself is `fuel`, above): the player's own cells are recorded here while they are parked, as template, amount
+-- and slot (never item ids: they are handed out again at every load); fuelAfter: how a vehicle's last session ended, until
+-- serveVehicle reads it; fuelSeen: a vehicle's fuel (0..1) when the player last sat in it; fuelTries: recovery attempts.
+local FUEL_FILE = ROOT .. '/fuelcells.txt'
+local FUEL_STALE_S = 5   -- a session not stepped for this long (the player sat in a vehicle, a world loaded) is undone
+local FUEL_TRIES = 20    -- seconds of trying to find parked cells again after a start, before the list is dropped
+local fuelAfter, fuelSeen, fuelTries = {}, {}, 0
+local svcServed = {} -- [vehicle key] = true: serviced since it was last due; it is not served again until it is due after another trip
+fuelJournal = readFile(FUEL_FILE) ~= nil
+local fuelIo = { journal = function(list)
+    local done = saveText(FUEL_FILE, list and refuel.serialize(list) or '')
+    if done then fuelJournal = list ~= nil end
+    return done
+end }
+
 local function vehiclesSecond(now)
     S.due = {}
-    if not cfg.vehicles then
+    svcSeen = {}
+    if not (cfg.vehicles or cfg.service) then
         vstate = vehicles.newState() -- switched on again later: whatever is parked then is settled, not unloaded
+        svc = service.newState()
         return
     end
     local areas = {}
@@ -184,13 +251,44 @@ local function vehiclesSecond(now)
         end
     end
     local due = vehicles.look(vstate, list)
+    svcCranes = {}
+    if cfg.service then
+        local seatedPath, fraction = game.seatedFuel() -- the fuel of the vehicle the player sits in: a full tank is not refuelled
+        for _, v in ipairs(list) do
+            if v.seated then
+                local w = svc.waiting[v.key]
+                if w then w.fuelDone, w.noDrain, w.fuelWhy, w.fuelFails = nil, nil, nil, nil end -- driven again: its tank is not what it was
+                if seatedPath and v.path == seatedPath then fuelSeen[v.key] = fraction end
+            end
+        end
+        for _, c in ipairs(game.cranes()) do
+            if c.totem then svcCranes[c.totem] = true end
+        end
+        for key in pairs(svcServed) do
+            if not due[key] then svcServed[key] = nil end -- not due: a trip began (or it was settled): due again later means served again
+        end
+        local serve, fresh = {}, false
+        for key, totem in pairs(due) do
+            if svcCranes[totem] and not svcServed[key] then
+                serve[key] = totem
+                if not svc.waiting[key] then fresh = true end
+            end
+        end
+        service.arrive(svc, serve)
+        svcSeen = list
+        if fresh then S.nextPass = math.min(S.nextPass, now) end -- a vehicle just arrived: served now, not at the next round
+    end
     for _, v in ipairs(list) do
         if due[v.key] then
-            S.due[#S.due + 1] = { key = v.key, totem = due[v.key], path = v.path, label = vehicles.label(v.class),
-                x = v.x, y = v.y, z = v.z }
-            if not S.started[v.key] then
-                S.started[v.key] = true
-                S.nextPass = math.min(S.nextPass, now) -- unloaded now, not at the next round
+            if cfg.vehicles and cfg.enabled then -- with sorting off no round unloads (and settles) it: settled here
+                S.due[#S.due + 1] = { key = v.key, totem = due[v.key], path = v.path, label = vehicles.label(v.class),
+                    x = v.x, y = v.y, z = v.z }
+                if not S.started[v.key] then
+                    S.started[v.key] = true
+                    S.nextPass = math.min(S.nextPass, now) -- unloaded now, not at the next round
+                end
+            else
+                vehicles.unloaded(vstate, v.key, v.x, v.y, v.z) -- not unloaded: settled, so it is due once after each trip
             end
         end
     end
@@ -213,6 +311,296 @@ local function finishVehicles(pawn, unloading, limited)
             S.started[u.d.key] = nil
         end
     end
+end
+
+-- ---- the vehicle service: rockets, then repair (fuel comes later) -------------------------------------------------
+-- The base's stacks of an item, from its storages (not outputs, machines or bins: a refinery's output is emptied by the
+-- sorter, and what the player keeps in a machine is the machine's): { { id, slot, count, store } }, and their total.
+local function stocksOf(list, byId, template)
+    local stacks, total = {}, 0
+    for _, e in ipairs(list) do
+        if e.kind == 'storage' and byId[e.id] then
+            for _, it in ipairs(e.items) do
+                if it.template == template and it.count > 0 then
+                    stacks[#stacks + 1] = { id = it.id, slot = it.slot, count = it.count, store = byId[e.id] }
+                    total = total + it.count
+                end
+            end
+        end
+    end
+    return stacks, total
+end
+
+local ROCKETS, WIRE = 'RocketAmmo', 'WeldingMaterial'
+
+-- Tops the vehicle's rocket magazine up to cfg.rockets from the base's stacks. Returns what it did: { moved (rockets),
+-- failed (reason) } and whether the magazine is full (or the vehicle has none).
+local function stockRockets(ctx, pawn, v, list, byId)
+    local ammo = game.vehicleAmmo(v.path, vehicles.label(v.class))
+    if not ammo then return {}, true end
+    local items = game.items(pawn, ammo.inv)
+    if not items then return {}, false end
+    local have = 0
+    for _, it in ipairs(items) do if it.template == ROCKETS then have = have + it.count end end
+    local need = cfg.rockets - have
+    if need <= 0 then return {}, true end
+    local stacks = stocksOf(list, byId, ROCKETS)
+    local parts, short = service.take(stacks, need)
+    local moved = 0
+    for _, part in ipairs(parts) do
+        local ok, how = game.moveStack(ctx, part.stack.id, ROCKETS, part.take, ammo.inv,
+            part.take < part.stack.count and part.stack.store.inv or nil)
+        if not ok then return { moved = moved, failed = 'rockets: ' .. tostring(how) }, false end
+        moved = moved + part.take
+    end
+    return { moved = moved }, short == 0 and moved >= need
+end
+
+-- Repairs the vehicle's modules with Welding Wire from the base's storages: the wires first (deleted from the storage
+-- as the game's own delete), then the durability set with the game's setter, which is saved. Returns what it did:
+-- { wires, parts, failed (reason), waiting (a repair sent, not yet read back) } and whether nothing is left to repair.
+local function repairVehicle(pc, pawn, ctx, v, list, byId, now)
+    local mods = game.vehicleModules(v.path)
+    if not mods then return {}, false end
+    local ex = svcExpect[v.key]
+    if ex then
+        if now - ex.at < SVC_LANDS_S then return { waiting = true }, false end
+        svcExpect[v.key] = nil
+        for _, set in ipairs(ex.sets) do
+            for _, m in ipairs(mods) do
+                if m.uid == set.uid and math.abs(m.rel - set.rel) > 0.02 then
+                    svcRetry[v.key] = now + 10 * SVC_RETRY_S
+                    return { failed = string.format('module %d reads %.3f, not the %.3f it was set to: no repair for ten minutes', m.uid, m.rel, set.rel) }, false
+                end
+            end
+        end
+    end
+    if not service.damaged(mods) then return {}, true end
+    local stacks, total = stocksOf(list, byId, WIRE)
+    if total == 0 then return {}, false end
+    local ready, why = game.redirectReady(pc, pawn, v.path)
+    if not ready then return { failed = nil, waiting = true, why = why }, false end
+    local changed, used = service.repair(mods, total)
+    if used == 0 then return {}, true end
+    -- the wires: deleted from the base's stacks, a delete at a time (the used count is what was really deleted)
+    local parts = service.take(stacks, used)
+    local deleted = 0
+    for _, part in ipairs(parts) do
+        local s = part.stack
+        if not game.deleteItem(ctx, pawn, s.store.inv, s, part.take) then break end
+        deleted = deleted + part.take
+    end
+    if deleted == 0 then return { failed = 'the wires could not be taken from the storage' }, false end
+    if deleted < used then changed = service.repair(mods, deleted) end -- fewer wires: the same order, a shorter run
+    local wrecked, sets = {}, {}
+    for _, c in ipairs(changed) do
+        sets[#sets + 1] = { uid = c.uid, rel = c.rel }
+        for _, m in ipairs(mods) do if m.uid == c.uid and m.rel <= 0 then wrecked[c.uid] = true end end
+    end
+    local ok, err = game.setDurabilities(pc, pawn, v.path, sets, wrecked)
+    if not ok then return { wires = deleted, failed = 'wires taken, but ' .. tostring(err) }, false end
+    svcExpect[v.key] = { at = now, sets = sets }
+    return { wires = deleted, parts = #sets }, false
+end
+
+-- ---- the vehicle service: fuel (Scripts/refuel.lua) ----------------------------------------------------------------------------
+-- The game's refuel takes cells from the player's backpack, so a session parks the player's own cells in a storage of the base,
+-- stages the base's cells one at a time and sends the refuel after each; it spans many seconds. serviceBase begins it, the 1 Hz
+-- loop (fuelSecond, whatever the settings) takes a step a second and always puts the player's cells back.
+
+-- Begins a session for the vehicle, if it can: one at a time, the player on foot, no cells still recorded as parked.
+-- Returns true, or nil and why ('busy': not now, nothing to say about it).
+local function startFuel(pc, pawn, ctx, v, totem, list, byId)
+    if fuel or fuelJournal or not game.onFoot(pc, pawn) then return nil, 'busy' end
+    local base = {}
+    for _, e in ipairs(list) do
+        if byId[e.id] then base[#base + 1] = byId[e.id] end
+    end
+    local ops, why = game.fuelOps({ pc = pc, pawn = pawn, ctx = ctx, vehicle = v.path, templates = refuel.CELLS,
+        journal = fuelIo.journal, base = base, cells = game.baseFuelCells(pawn, base, refuel.CELLS) })
+    if not ops then return nil, why end
+    local s, whyNot = refuel.begin(ops)
+    if not s then return nil, whyNot end
+    fuel = { s = s, key = v.key, path = v.path, totem = totem, name = vehicles.label(v.class), lastTick = os.time() }
+    return true
+end
+
+local function endFuel(f)
+    local s = f.s
+    fuelAfter[f.key] = { result = s.result, why = s.why }
+    if s.stuck > 0 then
+        log(string.format('%s: %d of your fuel cells could not be put back at once: they are in a storage of your base, tried again', f.name, s.stuck))
+    end
+    if s.stuckCell then log(f.name .. ': a fuel cell of the base is left in your backpack: put it back in a storage') end
+    fuel = nil
+end
+
+local function baseRecords()
+    local out, seen = {}, {}
+    for _, sorter in ipairs(game.sorters()) do
+        if sorter.totem and not seen[sorter.totem] then
+            seen[sorter.totem] = true
+            for _, r in ipairs(game.storages(sorter.totem)) do out[#out + 1] = r end
+        end
+    end
+    return out
+end
+
+-- Every second, whether sorting is on or not: a session takes its next step, or (none, but cells still recorded as parked: a
+-- crash, a world change) the player's cells are found again and put back. Only with the player on foot: seated, nothing is
+-- touched, and the session goes on, or is undone, once they are on foot again.
+local function fuelSecond(now)
+    if not (fuel or fuelJournal) then return end
+    local pc, pawn = game.player()
+    if not pc or not game.onFoot(pc, pawn) then return end
+    local ctx = game.context(pc, pawn)
+    if not ctx then return end
+    local env = { pc = pc, pawn = pawn, ctx = ctx, templates = refuel.CELLS, journal = fuelIo.journal }
+    if fuel then
+        local f = fuel
+        env.vehicle = f.path
+        env.fallbacks = function()
+            local paths = {}
+            for _, r in ipairs(game.storages(f.totem)) do
+                if r.kind == 'storage' and not r.specialized then paths[#paths + 1] = r.id end
+            end
+            return paths
+        end
+        local ops = game.fuelOps(env)
+        if not ops then return end -- tried again next second
+        if not cfg.service then
+            refuel.abort(f.s, ops, 'the vehicle service was switched off')
+        elseif now - f.lastTick > FUEL_STALE_S then
+            refuel.abort(f.s, ops, 'interrupted')
+        end
+        f.lastTick = now
+        local ok, state = pcall(refuel.step, f.s, ops)
+        if not ok then
+            log(f.name .. ': refuel error: ' .. tostring(state))
+            pcall(refuel.abort, f.s, ops, 'error')
+            state = 'done'
+        end
+        if state == 'done' then endFuel(f) end
+        return
+    end
+    local entries = refuel.parse(readFile(FUEL_FILE))
+    if #entries > 0 then
+        env.base = baseRecords()
+        local ops = #env.base > 0 and game.fuelOps(env)
+        if ops then
+            local back, _, missing = refuel.recover(entries, ops)
+            if back > 0 then log(string.format('%d of your fuel cells that a refuel had parked are back in your backpack', back)) end
+            if missing == 0 then
+                fuelIo.journal(nil)
+                fuelTries = 0
+                return
+            end
+        end
+        fuelTries = fuelTries + (ops and 1 or 0)
+        if fuelTries < FUEL_TRIES then return end
+        local lost = {}
+        for _, e in ipairs(entries) do lost[#lost + 1] = string.format('%s %.1f (slot %d)', e.template, e.amount, e.slot) end
+        log('your fuel cells that a refuel had parked were not all found again in your bases: ' .. table.concat(lost, ', '))
+    end
+    fuelIo.journal(nil)
+    fuelTries = 0
+end
+
+-- One vehicle waiting in this base: rockets, repair and fuel. Returns the number of things done.
+local function serveVehicle(pc, pawn, ctx, v, list, byId, now)
+    if fuel and fuel.key == v.key then return 0 end -- its refuel is going on: the rest waits
+    local name = vehicles.label(v.class)
+    local did, complete = 0, true
+    if cfg.rockets > 0 then
+        local r, full = stockRockets(ctx, pawn, v, list, byId)
+        if r.moved and r.moved > 0 then
+            did = did + 1
+            log(string.format('%s: %d rockets loaded', name, r.moved))
+        end
+        if r.failed then
+            svcRetry[v.key] = now + SVC_RETRY_S
+            log(string.format('%s: %s (tried again in a minute)', name, r.failed))
+        end
+        complete = complete and full
+    end
+    local rep, whole = repairVehicle(pc, pawn, ctx, v, list, byId, now)
+    if rep.wires then
+        did = did + 1
+        log(string.format('%s: %d part%s repaired with %d Welding Wire%s', name, rep.parts or 0, rep.parts == 1 and '' or 's', rep.wires, rep.wires == 1 and '' or 's'))
+    end
+    if rep.failed then
+        svcRetry[v.key] = svcRetry[v.key] or (now + SVC_RETRY_S)
+        log(string.format('%s: %s', name, rep.failed))
+    end
+    complete = complete and whole and not svcExpect[v.key]
+    -- the fuel, last: how the last session ended; else a session (unless the tank was seen full when the player left it)
+    local w = svc.waiting[v.key]
+    if w and not w.fuelDone then
+        local seen, after = fuelSeen[v.key], fuelAfter[v.key]
+        fuelAfter[v.key] = nil
+        if seen and seen >= 0.999 then
+            w.fuelDone = true
+        elseif after then
+            if after.result == 'full' then
+                w.fuelDone, did = true, did + 1
+                log(name .. ': refuelled')
+            elseif after.result == 'nodrain' then
+                w.noDrain = (w.noDrain or 0) + 1
+                if w.noDrain >= 2 then -- twice, no fuel taken and no word: the tank is full (or the game would not take the cell)
+                    w.fuelDone = true
+                    log(name .. ': no fuel taken: the tank is full, or the game did not take the fuel cell')
+                else
+                    svcRetry[v.key] = svcRetry[v.key] or (now + SVC_RETRY_S)
+                end
+            elseif after.result == 'cells' then
+                log(name .. ': the base is out of fuel cells, the tank is not full (tried again when there are more)')
+                svcRetry[v.key] = svcRetry[v.key] or (now + SVC_RETRY_S)
+            else -- failed: a session moves the player's cells twice, so a failure that repeats waits long
+                w.fuelFails = (w.fuelFails or 0) + 1
+                local wait = w.fuelFails >= 3 and 10 * SVC_RETRY_S or SVC_RETRY_S
+                log(string.format('%s: refuel stopped: %s (tried again in %d minute%s)', name, tostring(after.why), wait // 60, wait == 60 and '' or 's'))
+                svcRetry[v.key] = svcRetry[v.key] or (now + wait)
+            end
+        elseif not fuel then
+            local started, why = startFuel(pc, pawn, ctx, v, w.totem, list, byId)
+            if started then
+                did = did + 1
+            elseif why ~= 'busy' and why ~= w.fuelWhy then
+                w.fuelWhy = why
+                log(string.format('%s: refuel postponed: %s', name, tostring(why)))
+            end
+        end
+    end
+    complete = complete and (w == nil or w.fuelDone == true)
+    if complete then
+        service.finish(svc, v.key)
+        svcServed[v.key] = true
+        fuelSeen[v.key] = nil
+        log(string.format('%s: serviced', name))
+    end
+    return did
+end
+
+-- The base's waiting vehicles, if it has a Vehicle Service Crane. Returns the number of things done.
+local function serviceBase(pc, pawn, totem, list, byId)
+    if not (cfg.service and svcCranes[totem]) then return 0 end
+    local now = os.time()
+    local ctx
+    local done = 0
+    for _, v in ipairs(service.waitingIn(svc, svcSeen)) do
+        if v.base == totem and not v.seated and not v.attached and (svcRetry[v.key] or 0) <= now then
+            ctx = ctx or game.context(pc, pawn)
+            if not ctx then return done end
+            local ok, did = pcall(serveVehicle, pc, pawn, ctx, v, list, byId, now)
+            if ok then
+                done = done + did
+            else
+                svcRetry[v.key] = now + SVC_RETRY_S
+                log('vehicle service error: ' .. tostring(did) .. ' (tried again in a minute)')
+            end
+        end
+    end
+    return done
 end
 
 local runMoves -- below: a round's moves
@@ -418,6 +806,11 @@ local function sortBase(pc, pawn, totem)
     if cfg.deathstills then
         if feedDeathstills(pc, pawn, totem, list, byId) > 0 then list, catalog, byId = readStorages(pawn, stores) end
     end
+    if cfg.service then
+        local n = serviceBase(pc, pawn, totem, list, byId)
+        done = done + n
+        if n > 0 then list, catalog, byId = readStorages(pawn, stores) end
+    end
     if not cfg.enabled then return done, first end
     local moves = plan.plan(list, catalog, cfg.moves, game.itemNames(), standingRefusals(byId))
     if #moves > 0 then
@@ -620,19 +1013,6 @@ end
 -- would be nice if [build from storage] worked with all the storages from all bases").
 local SUPPLY_MS = 250
 local LOANS_FILE = ROOT .. '/craftloans.txt' -- stacks lent for crafting, recorded before they move (supply.lua)
-local function saveText(path, text)
-    if text == '' then
-        os.remove(path)
-        return true
-    end
-    local tmp = path .. '.tmp'
-    local f = io.open(tmp, 'w')
-    if not f then return false end
-    f:write(text)
-    f:close()
-    os.remove(path) -- rename doesn't replace a file on Windows
-    return os.rename(tmp, path) ~= nil
-end
 local loansIo = { save = function(text) return saveText(LOANS_FILE, text) end }
 local function newSupplyState()
     local st = supply.newState()
@@ -734,6 +1114,10 @@ end
 -- ---- start -------------------------------------------------------------------------------------------------------
 local about = manifest()
 local ready, why = game.init(N)
+if ready then -- what the game says when a refuel call ends (the vehicle's fuel after the cell was used up)
+    local hooked, hookWhy = game.hookRefuel()
+    if not hooked then log('refuel: the game\'s answer to a refuel could not be hooked (' .. tostring(hookWhy) .. '): a full tank is read from the cell instead') end
+end
 -- mod.ini changed (the NBS Settings menu or Mod Settings wrote it): read it again and apply it.
 local function applySettings()
     loadSettings()
@@ -751,13 +1135,6 @@ pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = '
 pcall(menu.status, menu, ready and 'on' or 'error', ready and '' or why)
 
 -- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter; hold E for the next ----------
-local function readFile(path)
-    local f = io.open(path, 'r')
-    if not f then return nil end
-    local text = f:read('a')
-    f:close()
-    return text
-end
 local L = { list = looks.list(), chosen = looks.parse(readFile(LOOKS_FILE)), shown = {}, at = {} }
 
 local function keyOf(actor)
@@ -843,6 +1220,19 @@ local function onUse(line, actor)
     applyLooks(game.sorters())
 end
 
+-- The Vehicle Service Crane's one prompt line: the game shows a piece's title only with a line under it, so the crane
+-- keeps one (hold E, no effect) that says what the service is doing in its base.
+local function craneText(actor)
+    local totem = game.call(function() return actor.m_TotemOwnerEntityId.m_Id end)
+    local n = 0
+    for _, w in pairs(svc.waiting) do
+        if w.totem == totem then n = n + 1 end
+    end
+    if not cfg.service then return 'Vehicle service is off' end
+    if n == 0 then return 'Vehicle service: ready' end
+    return string.format('Servicing %d vehicle%s', n, n == 1 and '' or 's')
+end
+
 local function lookText(actor)
     local key = keyOf(actor)
     local at = looks.position(L.list, key and L.chosen[key])
@@ -858,11 +1248,15 @@ local function statusText(actor)
     return string.format('Sorting: %d stack%s moved', S.moved, S.moved == 1 and '' or 's')
 end
 promptOn = prompt.install({
-    isOurs = function(actor) return game.isSorter(actor) end,
-    textFor = function(line)
+    isOurs = function(actor) return game.isSorter(actor) or game.isCrane(actor) end,
+    textFor = function(line, actor)
+        if game.isCrane(actor) then return craneText(actor) end
         return line == 'next' and 'Next look' or line == 'previous' and 'Previous look' or 'Storage report'
     end,
-    onUse = onUse,
+    onUse = function(line, actor)
+        if game.isCrane(actor) then return end -- the crane's one line only shows its status (and keeps its title on the prompt)
+        return onUse(line, actor)
+    end,
     log = log,
 })
 if not promptOn then log('a borrowed prompt class is missing: the sorter keeps the game\'s prompt (no status, no looks)') end
@@ -880,6 +1274,9 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
         if binState.pending then log('a stack being recycled when the world changed may be in your backpack') end
         binState, known = bin.newState(), { bins = {}, recyclers = {} }
         vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
+        -- a session in flight is dropped; cells it had parked stay recorded in fuelcells.txt and are found again (fuelSecond)
+        fuel, fuelAfter, fuelSeen, fuelTries, svcServed = nil, {}, {}, 0, {}
+        fuelJournal = readFile(FUEL_FILE) ~= nil
         -- a new world: loans of the last one are still recorded in craftloans.txt (by database id, which lasts):
         -- picked up again and sent home
         sup = newSupplyState()
@@ -916,17 +1313,31 @@ LoopInGameThreadWithDelay(1000, function()
         end
         local okLooks, lookErr = pcall(applyLooks, sorters)
         if not okLooks then log('looks error: ' .. tostring(lookErr)) end
+        -- the Vehicle Service Cranes' arms, claws and props (components are not saved: added again after every load), and no
+        -- Use, Manage or Quick Deposit (its base, the Small Storage Container, offers them; the user, 2026-12-08): one line only, its status
+        local okCranes, craneErr = pcall(function()
+            for _, crane in ipairs(game.cranes()) do
+                if game.fitCrane(crane.actor) then log('a Vehicle Service Crane got its arm, claws and props') end
+                local line = promptOn and prompt.class('report')
+                game.setPrompts(crane.actor, line and { line } or {})
+            end
+        end)
+        if not okCranes then warnOnce('crane error: ' .. tostring(craneErr)) end
     end
     if ready then -- every second, whether sorting is on or not: the trash bins found again, and their titles
         local okBins, binErr = pcall(binsSecond)
         if not okBins then warnOnce('trash bins error: ' .. tostring(binErr)) end
     end
-    if ready and cfg.enabled then -- every second: the vehicles (one parked after a trip starts a round at once)
+    if ready then -- every second, whether sorting is on or not: a refuel session's next step, or the player's parked cells back
+        local okF, fErr = pcall(fuelSecond, now)
+        if not okF then warnOnce('refuel error: ' .. tostring(fErr)) end
+    end
+    if ready and (cfg.enabled or cfg.service) then -- every second: the vehicles (one parked after a trip starts a round at once)
         local okV, vErr = pcall(vehiclesSecond, now)
         if not okV then warnOnce('vehicles error: ' .. tostring(vErr)) end
     end
     -- a round: sorting, and the generators, deathstills and scrap, each when switched on
-    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap or next(stranded) ~= nil
+    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap or cfg.service or next(stranded) ~= nil
     if not (ready and active) or now < S.nextPass then return end
     S.nextPass = now + cfg.interval
     if now >= S.nextStacks then
