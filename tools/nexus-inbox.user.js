@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nexus Mod Inbox
 // @namespace    wisedragoon
-// @version      0.5.0
+// @version      0.5.2
 // @description  One dashboard for the posts and bug reports on all my Dune: Awakening mods, with replies
 // @match        https://www.nexusmods.com/*
 // @run-at       document-idle
@@ -16,6 +16,7 @@
   'use strict';
   if (window.top !== window) return;
 
+  const VERSION = '0.5.2'; // keep in step with @version: shown in the header so a stale copy is easy to spot
   const GAME = 'duneawakening', GAME_ID = 7828;
   const MODS = [[109, 'WiseCore'], [110, 'Storage Sorter'], [111, 'Better Building'], [112, 'Elevator'],
     [113, 'More Plots'], [114, 'Placement Snap'], [115, 'ATM'], [116, 'Blood Tanks'], [117, 'Damage Numbers'], [126, 'Game Tweaks']];
@@ -29,7 +30,7 @@
   const state = Object.assign({ mods: {}, ack: {}, done: {}, pins: {}, lastRefresh: 0, lock: 0, pauseUntil: 0, me: null }, stored());
   if (state.baselined) { for (const m of Object.values(state.mods)) m.baselined = true; delete state.baselined; } // was one global flag
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota: next refresh rebuilds */ } };
-  const ui = { open: false, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', edit: null };
+  const ui = { open: false, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', note: '', edit: null };
   const me = () => String(window.USER_ID || state.me || '');
 
   // ---------- helpers ----------
@@ -91,7 +92,10 @@
     if (body != null) { o.method = method; o.headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8'; o.body = body; }
     const r = await fetch(url, o), t = await r.text();
     if (r.status === 403 && /Just a moment/i.test(t)) throw Object.assign(new Error('Cloudflare check'), { cloudflare: true });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) {
+      let why = ''; try { why = plain(JSON.parse(t).message || ''); } catch { /* not JSON */ }
+      throw new Error('HTTP ' + r.status + (why ? ': ' + why.slice(0, 160) : ''));
+    }
     return t;
   }
   const form = o => new URLSearchParams(o).toString();
@@ -218,7 +222,9 @@
     const rows = parseBugs(await nx(bugsUrl(id)), id), next = [];
     for (const r of rows) {
       const o = old.get(r.id);
-      if (o && o.fmt === FMT && o.msgs && o.replies === r.replies && o.last === r.last && o.rowStatus === r.rowStatus) { next.push({ ...r, fmt: FMT, msgs: o.msgs, status: o.status, statusCode: o.statusCode }); continue; }
+      // a message edited on the site changes none of those three, so the cache is skipped when the user asked (Refresh, opening)
+      // and for the thread that is open right now
+      if (!ui.manual && !(ui.open && ui.sel === r.key) && o && o.fmt === FMT && o.msgs && o.replies === r.replies && o.last === r.last && o.rowStatus === r.rowStatus) { next.push({ ...r, fmt: FMT, msgs: o.msgs, status: o.status, statusCode: o.statusCode }); continue; }
       await sleep(GAP_MS);
       applyReplies(r, parseReplies(await repliesReq(r.id)));
       next.push(r);
@@ -251,6 +257,8 @@
   // ---------- derived ----------
   const allThreads = () => MODS.flatMap(([id]) => [...modState(id).posts, ...modState(id).bugs]).sort((a, b) => b.last - a.last);
   const lastMsg = t => t.msgs?.[t.msgs.length - 1];
+  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
+  const bodies = t => hash((t.msgs || []).map(m => m.html).join('\u0001')); // changes when any message is edited
   const isFinal = t => t.closed || FINAL.has(statusCode(t));
   const needs = t => { const m = lastMsg(t); return !!m && !m.mine && !isFinal(t) && (state.done[t.key] || 0) < t.last; };
   const unread = t => { const m = lastMsg(t); return !!m && !m.mine && (state.ack[t.key] || 0) < t.last; };
@@ -303,7 +311,13 @@
       const res = await nx(m.id[0] === 'i' ? `/mod_bug/${n}` : `/mod_bug/reply/${n}`, form({ content: text, _token: tok }), 'PUT');
       let j; try { j = JSON.parse(res); } catch { throw new Error('Unexpected answer from Nexus'); }
       if (j.status !== true) throw new Error(plain(j.message || '') || 'Nexus refused the edit');
-      applyReplies(t, parseReplies(await repliesReq(t.id)));
+      // the site swaps the tile from the answer into the page: do the same, and check what the thread listing now says
+      const tile = parseReplies(String(j.html || '')).msgs.find(x => x.id === m.id);
+      const rep = parseReplies(await repliesReq(t.id)), listed = rep.msgs.find(x => x.id === m.id);
+      applyReplies(t, rep);
+      if (tile && typeof tile.raw === 'string' && listed?.raw !== tile.raw) t.msgs = t.msgs.map(x => x.id === m.id ? tile : x); // the listing is behind
+      const norm = v => String(v).replace(/\r\n?/g, '\n').trim(), got = (tile || listed)?.raw;
+      if (typeof got === 'string' && norm(got) !== norm(text)) ui.sendErr = 'Nexus said saved, but the text it shows is not what you wrote. Reload the Nexus page to check.';
     }
   }
 
@@ -467,6 +481,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 .composer textarea:focus{border-color:var(--acc)}
 .crow{display:flex;align-items:center;gap:10px;margin-top:9px;color:var(--mut);font-size:12.5px}
 .crow .err{color:var(--bad)}
+.crow .okmsg{color:var(--ok)}
 .tb{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-bottom:8px;position:relative}
 .tb>button{min-width:27px;height:28px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;background:none;color:#c3cde0;font-size:14px}
 .tb>button:hover{background:#222c42;color:#fff}
@@ -491,10 +506,10 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
   host.id = 'wd-mod-inbox';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style><div class="ui" id="ui">
-    <button class="launch" data-a="open" title="Posts and bug reports on my mods">${icon('inbox')}<span>Mod Inbox</span><b class="badge" id="badge"></b></button>
+    <button class="launch" data-a="open" title="Posts and bug reports on my mods (v${VERSION})">${icon('inbox')}<span>Mod Inbox</span><b class="badge" id="badge"></b></button>
     <div class="overlay" id="ov"><div class="app">
       <header>
-        <h1>${icon('inbox')}Mod Inbox <small>Dune: Awakening</small></h1>
+        <h1>${icon('inbox')}Mod Inbox <small>Dune: Awakening · v${VERSION}</small></h1>
         <label class="search">${icon('search')}<input id="q" placeholder="Search posts and bugs" autocomplete="off"></label>
         <span class="spacer"></span><span class="status" id="status"></span>
         <button class="btn" id="rf" data-a="refresh">${icon('refresh')}<span>Refresh</span></button>
@@ -578,7 +593,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 
   function paintDetail() {
     const t = ui.sel && findThread(ui.sel), el = $('detail');
-    const sig = t ? [t.key, t.last, t.msgs?.length, statusCode(t), needs(t), pinned(t), t.closed, ui.sending, ui.sendErr, ui.edit?.id].join('|') : 'none';
+    const sig = t ? [t.key, t.last, t.msgs?.length, statusCode(t), bodies(t), needs(t), pinned(t), t.closed, ui.sending, ui.sendErr, ui.note, ui.edit?.id].join('|') : 'none';
     if (sig === ui.detailSig) return; // a background refresh must not wipe a half-written link or the scroll position
     ui.detailSig = sig; ask = null;
     const hadFocus = root.activeElement?.id === 'draft', caret = hadFocus ? root.activeElement.selectionStart : 0;
@@ -596,7 +611,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
         <div class="bub"><div class="who"><b>${esc(m.user)}</b>${m.mine ? '<span class="you">you</span>' : ''}<span title="${esc(full(m.time))}">${m.time ? ago(m.time) : ''}</span>${editBtn(m)}</div>
         <div class="body">${m.html}</div></div></div>`).join('')}</div>
       <div class="composer ${ed ? 'editing' : ''}">${ed ? `<div class="ebar">${icon('edit')}<span>Editing your message</span><span class="spacer"></span><button class="btn" data-a="canceledit">Cancel</button></div>` : ''}${TOOLBAR}<textarea id="draft" placeholder="${ed ? 'Edit your message…' : final ? 'This bug is closed out. Replying is still possible.' : t.kind === 'post' ? 'Reply to the thread…' : 'Reply to the bug report…'}">${esc(draft)}</textarea>
-        <div class="crow"><span>${hint(len, !!ed)}</span><span class="err">${esc(ui.sendErr)}</span><span class="spacer"></span>
+        <div class="crow"><span>${hint(len, !!ed)}</span><span class="err">${esc(ui.sendErr)}</span><span class="okmsg">${esc(ui.note)}</span><span class="spacer"></span>
         <button class="btn pri" data-a="send" ${blocked(t, draft) ? 'disabled' : ''}>${icon(ed ? 'check' : 'send')}<span>${ui.sending ? (ed ? 'Saving…' : 'Sending…') : ed ? 'Save changes' : 'Send reply'}</span></button></div></div>`;
     const ms = $('msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
     if (hadFocus) { const d = $('draft'); d.focus(); d.setSelectionRange(caret, caret); }
@@ -658,26 +673,35 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     ui.open = true; $('ov').classList.add('on');
     if (ui.view === 'needs' && !allThreads().some(needs)) ui.view = 'all';
     paint();
-    if (!ui.busy && Date.now() - state.lastRefresh > AUTO_MS) refreshAll();
+    if (!ui.busy && Date.now() - state.lastRefresh > AUTO_MS) refreshAll(true);
   }
   const close = () => { ui.open = false; $('ov').classList.remove('on'); };
 
   function startEdit(id) {
     const t = findThread(ui.sel), m = t?.msgs?.find(x => x.id === id);
     if (!m || typeof m.raw !== 'string' || ui.sending || ui.edit) return;
-    ui.edit = { key: t.key, id, text: m.raw, orig: m.raw }; ui.sendErr = '';
+    ui.edit = { key: t.key, id, text: m.raw, orig: m.raw }; ui.sendErr = ''; ui.note = '';
     paintDetail();
     const d = $('draft'); d.focus(); d.setSelectionRange(d.value.length, d.value.length);
     root.querySelector('.msg.editing')?.scrollIntoView?.({ block: 'nearest' });
   }
-  function cancelEdit() { if (ui.sending) return; ui.edit = null; ui.sendErr = ''; paintDetail(); $('draft')?.focus(); }
+  function cancelEdit() { if (ui.sending) return; ui.edit = null; ui.sendErr = ''; ui.note = ''; paintDetail(); $('draft')?.focus(); }
+
+  // Opening a bug thread reads it again: an edit made on the site changes nothing the bug list shows.
+  async function reread(t) {
+    try {
+      const rep = parseReplies(await repliesReq(t.id)), cur = findThread(t.key);
+      if (cur) { applyReplies(cur, rep); state.ack[cur.key] = cur.last; save(); paint(); }
+    } catch { /* the copy we have stays */ }
+  }
 
   function select(key) {
     if (ui.edit && ui.edit.key !== key) ui.edit = null; // an edit belongs to its thread
-    ui.sel = key; ui.sendErr = '';
+    ui.sel = key; ui.sendErr = ''; ui.note = '';
     const t = findThread(key);
     if (t) { state.ack[key] = t.last; save(); }
     $('ui').classList.add('det'); paint();
+    if (t?.kind === 'bug') reread(t);
   }
 
   async function doSend() {
@@ -685,8 +709,8 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     if (!t || blocked(t, text)) return;
     const m = ed && t.msgs.find(x => x.id === ed.id);
     if (ed && !m) { ui.sendErr = 'That message is no longer in the thread: Refresh and try again.'; paintDetail(); return; }
-    ui.sending = true; ui.sendErr = ''; paintDetail();
-    try { if (ed) { await editMessage(t, m, text); ui.edit = null; } else { await send(t, text); delete ui.drafts[t.key]; } }
+    ui.sending = true; ui.sendErr = ''; ui.note = ''; paintDetail();
+    try { if (ed) { await editMessage(t, m, text); ui.edit = null; ui.note = ui.sendErr ? '' : 'Saved on Nexus.'; } else { await send(t, text); delete ui.drafts[t.key]; ui.note = 'Sent on Nexus.'; } }
     catch (e) { ui.sendErr = e.cloudflare ? 'Cloudflare wants a browser check: open a Nexus page first.' : e.message; }
     finally { ui.sending = false; save(); paint(); }
   }
