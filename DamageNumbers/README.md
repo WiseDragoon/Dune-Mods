@@ -1,4 +1,4 @@
-# Damage Numbers (1.0.0)
+# Damage Numbers (1.0.2)
 
 Single-player floating combat text for Dune: Awakening. When you hit something, a number pops up where the hit landed,
 showing the damage it did, as a whole number. Numbers are colored by damage type, and crits and shield hits are
@@ -29,11 +29,13 @@ menu apply at once.
 In the build menu's **WiseCore** tab, section **Special** (10 Granite Stone, 5 Iron Ingots; unlocked with the basic storage
 container). Place, move and dismantle it like any piece. Hit it with anything:
 
-- It never dies: 1 trillion health, refilled ten times a second (your sword's millions included).
+- It never dies: 1 trillion health, refilled ten times a second (your sword's millions included). A finishing move on a
+  kneeling target kills without touching health (no number, either), and the game's own kill can't be blocked; the dummy
+  is replaced by a fresh one a tenth of a second later.
 - It never moves or turns. A gravity grenade shakes it while it lasts, then it is back.
 - Headshots count on its head, and lock-on abilities (Weirding Step) lock on it. Area weapons hit it too.
 - Bleeding, fire and poison tick on it, with their numbers.
-- No blood to harvest from it.
+- No blood to harvest from it, and no experience for killing it.
 - Its armor is the setting above.
 
 How: only characters give damage numbers, so inside each placed dummy the mod puts one of the game's soldiers, hidden,

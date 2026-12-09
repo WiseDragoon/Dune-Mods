@@ -7,13 +7,15 @@
 --   splash want it on a team hostile to the player too. So the body is a soldier spawned with no AI
 --   (`AutoPossessAI` 0 before it finishes spawning), given the game's `GE_NPC_Hostile` effect and a hostile team.
 -- - It never dies: `m_bKillable` false did not stop that, so its health is 1e12 (the user's sword hits for
---   millions), refilled on every pass. If it dies anyway, it is replaced.
+--   millions), refilled on every pass. If it dies anyway, it is replaced: by health at 0, or by the game's own kill (a
+--   finisher on a kneeling target calls KillCharacter with the health untouched; the body is then IsDead, health full).
 -- - Its armor is the "Training dummy armor" setting: the soldier's eight mitigation attributes, 0.44 each by default.
 -- - It never moves: its movement component is switched off, and every pass puts it back on its spot and facing (a
 --   gravity grenade still shakes it while it lasts; the user wants that kept).
 -- - Its body is hidden, frozen in its rest pose (no animation: hit reactions, fire and poison can't change its shape)
 --   and scaled so its head meets the dummy's: shots at the dummy hit the soldier's own hitboxes, headshots included.
 --   Its arms stick out of the model, invisibly; the user is fine with that.
+-- - No experience from killing it: the tag naming the XP event of a kill is cleared (an FName object, never a string).
 -- - No blood to harvest from it.
 -- - The piece's model is attached to the body (keeping its place), so it shakes with it, and it lets through
 --   Visibility, combat traces and projectiles, so they reach the body; it still blocks the build tool and players.
@@ -209,6 +211,14 @@ local function makeBody(anchor, spot)
     if valid(dc) then pcall(function() dc.m_bKillable = false dc.m_bIgnorePersistence = true end) end
     pcall(function() gs:FinishSpawningActor(body, xf, 1) end)
     if not valid(body) then return nil end
+    -- No experience for killing it: a kill pays the XP event named by this tag (XP.Combat.KilledEnemy.NPC, 20 XP); None pays
+    -- none. The value must be an FName object: UE4SS reads a Lua string there as a null pointer and crashes the game.
+    if valid(dc) then
+        pcall(function() dc.m_XPEventTriggeredOnKilled.TagName = NAME_None end)
+        if call(function() return dc.m_XPEventTriggeredOnKilled.TagName:ToString() end) ~= 'None' then
+            warnOnce('xp', 'training dummies: the experience tag could not be cleared: killing one may give experience')
+        end
+    end
     local hostile = asset(D.HOSTILE)
     local asc = valid(dc) and call(function() return dc.m_AbilitySystemComponent end)
     if hostile and valid(asc) then pcall(function() asc:BP_ApplyGameplayEffectToSelf(hostile, 1.0, {}) end) end
@@ -306,10 +316,14 @@ local function guard(d)
     if not body then d.body = nil return end
     local stats = find(d.stats)
     local hp = stats and call(function() return stats.CurrentHealth.CurrentValue end)
-    if type(hp) == 'number' and hp <= 0 then
-        log('a training dummy died: replacing it')
+    -- Dead by health, or dead by the game's own kill (2026-12-08: a finisher on a kneeling target calls KillCharacter, health
+    -- untouched): the body then reads full health, IsDead true, its capsule off, and lies there as a corpse for two minutes.
+    local dead = call(function() return body:IsDead() end) == true
+    if dead or (type(hp) == 'number' and hp <= 0) then
+        log(string.format('a training dummy died: replacing it (health %s, IsDead %s)', tostring(hp), tostring(dead)))
         d.body = nil
         pcall(function() body:K2_DestroyActor() end)
+        state.passes = 0 -- the next pass looks over the pieces: the new body is up in 0.1 s, not up to a second
         return
     end
     if stats and type(hp) == 'number' and hp < D.HEALTH * 0.999 then refill(stats) end -- the game's floats: 1e12 reads 999999995904

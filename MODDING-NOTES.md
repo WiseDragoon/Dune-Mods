@@ -700,6 +700,23 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
 - **The test dummy that worked:** `BP_Npc_SoldierBase_Character_Baked_C` spawned with
   `BeginDeferredActorSpawnFromClass`, `AutoPossessAI = 0` set before `FinishSpawningActor` (no AI controller: it just
   stands), then the hostile effect.
+  - **The game kills it without touching health (live 2026-12-08).** With a rapier combo (and, the user thinks, a finishing move
+    on a kneeling target) the game calls `DuneCharacter:KillCharacter` on the body, then `DamageableActorComponent:MulticastHandleDeath`
+    and `ReceiveMulticastDeathOrDefeat`: no damage, so no number, and `CurrentHealth` stays at 1e12. The body then reads
+    `IsDead()` true, its capsule collision 0 (none), a `GetLifeSpan()` of about 120 s, and `m_bUseDownButNotOutState` true
+    (the kneeling state; `KillCharacter(InstigatorInfo, bShouldEnterDbno, bIsDeath, ...)`). A UE4SS hook can't cancel it.
+    DamageNumbers 1.0.1 checks `IsDead()` on every pass and replaces the body. Not known: what the kill's flags were.
+    Works in game (the user, 2026-12-08: "revives instantly").
+  - **XP from killing it (fixed in 1.0.2; 20 XP and a message per kill):** the game pays it from
+    `DamageableActorComponent.m_XPEventTriggeredOnKilled`, a `GameplayTag` (@1524) that reads `XP.Combat.KilledEnemy.NPC`
+    on the soldier. `dc.m_XPEventTriggeredOnKilled.TagName = NAME_None` clears it: kills then pay nothing (tested live, both
+    dummies, no message). The payout does not go through `DuneCharacter:AwardXPByEventTag` / `AwardXP` as far as a UE4SS hook
+    can see (neither fired on a kill; `KillCharacter` did), and `m_bShouldSendDeathEventMessage = false` changed nothing.
+    **UE4SS crashes if an FName property is set from a Lua string** (`TagName = 'None'`: 2026-12-08 03:18:43 and 03:28:52,
+    `EXCEPTION_ACCESS_VIOLATION` reading 0x70 in `push_nameproperty`). Disassembled: the setter calls a get-userdata helper on
+    the Lua value and reads the FName at `[result+0x70]`; a string gives a null result. Assign an FName object (`NAME_None`,
+    `FName('x')`), which is the documented way. Reading an FName property is fine. Not checked: the soldier's loot
+    components (`m_LootInventoryComponent`, `m_PerPlayerLootComponent`), another possible payout.
   - **Health** is in its `DuneCharacterAttributeSet` (`asc.SpawnedAttributes`): `CurrentHealth`, `MaxHealth`
     (`FGameplayAttributeData`, written through UE4SS: `set.CurrentHealth.BaseValue = v`, `.CurrentValue = v`).
     `DamageableActorComponent:InitializeHealth` set only `MaxHealth`.

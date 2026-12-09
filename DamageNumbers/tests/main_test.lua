@@ -166,7 +166,7 @@ end
 dofile('DamageNumbers/Scripts/main.lua')
 check(loop and loop.ms == 500, 'the HUD\'s loop, twice a second')
 check(#loops == 2 and loops[2].ms == 100, 'the training dummies\' loop, ten times a second')
-check(logged('ready (1.0.0): damage dealt on, damage taken off, size 50%, dummy armor 0%'), 'ready, with the default settings')
+check(logged('ready (1.0.2): damage dealt on, damage taken off, size 50%, dummy armor 0%'), 'ready, with the default settings')
 tick(3)
 check(shared['NBS/Settings/v1/mods'] == 'DamageNumbers;', 'listed in the NBS Settings menu (on its first pass)')
 check(constructed == 0 and misses == 0, 'nothing done without a HUD, and no lookup that misses (35 ms each)')

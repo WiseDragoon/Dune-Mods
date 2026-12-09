@@ -73,8 +73,22 @@ function Body.K2_GetActorLocation(b) return vec(b.loc.X, b.loc.Y, b.loc.Z) end
 function Body.K2_GetActorRotation(b) return { Pitch = b.rot.Pitch, Yaw = b.rot.Yaw, Roll = b.rot.Roll } end
 function Body.K2_SetActorLocationAndRotation(b, l, r) b.loc = vec(l.X, l.Y, l.Z) b.rot = { Pitch = r.Pitch, Yaw = r.Yaw, Roll = r.Roll } b.snaps = b.snaps + 1 end
 function Body.K2_DestroyActor(b) b.destroyed = true end
+function Body.IsDead(b) return b.killed == true end -- the game's own kill: health untouched
 function Body.SetGenericTeamId(b, t) b.team = t.TeamID end
 function Body.K2_GetComponentsByClass(b, c) if c == BLOOD_CLASS then return { b.blood } end return {} end
+
+-- A gameplay tag struct: TagName is an FName property. UE4SS's setter reads the value out of an FName object; given a
+-- Lua string it reads a null pointer and crashes the game (seen twice, 2026-12-08), so a string here fails the test.
+local function xpTag()
+    local name = 'XP.Combat.KilledEnemy.NPC'
+    return setmetatable({}, {
+        __index = function(_, k) if k == 'TagName' then return { ToString = function() return name end } end end,
+        __newindex = function(_, k, v)
+            if k ~= 'TagName' then return end
+            if type(v) == 'table' and v.ToString then name = v:ToString() else touched('FName property set from ' .. type(v)) end
+        end,
+    })
+end
 
 local function makeBody(xf)
     local asc = new({ BP_ApplyGameplayEffectToSelf = function(a, ge) a.effects[#a.effects + 1] = ge end }, { effects = {} })
@@ -89,7 +103,8 @@ local function makeBody(xf)
         name = 'BP_Npc_SoldierBase_Character_Baked_C_' .. (#spawned + 1), cls = 'BP_Npc_SoldierBase_Character_Baked_C',
         AutoPossessAI = 3, loc = vec(xf.Translation.X, xf.Translation.Y, xf.Translation.Z), rot = { Pitch = 0, Yaw = 0, Roll = 0 },
         team = 255, snaps = 0,
-        m_DamageableActorComponent = new({}, { m_bKillable = true, m_bIgnorePersistence = false, m_AbilitySystemComponent = asc }),
+        m_DamageableActorComponent = new({}, { m_bKillable = true, m_bIgnorePersistence = false, m_AbilitySystemComponent = asc,
+            m_XPEventTriggeredOnKilled = xpTag() }),
         CapsuleComponent = new({ GetUnscaledCapsuleHalfHeight = function() return 88 end }, {}),
         Mesh = new(Mesh, { SkeletalMesh = SKELETAL, RelativeLocation = vec(0, 0, -90.7), anim = true,
             animInstance = new({}, {}), visible = true, hidden = false, scale = 1 }),
@@ -170,7 +185,7 @@ local loop, pre, post
 function LoopInGameThreadWithDelay(ms, fn) loop = { ms = ms, fn = fn } return 1 end
 function RegisterLoadMapPreHook(fn) pre = fn end
 function RegisterLoadMapPostHook(fn) post = fn end
-NAME_None = 'None'
+NAME_None = { ToString = function() return 'None' end } -- an FName object, as in the game
 local function tick(n) for _ = 1, n or 1 do loop.fn() end end
 
 -- ---- the rules ----------------------------------------------------------------------------------------------------
@@ -203,6 +218,7 @@ check(table1.model.AttachParent.name == 'Root' and table1.model.responses[3] == 
 local b1 = spawned[1]
 check(b1.controller == false and finished == 1, 'spawned with no AI controller')
 check(b1.m_DamageableActorComponent.m_bKillable == false and b1.m_DamageableActorComponent.m_bIgnorePersistence, 'unkillable, unsaved')
+check(b1.m_DamageableActorComponent.m_XPEventTriggeredOnKilled.TagName:ToString() == 'None' and not logged('experience tag'), 'no experience for killing it: the XP tag is None')
 check(b1.asc.effects[1] == HOSTILE_GE, 'made hostile (GE_NPC_Hostile)')
 check(b1.team == 12, 'on the field soldiers\' team, hostile to the player')
 check(b1.stats.CurrentHealth.CurrentValue == 1e12 and b1.stats.MaxHealth.BaseValue == 1e12, 'health 1e12 (current and max)')
@@ -258,6 +274,16 @@ check(#spawned == 2 and not spawned[2].destroyed, 'and replaced within a second'
 local b2 = spawned[2]
 check(a1.model.AttachParent == b2.CapsuleComponent, 'the model rides on the new body')
 check(misses == 0, 'the dead body is never looked up again')
+
+-- ---- killed by the game (a finisher: KillCharacter, health untouched): replaced at once -------------------------------
+b2.killed = true
+check(b2.stats.CurrentHealth.CurrentValue >= f32(1e12) * 0.999, 'the killed body still reads full health')
+tick()
+check(b2.destroyed and logged('a training dummy died: replacing it (health'), 'a body the game killed is removed, though its health is full')
+tick()
+check(#spawned == 3 and not spawned[3].destroyed, 'and replaced on the very next pass, not up to a second later')
+check(a1.model.AttachParent == spawned[3].CapsuleComponent, 'the model rides on the replacement')
+b2 = spawned[3]
 
 -- ---- the piece moved with the build tool: the body follows -----------------------------------------------------------
 a1.loc = vec(1500, 2000, 300) a1.yaw = 90
