@@ -373,8 +373,10 @@ local function craftWorld(o)
         return g.totalsOf(all), b
     end
     g.craftCacheCounts = function() if o.cacheBroken then return nil, 'not as known' end return g.cache end
+    g.craftCacheDescribe = function() return 'THE TABLE' end
     g.setCraftCounts = function(c)
         g.written[#g.written + 1] = c
+        if o.refuseWrite then return nil, 'bad free list' end -- the table refused (craftcache.lua's layout checks)
         local missing, n = {}, 0
         for t, v in pairs(c) do
             if o.noRoomFor == t then missing[#missing + 1] = t
@@ -780,6 +782,22 @@ g, st = craftWorld({ noRoomFor = 'T3VendorComponent1' }), craftState()
 ctick(g, st, 3)
 check('an item with no room in the counts re-reads nothing more (no flicker)', g.redraws == 1
     and g.warned[1] == 'the crafting window has no room to count T3VendorComponent1')
+
+-- a refused table is said each time the window opens, with the table as it is, not only the first time
+g, st = craftWorld({ refuseWrite = true }), craftState()
+M.craftBefore(g, CCFG, st, HEAL) -- the pre-hook's own write says nothing (its warn is the silent one)
+check('refused write: the pre-hook says nothing', #g.warned == 0)
+ctick(g, st, 3)
+check('refused write: said once with the reason, its number and the table', #g.warned == 1
+    and g.warned[1]:find('could not be written (bad free list), refusal 1 this session: THE TABLE', 1, true))
+check('refused write: nothing lent while it is refused', #g.moves == 0)
+local openWindow = g.window
+g.window = nil
+ctick(g, st)
+g.window = openWindow
+ctick(g, st, 2)
+check('refused write: said again when the window opens again', #g.warned == 2
+    and g.warned[2]:find('refusal 2 this session: THE TABLE', 1, true))
 
 print(string.format('supply_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

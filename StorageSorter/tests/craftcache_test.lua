@@ -307,5 +307,43 @@ refuses('a free list pointing outside the set', function(m0)
 end)
 check('refused: unreadable', (function() local m0 = memory() return C.apply(m0, decode, key, AT, { A = 1 }) == nil end)())
 
+-- ---- describe: the set as it is, for the log of a refused one ----------------------------------------------------------------
+do
+    local function contains(text, part) return text:find(part, 1, true) ~= nil end
+    -- a good set with one slot freed: the free list, the entries, the header
+    local m0 = gameSet(live, 8, 8)
+    gameRemove(m0, 'T6Machinery')
+    local d = C.describe(m0, decode, AT)
+    check('describe: the header', contains(d, 'num 5, max 8, bits 5 of 128, 1 free from 1, hash size 8'))
+    check('describe: the allocation words', contains(d, 'allocation words 0000001d'))
+    check('describe: the free slot by the bits and the free list as linked', contains(d, 'free by the bits: 1;')
+        and contains(d, 'free list: 1[-1,-1];'))
+    check('describe: the entries by name and count', contains(d, 'Silicone=30') and contains(d, 'PlantFiber=10')
+        and not contains(d, 'T6Machinery'))
+
+    -- the free list broken as the refusal test does it: outside the set, said as such
+    local m1 = gameSet(live, 8, 8)
+    gameRemove(m1, 'T6Machinery')
+    m1.write(DATA + 1 * C.ELEM + 4, string.pack('<i4', 9999))
+    check('describe: a link outside the set is named', contains(C.describe(m1, decode, AT), 'free list: 1[-1,9999]'))
+    m1.write(DATA + 1 * C.ELEM + 4, string.pack('<i4', 1))
+    check('describe: a loop is named', contains(C.describe(m1, decode, AT), 'free list: 1[-1,1] 1 (again)'))
+    m1.write(DATA + 1 * C.ELEM + 4, string.pack('<i4', 2)) -- a link to an allocated slot: marked
+    local linked = C.describe(m1, decode, AT)
+    check('describe: a link to an allocated slot is marked', contains(linked, 'free list: 1[-1,2] 2[') and contains(linked, ']!'))
+    check('describe: unreadable memory', C.describe(memory(), decode, AT) == 'the set is unreadable')
+
+    -- the session's own writes are counted: a key into a free slot, one at the end (after a relink)
+    local before = { relinked = C.stats.relinked, freeSlot = C.stats.freeSlot, atEnd = C.stats.atEnd }
+    local m2 = gameSet(live, 8, 8)
+    gameRemove(m2, 'T6Machinery')
+    C.apply(m2, decode, key, AT, { Brand = 1, New = 2 })
+    check('stats: one relink, one free slot taken, one added at the end', C.stats.relinked == before.relinked + 1
+        and C.stats.freeSlot == before.freeSlot + 1 and C.stats.atEnd == before.atEnd + 1)
+    check('describe: names the session\'s writes', contains(C.describe(m2, decode, AT), 'the sorter relinked '
+        .. C.stats.relinked .. ', took ' .. C.stats.freeSlot .. ' free slots, added ' .. C.stats.atEnd .. ' at the end, grew '
+        .. C.stats.grown))
+end
+
 print(string.format('craftcache_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

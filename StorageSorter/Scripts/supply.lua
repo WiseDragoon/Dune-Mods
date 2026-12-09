@@ -532,6 +532,19 @@ local function lendFor(g, cfg, st, v, log, warn)
     st.loanStation = v.w.comp
 end
 
+local function silent() end -- the warn of the calls that must say nothing (the frame's own: craftTick says it)
+
+-- A refused write of the window's counts, said once each time the window opens (st.refusedShown, cleared when it
+-- closes: craftTick) with the count table as it is and a running number, so every refusal of the session is in the log
+-- and not only the first.
+local function refused(g, st, why, warn)
+    if st.refusedShown or warn == silent then return end
+    st.refusedShown = true
+    st.refusals = (st.refusals or 0) + 1
+    warn(string.format('crafting with every base\'s storage: the window\'s counts could not be written (%s), refusal %d this session: %s',
+        tostring(why), st.refusals, g.craftCacheDescribe() or 'the table is not readable'))
+end
+
 local showCounts
 -- Sets the window's counts to all the bases' for every item the window counts (the station's recipes' ingredients: the
 -- list judges each recipe from them too), written only when they differ, then the window re-reads them
@@ -553,7 +566,7 @@ showCounts = function(g, st, v, noRedraw, warn)
     if same then return true end
     local n, missing = g.setCraftCounts(counts)
     if not n then
-        warn('crafting with every base\'s storage: the window\'s counts could not be written (' .. tostring(missing) .. ')')
+        refused(g, st, missing, warn)
         return false
     end
     for _, t in ipairs(missing) do warn('the crafting window has no room to count ' .. t) end -- said once
@@ -569,7 +582,7 @@ function M.watchTick(g, st, warn)
     local v, want = st.view, st.lastCounts
     if not (v and want) then return end
     if g.craftCountsMatch(want) ~= false then return end -- true: as set; nil: not readable (the tick says why)
-    showCounts(g, st, v, g.craftAmountDialogOpen(), warn or function() end)
+    showCounts(g, st, v, g.craftAmountDialogOpen(), warn or silent)
 end
 
 -- Just before the game draws a newly selected recipe (main.lua's pre-hook on CraftingPanel:OnRecipeSelected, which
@@ -581,7 +594,7 @@ function M.craftBefore(g, cfg, st, rec)
     local r = g.recipe(rec.recipe, rec.quality)
     if not (r and r.outcome) then return end
     local v = viewOf(g, w, rec, r)
-    if v then showCounts(g, st, v, true, function() end) end -- no redraw: the game draws it next
+    if v then showCounts(g, st, v, true, silent) end -- no redraw: the game draws it next
 end
 
 -- Right after the game has drawn a newly selected recipe (main.lua's post-hook on CraftingPanel:OnRecipeSelected): its
@@ -605,7 +618,7 @@ function M.craftTick(g, cfg, st, log, warn, now)
     if st.pending and #st.pending > 0 and not v and not g.craftWindow() then sendPendingHome(g, st, log) end
     if #st.loans > 0 then returnLoans(g, st, log, v and v.w.totem) end
     if not v then
-        st.shownKey, st.view, st.lentFor = nil, nil, nil
+        st.shownKey, st.view, st.lentFor, st.refusedShown = nil, nil, nil, nil
         return
     end
     if st.shownKey ~= v.key then st.shownKey, st.shownAt = v.key, st.tickNo or 0 end
