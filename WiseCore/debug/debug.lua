@@ -143,6 +143,19 @@ local function wisecore()
     local ok, st = pcall(ctx.state)
     return ok and type(st) == 'table' and st or { found = {}, applied = {}, rows = {} }
 end
+-- The build groups (CDT_BuildableGroupData). A piece whose <row>_Group is not in the table the game reads is refused with
+-- "Place a Sub-fief Console first" at every spot (the reporter's bug, fixed in 1.0.2: the game's table was another copy,
+-- loaded again without our rows). Returns the text and a key that changes when the picture does.
+local function groupsText()
+    local g = wisecore().groups
+    if type(g) ~= 'table' then return 'build groups: not checked (WiseCore has no tables yet)', 'unchecked' end
+    local missing = g.missing or {}
+    local same = g.live ~= nil and g.live == g.stored
+    local text = string.format('build groups: the game reads table %s, WiseCore edited %s (%s), %d group(s) missing%s',
+        hex(g.live), hex(g.stored), g.live == nil and 'the game has none loaded' or (same and 'the same table' or 'NOT the same table'),
+        #missing, #missing > 0 and (': ' .. table.concat(missing, ', ')) or '')
+    return text, hex(g.live) .. '|' .. hex(g.stored) .. '|' .. #missing
+end
 local function baseOf(row)
     for _, e in ipairs(wisecore().found or {}) do
         if e.piece and e.piece.row == row then return e.piece.base end
@@ -479,6 +492,7 @@ local function snapshot(c, why, m)
     end
     detail(string.format('  verdict: can=%s (set %s), reason="%s" (set %s); indicator calls: %d verdicts, %d reasons; hooked=%s',
         str(V_.can), age(V_.canT), str(V_.reason), age(V_.reasonT), V_.frames, V_.reasons, tostring(V_.hooked)))
+    detail('  ' .. groupsText())
     for name, n in pairs(S.native) do
         detail(string.format('  component %s fired from Lua %d time(s): can=%s reason="%s"', name, n.calls, str(n.can), str(n.reason)))
     end
@@ -528,6 +542,7 @@ local function dumpWorld(c, why)
     for _ in pairs(wc.applied or {}) do appliedCount = appliedCount + 1 end
     detail(string.format('WiseCore: %d piece(s) found, %d applied to the tables, build tables found: %s, every piece row present: %s%s',
         #pieces, appliedCount, str(wc.tablesFound), str(wc.present), wc.note and (' (' .. wc.note .. ')') or ''))
+    detail((groupsText()))
     for _, e in ipairs(pieces) do
         local a = wc.applied and e.piece and wc.applied[e.piece.row]
         detail(string.format('  %s (mod %s): from %s, applied=%s, class %s', str(e.piece and e.piece.row), str(e.mod),
@@ -571,6 +586,16 @@ local function tick()
         detail('FIRST PREVIEW of ' .. c.row .. ' (' .. str(c.kind) .. '): ' .. describeRow(c.row))
         local base = baseOf(c.row)
         if base then detail('  a WiseCore piece: ' .. diffRows(c.row, base)) end
+    end
+
+    if now - (S.last.groupsAt or -100) >= BEAT_S then
+        S.last.groupsAt = now
+        local text, key = groupsText()
+        if key ~= S.last.groupsKey then
+            S.last.groupsKey = key
+            say(text)
+            S.gameLogDue = now + 1.5
+        end
     end
 
     local m = measure(c)

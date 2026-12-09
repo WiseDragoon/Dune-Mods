@@ -6,7 +6,7 @@
 -- WiseCore runs from a temporary launcher folder with the real ATM piece file.
 local passed, failed = 0, 0
 local function check(cond, what)
-    if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end
+    if cond then passed = passed + 1 else failed = failed + 1 io.stderr:write('FAIL: ' .. what .. '\n') end
 end
 
 -- ---- fake values ----------------------------------------------------------------------------------------------------
@@ -68,7 +68,7 @@ local function object(t)
     t.address = nextAddress
     byAddress[t.address] = t
     t.IsValid = t.IsValid or function(self) return not self.gone end
-    t.GetAddress = function(self) return self.address end
+    t.GetAddress = function(self) if self.freed then error('touched a freed object') end return self.address end
     t.GetFullName = t.GetFullName or function(self) return (self.cls or 'Object') .. ' ' .. (self.path or self.name or '?') end
     t.GetFName = t.GetFName or function(self) return name(self.name or (self.path or ''):match('%.([^.]+)$') or '?') end
     return t
@@ -93,7 +93,7 @@ end
 local tables = {}
 local function dataTable(path, struct, rows)
     local t = object({ cls = path:find('CDT_', 1, true) and 'CompositeDataTable' or 'DataTable', path = path, rows = rows,
-        RowStruct = struct })
+        RowStruct = struct, vanilla = deepcopy(rows) })
     t.FindRow = function(self, n) return self.rows[n] end
     tables[#tables + 1] = t
     return t
@@ -189,6 +189,8 @@ local libs = {
     ['/Script/Engine.PrimitiveComponent'] = object({ cls = 'Class', name = 'PrimitiveComponent' }),
 }
 libs[EXTRA_TABLE] = extraTable
+-- the five build tables are found by path too (StaticFindObject), as in the game
+for _, t in ipairs({ placeables, groups, tabs, sections, unlocks }) do libs[t.path] = t end
 local NULL = { IsValid = function() return false end }
 local assets = {}
 function StaticFindObject(path) return libs[path] or assets[path] or NULL end
@@ -321,7 +323,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.0.1' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.0.2' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -330,7 +332,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.0.1): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.0.2): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -360,13 +362,18 @@ local function worldLoad()
         if t.rows and not rooted[t.address] then
             t.gone = true
             for i, x in ipairs(tables) do if x == t then table.remove(tables, i) break end end
-            libs[path] = dataTable(path, t.RowStruct, { SpiceSilo_Placeable = { m_Rate = 5, m_Other = 1 } })
+            libs[path] = dataTable(path, t.RowStruct, deepcopy(t.vanilla))
         end
     end
 end
 worldLoad()
 check(libs[EXTRA_TABLE] == extraTable and extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0,
     'a world load keeps the other table, and our row in it')
+check(rooted[groups.address] and rooted[placeables.address] and rooted[tabs.address] and rooted[sections.address] and rooted[unlocks.address],
+    'the five build tables are kept alive (rooted)')
+check(libs[groups.path] == groups and groups.rows.WC_ATM_Group and groups.rows.WC_Early_Group and groups.rows.SpiceSilo,
+    'a world load keeps the build groups table, and our groups in it (the game reads a piece\'s group there)')
+check(not logged('NOT kept alive'), 'no table failed to be kept')
 check(logged('Ghost piece WC_Ghost NOT added: base NoSuchRow is not a game placeable'), 'the bad piece is named, with why')
 check(logged('WC_ATM "ATM" (added, from SpiceSilo_Placeable): Storage, unlocked with BasicContainer_Patent, 10 IronBar, 20 AluminiumBar')
     or logged('WC_ATM "ATM" (added, from SpiceSilo_Placeable): Storage, unlocked with BasicContainer_Patent, 20 AluminiumBar, 10 IronBar'),
@@ -408,7 +415,7 @@ check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
     'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
 local roots = 0
 for _ in pairs(rooted) do roots = roots + 1 end
-check(roots == 7, 'three textures, three models and the other table kept alive (rooted): ' .. roots)
+check(roots == 12, 'three textures, three models, the other table and the five build tables kept alive (rooted): ' .. roots)
 
 -- the tab
 local tab = tabs.rows.WiseCore
@@ -546,6 +553,35 @@ check(not T2.present(tbls2, { 'WC_Extra' }), 'present: a row gone from the other
 run(5000)
 check(extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0 and extraTable.rows.WC_Extra.m_Other == 1
     and extraTable.rows.SpiceSilo_Placeable.m_Rate == 5, 'a row lost from the other table is added again')
+
+-- The groups table the game reads is another copy (ours was freed and loaded again from its package: the reporter's
+-- game, 2026-12-09, where every piece was refused with "Place a Sub-fief Console first" for want of its group row).
+-- WiseCore finds the copy the game has now, adds the groups to it again, and never touches the freed one.
+local oldGroups = groups
+oldGroups.freed, oldGroups.gone = true, true
+for i, x in ipairs(tables) do if x == oldGroups then table.remove(tables, i) break end end
+local freshGroups = dataTable(oldGroups.path, oldGroups.RowStruct, deepcopy(oldGroups.vanilla))
+libs[oldGroups.path] = freshGroups
+check(freshGroups.rows.WC_ATM_Group == nil, 'the new groups table has only the game\'s groups')
+local present, why = T2.present({ placeables = placeables, groups = oldGroups, tabs = tabs, sections = sections, unlocks = unlocks }, { 'WC_ATM' })
+check(present == false and why:find('WC_ATM_Group is not in the build groups table the game reads', 1, true),
+    'present: a group missing from the live groups table counts as missing (the freed stored one is not touched): ' .. tostring(why))
+check(T2.present({ placeables = placeables, groups = oldGroups, tabs = tabs, sections = sections, unlocks = unlocks }, {}) == true,
+    'present: nothing to check, nothing missing')
+check(select(1, T2.present({ placeables = oldGroups, groups = oldGroups }, { 'WC_ATM' })) == false, 'present: a freed placeables table counts as missing, not an error')
+run(5000)
+-- (the refused Ghost piece's row is never there, so main.lua's why names it first: the lost groups are shown by the state below)
+check(logged('a piece row went missing'), 'the lost groups are noticed')
+check(freshGroups.rows.WC_ATM_Group and costs(freshGroups.rows.WC_ATM_Group) == 'Tier0:AluminiumBar=20,Tier0:IronBar=10'
+    and freshGroups.rows.WC_Early_Group and freshGroups.rows.SpiceSilo, 'the groups are in the table the game reads again, with their cost')
+check(rooted[freshGroups.address], 'and the new table is kept alive')
+storage = {}
+sections.rows.Storage.m_Buildables:ForEach(function(_, e) storage[#storage + 1] = e:get().Name:ToString() end)
+check(table.concat(storage, ',') == 'SpiceSilo,StorageContainer,WC_ATM_Group,WC_Early_Group,WC_Extra_Group', 'the section still lists each group once')
+local state = DEBUG_CTX.state()
+check(state.groups and state.groups.live == freshGroups.address and state.groups.stored == freshGroups.address
+    and #state.groups.missing == 1 and state.groups.missing[1] == 'WC_Ghost_Group',
+    'the debug state: the live groups table is the one WiseCore edited, only the refused piece\'s group missing')
 
 print = realPrint
 os.execute('rm -rf "' .. tmp .. '"')
