@@ -26,13 +26,40 @@ local function flag(text, default)
     return default
 end
 
+-- Dungeon unlocks by clear time: the numbers of the user's rule (2026-12-08, rounding 2026-12-09), each a setting of
+-- mod.ini (the test checks the file says the same). A dungeon cleared within FAST minutes unlocks FAST_LEVELS levels above
+-- the difficulty that was run; after that each block of STEP minutes costs a level (a block counts as soon as it starts),
+-- down to MIN_LEVELS.
+T.DUNGEONS_DEFAULT = true
+T.GLOBAL_DUNGEONS_DEFAULT = false
+T.DUNGEON_NUMBERS = { -- mod.ini key -> { default, min, max }
+    DungeonFastMinutes = { 15, 1, 120 },
+    DungeonFastLevels = { 10, 1, 100 },
+    DungeonStepMinutes = { 2, 1, 60 },
+    DungeonMinLevels = { 5, 1, 100 },
+}
+T.DUNGEON_ENTRY_MAX = 998 -- the game's own highest difficulty is 999 (its asset's Max) and it unlocks the entry + 1
+
+local function dungeonNumber(values, key)
+    local n = T.DUNGEON_NUMBERS[key]
+    return whole(values[key], n[1], n[2], n[3])
+end
+
 -- The settings from mod.ini's values (text).
 function T.settings(values)
     values = values or {}
-    return {
+    local s = {
         vehicles = whole(values.VehicleLimit, T.VEHICLES_DEFAULT, T.VEHICLES_MIN, T.VEHICLES_MAX),
         schematics = flag(values.SchematicsAnywhere, T.SCHEMATICS_DEFAULT),
+        dungeons = flag(values.DungeonUnlock, T.DUNGEONS_DEFAULT),
+        globalDungeons = flag(values.GlobalDungeonUnlocks, T.GLOBAL_DUNGEONS_DEFAULT),
+        fastMinutes = dungeonNumber(values, 'DungeonFastMinutes'),
+        fastLevels = dungeonNumber(values, 'DungeonFastLevels'),
+        stepMinutes = dungeonNumber(values, 'DungeonStepMinutes'),
+        minLevels = dungeonNumber(values, 'DungeonMinLevels'),
     }
+    s.minLevels = math.min(s.minLevels, s.fastLevels) -- the floor is never above the best
+    return s
 end
 
 -- The vehicle limit to write, and the warning to write with it (nil: leave the warning alone). `own` holds the game's
@@ -72,5 +99,80 @@ function T.schematicTarget(enabled, noLoss, own)
     if enabled and noLoss == true then return 1 end
     return own
 end
+
+-- ---- dungeon unlocks by clear time ---------------------------------------------------------------------------------------------
+-- The game's unlock is computed on every check: best completed difficulty of the dungeon + 1 (DungeonCoordinatorComponent's
+-- list of best completions, one entry per dungeon; the game's GetMaxUnlockedDifficulty). The mod raises an entry, so the
+-- unlock is `levels` above the difficulty RUN: entry = difficulty + levels - 1.
+
+-- The whole seconds the HUD clock shows for a run's end, from the two times as the engine's date getters give them, each
+-- { year, month, day, hour, minute, second, millisecond }; nil when they are not a real run (a time that was never set reads
+-- year 1, an end before the start or under a second after it, a span of over 30 days). The game's timer is the wall clock,
+-- from the start to the kill, a pause included; the HUD drops the fraction of a second.
+local MAX_RUN_MS = 30 * 86400 * 1000
+
+-- Days since 1970-01-01 of a calendar date (Howard Hinnant's days_from_civil), so a run over midnight, a month or a year
+-- subtracts right, with no time zone or daylight saving in it.
+local function dayNumber(y, m, d)
+    if m <= 2 then y = y - 1 end
+    local era = y // 400
+    local yoe = y - era * 400
+    local doy = (153 * (m + (m > 2 and -3 or 9)) + 2) // 5 + d - 1
+    local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+end
+
+local function timeMs(p)
+    if type(p) ~= 'table' then return nil end
+    local v = {}
+    for i = 1, 7 do
+        v[i] = type(p[i]) == 'number' and math.tointeger(p[i])
+        if not v[i] then return nil end
+    end
+    local y, mo, d, h, mi, s, ms = table.unpack(v)
+    if y < 2000 or y > 9999 or mo < 1 or mo > 12 or d < 1 or d > 31 or h < 0 or h > 23 or mi < 0 or mi > 59
+        or s < 0 or s > 59 or ms < 0 or ms > 999 then return nil end
+    return dayNumber(y, mo, d) * 86400000 + ((h * 60 + mi) * 60 + s) * 1000 + ms
+end
+
+function T.runSeconds(start, finish)
+    local a, b = timeMs(start), timeMs(finish)
+    if not a or not b then return nil end
+    local span = b - a
+    if span < 1000 or span > MAX_RUN_MS then return nil end
+    return span // 1000
+end
+
+-- The levels a run of that many whole seconds unlocks above the difficulty run: FAST_LEVELS up to the fast time, then one
+-- less for each block of STEP minutes that has started after it, never under MIN_LEVELS. With 15, 10, 2 and 5: 15:00 is
+-- 10, 15:01 is 9, 17:00 is 9, 17:01 is 8, 19:00 is 8, 19:01 is 7, 23:00 is 6, 23:01 and longer are 5.
+function T.dungeonLevels(seconds, cfg)
+    local fast, step = cfg.fastMinutes * 60, cfg.stepMinutes * 60
+    if seconds <= fast then return cfg.fastLevels end
+    local lost = (seconds - fast + step - 1) // step -- the blocks that have started
+    return math.max(cfg.minLevels, cfg.fastLevels - lost)
+end
+
+-- The list entry that gives that unlock: the difficulty run plus the levels, minus 1 (the game adds its own 1 to the entry).
+-- nil when the difficulty or the time is not a whole number in range.
+function T.dungeonTarget(difficulty, seconds, cfg)
+    if math.type(difficulty) ~= 'integer' or difficulty < 1 or math.type(seconds) ~= 'integer' or seconds < 0 then return nil end
+    return math.min(T.DUNGEON_ENTRY_MAX, difficulty + T.dungeonLevels(seconds, cfg) - 1)
+end
+
+-- The entry a dungeon should have from the mod's records ({ dungeon name = entry }): its own, or with the global setting the
+-- highest of them all; nil when there is none. Never under what the game has: the caller takes the larger.
+function T.dungeonWanted(records, name, global)
+    local top = records[name]
+    if global then
+        for _, v in pairs(records) do
+            if not top or v > top then top = v end
+        end
+    end
+    return top
+end
+
+-- "17:01" for a number of whole seconds (the HUD's clock, minutes past 59 kept as minutes), for the log.
+function T.clock(seconds) return string.format('%d:%02d', seconds // 60, seconds % 60) end
 
 return T

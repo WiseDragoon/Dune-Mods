@@ -1,9 +1,10 @@
--- Game Tweaks (single-player): small changes to the game's own rules, each a setting. So far: the vehicle limit, and
--- learning schematics anywhere. Each is a pass of its own below; one that is not ready, or throws, does not stop the other.
+-- Game Tweaks (single-player): small changes to the game's own rules, each a setting. So far: the vehicle limit, learning
+-- schematics anywhere, and dungeon difficulty unlocks by clear time. Each is a pass of its own below; one that is not ready,
+-- or throws, does not stop the others.
 --
 -- The vehicle limit (read in the exe, and the variables' values read live through the DevBridge, 2026-12-07; the write
 -- seen live the same day: "vehicle limit set: 20 (warning at 18)" in UE4SS.log, logged only once the values read back, and
--- the game's own `Vehicle.MaxVehiclesPerPlayer = "20"` in DuneSandbox.log; an 11th vehicle not yet seen. MODDING-NOTES
+-- the game's own `Vehicle.MaxVehiclesPerPlayer = "20"` in DuneSandbox.log; 14 vehicles owned under it, the game's own "14/20 vehicles" message, seen by the user 2026-12-09. MODDING-NOTES
 -- "Vehicles: the limit per player"; addresses in GameTweaks/research/vehicle_limit.md):
 -- - The game stops you at 10 vehicles ("Vehicle limit reached 10/10"). The 10 is the console variable
 --   Vehicle.MaxVehiclesPerPlayer (its help text: "Limits players to spawn or claim vehicles up to the number set in this
@@ -19,7 +20,7 @@
 --   player controller, as DragBuild and WiseCore do for other variables) and reads it back with
 --   GetConsoleVariableIntValue. Remove the mod and the game starts with its 10 again, every vehicle where it was.
 --
--- Learning schematics anywhere (read in the exe, 2026-12-07; not yet seen in game. MODDING-NOTES "Schematics: where the
+-- Learning schematics anywhere (read in the exe, 2026-12-07; tested in game and working, the user 2026-12-09. MODDING-NOTES "Schematics: where the
 -- game lets you learn them"; addresses in GameTweaks/research/schematic_location.md):
 -- - The game refuses to consume a schematic outside a watersealed shelter (its message has the text key
 --   UI/INVENTORY_CANT_CONSUME_SCHEMATIC_IN_LOCATION): a condition of the item's action fails unless one decision says
@@ -33,9 +34,29 @@
 --   leaves the game's own value otherwise, also when it can't read them. None is found by its name in the enum's list,
 --   not by its number.
 --
+-- Dungeon unlocks by clear time (read in the exe and proven in game 2026-12-09, three tests and a seven-dungeon check; the mod
+-- itself seen working in game the same day. GameTweaks/research/dungeon_unlock.md has the evidence):
+-- - The game unlocks a dungeon's difficulties from a list in memory, DungeonCoordinatorComponent.m_BestCompletionStats
+--   .Collection: one entry per dungeon ever cleared, { DungeonName (FName), Difficulty, DurationMs, PlayersNum }, filled
+--   from the save. The unlock is the dungeon's entry Difficulty + 1 (a dungeon with no entry: its minimum + 2, 3 for most).
+--   The dialog and the check that applies the choice both read that list, so a write to an entry's Difficulty moves both.
+-- - A finished run is a DungeonScalingComponent (one per loaded dungeon) with m_State.bIsCompleted, the Difficulty that was
+--   run and StartTime / CompletionTime, FDateTimes that only the engine's date getters can take apart. The game's timer is
+--   the wall clock between them (a pause does not stop it); the HUD shows it in whole seconds, and the game's own record of
+--   the run in the save is that span to the millisecond.
+-- - So the mod keeps a record per dungeon (dungeon_unlocks.txt): the entry the rule earned, difficulty run + levels - 1, which
+--   only ever goes up. Each time it sees a new value of a dungeon's entry it works the same out from the game's own best run
+--   (Difficulty, DurationMs): the runs already in the save count, once. Every pass the list's entries are brought to
+--   max(the game's own value, the record) (with the GlobalDungeonUnlocks setting: the highest record of any dungeon, for
+--   every dungeon that has an entry), and back to the game's own value when a setting says so. The game's own value is the
+--   entry as first seen, or as last changed by something that is not this mod (a better run, a load).
+-- - Never written: the entry's DungeonName (an FName), the list's length. A dungeon that was never cleared has no entry and
+--   cannot get one from here: it is raised once the game makes it.
+--
 -- Settings: mod.ini, the launcher's gear, or Mod Settings (the game's Settings page), which applies them at once.
--- Cost: every 2 s a few console variable reads and property reads, and a write only when the game's value differs. No
--- UObject is kept between passes but ones the engine never frees (the Kismet library, a class default, an enum).
+-- Cost: every 2 s a few console variable reads and property reads, two FindAllOf of a few components, and a write only when
+-- the game's value differs. No UObject is kept between passes but ones the engine never frees (the Kismet libraries, a
+-- class default, an enum).
 --
 -- RULE (from the Elevator, and DevBridge probes that crashed the game): check valid(o) before using any object from a
 -- property, a lookup or a function's return. UE4SS's GetFName, GetClass and GetOuter on a null object crash the game,
@@ -43,8 +64,11 @@
 local TAG = '[GameTweaks] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local T = dofile(ROOT .. '/Scripts/tweaks.lua')
+local Records = dofile(ROOT .. '/Scripts/dungeon_records.lua')
 
 local LIBRARY = '/Script/Engine.Default__KismetSystemLibrary'
+local MATH = '/Script/Engine.Default__KismetMathLibrary'
+local RECORDS_FILE = ROOT .. '/dungeon_unlocks.txt'
 local LIMIT, WARNING = 'Vehicle.MaxVehiclesPerPlayer', 'Vehicle.MaxVehiclesWarning'
 local SCHEMATICS = 'AllowConsumeUniqueSchematicsInInvalidLocation'
 local WORLD = '/Script/DuneSandbox.Default__UserServerCustomSettings'
@@ -257,11 +281,204 @@ local function applySchematics()
     return schematicReport()
 end
 
+-- ---- dungeon unlocks by clear time --------------------------------------------------------------------------------
+local records         -- { dungeon = entry } the rule earned, read from RECORDS_FILE at the first pass
+local dirty = false   -- records changed and not yet written to the file
+local bases = {}      -- by list and dungeon: { own = the game's own Difficulty, ms = its DurationMs, wrote = what this mod last wrote }
+local runsSeen = {}   -- finished runs already dealt with (and told), by key
+local awaiting = {}   -- dungeons a finished run earned that the game's list has no entry for yet: true, then 'told'
+local entryKnown = {} -- dungeons the game's list has had an entry for
+local listTold = false
+local dungeonNotes = {} -- by dungeon: what its writes tell (writeNotes)
+local dungeonReport = reporter()
+
+local function prop(o, name) return call(function() return o[name] end) end
+local function int(v) return type(v) == 'number' and math.tointeger(v) or nil end
+local function nameText(v) -- an FName's text
+    local s = v ~= nil and call(function() return v:ToString() end)
+    return type(s) == 'string' and s or nil
+end
+
+-- { year, month, day, hour, minute, second, millisecond } of an FDateTime struct through the engine's date getters (the
+-- struct has no fields Lua can read), or nil. A time that was never set reads year 1: T.runSeconds refuses it.
+local DATE_GETTERS = { 'GetYear', 'GetMonth', 'GetDay', 'GetHour', 'GetMinute', 'GetSecond', 'GetMillisecond' }
+local function dateParts(dt)
+    local k = find(MATH)
+    if not k or (type(dt) ~= 'userdata' and type(dt) ~= 'table') then return nil end
+    local p = {}
+    for i, getter in ipairs(DATE_GETTERS) do
+        local v = call(function() return k[getter](k, dt) end)
+        if type(v) ~= 'number' then return nil end
+        p[i] = v
+    end
+    return p
+end
+
+-- Calls visit(entry, list) for every entry of the player's list of best completions (the struct points into the game's own
+-- array: use it inside the call only), `list` naming the list it is in. A coordinator that lingers from an earlier world has a
+-- list of its own, which must not be mistaken for the current one's.
+local function eachEntry(visit)
+    for _, c in ipairs(FindAllOf('DungeonCoordinatorComponent') or {}) do
+        if valid(c) then
+            local col = prop(prop(c, 'm_BestCompletionStats'), 'Collection')
+            local id = call(function() return c:GetFullName() end) or '?'
+            if col ~= nil then call(function() col:ForEach(function(_, e) visit(e:get(), id) end) end) end
+        end
+    end
+end
+
+-- Notes that a dungeon has earned the entry `target` (its unlock is one more), when that is more than it had. True if so.
+local function earn(name, target, how)
+    if records[name] and records[name] >= target then return false end
+    records[name] = target
+    dirty = true
+    log(string.format('dungeon unlock: %s earned up to difficulty %d (%s)', name, target + 1, how))
+    return true
+end
+
+local function howText(what, difficulty, seconds)
+    return string.format('%s at difficulty %d in %s: %d levels', what, difficulty, T.clock(seconds), T.dungeonLevels(seconds, cfg))
+end
+
+-- The finished runs of the dungeons that are loaded: what each one earned.
+local function scanRuns()
+    for _, comp in ipairs(FindAllOf('DungeonScalingComponent') or {}) do
+        local state = valid(comp) and prop(comp, 'm_State')
+        local asset = state and prop(comp, 'm_DungeonDataAsset')
+        if state and valid(asset) and prop(state, 'bIsCompleted') == true then
+            local name = call(function() return asset:GetFName():ToString() end)
+            local difficulty = int(prop(state, 'Difficulty'))
+            local start, finish = dateParts(prop(state, 'StartTime')), dateParts(prop(state, 'CompletionTime'))
+            local seconds = T.runSeconds(start, finish)
+            local target = type(name) == 'string' and seconds and T.dungeonTarget(difficulty, seconds, cfg)
+            if target then
+                local key = name .. '@' .. table.concat(start, ',')
+                if not runsSeen[key] then
+                    runsSeen[key] = true
+                    if earn(name, target, howText('cleared', difficulty, seconds)) then
+                        if not entryKnown[name] then awaiting[name] = awaiting[name] or true end
+                    else
+                        log(string.format('dungeon cleared: %s, difficulty %d in %s: nothing to add (already up to difficulty %d)',
+                            name, difficulty, T.clock(seconds), (records[name] or 0) + 1))
+                    end
+                end
+            elseif type(name) == 'string' and not runsSeen[name .. '!'] then
+                runsSeen[name .. '!'] = true
+                log(string.format('dungeon cleared: %s, but the run could not be timed (difficulty %s, start %s, end %s): no unlock',
+                    name, tostring(difficulty), start and table.concat(start, ',') or 'unreadable', finish and table.concat(finish, ',') or 'unreadable'))
+            end
+        end
+    end
+end
+
+-- The entries of the game's lists as plain values: { name, diff, ms, list }.
+local function readList()
+    local list = {}
+    eachEntry(function(st, id)
+        local name, diff = nameText(prop(st, 'DungeonName')), int(prop(st, 'Difficulty'))
+        if name and diff then list[#list + 1] = { name = name, diff = diff, ms = int(prop(st, 'DurationMs')), list = id } end
+    end)
+    return list
+end
+
+-- What the game's own value of each entry is: the entry as first seen, or as last changed by something that is not this mod.
+-- Each time that is a new value, a dungeon's best saved run earns what the rule gives it (a raise only: the record never
+-- goes down), so the runs already in the save count, and so does one the live scan missed (the game closed right after the
+-- kill). Keeps the bases by list .. '|' .. name.
+local function trackList(list)
+    if not listTold and #list > 0 then
+        listTold = true
+        local parts = {}
+        for _, e in ipairs(list) do parts[#parts + 1] = string.format('%s %d', e.name, e.diff) end
+        log('the game\'s list of best completions: ' .. table.concat(parts, ', '))
+    end
+    local present = {}
+    for _, e in ipairs(list) do
+        local key = e.list .. '|' .. e.name
+        local b = bases[key]
+        if b and e.diff ~= b.wrote and (e.diff ~= b.own or e.ms ~= b.ms) then
+            -- not ours: a better run, or a load of another save
+            log(string.format('the game changed the list entry of %s: difficulty %d (%s ms) -> %d (%s ms)', e.name, b.own,
+                tostring(b.ms), e.diff, tostring(e.ms)))
+            b = nil
+        end
+        if not b then
+            b = { own = e.diff, ms = e.ms }
+            bases[key] = b
+        end
+        present[e.name], entryKnown[e.name] = true, true
+        if cfg.dungeons and not b.tried then
+            b.tried = true
+            local seconds = b.ms and b.ms >= 1000 and b.ms // 1000 -- a duration under a second is not a real clear
+            local target = seconds and T.dungeonTarget(b.own, seconds, cfg)
+            if target then earn(e.name, target, howText('best saved run', b.own, seconds)) end
+        end
+    end
+    for name, state in pairs(awaiting) do
+        if present[name] then
+            awaiting[name] = nil
+            log(string.format('the game made the list entry of %s', name))
+        elseif state == true and #list > 0 then
+            awaiting[name] = 'told'
+            log(string.format('dungeon unlock: %s has no entry in the game\'s list yet (a first clear); it is raised once the game makes one', name))
+        end
+    end
+end
+
+-- Brings every entry to max(the game's own value, what the records and the settings want), and back to the game's own value
+-- when they want nothing (a setting turned off). Returns the first problem, as text.
+local function writeList()
+    local problem
+    eachEntry(function(st, id)
+        local name, diff = nameText(prop(st, 'DungeonName')), int(prop(st, 'Difficulty'))
+        local b = name and bases[id .. '|' .. name]
+        if not b or not diff then return end
+        local want = cfg.dungeons and T.dungeonWanted(records, name, cfg.globalDungeons) or nil
+        local v = math.max(b.own, want or 0)
+        if diff == v then return end
+        local wrote = call(function() st.Difficulty = v return true end)
+        local now = wrote and int(prop(st, 'Difficulty'))
+        if now ~= v then
+            problem = problem or string.format('dungeon unlocks: could not set the entry of %s to %d (the game kept %s); trying again',
+                name, v, tostring(now))
+            return
+        end
+        b.wrote = v
+        dungeonNotes[name] = dungeonNotes[name] or writeNotes()
+        local note, times = dungeonNotes[name](tostring(v))
+        if note == 'set' then
+            if v == b.own then
+                log(string.format('dungeon unlock: %s is back to the game\'s own difficulty %d', name, v + 1))
+            else
+                log(string.format('dungeon unlock: %s now unlocks up to difficulty %d (the game\'s own: %d)', name, v + 1, b.own + 1))
+            end
+        elseif note == 'back' then
+            log(string.format('the list entry of %s was set back (%d time%s): difficulty %d again', name, times,
+                times == 1 and '' or 's', v + 1))
+        end
+    end)
+    return problem
+end
+
+local function applyDungeons()
+    records = records or Records.load(RECORDS_FILE)
+    trackList(readList()) -- first: which dungeons the game's list already has, for the run scan below
+    if cfg.dungeons then scanRuns() end
+    local problem
+    if dirty then
+        local ok, why = Records.save(RECORDS_FILE, records)
+        if ok then dirty = false else problem = 'could not save dungeon_unlocks.txt (' .. tostring(why) .. '); trying again' end
+    end
+    problem = writeList() or problem
+    return dungeonReport(problem)
+end
+
 -- ---- the passes ---------------------------------------------------------------------------------------------------
 -- Every pass runs, whatever the other did. True when all are on target, else false and the first reason.
 local passes = {
     { name = 'vehicle limit', run = applyVehicles },
     { name = 'schematics', run = applySchematics },
+    { name = 'dungeon unlocks', run = applyDungeons },
 }
 local failures = {} -- by pass: the last error and how many there were
 local function applyAll()
@@ -305,7 +522,13 @@ do
 end
 loadSettings()
 local function settingsText()
-    return string.format('vehicle limit %d, learn schematics anywhere %s', cfg.vehicles, cfg.schematics and 'on' or 'off')
+    local dungeons = 'off'
+    if cfg.dungeons then
+        dungeons = string.format('on (%d levels up to %d min, one less per %d min, at least %d; all dungeons %s)', cfg.fastLevels,
+            cfg.fastMinutes, cfg.stepMinutes, cfg.minLevels, cfg.globalDungeons and 'on' or 'off')
+    end
+    return string.format('vehicle limit %d, learn schematics anywhere %s, dungeon unlocks %s', cfg.vehicles,
+        cfg.schematics and 'on' or 'off', dungeons)
 end
 -- mod.ini changed (Mod Settings wrote it): read it again and apply it.
 local function applySettings()

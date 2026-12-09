@@ -104,4 +104,114 @@ check(T.schematicTarget(true, nil, 0) == 0, 'not known: the game\'s own value')
 check(T.schematicTarget(true, true, 1) == 1 and T.schematicTarget(false, false, 1) == 1 and T.schematicTarget(true, nil, 1) == 1,
     'a game that has the variable on already: it stays on whatever the rules say')
 
+-- =========================================== dungeon unlocks by clear time ==============================================
+local C = T.settings() -- the rule as shipped: 15 min, 10 levels, a level per 2 min started, at least 5
+check(C.dungeons == true and C.globalDungeons == false, 'dungeon unlocks on, shared by all dungeons off, unless changed')
+check(C.fastMinutes == 15 and C.fastLevels == 10 and C.stepMinutes == 2 and C.minLevels == 5, 'the starter numbers')
+local function mmss(m, s) return m * 60 + s end
+
+-- the rounding table (2026-12-09), on the HUD's clock
+local TABLE = { { 0, 0, 10 }, { 14, 59, 10 }, { 15, 0, 10 }, { 15, 1, 9 }, { 16, 59, 9 }, { 17, 0, 9 }, { 17, 1, 8 }, { 19, 0, 8 },
+    { 19, 1, 7 }, { 21, 0, 7 }, { 21, 1, 6 }, { 23, 0, 6 }, { 23, 1, 5 }, { 25, 0, 5 }, { 40, 0, 5 }, { 600, 0, 5 } }
+for _, row in ipairs(TABLE) do
+    check(T.dungeonLevels(mmss(row[1], row[2]), C) == row[3], string.format('%d:%02d is %d levels', row[1], row[2], row[3]))
+end
+-- the run the user did on 2026-12-09: Electric at difficulty 5, 18:50 on the clock: 8 levels, up to 13, the entry 12
+check(T.dungeonLevels(mmss(18, 50), C) == 8 and T.dungeonTarget(5, mmss(18, 50), C) == 12, '18:50 at difficulty 5: 8 levels, entry 12 (unlocks 13)')
+check(T.dungeonTarget(5, mmss(10, 0), C) == 14 and T.dungeonTarget(5, 0, C) == 14, 'fast at 5: up to 15 (the entry 14), as the user said')
+check(T.dungeonTarget(5, mmss(40, 0), C) == 9, 'slow at 5: 5 levels, up to 10')
+check(T.dungeonTarget(1, mmss(10, 0), C) == 10, 'at 1, fast: up to 11')
+check(T.dungeonTarget(995, mmss(10, 0), C) == 998, 'never above the entry 998 (the game\'s 999 is its own highest)')
+for _, bad in ipairs({ 0, -3, 2.5, '5', false }) do check(T.dungeonTarget(bad, 100, C) == nil, 'difficulty ' .. tostring(bad) .. ' is not a run') end
+check(T.dungeonTarget(5, -1, C) == nil and T.dungeonTarget(5, 12.5, C) == nil and T.dungeonTarget(5, nil, C) == nil, 'a time that is not whole seconds is not a run')
+
+-- the numbers are settings
+local function cfgWith(t) return T.settings(t) end
+local c = cfgWith({ DungeonFastMinutes = '10', DungeonFastLevels = '6', DungeonStepMinutes = '1', DungeonMinLevels = '2' })
+check(T.dungeonLevels(600, c) == 6 and T.dungeonLevels(601, c) == 5 and T.dungeonLevels(660, c) == 5 and T.dungeonLevels(661, c) == 4, 'other numbers: 10 min, 6 levels, a level per minute')
+check(T.dungeonLevels(3000, c) == 2, 'and the floor of 2')
+check(cfgWith({ DungeonFastLevels = '3', DungeonMinLevels = '9' }).minLevels == 3, 'the floor is never above the levels of a fast clear')
+for key, n in pairs(T.DUNGEON_NUMBERS) do
+    local field = ({ DungeonFastMinutes = 'fastMinutes', DungeonFastLevels = 'fastLevels', DungeonStepMinutes = 'stepMinutes', DungeonMinLevels = 'minLevels' })[key]
+    check(cfgWith({ [key] = '0' })[field] == math.min(n[2], cfgWith({ DungeonFastLevels = '100' }).fastLevels), key .. ': never under ' .. n[2])
+    check(cfgWith({ [key] = '100000' })[field] <= n[3], key .. ': never over ' .. n[3])
+    check(cfgWith({ [key] = 'lots' })[field] == cfgWith()[field] and cfgWith({ [key] = '' })[field] == n[1] and cfgWith({ [key] = '1e999' })[field] == n[1],
+        key .. ': not a number, the default')
+end
+check(T.settings({ DungeonUnlock = 'off' }).dungeons == false and T.settings({ DungeonUnlock = 'maybe' }).dungeons == true, 'the switch: off, and a word that is not one is the default')
+check(T.settings({ GlobalDungeonUnlocks = 'true' }).globalDungeons == true and T.settings({ GlobalDungeonUnlocks = '??' }).globalDungeons == false, 'shared by all: on only when it says so')
+
+-- the shipped mod.ini says what the rules say: each block's type, range, default and value
+for key, n in pairs(T.DUNGEON_NUMBERS) do
+    local at = assert(ini:find('\n' .. key .. '=', 1, true), key .. ' is in mod.ini')
+    local before = ini:sub(1, at)
+    local head = before:sub(before:match('.*()\n; @label') or 1)
+    check(head:match('; @type (%a+)') == 'integer', key .. ': an integer')
+    check(tonumber(head:match('; @min (%d+)')) == n[2] and tonumber(head:match('; @max (%d+)')) == n[3], key .. ': mod.ini\'s range is the rules\'')
+    check(tonumber(head:match('; @default (%d+)')) == n[1] and tonumber(ini:match('\n' .. key .. '=(%d+)')) == n[1], key .. ': mod.ini\'s default and value are the rules\'')
+    check(head:match('; @apply live'), key .. ': applies live')
+end
+for key, default in pairs({ DungeonUnlock = T.DUNGEONS_DEFAULT, GlobalDungeonUnlocks = T.GLOBAL_DUNGEONS_DEFAULT }) do
+    local at = assert(ini:find('\n' .. key .. '=', 1, true), key .. ' is in mod.ini')
+    local before = ini:sub(1, at)
+    local head = before:sub(before:match('.*()\n; @label') or 1)
+    check(head:match('; @type (%a+)') == 'boolean' and head:match('; @default (%a+)') == tostring(default) and ini:match('\n' .. key .. '=(%a+)') == tostring(default),
+        key .. ': a boolean, shipped as the rules\' default (' .. tostring(default) .. ')')
+end
+
+-- ---- the run's time, from the engine's date getters ----------------------------------------------------------------------------
+local function at(y, mo, d, h, mi, s, ms) return { y, mo, d, h, mi, s, ms } end
+check(T.runSeconds(at(2026, 12, 9, 3, 31, 23, 378), at(2026, 12, 9, 3, 50, 13, 675)) == 1130, 'the real run: 1130.297 s is 1130 whole seconds, the HUD\'s 18:50')
+check(T.clock(1130) == '18:50' and T.clock(61) == '1:01' and T.clock(3600) == '60:00', 'the clock text')
+check(T.runSeconds(at(2026, 12, 9, 3, 0, 0, 0), at(2026, 12, 9, 3, 16, 59, 999)) == 1019 and T.runSeconds(at(2026, 12, 9, 3, 0, 0, 0), at(2026, 12, 9, 3, 17, 0, 0)) == 1020,
+    'the fraction is dropped, as the HUD does: 16:59.999 shows 16:59')
+check(T.runSeconds(at(2026, 12, 9, 23, 50, 0, 0), at(2026, 12, 10, 0, 10, 0, 0)) == 1200, 'over midnight')
+check(T.runSeconds(at(2026, 12, 31, 23, 55, 0, 0), at(2027, 1, 1, 0, 5, 0, 0)) == 600, 'over a new year')
+check(T.runSeconds(at(2028, 2, 28, 23, 55, 0, 0), at(2028, 3, 1, 0, 5, 0, 0)) == 600 + 86400, 'over a leap day: 29 February 2028')
+check(T.runSeconds(at(2027, 2, 28, 23, 55, 0, 0), at(2027, 3, 1, 0, 5, 0, 0)) == 600, 'and not over one in 2027')
+check(T.runSeconds(at(2026, 12, 9, 3, 0, 0, 0), at(2026, 12, 10, 3, 0, 0, 0)) == 86400, 'a day is a day')
+-- never a run: a time never set (year 1), an end before the start or the same, a fraction of a second, a stranger's numbers
+check(T.runSeconds(at(1, 1, 1, 0, 0, 0, 0), at(2026, 12, 9, 3, 50, 13, 675)) == nil, 'a start that was never set (year 1)')
+check(T.runSeconds(at(2026, 12, 9, 3, 31, 23, 378), at(1, 1, 1, 0, 0, 0, 0)) == nil, 'an end that was never set')
+check(T.runSeconds(at(1, 1, 1, 0, 0, 0, 0), at(1, 1, 1, 0, 0, 0, 0)) == nil, 'neither set')
+check(T.runSeconds(at(2026, 12, 9, 4, 0, 0, 0), at(2026, 12, 9, 3, 0, 0, 0)) == nil, 'an end before the start')
+check(T.runSeconds(at(2026, 12, 9, 4, 0, 0, 0), at(2026, 12, 9, 4, 0, 0, 0)) == nil, 'an end at the start')
+check(T.runSeconds(at(2026, 12, 9, 4, 0, 0, 0), at(2026, 12, 9, 4, 0, 0, 999)) == nil, 'under a second')
+check(T.runSeconds(at(2026, 12, 9, 4, 0, 0, 0), at(2026, 12, 9, 4, 0, 1, 0)) == 1, 'a second is a run')
+check(T.runSeconds(at(2026, 11, 1, 0, 0, 0, 0), at(2026, 12, 9, 0, 0, 0, 0)) == nil, 'over 30 days is not a run')
+check(T.runSeconds(at(2026, 12, 9, 3, 0, 0, 0), at(2026, 12, 9, 3, 10, 0, 0)) == 600, 'ten minutes')
+for _, bad in ipairs({ at(2026, 13, 9, 3, 0, 0, 0), at(2026, 12, 0, 3, 0, 0, 0), at(2026, 12, 9, 24, 0, 0, 0), at(2026, 12, 9, 3, 60, 0, 0),
+    at(2026, 12, 9, 3, 0, 60, 0), at(2026, 12, 9, 3, 0, 0, 1000), at(2026, 12, 9, 3, 0, 0, -1), at(2026, 12, 9.5, 3, 0, 0, 0), at(20000, 12, 9, 3, 0, 0, 0),
+    { 2026, 12, 9, 3, 0, 0 }, { 'a', 12, 9, 3, 0, 0, 0 }, 'x', 7, {} }) do
+    check(T.runSeconds(bad, at(2027, 1, 9, 3, 0, 0, 0)) == nil and T.runSeconds(at(2026, 1, 9, 3, 0, 0, 0), bad) == nil, 'a time that is not a time: ' .. tostring(type(bad) == 'table' and table.concat(bad, ',') or bad))
+end
+check(T.runSeconds(nil, at(2026, 12, 9, 3, 0, 0, 0)) == nil and T.runSeconds() == nil, 'no time at all')
+check(T.runSeconds(at(2026.0, 12, 9, 3, 0, 0, 0), at(2026.0, 12, 9, 3, 10, 0, 0)) == 600, 'whole numbers that are floats are fine')
+
+-- ---- what a dungeon should have: its own record, or with the global setting the highest of all ---------------------------------
+local recs = { A = 12, B = 9, C = 14 }
+check(T.dungeonWanted(recs, 'A', false) == 12 and T.dungeonWanted(recs, 'B', false) == 9, 'its own record')
+check(T.dungeonWanted(recs, 'X', false) == nil, 'no record: nothing')
+check(T.dungeonWanted(recs, 'A', true) == 14 and T.dungeonWanted(recs, 'B', true) == 14 and T.dungeonWanted(recs, 'C', true) == 14, 'shared: the highest, for every dungeon')
+check(T.dungeonWanted(recs, 'X', true) == 14, 'shared: also for one without a record (the game has an entry for it)')
+check(T.dungeonWanted({}, 'A', true) == nil, 'nothing earned: nothing, shared or not')
+
+-- ---- the records file ---------------------------------------------------------------------------------------------------------
+local Records = dofile('GameTweaks/Scripts/dungeon_records.lua')
+local rfile = os.tmpname()
+check(next(Records.load(rfile .. '.nothing')) == nil, 'no file: no records')
+check(Records.save(rfile, { DA_Dgn_152_Electric = 12, DA_Dgn_Facility = 13, DA_Dgn_Pit = 5 }) == true, 'saved')
+local back = Records.load(rfile)
+check(back.DA_Dgn_152_Electric == 12 and back.DA_Dgn_Facility == 13 and back.DA_Dgn_Pit == 5 and back.DA_Dgn_Darkness == nil, 'and read back')
+check(io.open(rfile .. '.tmp') == nil, 'no temporary file left')
+local rf = io.open(rfile, 'w')
+rf:write('# a note\n\nDA_Dgn_A 7\n  DA_Dgn_B   8  \nDA_Dgn_C 0\nDA_Dgn_D 999\nDA_Dgn_E -3\nDA_Dgn_F x\nbroken line\nDA_Dgn_G 998\nDA_Dgn_H 7 7\nDA_Dgn_I 3.5\n')
+rf:close()
+back = Records.load(rfile)
+check(back.DA_Dgn_A == 7 and back.DA_Dgn_B == 8 and back.DA_Dgn_G == 998, 'lines with spaces and notes read')
+check(back.DA_Dgn_C == nil and back.DA_Dgn_D == nil and back.DA_Dgn_E == nil and back.DA_Dgn_F == nil and back.DA_Dgn_H == nil and back.DA_Dgn_I == nil,
+    'a value outside 1 to 998, a word, a negative, a half, a second number: not believed')
+os.remove(rfile)
+check(select(2, Records.save('/nonexistent-dir/x.txt', { A = 1 })) ~= nil and Records.save('/nonexistent-dir/x.txt', { A = 1 }) == nil, 'a file that can\'t be written says so')
+
 print(passed .. ' checks passed')

@@ -1,11 +1,17 @@
 {
   "schemaVersion": 2,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
   "id": "GameTweaks",
   "name": "Game Tweaks",
   "type": "lua",
-  "description": "Singleplayer: small changes to the game's own rules, each a setting in Mod Settings or the launcher's gear. Vehicle limit: raises the game's limit of 10 vehicles to up to 50 (20 unless changed), and the game's \"nearing the limit\" notice moves up with it. Vehicles you already own stay as they are if you lower the setting or remove the mod; you just can't get another while at or over the game's limit. Learn schematics anywhere (on unless changed): the game only lets you learn a schematic inside a watersealed shelter; this lifts that rule while your world's \"Dropped on death\" and \"Lost on sandworm death\" settings are both Nothing, and leaves it as the game has it when either loses something.",
-  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+  "description": "Singleplayer: small changes to the game's own rules, each a setting in Mod Settings or the launcher's gear. Vehicle limit: raises the game's limit of 10 vehicles to up to 50 (20 unless changed), and the game's \"nearing the limit\" notice moves up with it. Vehicles you already own stay as they are if you lower the setting or remove the mod; you just can't get another while at or over the game's limit. Learn schematics anywhere (on unless changed): the game only lets you learn a schematic inside a watersealed shelter; this lifts that rule while your world's \"Dropped on death\" and \"Lost on sandworm death\" settings are both Nothing, and leaves it as the game has it when either loses something. Dungeon unlocks by clear time (on unless changed): in the Testing Stations, the Facility and the Old Quarry the game unlocks one difficulty level per clear; this makes the unlock depend on how fast you clear: a clear within 15 minutes unlocks 10 levels above the difficulty you ran, then one level less for every further 2 minutes or part of them, never fewer than 5 (all four numbers are settings). The runs already in your save count once, and the highest unlock can be shared with every dungeon you have cleared (off unless changed).",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 126,
+    "fileId": 955,
+    "channel": "stable"
+  }
 }
