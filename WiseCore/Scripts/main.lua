@@ -29,8 +29,17 @@ local function read(path)
     return text
 end
 
+-- DEBUG build only: `build.sh debug` adds Scripts/debug.lua (the release zip never has it). It only reads and logs
+-- (to debug.log in this folder); `state` is WiseCore's own view for it.
+local function loadDebug(state)
+    if not read(ROOT .. '/Scripts/debug.lua') then return end
+    local ok, err = pcall(function() dofile(ROOT .. '/Scripts/debug.lua')({ root = ROOT, version = VERSION, state = state }) end)
+    log(ok and ('DEBUG build: placement diagnostics go to ' .. ROOT .. '/debug.log') or ('DEBUG build: debug.lua failed: ' .. tostring(err)))
+end
+
 if type(WC_Version) ~= 'function' or WC_Version() < 2 then
     log('native core missing or too old (dlls/main.dll): WiseCore does nothing')
+    loadDebug(function() return { found = {}, applied = {}, rows = {}, note = 'native core missing or too old' } end)
     return
 end
 
@@ -42,6 +51,7 @@ local found, notes = P.collect(MODS, read)
 for _, n in ipairs(notes) do log(n) end
 if #found == 0 then
     log('ready (' .. VERSION .. '): no pieces in the enabled mods')
+    loadDebug(function() return { found = {}, applied = {}, rows = {}, note = 'no pieces in the enabled mods' } end)
     return
 end
 log(string.format('%d piece(s) found; waiting for the build tables', #found))
@@ -150,3 +160,7 @@ local function wait()
     ExecuteInGameThreadWithDelay(WAIT_MS, wait)
 end
 ExecuteInGameThreadWithDelay(WAIT_MS, wait)
+loadDebug(function()
+    local ok, present = pcall(T.present, tbls, rows)
+    return { found = found, applied = applied, rows = rows, present = ok and present, tablesFound = tbls ~= nil }
+end)

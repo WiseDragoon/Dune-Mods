@@ -317,13 +317,21 @@ local chest = container('SpiceSilo_Placeable')
 libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIABLE', StaticMesh = LoadAsset(CRATE) })
 
 -- ---- start ------------------------------------------------------------------------------------------------------
+-- A DEBUG build has Scripts/debug.lua (build.sh debug); here a stub records what main.lua hands it. The release has none
+-- (the run above this change passed without it: nothing is loaded and nothing is logged).
+write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.0.1' and type(DEBUG_CTX.state) == 'function',
+    'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
+check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
+check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
 check(logged('[WiseCore] 4 piece(s) found; waiting for the build tables'), 'four pieces found at start (ATM, ghost, early, extra)')
 run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
 check(logged('[WiseCore] ready (1.0.1): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
 check(extra and extra.m_BuildableIcon.path == '/Game/UI/T_Sardaukar.T_Sardaukar' and rooted[assets['/Game/UI/T_Sardaukar.T_Sardaukar'].address],

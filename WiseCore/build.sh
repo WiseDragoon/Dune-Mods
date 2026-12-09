@@ -2,6 +2,8 @@
 # Builds WiseCore's native core (dlls/main.dll, Windows x64) on Linux and, with "package", the mod zip.
 #   ./build.sh            the core only: build/main.dll
 #   ./build.sh package    the core, then ~/Downloads/Mods/Dune/<Name>-<version>.zip (the mod without tests and research)
+#   ./build.sh debug      the same, plus debug/debug.lua as Scripts/debug.lua (placement diagnostics to debug.log, nothing
+#                         changed in the game): ~/Downloads/Mods/Dune/WiseCore-<version>-debug.zip, for troubleshooting only
 # Toolchain (as ConsoleHookDeferral and StorageSorter): clang-cl, llvm-dlltool-21, objdump, zip, rust-lld from a Rust
 # toolchain, and the MSVC CRT + Windows SDK splatted by xwin in ../.xwin.
 set -euo pipefail
@@ -48,16 +50,30 @@ if [[ -x "$WINE" ]]; then
   WINEPREFIX="$prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$WINE" "$out/guarded_test.exe" | tr -d '\r' | tail -1 \
     || { echo "guarded_test FAILED under Wine: not packaging"; exit 1; }
 else
-  echo "no Proton Wine at $WINE (set WINE): guarded_test not run"; [[ "${1:-}" == package ]] && exit 1
+  echo "no Proton Wine at $WINE (set WINE): guarded_test not run"; [[ "${1:-}" == package || "${1:-}" == debug ]] && exit 1
 fi
 
-if [[ "${1:-}" == package ]]; then
-  for f in "$here"/Scripts/*.lua; do luac5.4 -p "$f"; done
+if [[ "${1:-}" == package || "${1:-}" == debug ]]; then
+  for f in "$here"/Scripts/*.lua "$here"/debug/*.lua; do luac5.4 -p "$f"; done
   (cd "$here/.." && for t in WiseCore/tests/*_test.lua; do lua5.4 "$t"; done)
   stage="$out/stage"; rm -rf "$stage"; mkdir -p "$stage/WiseCore/dlls"
   for part in mod.json README.md Scripts Icons; do
     [[ -e "$here/$part" ]] && cp -r "$here/$part" "$stage/WiseCore/"
   done
+  if [[ "${1:-}" == debug ]]; then
+    # the debug build: the diagnostics file, the version "<version>-debug", and the steps for the user in the README
+    cp "$here/debug/debug.lua" "$stage/WiseCore/Scripts/debug.lua"
+    { echo; echo; cat "$here/debug/README-debug.md"; } >> "$stage/WiseCore/README.md"
+    python3 - "$stage/WiseCore/mod.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+d = json.load(open(path))
+d["version"] += "-debug"
+d["description"] = ("DEBUG BUILD, for troubleshooting only: the same WiseCore, plus a log (debug.lua writes debug.log in this folder) "
+                    "of why the build preview refuses a spot. It changes nothing in the game. " + d["description"])
+json.dump(d, open(path, "w"), indent=2)
+PY
+  fi
   cp "$out/main.dll" "$stage/WiseCore/dlls/main.dll"
   mkdir -p "$stage/WiseCore/native" && cp "$here/native/"*.cpp "$here/native/"*.hpp "$stage/WiseCore/native/"
   "$here/../tools/zip_mod.sh" "$stage" WiseCore
