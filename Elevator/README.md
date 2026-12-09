@@ -1,4 +1,4 @@
-# Elevator (1.1.0)
+# Elevator (1.2.0)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -43,6 +43,18 @@ The build preview already shows the console where it will stand. Aim at the floo
 platform jumps to the spot and angle its console will have, and each Alt+wheel notch turns it one direction (45°, or
 30° on a triangle floor). The game then builds, and saves, the piece right there. With the crosshair
 elsewhere than on a floor, or off a building, the preview is the game's, and the console still snaps once built.
+
+The preview of a **platform** also shows its car: green, see-through tiles, drawn like the game's own build preview,
+where the car will stand once the platform is built, by the same rules as the built car (see
+[Where the car goes](#where-the-car-goes)). They are the tiles you chose for a platform at that spot before, else
+Observer Floor (Duneman Triangle Floor on a triangle car). A spot where a car already stands shows no car. A big car, like
+the 5×9, comes in over a few frames. Example 1: you aim a 3×4 platform at a cell of a building that has no shaft cut
+around it. The preview jumps to the console's spot, and twelve green squares show the car running 4 tiles the way the
+console faces. Turning the console with Alt+wheel turns the car with it. Where a shaft is cut, the car fills the shaft
+and turning the console does not move it. Example 2: you aim a 2 Triangles platform at a corner of a triangle floor. The
+preview jumps to that corner, and two green triangles show where the car will be, the floor's triangle and the one across
+its opposite edge. Turning the console does not move them, and aiming at another corner moves them to grow away from that
+one. When you place the platform, the car appears exactly there.
 
 The keys are the game's own: E is its Interact, and F is its tap and hold actions. While you look at a console, the
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
@@ -282,6 +294,29 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   An Elevator preview is looked for 4 times a second; while one is out, it is steered every frame. While it
   steers, the shared variable `PreviewSteeredBy` holds the preview's address, and Placement Snap leaves that
   preview alone.
+
+  For a platform the preview also asks `main.lua`'s `car` for the tiles of its car, only when the console's
+  spot, angle or height changes or a car is built or goes (not every frame), and hands them to the ghost. `car` runs
+  the scan's own planner (`planCar`, which `placeCar` applies as well) with the grid found from the spot the same way,
+  so the ghost and the car built there cannot disagree (`main_test.lua` checks every case, triangles and squares, a 2×2 in
+  its shaft, a 3×3 in a shaft with walls and pillars, a 3×4 with no shaft, a 3×4 on a square turned 30° off its building:
+  tiles, meshes and heights;
+  a platform built a few cm off the spot, by a click while the preview still glides, gets the same car and no ghost over it).
+  The floors above and the shaft's pieces (`game.shaftInstances`, the raw read; `game.shaftPick`, the pure filter that
+  `game.shaftPieces` applies too) are read once for an area 20 m wider than asked and 3 m higher and lower, and kept 4
+  seconds, because a read costs 11 to 39 ms (measured on the user's base); each spot's own height and grid then picks from
+  that list what a fresh read there would give. Without that, the crosshair crossing a built console (its top and sides: the spot's height
+  changes every frame) read the floors again every frame, and the game stuttered for half a second (the user, 2026-12-09).
+  A platform standing at the spot already gets no plan at all, and the ghost waits 0.25 s before it hides when the
+  crosshair leaves a floor, so it does not blink. An update of the ghost that takes over 8 ms is logged with where the time
+  went (`ghost: an update took ...`), at most 5 times.
+- **Ghost** (`Scripts/ghost.lua`): the car's tiles in the game's translucent build material. Spawned StaticMeshActors,
+  as the car's own tiles are (Movable, no collision, never saved), reused when hidden. The look is the recipe DragBuild
+  uses: a copy of the build handler's material with both colours the game's "can build" green on every slot of the
+  mesh, Nanite off before the mesh is set. All 30 tile meshes drew as clean translucent green in game (the user,
+  2026-12-09). Hiding only turns the visibility off and keeps the mesh (setting a mesh again is far dearer); when the
+  preview is gone the ghost is released, with no mesh left, so the start-up pass that takes back left-over car tiles
+  cannot take it.
 - **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
   allows. The mod calls it once a second from its own loop.
 - Tests (`lua5.4`, from the repository root):
@@ -289,14 +324,22 @@ was saved from its gear when it updates a mod. Replace that file with this versi
     console rule (all five squares), long cars, shafts found by floors above, pillars or railings, a wall inside, the
     user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there.
   - `lua5.4 Elevator/tests/preview_test.lua`: the build preview against a fake build handler that glides and rounds
-    like the game's, 34 checks (with the scan's own grid lookup, game.lua):
+    like the game's, 53 checks (with the scan's own grid lookup, game.lua):
     - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid, and a triangle floor
       (its triangle reaches the target, the console stands at its spot, one notch is 30°);
-    - the Alt step set again if changed, item switches, a chest left alone, Placement Snap told.
+    - the Alt step set again if changed, item switches, a chest left alone, Placement Snap told;
+    - the car's ghost of a platform: asked for once per spot, angle, height and epoch (not per frame), the
+      brush's height unless the brush is still parked, kept for 0.25 s when the crosshair leaves the floor, then hidden,
+      released when the preview ends, a big car shown over a few frames, a slow update logged, and a failing plan told once
+      without stopping the preview.
+  - `lua5.4 Elevator/tests/ghost_test.lua`: the ghost against a fake world, 32 checks: one actor per tile, the build
+    material on every slot, moved and not spawned again, repainted when the mesh changes, hiding by visibility only
+    and a release that takes the meshes off, a world change (new actors, and no lookup of the gone ones: that costs ~34 ms
+    each in game), a 30-tile car coming in a dozen actors at a time, and no build material (nothing shown, said once).
   - `lua5.4 Elevator/tests/main_test.lua`: cars, tiles, sounds, prompts, riding vehicles, the player put back on
     the car, a 3×5 car filling its shaft (on a building whose origin is off its grid), a 3×4 placed by its console and the
     settings menu against a fake UE4SS and
-    a fake world made from in-game measurements, 121 checks (the triangle cars among them): also the car coming back where it stopped after a reload
+    a fake world made from in-game measurements, 186 checks (the triangle cars and the ghosts of every car among them): also the car coming back where it stopped after a reload
     (its floor's console a scan late, or gone), a 3×5 platform on a big floor (its pivot on a tile corner) with its new
     tiles stacked on it, a vehicle riding through a pentashield across the shaft (only that shield ignored, and
     only for the ride), and that the whole run logs no scan error. It
@@ -359,6 +402,25 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.2.0**: the build preview of every platform shows its car (the user, 2026-12-09: "the preview showing where the
+  car will be, following the same rules that are applied once the console is placed").
+  - A green, see-through ghost of the car's tiles, where the car will stand, for all nine platforms. The scan that
+    places the car and the preview share one planner (`planCar`), so the ghost and the built car cannot disagree;
+    `main_test.lua` checks it case by case. How it is drawn and kept cheap is under Preview and Ghost in How it works.
+  - Built in three steps, each tried in game by the user (2026-12-09): the game's build material on all 30 tile
+    meshes, then the triangle cars, then the square cars. For the squares the user's checklist was: a 2×2 or 3×3 in a
+    cut shaft, a 3×4 with no shaft turning with the console, a 5×9 coming in over a few frames, no ghost over a
+    platform already built, and a square turned 30° in the mixed base. The user's answer: "all tests pass".
+  - Frame drops while aiming a piece were not the Elevator's. The user turned the Hitch Meter on (2026-12-09: "the
+    frame chuggs are getting worse"). The WiseCore 1.0.2 debug build, which was still installed, writes a snapshot each
+    time a preview's verdict changes, and every 10 s while a preview is out. Each snapshot held the game thread for a
+    median of 110 ms (90% took 120 ms or less). All 303 of its verdict lines had a hitch ending within 20 ms after
+    them, and about 84% of the hitches of 100 ms or more were its. Without them the rate was about 5 a minute while
+    previewing and 3.4 with no preview. The ghost's own cost is a 22–25 ms refresh of its cache about every 4.5 s.
+    After the user went back to the release WiseCore they wrote: "hitches gone now". The half-second drop that had
+    been put down to the game's own switching between buildable and not buildable came from the debug build as well.
+  - A review found, before release, that a ghost pool kept across a world change would look up every gone ghost (about
+    34 ms each, 45 of them for a 5×9). It now forgets them when it sees another world.
 - **1.1.0**: triangle platforms and the Sardaukar tiles (the user, 2026-12-09: "can we add triangular elevators?").
   - **1 Triangle**, **2 Triangles** and **4 Triangles** platforms (10, 20 and 40 Stone), for shafts of triangle floors.
     The car is made of triangle tiles: the platform's own triangle, plus one across an edge (2) or three more making a

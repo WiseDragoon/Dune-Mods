@@ -73,6 +73,7 @@ local FLOOR, BIG_FLOOR = boxMesh('SM_Env_PB_Atre_Outpost_Floor', 523, 525), boxM
 local SILO = '/Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C'
 local CallConsole = class('BP_SpiceSiloContainer_C', SILO, nil, 'WC_Elevator_CallConsole')
 local Lift2x2 = class('BP_SpiceSiloContainer_C', SILO .. '#2x2', nil, 'WC_Elevator_Lift2x2')
+local Lift1T = class('BP_SpiceSiloContainer_C', SILO .. '#1T', nil, 'WC_Elevator_Lift1T')
 local SmallChest = class('BP_SpiceSiloContainer_C', SILO .. '#chest', nil, 'SpiceSilo_Placeable')
 local Chest = class('BP_StorageContainer_C', '/Game/BP_StorageContainer.BP_StorageContainer_C', nil, 'StorageContainer_Placeable')
 local Rug = class('BP_Rug_C', '/Game/BP_Rug.BP_Rug_C')
@@ -213,8 +214,31 @@ local function frames() local n = 0 for _, l in pairs(loops) do if l.ms == 1 the
 
 -- ---- the module, with the Elevator's rules (main.lua) ------------------------------------------------------------
 local preview_ = dofile('Elevator/Scripts/preview.lua')
+-- the car's ghost: a stand-in for main.lua's car (one tile on the console's spot, for the triangle platform only) and for
+-- ghost.lua, recording what it is asked
+local carCalls, ghostCalls, carEpoch, carThrows, carSlow, moreLeft = {}, {}, 1, false, false, 0
+local function lastGhost() return ghostCalls[#ghostCalls] end
 preview_.install({
-    kinds = { WC_Elevator_CallConsole = 'call', WC_Elevator_Lift1x1 = 'platform', WC_Elevator_Lift2x2 = 'platform' },
+    kinds = { WC_Elevator_CallConsole = 'call', WC_Elevator_Lift1x1 = 'platform', WC_Elevator_Lift2x2 = 'platform',
+        WC_Elevator_Lift1T = 'triangle' },
+    car = function(row, spot, ctx, ignore)
+        carCalls[#carCalls + 1] = { row = row, spot = spot, ctx = ctx, ignore = ignore }
+        if carSlow then now = now + 0.02 end
+        if carThrows then error('no plan today') end
+        if row ~= 'WC_Elevator_Lift1T' then return nil end
+        return { { mesh = 'Tile', x = spot.x, y = spot.y, z = spot.z + 2, yaw = spot.yaw } }
+    end,
+    ghost = {
+        show = function(pawn_, handler, tiles)
+            ghostCalls[#ghostCalls + 1] = { 'show', pawn_, handler, tiles }
+            local more = moreLeft > 0 -- a big car: the ghost makes some of its actors per call
+            if more then moreLeft = moreLeft - 1 end
+            return true, more
+        end,
+        hide = function() ghostCalls[#ghostCalls + 1] = { 'hide' } end,
+        release = function() ghostCalls[#ghostCalls + 1] = { 'release' } end,
+    },
+    epoch = function() return carEpoch end,
     target = function(kind, aim, f, yaw)
         if f.tri then -- a triangle floor under the crosshair, as main.lua's target does
             seenTri = f.tri
@@ -340,6 +364,79 @@ check(frames() == 0 and shared.PreviewSteeredBy == 0 and settings.m_FreeRotateSp
 local before = h.m_FreeRotation.Yaw
 tick(30)
 check(h.m_FreeRotation.Yaw == before and near(h.m_FreeTranslate.X, 0), '... untouched')
+
+-- the car's ghost of a triangle platform: asked for when the spot changes, not every frame, shown where the car will be
+takeOut(Lift1T)
+carCalls, ghostCalls = {}, {}
+world.aim = { x = 400, y = 300, z = 0 } tick(60)
+want = expected(world.aim, h.m_FreeRotation.Yaw)
+local ask = carCalls[#carCalls]
+check(#carCalls == 1 and ask.row == 'WC_Elevator_Lift1T' and near(ask.spot.x, want.x, 0.2) and near(ask.spot.y, want.y, 0.2)
+    and near(ask.spot.z, 0) and angle(ask.spot.yaw, want.yaw), 'the platform asks main.lua for its car at the console\'s spot, once for 60 still frames')
+check(ask.ctx == pawn and ask.ignore[1] == brush and ask.ignore[2] == preview, 'with the pawn for the world, and the brush and preview left out of its look down')
+local shown = lastGhost()
+check(#ghostCalls == 1 and shown[1] == 'show' and shown[2] == pawn and shown[3] == h and #shown[4] == 1 and near(shown[4][1].x, want.x, 0.2),
+    'the ghost is shown, with the pawn and the brush handler (for the build material)')
+check(logged("preview: the car's ghost is shown"), 'and the log says so (once)')
+
+-- another spot, a notch of Alt+wheel, a car built or gone (the epoch): each asks again
+carCalls = {}
+world.aim = { x = -300, y = -200, z = 0 } tick(60)
+check(#carCalls == 1 and lastGhost()[1] == 'show', 'another spot: asked again, once')
+notch(1) tick(60)
+check(#carCalls == 2 and angle(carCalls[2].spot.yaw, h.m_FreeRotation.Yaw), 'one Alt+wheel notch: asked again, once')
+carEpoch = carEpoch + 1 tick(10)
+check(#carCalls == 3 and near(carCalls[3].spot.x, carCalls[2].spot.x), 'a car built or gone (the epoch): the same spot asked again')
+
+-- a big car comes in over a few frames: while the ghost has more to show, the next frame goes on, and then it rests
+carCalls, ghostCalls, moreLeft = {}, {}, 3
+carEpoch = carEpoch + 1 tick(20)
+check(#carCalls == 4 and #ghostCalls == 4 and moreLeft == 0, 'a ghost with more to show: asked again each frame (3 times), then once more, then it rests')
+
+-- the crosshair off a floor for a moment (over a console's side): the ghost stays, and nothing is worked out again
+ghostCalls, carCalls = {}, {}
+world.aim = { x = 5000, y = 0, z = 0 } tick(8)
+world.aim = { x = -300, y = -200, z = 0 } tick(40)
+check(#ghostCalls == 0 and #carCalls == 0, 'the crosshair off the floor for a moment: the ghost stays, nothing asked again')
+-- off a floor for good: the ghost is hidden (after 0.25 s), and the meshes stay; back on it: shown again
+world.aim = { x = 5000, y = 0, z = 0 } tick(10)
+check(#ghostCalls == 0, 'a few frames off the floor: still no hide')
+tick(20)
+check(lastGhost() and lastGhost()[1] == 'hide' and #ghostCalls == 1, 'off the building for good: the ghost is hidden, once')
+carCalls = {}
+world.aim = { x = -300, y = -200, z = 0 } tick(60)
+check(#carCalls == 1 and lastGhost()[1] == 'show', 'back on the floor: asked and shown again')
+
+-- the platform's height: the brush's, unless it is far from the floor aimed at (a brush still parked)
+carCalls = {}
+brush.loc.z = -5000 world.aim = { x = 200, y = 100, z = 0 } tick(40)
+check(carCalls[#carCalls] and near(carCalls[#carCalls].spot.z, 0), 'a brush parked far below: the aimed floor\'s height')
+brush.loc.z = 20 carEpoch = carEpoch + 1 tick(10)
+check(near(carCalls[#carCalls].spot.z, 20), 'a brush near the floor: its own height')
+brush.loc.z = 0
+
+-- a piece with no car (a 2x2 platform here: the stand-in gives none), and a plan that fails: no ghost, and it is told once
+ghostCalls = {}
+takeOut(Lift2x2) tick(40)
+check(lastGhost() and lastGhost()[1] == 'hide', 'a piece whose car gives no ghost: the ghost is hidden')
+-- an update that takes long is logged with where the time went, at most 5 times
+takeOut(Lift1T) carSlow = true tick(5)
+for i = 1, 8 do carEpoch = carEpoch + 1 tick(2) end
+carSlow = false
+local slowLines = 0
+for _, l in ipairs(logs) do if l:find('ghost: an update took %d+ ms %(the car %d+, the drawing %d+%)') then slowLines = slowLines + 1 end end
+check(slowLines == 5, 'a slow update is logged with its split, 5 times at most')
+for i = #logs, 1, -1 do table.remove(logs, i) end
+takeOut(Lift1T) carThrows = true tick(40)
+check(lastGhost()[1] == 'hide' and logged('ghost error: .*no plan today') and frames() == 1, 'a plan that fails: no ghost, told, and the preview goes on')
+carThrows = false
+for i = #logs, 1, -1 do table.remove(logs, i) end
+
+-- put away: the ghost goes with the preview
+takeOut(Lift1T) tick(40)
+check(lastGhost()[1] == 'show', 'a triangle platform again: its ghost')
+putAway() tick(5)
+check(lastGhost()[1] == 'release', 'the preview put away: the ghost is released (hidden, its meshes taken off)')
 
 -- a call console again, then put away
 takeOut(CallConsole) tick(40)

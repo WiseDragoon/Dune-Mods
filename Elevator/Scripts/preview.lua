@@ -28,6 +28,8 @@ local STEP = 45              -- degrees: the Alt+wheel step while the preview is
 local LOOK_MS = 250          -- an Elevator preview is looked for this often
 local SIGHT_CM = 3000        -- the camera's line of sight is followed this far
 local FLOOR_NZ = 0.7         -- a surface whose normal points at least this much up is a floor
+local CAR_GRACE = 0.25       -- s: the car's ghost stays this long when the crosshair is off a floor (over a console's side...)
+local SLOW_MS, SLOW_TOLD = 8, 5 -- an update of the ghost that takes longer is logged, at most this many times
 local GAIN = 0.35            -- share of the gap the offset closes per frame (the game glides the preview too)
 local VISIBILITY = 0         -- TraceTypeQuery1
 local NO_COLOUR = { R = 0, G = 0, B = 0, A = 0 }
@@ -61,12 +63,18 @@ end
 -- preview there (45 by default: on a square grid; 30 on a triangle floor);
 -- opts.grid(p, pawn, ignore): the building grid at p ({ x, y, yaw }: through the middle of its tiles) or nil, looking
 -- down through `ignore`; opts.log(text).
+-- The car's ghost, for the pieces that have a car: opts.car(row, spot, pawn, ignore) gives the tiles the car will have once
+-- the platform is built at spot ({ x, y, z, yaw }: where its console will stand), each { mesh, x, y, z, yaw }, or nil (no
+-- ghost); opts.ghost has show(pawn, handler, tiles) (true, and true again when it has more to show: asked again next frame),
+-- hide() and release() (ghost.lua: release takes the meshes off, for when the preview is gone); opts.epoch() changes when the cars built change,
+-- so the ghost is worked out again (a car stands where the preview is: no ghost). Nothing of the three: no ghost.
 function P.install(opts)
     local S = {
         path = nil, running = false,
         rot = { intent = 0, written = nil },
         ours = { x = 0, y = 0 }, wrote = nil, brush = nil,
         own = nil, stepped = false, claimed = 0, told = nil,
+        carKey = nil, carBrush = nil, carFailed = false, carTold = false, carIdleAt = nil, slow = 0, -- the ghost shown: for which spot and preview, and whether the plan has failed (told once)
     }
     local bs = permanent(BUILDING_SETTINGS)
     S.own = bs and call(function() return bs.m_FreeRotateSpeed end)
@@ -90,7 +98,7 @@ function P.install(opts)
         -- WiseCore pieces share their base's class: the row tells which piece this is
         local row = call(function() return preview.m_BuildingType.Name:ToString() end)
         local kind = row and opts.kinds[row]
-        if kind ~= nil then return brush, preview, kind end
+        if kind ~= nil then return brush, preview, kind, row end
     end
 
     -- Tells Placement Snap which preview this mod steers (0: none).
@@ -143,6 +151,56 @@ function P.install(opts)
         end
     end
 
+    -- The preview is gone: the ghost with it, and its meshes.
+    local function carOff()
+        S.carKey, S.carIdleAt = nil, nil
+        if opts.ghost then pcall(opts.ghost.release or opts.ghost.hide) end
+    end
+
+    -- No spot this frame (the crosshair off a floor, or off a building): the ghost goes after CAR_GRACE seconds of it. The
+    -- crosshair crossing a console's sides comes and goes from frame to frame, and a ghost blinking with it is no use.
+    local function carIdle()
+        if not S.carKey then return end
+        local now = os.clock()
+        S.carIdleAt = S.carIdleAt or now
+        if now - S.carIdleAt >= CAR_GRACE then
+            S.carKey, S.carIdleAt = nil, nil
+            if opts.ghost then pcall(opts.ghost.hide) end
+        end
+    end
+
+    -- The ghost of the car the platform being previewed will get, worked out when its spot changes (a plan reads the
+    -- building: not every frame). z: the height the platform will stand at.
+    local function showCar(h, pawn, brush, row, spot, z, ignore)
+        if not (opts.car and opts.ghost and row) then return end
+        S.carIdleAt = nil
+        local id = addressOf(brush)
+        if S.carBrush ~= id then S.carKey, S.carBrush = nil, id end -- a new preview: shown again, whatever came of the last
+        local key = string.format('%s %.2f %.2f %d %.1f %s', row, spot.x, spot.y, math.floor(z + 0.5), spot.yaw,
+            tostring(opts.epoch and opts.epoch()))
+        if key == S.carKey then return end
+        S.carKey = key
+        local t0 = os.clock()
+        local ok, tiles = pcall(opts.car, row, { x = spot.x, y = spot.y, z = z, yaw = spot.yaw }, pawn, ignore)
+        local t1 = os.clock()
+        if not ok then
+            if not S.carFailed then S.carFailed = true opts.log('ghost error: ' .. tostring(tiles)) end
+            tiles = nil
+        end
+        if tiles then
+            local done, shown, more = pcall(opts.ghost.show, pawn, h, tiles)
+            if done and shown and not S.carTold then S.carTold = true opts.log("preview: the car's ghost is shown") end
+            if done and shown and more then S.carKey = nil end -- a big car comes in over a few frames: the next one goes on
+        else
+            pcall(opts.ghost.hide)
+        end
+        local t2 = os.clock()
+        if (t2 - t0) * 1000 > SLOW_MS and S.slow < SLOW_TOLD then
+            S.slow = S.slow + 1
+            opts.log(string.format('ghost: an update took %.0f ms (the car %.0f, the drawing %.0f)', (t2 - t0) * 1000, (t1 - t0) * 1000, (t2 - t1) * 1000))
+        end
+    end
+
     -- Takes this mod's share out of the game's position offset, unless the game has reset it (a new preview).
     local function release(h)
         if S.wrote and h then
@@ -160,6 +218,7 @@ function P.install(opts)
         release(h)
         alignStep(false)
         claim(nil)
+        carOff()
         S.rot.written = nil
     end
 
@@ -168,6 +227,7 @@ function P.install(opts)
         release(h)
         alignStep(false)
         claim(brush)
+        carIdle()
         S.rot.written = nil
     end
 
@@ -175,7 +235,7 @@ function P.install(opts)
     local function pass()
         local h = S.path and call(function() return StaticFindObject(S.path) end)
         if not valid(h) then return false end
-        local brush, preview, kind = elevatorPreview(h)
+        local brush, preview, kind, row = elevatorPreview(h)
         if not brush then
             letGo(h)
             return false
@@ -207,6 +267,9 @@ function P.install(opts)
             S.rot.written = spot.yaw
         end
         alignStep(true, spot.step)
+        -- the platform's height: the game's own for the preview (the brush), unless it is far from the floor aimed at (a
+        -- brush not yet at the aim, still parked)
+        showCar(h, pawn, brush, row, spot, math.abs(p.z - aim.z) < 50 and p.z or aim.z, ignore)
         local t = call(function() return h.m_FreeTranslate end)
         local cur = vec(t)
         if not cur then return true end
