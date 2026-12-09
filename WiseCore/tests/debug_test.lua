@@ -126,7 +126,7 @@ local wiseCoreState = {
     found = { { mod = 'StorageSorter', piece = { row = 'WC_StorageSorter', base = 'SpiceSilo_Placeable' } },
         { mod = 'Elevator', piece = { row = 'WC_Elevator_CallConsole', base = 'SpiceSilo_Placeable' } } },
     applied = { WC_StorageSorter = { class = 'BP_SpiceSiloContainer_C' } }, rows = { 'WC_StorageSorter', 'WC_Elevator_CallConsole' },
-    present = false, tablesFound = true }
+    present = false, tablesFound = true, groups = { live = 0x7001, stored = 0x7001, missing = {} } }
 dofile('WiseCore/debug/debug.lua')({ root = tmp, version = '1.0.1', state = function() return wiseCoreState end })
 check(loop and loop.ms == 250, 'one loop, every 250 ms')
 check(keys.F8 ~= nil, 'F8 is bound')
@@ -139,6 +139,8 @@ local l = log()
 check(printed('DEBUG build of WiseCore 1.0.1 ready: read%-only diagnostics'), 'announces itself in UE4SS.log')
 check(l:find('WORLD DUMP', 1, true) and l:find('WiseCore DEBUG build 1.0.1', 1, true), 'the first tick dumps the world')
 check(l:find('WiseCore: 2 piece(s) found, 1 applied to the tables, build tables found: true, every piece row present: false', 1, true), 'WiseCore\'s own state is dumped')
+check(l:find('build groups: the game reads table 0x7001, WiseCore edited 0x7001 (the same table), 0 group(s) missing', 1, true)
+    and printed('build groups: the game reads table 0x7001'), 'the build groups are in the dump and in UE4SS.log')
 check(l:find('WC_StorageSorter (mod StorageSorter): from SpiceSilo_Placeable, applied=true, class BP_SpiceSiloContainer_C', 1, true)
     and l:find('WC_Elevator_CallConsole (mod Elevator): from SpiceSilo_Placeable, applied=false', 1, true), 'each piece: applied or not')
 check(l:find('WC_StorageSorter against its base SpiceSilo_Placeable: m_BuildableFaction: Placeables -> WiseCore', 1, true), 'a WiseCore row is compared with its base row')
@@ -264,6 +266,20 @@ check(select(2, log():gsub('WORLD DUMP', '')) == worlds + 1, 'and only once')
 pawn.GetAddress = function() return 0x5001 end -- a new character (respawn)
 tick()
 check(select(2, log():gsub('WORLD DUMP', '')) == worlds + 2 and log():find('character 0x5001', 1, true), 'a new character is dumped again')
+
+-- 10b. the game starts reading another groups table, one without our groups: said at once, in UE4SS.log too
+local linesBefore = #prints
+wiseCoreState.groups = { live = 0x7002, stored = 0x7001, missing = { 'WC_StorageSorter_Group', 'WC_ATM_Group' } }
+tick(2.5)
+check(log():find('build groups: the game reads table 0x7002, WiseCore edited 0x7001 (NOT the same table), 2 group(s) missing: WC_StorageSorter_Group, WC_ATM_Group', 1, true)
+    and printed('NOT the same table'), 'a groups table without our groups is logged, with which')
+tick(2.5)
+local said = select(2, log():gsub('NOT the same table', ''))
+tick(2.5)
+check(select(2, log():gsub('NOT the same table', '')) == said, 'and not said again while it stays so')
+wiseCoreState.groups = nil -- WiseCore has no tables yet
+tick(2.5)
+check(log():find('build groups: not checked', 1, true), 'no tables yet: said so')
 
 -- 11. read-only: nothing in the fake game was written (rows unchanged)
 check(rows.WC_StorageSorter.m_BuildableFaction.Name:ToString() == 'WiseCore' and rows.SpiceSilo_Placeable.m_bRequiresTotem == true, 'the game rows are untouched')

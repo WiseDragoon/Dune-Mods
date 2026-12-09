@@ -3,6 +3,12 @@
 This is WiseCore with a diagnostic added (`Scripts/debug.lua`). It is the same WiseCore: it changes nothing in the game,
 it only writes a log, `debug.log`, in this folder. To go back, install the normal WiseCore.
 
+**This build (1.0.2) also contains the fix** for the problem the first debug build found: on your computer the game read a
+build groups table without WiseCore's groups, so it refused every WiseCore piece with "Place a Sub-fief Console first"
+even inside your base. WiseCore now keeps that table loaded and puts its groups back if they ever go missing.
+The first thing to try is simple: load your world, hold the Storage Sorter in your base and place it. Then please
+still send the logs (see the tests and files below), so we can see it worked.
+
 It finds out why the build preview refuses a spot, for example "Place a Sub-fief Console first" inside your own base.
 For every build preview it writes down what the game says (can it be placed, and the reason text) next to what decides it:
 
@@ -12,6 +18,8 @@ For every build preview it writes down what the game says (can it be placed, and
 - where every console in the world is, how many plots it has, and how far it is from the preview,
 - WiseCore's own state (which pieces went into the build tables) and each previewed row's flags, a WiseCore row
   compared with the game row it was copied from,
+- the build groups: the groups table the game reads, the one WiseCore edited, and which of WiseCore's groups the game's
+  table lacks (`build groups:` lines),
 - the build-category limits the game sends, every action result the game answers (with the result's name), every piece built,
 - the game's own `DuneSandbox.log` lines about claims, consoles and building, copied in as they appear.
 
@@ -56,6 +64,8 @@ If a log is large, put the files in one zip.
   the player may use it, and a line per row: `requiresTotem=true` is a normal placeable, `false` is a console itself.
 - `SNAPSHOT [change]` is one full picture: the verdict and its reason text, the player, the preview, the crosshair, the
   connected console, and the claim test at the player, the preview and the crosshair.
+- `build groups:` says whether the groups table the game reads is the one WiseCore edited and how many of its groups are
+  missing from it. Anything but `the same table` and `0 group(s) missing` explains a refused piece.
 - `MISMATCH` marks a preview where the game's connected console and its own claim test disagree.
 - `NO PREVIEW` lines show the connected console and the claim test at the player while no preview is out.
 - `USER MARK (F8)` is you pressing F8; `GAMELOG` lines are copied from the game's own log.

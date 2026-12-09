@@ -11,7 +11,7 @@
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
-local VERSION = '1.0.1'
+local VERSION = '1.0.2'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
 
@@ -65,6 +65,8 @@ end
 -- Everything into the tables. Each piece on its own: one bad piece doesn't stop the others.
 local applied = {} -- row -> { entry, class, classPath } for the pieces that went in
 local function applyAll(tbls)
+    local failed = T.keep(tbls)
+    if #failed > 0 then log('build tables NOT kept alive: ' .. table.concat(failed, ', ')) end
     local added = 0
     for _, e in ipairs(found) do
         local ok, class, text, classPath = pcall(T.apply, tbls, e, TAB)
@@ -116,22 +118,28 @@ local function loadLooks(pc)
 end
 
 local tbls, lastWait, sinceCheck = nil, nil, 0
+local function say(text) if text ~= lastWait then log(text) lastWait = text end end
 local function looks()
     local ok, err = pcall(L.pass)
     if not ok then log('looks: ' .. tostring(err)) end
     sinceCheck = sinceCheck + LOOK_MS
     if sinceCheck >= CHECK_MS then
         sinceCheck = 0
-        local checked, present = pcall(T.present, tbls, rows)
+        local checked, present, why = pcall(T.present, tbls, rows)
         if checked and not present then
-            log('a piece row went missing (a table was rebuilt?): adding them again')
-            applyAll(tbls)
+            -- the tables the game has now, not the ones we edited: those can be freed ones (a world load)
+            local found, fresh, waiting = pcall(T.find)
+            if found and fresh then
+                tbls, lastWait = fresh, nil
+                log('a piece row went missing (' .. tostring(why) .. '; a table was rebuilt?): adding them again')
+                applyAll(tbls)
+            else
+                say('a piece row went missing (' .. tostring(why) .. '), waiting for the tables: ' .. tostring(found and waiting or fresh))
+            end
         end
     end
     ExecuteInGameThreadWithDelay(LOOK_MS, looks)
 end
-
-local function say(text) if text ~= lastWait then log(text) lastWait = text end end
 
 local function waitForMenu()
     local pc = FindFirstOf('PlayerController')
@@ -162,5 +170,7 @@ end
 ExecuteInGameThreadWithDelay(WAIT_MS, wait)
 loadDebug(function()
     local ok, present = pcall(T.present, tbls, rows)
-    return { found = found, applied = applied, rows = rows, present = ok and present, tablesFound = tbls ~= nil }
+    local groups = tbls and select(2, pcall(T.groupStatus, tbls, rows))
+    return { found = found, applied = applied, rows = rows, present = ok and present, tablesFound = tbls ~= nil,
+        groups = type(groups) == 'table' and groups or nil }
 end)

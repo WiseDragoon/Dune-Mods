@@ -1,4 +1,4 @@
-# WiseCore (1.0.1)
+# WiseCore (1.0.2)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -41,7 +41,14 @@ return {
 Since 0.2.0: `iconFrom = 'GameRow'` uses a game piece's icon instead of a PNG (the Training Dummy), and `tables = { {
 path = '/Game/...DT.DT', from = 'GameRow', values = { ... } } }` adds the piece's row to other tables the game reads by
 row name (the Blood Tank's blood settings). Since 0.2.3 such a table is kept loaded: before, every world load dropped
-the row (the game loaded the table again without it), so the Blood Tank ran without its blood settings.
+the row (the game loaded the table again without it), so the Blood Tank ran without its blood settings. Since 1.0.2 the
+five build tables WiseCore adds rows to (placeables, build groups, tabs, sections, unlocks) are kept loaded the same way,
+and every few seconds WiseCore checks that the game still reads them with our rows in. Before, on one computer the game's
+build groups table lost WiseCore's groups between the main menu and the world, so the game could not read any piece's
+group and refused every WiseCore piece with "Place a Sub-fief Console first", even inside the player's own base. How the
+groups were lost is not known: the table may have been freed and loaded again, or rebuilt in place. If a table is ever
+replaced or loses our rows, WiseCore finds the table the game reads now and adds the pieces again, so such a refusal
+lasts a few seconds at most.
 
 Your mod's own Lua finds its pieces as actors of the base's class whose building type is your row:
 `FindAllOf('BP_SpiceSiloContainer_C')`, then `actor.m_BuildingType.Name:ToString() == 'WC_ATM'` (skip

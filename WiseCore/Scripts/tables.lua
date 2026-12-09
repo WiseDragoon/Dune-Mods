@@ -7,6 +7,8 @@
 --     assign objects to soft fields from Lua, that crashed the game)
 --   * other tables the game reads by a piece's row name (a piece's `tables`): a copy of a game row there, the table
 --     kept alive (WC_Root), else a world load drops the row (0.2.3, below)
+--   * the five tables kept alive (T.keep) and checked against the live ones (T.present), else a world load can free a
+--     table with our rows in it and the game reads a fresh copy without them (1.0.2, below)
 -- Rows are only ever added (existing rows stay where they are) and an existing row is edited again, not copied twice.
 local T = {}
 
@@ -45,6 +47,37 @@ function T.find()
     if #missing > 0 then table.sort(missing) return nil, 'waiting for ' .. table.concat(missing, ', ') end
     if (WC_RowCount(found.placeables:GetAddress()) or 0) < 100 then return nil, 'waiting for the placeable rows' end
     return found
+end
+
+-- A build table as the game has it now: found by path, else by listing the data tables (a path lookup that misses is slow,
+-- so it is only the fallback). nil while none is loaded. The tables WiseCore edited may have been freed and loaded again.
+function T.live(name)
+    local path = T.PATHS[name]
+    local t = call(function() return StaticFindObject(path) end)
+    if valid(t) then return t end
+    for _, other in ipairs(FindAllOf('DataTable') or {}) do
+        if valid(other) and (other:GetFullName() or ''):match('^%S+ (.+)$') == path then return other end
+    end
+end
+
+-- The five build tables kept alive (rooted), once each. Nothing may hold some of them at the main menu, so a world load's
+-- garbage collection can free one that carries our rows, and the game loads it again from its package without them
+-- (the 0.2.3 case). 1.0.2: the reporter's game lost every <row>_Group row of CDT_BuildableGroupData between the main menu
+-- and the world: the game could not read a piece's build group, and refused the piece with "Place a Sub-fief Console
+-- first" at every spot, inside a claim too, while the game's own pieces (their group rows are in the package) built there.
+-- Whether the table was freed or rebuilt in place is not known: this keeps it from the first, T.present catches both.
+-- Returns the tables it could not keep.
+local kept = {}
+function T.keep(tbls)
+    local failed = {}
+    for name, t in pairs(tbls) do
+        if valid(t) and not kept[t:GetAddress()] then
+            local ok, why = WC_Root(t:GetAddress())
+            if ok then kept[t:GetAddress()] = true else failed[#failed + 1] = name .. ' (' .. tostring(why) .. ')' end
+        end
+    end
+    table.sort(failed)
+    return failed
 end
 
 -- A field's offset in a row struct (walking its parents), from reflection.
@@ -254,14 +287,36 @@ function T.applyTab(tbls, tab, title, sections, iconPath)
     return string.format('tab %s "%s" (%s): %s', tab, title, state, table.concat(sections, ', '))
 end
 
--- True while every piece's row is still in the placeables table, and in the other tables it was added to (a rebuilt
--- or reloaded table would have lost them).
+-- Where the build groups stand: the groups table the game reads now (by path), the one WiseCore edited, and the
+-- pieces whose <row>_Group is not in the live one. Plain data, for T.present and the debug build.
+function T.groupStatus(tbls, rows)
+    local live = T.live('groups')
+    local status = { live = live and live:GetAddress(), missing = {} }
+    if valid(tbls and tbls.groups) then status.stored = tbls.groups:GetAddress() end
+    if live then
+        for _, r in ipairs(rows) do
+            if not WC_FindRow(status.live, key(r .. '_Group'), 0) then status.missing[#status.missing + 1] = r .. '_Group' end
+        end
+    end
+    return status
+end
+
+-- True while every piece's row is still in the placeables table, its group in the groups table the game reads now,
+-- and its row in the other tables it was added to (a rebuilt or reloaded table would have lost them). Else false and
+-- what is missing. The stored tables can be freed ones: never touched before they are checked.
 function T.present(tbls, rows)
+    if not valid(tbls.placeables) then return false, 'the placeables table was freed' end
     for _, r in ipairs(rows) do
-        if not WC_FindRow(tbls.placeables:GetAddress(), key(r), 0) then return false end
+        if not WC_FindRow(tbls.placeables:GetAddress(), key(r), 0) then return false, r .. ' is not in the placeables table' end
+    end
+    local groups = T.groupStatus(tbls, rows)
+    if not groups.live then return false, 'the build groups table is not loaded' end
+    if #groups.missing > 0 then
+        return false, string.format('%s is not in the build groups table the game reads%s', groups.missing[1],
+            #groups.missing > 1 and (' (nor ' .. (#groups.missing - 1) .. ' more)') or '')
     end
     for _, e in pairs(extraRows) do
-        if not WC_FindRow(e.at, key(e.row), 0) then return false end
+        if not WC_FindRow(e.at, key(e.row), 0) then return false, e.row .. ' is not in one of the other tables' end
     end
     return true
 end
