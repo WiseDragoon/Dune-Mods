@@ -411,36 +411,29 @@ end
 -- a base is several (15 around the user's 2x2 shaft, all on one grid, 2026-12-02); pieces off frame's grid are left
 -- out. Measured there: pillars, walls and windows on its outline, floors 766 cm up around it and none over it.
 local ABOVE_FROM, ABOVE_TO, LEVEL_FROM, LEVEL_TO, ON_GRID = 100, 1600, -60, 200, 0.02
-function G.shaftPieces(frame, p, ci, cj, reach, range)
-    local pieces = { above = {}, sides = {}, points = {} }
-    local r = math.rad(frame.yaw)
-    local c, s = math.cos(r), math.sin(r)
-    local function k(i, j) return i .. ',' .. j end
+G.ABOVE_FROM, G.ABOVE_TO = ABOVE_FROM, ABOVE_TO
+
+-- The raw read behind shaftPieces: the tile-sized floor pieces, walls and pillars ({ kind = 'tile', 'wall' or 'pillar', x, y,
+-- z }) of every building within range of p that stand within radius cm of p sideways and LEVEL_FROM to ABOVE_TO over it
+-- (zMargin, default 0, widens that both ways). It knows no grid and no cell: shaftPick does that, from any height within
+-- zMargin and any place within the radius, so one read serves a build preview's many spots (main.lua).
+function G.shaftInstances(p, radius, range, zMargin)
+    zMargin = zMargin or 0
+    local list = {}
     for _, b in ipairs(FindAllOf('BP_DuneBuildingBase_C') or {}) do
         local l = valid(b) and call(function() return b:K2_GetActorLocation() end)
         if l and (l.X - p.x) ^ 2 + (l.Y - p.y) ^ 2 <= range * range then
             for _, comp in ipairs(components(b, '/Script/DuneSandbox.DuneInstancedBuildingComponent')) do
                 local mesh = call(function() return comp.StaticMesh end)
                 local kind = valid(mesh) and meshKind(mesh)
-                for i = 0, kind and (call(function() return comp:GetInstanceCount() end) or 0) - 1 or -1 do
-                    local t = {}
-                    if call(function() return comp:GetInstanceTransform(i, t, true) end) and t.Translation then
-                        local w = t.Translation
-                        local dx, dy = w.X - frame.x, w.Y - frame.y
-                        local u, v = (dx * c + dy * s) / G.STEP, (-dx * s + dy * c) / G.STEP
-                        local dz = w.Z - p.z
-                        if math.abs(u - ci) <= reach and math.abs(v - cj) <= reach then
-                            local fu, fv = u - math.floor(u + 0.5), v - math.floor(v + 0.5)
-                            local midU, midV = math.abs(fu) < ON_GRID, math.abs(fv) < ON_GRID
-                            local edgeU, edgeV = math.abs(math.abs(fu) - 0.5) < ON_GRID, math.abs(math.abs(fv) - 0.5) < ON_GRID
-                            local cu, cv = math.floor(u + 0.5), math.floor(v + 0.5) -- the cell, when in a middle
-                            local lu, lv = math.floor(u), math.floor(v)             -- the lower cell, when on an edge
-                            if kind == 'tile' and midU and midV then
-                                if dz > ABOVE_FROM and dz <= ABOVE_TO then pieces.above[k(cu, cv)] = true end
-                            elseif dz >= LEVEL_FROM and dz <= LEVEL_TO then
-                                if kind == 'wall' and edgeU and midV then pieces.sides['x' .. k(lu, cv)] = true
-                                elseif kind == 'wall' and midU and edgeV then pieces.sides['y' .. k(cu, lv)] = true
-                                elseif kind == 'pillar' and edgeU and edgeV then pieces.points[k(lu, lv)] = true end
+                if kind == 'tile' or kind == 'wall' or kind == 'pillar' then
+                    for i = 0, (call(function() return comp:GetInstanceCount() end) or 0) - 1 do
+                        local t = {}
+                        if call(function() return comp:GetInstanceTransform(i, t, true) end) and t.Translation then
+                            local w = t.Translation
+                            local dz = w.Z - p.z
+                            if dz >= LEVEL_FROM - zMargin and dz <= ABOVE_TO + zMargin and (w.X - p.x) ^ 2 + (w.Y - p.y) ^ 2 <= radius * radius then
+                                list[#list + 1] = { kind = kind, x = w.X, y = w.Y, z = w.Z }
                             end
                         end
                     end
@@ -448,13 +441,54 @@ function G.shaftPieces(frame, p, ci, cj, reach, range)
             end
         end
     end
+    return list
+end
+
+-- The sideways radius from p that holds every piece shaftPieces looks at for cell (ci, cj) and reach cells: the cell
+-- window is reach cells either way of the cell, and p stands in the cell.
+function G.shaftRadius(reach)
+    return (reach * G.STEP + G.STEP / 2) * math.sqrt(2)
+end
+
+-- Pure: what shaftPieces answers, from a list of G.shaftInstances read at or around p.
+function G.shaftPick(list, frame, p, ci, cj, reach)
+    local pieces = { above = {}, sides = {}, points = {} }
+    local r = math.rad(frame.yaw)
+    local c, s = math.cos(r), math.sin(r)
+    local function k(i, j) return i .. ',' .. j end
+    for _, e in ipairs(list) do
+        local dx, dy = e.x - frame.x, e.y - frame.y
+        local u, v = (dx * c + dy * s) / G.STEP, (-dx * s + dy * c) / G.STEP
+        local dz = e.z - p.z
+        if math.abs(u - ci) <= reach and math.abs(v - cj) <= reach then
+            local fu, fv = u - math.floor(u + 0.5), v - math.floor(v + 0.5)
+            local midU, midV = math.abs(fu) < ON_GRID, math.abs(fv) < ON_GRID
+            local edgeU, edgeV = math.abs(math.abs(fu) - 0.5) < ON_GRID, math.abs(math.abs(fv) - 0.5) < ON_GRID
+            local cu, cv = math.floor(u + 0.5), math.floor(v + 0.5) -- the cell, when in a middle
+            local lu, lv = math.floor(u), math.floor(v)             -- the lower cell, when on an edge
+            if e.kind == 'tile' and midU and midV then
+                if dz > ABOVE_FROM and dz <= ABOVE_TO then pieces.above[k(cu, cv)] = true end
+            elseif dz >= LEVEL_FROM and dz <= LEVEL_TO then
+                if e.kind == 'wall' and edgeU and midV then pieces.sides['x' .. k(lu, cv)] = true
+                elseif e.kind == 'wall' and midU and edgeV then pieces.sides['y' .. k(cu, lv)] = true
+                elseif e.kind == 'pillar' and edgeU and edgeV then pieces.points[k(lu, lv)] = true end
+            end
+        end
+    end
     return pieces
+end
+
+function G.shaftPieces(frame, p, ci, cj, reach, range)
+    return G.shaftPick(G.shaftInstances(p, G.shaftRadius(reach), range), frame, p, ci, cj, reach)
 end
 
 -- The floors above p, for a car of triangles (floors.triOpen): the footprints of every tile-sized and triangle piece
 -- ABOVE_FROM to ABOVE_TO over p, within `reach` cm sideways of it, each { x, y, yaw, tri } (tri: a triangle, else a
--- tile), with the piece's own yaw: in a base of squares and triangles each stands at its own angle.
-function G.floorsAbove(p, reach, range)
+-- tile), with the piece's own yaw: in a base of squares and triangles each stands at its own angle, and its height z. zMargin
+-- (default 0) widens the band both ways, for a caller that reads once and uses the list from other heights (main.lua's
+-- build preview): it filters by z itself, with G.ABOVE_FROM and G.ABOVE_TO.
+function G.floorsAbove(p, reach, range, zMargin)
+    zMargin = zMargin or 0
     local list = {}
     for _, b in ipairs(FindAllOf('BP_DuneBuildingBase_C') or {}) do
         local l = valid(b) and call(function() return b:K2_GetActorLocation() end)
@@ -469,8 +503,8 @@ function G.floorsAbove(p, reach, range)
                         if call(function() return comp:GetInstanceTransform(i, t, true) end) and t.Translation then
                             local w = t.Translation
                             local dz = w.Z - p.z
-                            if dz > ABOVE_FROM and dz <= ABOVE_TO and (w.X - p.x) ^ 2 + (w.Y - p.y) ^ 2 <= reach * reach then
-                                list[#list + 1] = { x = w.X, y = w.Y, yaw = instanceYaw(t) or byaw, tri = kind == 'wedge' }
+                            if dz > ABOVE_FROM - zMargin and dz <= ABOVE_TO + zMargin and (w.X - p.x) ^ 2 + (w.Y - p.y) ^ 2 <= reach * reach then
+                                list[#list + 1] = { x = w.X, y = w.Y, z = w.Z, yaw = instanceYaw(t) or byaw, tri = kind == 'wedge' }
                             end
                         end
                     end

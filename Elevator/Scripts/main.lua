@@ -73,10 +73,12 @@ local styles = dofile(ROOT .. '/Scripts/styles.lua')
 local parked = dofile(ROOT .. '/Scripts/parked.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local preview = dofile(ROOT .. '/Scripts/preview.lua')
+local ghosts = dofile(ROOT .. '/Scripts/ghost.lua')
 local TILES_FILE = ROOT .. '/tiles.txt' -- written by the mod; the launcher keeps it when it updates the mod
 local PARKED_FILE = ROOT .. '/parked.txt' -- where each car last stopped: the same
 
 local function log(text) print(TAG .. text .. '\n') end
+local ghost = ghosts.new(log) -- the build preview's ghost of a car (ghost.lua)
 
 -- ---- settings (mod.ini, edited in the launcher or the NBS Settings menu) ------------------------------------------
 local function readIni(path)
@@ -152,11 +154,52 @@ local stopped = parked.load(PARKED_FILE)
 --         placed), moving }
 -- consoles = call consoles as stops: { key, x, y (snapped spot), z (piece pivot), yaw, custom (Manage name or '') },
 --            refreshed each scan
-local state = { world = nil, cars = {}, tiles = {}, frames = {}, consoles = {} }
+local state = { world = nil, cars = {}, tiles = {}, frames = {}, consoles = {}, epoch = 0 } -- epoch: counts the cars built, moved and gone
+
+-- What the build preview reads of the building around a spot (the floors above, the shaft's pieces): it asks at every new spot,
+-- and a read costs 11 to 39 ms (game.floorsAbove 11 to 39, shaftPieces about 19; measured 2026-12-09 on the user's base). One
+-- read covers an area 20 m wider than asked and 3 m higher and lower, and is kept 4 seconds (a floor built above meanwhile
+-- shows in the ghost after that; the scan always reads fresh). The crosshair moves over a console's top and sides, so the spot's
+-- height changes from frame to frame: the list is filtered by the asked spot's own height, giving what a fresh read there
+-- would. It stands in for `game` in planCar.
+local previewRead = {}
+do
+    local TTL, MARGIN, Z_MARGIN = 4, 2000, 300 -- seconds, cm around the first spot, cm of height around it
+    local c, shaft = nil, nil
+    function previewRead.drop() c, shaft = nil, nil end
+    -- the pieces around cell (ci, cj) of frame, as game.shaftPieces: the raw list of the area is read once
+    function previewRead.shaftPieces(frame, p, ci, cj, reach, range)
+        local need = game.shaftRadius(reach)
+        local covered = shaft and shaft.range == range and shaft.radius >= need and os.clock() - shaft.at < TTL
+            and math.abs(p.z - shaft.z) <= Z_MARGIN and (p.x - shaft.x) ^ 2 + (p.y - shaft.y) ^ 2 <= (shaft.radius - need) ^ 2
+        if not covered then
+            shaft = { x = p.x, y = p.y, z = p.z, radius = need + MARGIN, range = range, at = os.clock() }
+            shaft.list = game.shaftInstances(p, shaft.radius, range, Z_MARGIN)
+        end
+        return game.shaftPick(shaft.list, frame, p, ci, cj, reach)
+    end
+    function previewRead.floorsAbove(p, reach, range)
+        local covered = c and c.range == range and c.reach >= reach and os.clock() - c.at < TTL and math.abs(p.z - c.z) <= Z_MARGIN
+            and (p.x - c.x) ^ 2 + (p.y - c.y) ^ 2 <= (c.reach - reach) ^ 2
+        if not covered then
+            c = { x = p.x, y = p.y, z = p.z, reach = reach + MARGIN, range = range, at = os.clock() }
+            c.list = game.floorsAbove(p, c.reach, range, Z_MARGIN)
+        end
+        local out = {}
+        for _, e in ipairs(c.list) do
+            local dz = e.z - p.z
+            if dz > game.ABOVE_FROM and dz <= game.ABOVE_TO and (e.x - p.x) ^ 2 + (e.y - p.y) ^ 2 <= reach * reach then out[#out + 1] = e end
+        end
+        return out
+    end
+end
 
 -- A new world (or a fresh start in one): forget the old world without touching it, take back left-over tiles.
 local function reset(world)
     state.world, state.cars, state.frames, state.consoles = world, {}, {}, {}
+    state.epoch = state.epoch + 1
+    previewRead.drop()
+    ghost.forget()
     game.forgetGrids()
     state.tiles = game.leftovers(styles.meshNames())
     if #state.tiles > 0 then log('took back ' .. #state.tiles .. ' hidden car tile(s) left in this world') end
@@ -164,11 +207,14 @@ end
 
 -- The building grid a piece stands on ({ x, y, yaw }: through the middle of the tiles; game.grid), found once per
 -- piece. ignore: actors the look down goes through (the piece, a new car's tiles stacked on it).
+local function gridFrame(piece, ctx, ignore)
+    local g, sure = game.grid(piece, ctx, ignore or { ctx }, BUILDING_RANGE)
+    return g and { x = g.x, y = g.y, yaw = g.yaw, sure = sure, tri = g.tri } or nil
+end
 local function frameFor(piece, ignore)
     local f = state.frames[piece.key]
     if f == nil then
-        local g, sure = game.grid(piece, piece.actor, ignore or { piece.actor }, BUILDING_RANGE)
-        f = g and { x = g.x, y = g.y, yaw = g.yaw, sure = sure, tri = g.tri } or false
+        f = gridFrame(piece, piece.actor, ignore) or false
         state.frames[piece.key] = f
     end
     return f or nil
@@ -285,42 +331,70 @@ local function triBase(p, yaw, f)
     return { x = cell.x, y = cell.y, yaw = (floors.roundYawTo(yaw, frame.yaw, 30) + 180) % 360 }
 end
 
--- Where a triangle platform's car goes: the platform's triangle is the car's first. The console stands at that
--- triangle's corner nearest to the platform (3 spots: no edge middles), turned to 30 degrees. A car of 2 or 4 triangles
--- fills the opening cut in the floors above, when they show one (floors.triOpen), else grows away from the console's
--- corner whichever way the console faces (floors.triAway: the corner is the car's corner).
-local function placeTriCar(car, piece, f)
-    local base = triBase(piece, piece.yaw, f)
-    local spot, spotIndex = floors.triConsoleSpot(piece, piece.yaw, base, game.STEP)
-    local places, how = floors.triPlaces(base, car.tri, game.STEP), nil
-    if car.tri > 1 then
-        local open = f and f.tri and floors.triOpen(places, game.floorsAbove(piece, 4 * game.STEP, BUILDING_RANGE), game.STEP)
-        if open then
-            places, how = open, 'fits its shaft'
-        else
-            how = (f and f.tri) and 'grows away from its console\'s corner (no shaft found)' or 'grows away from its console\'s corner (no triangle floor under it)'
+-- Where a platform's car would go, worked out and nothing done: the tiles it stands on, and what the scan keeps of the
+-- decision. The scan (placeCar) and the build preview (which shows the car before the platform is built) both use it, so
+-- they cannot disagree. size: a CARS entry; piece: the platform, { x, y, z, yaw }; f: the grid under it (game.grid:
+-- { x, y, yaw, sure, tri }) or nil; read: where the building's pieces are read from (default game: shaftPieces and
+-- floorsAbove), so the preview can give it a cache. Returns { frame, yaw, x, y, cell, tris, base, hx, hy, mount, spots =
+-- { { x, y, yaw } per tile, the first being the platform's }, where, how } (where, how: words for the log).
+--
+-- A triangle platform: its triangle is the car's first. The console stands at that triangle's corner nearest to the
+-- platform (3 spots: no edge middles), turned to 30 degrees. A car of 2 or 4 triangles fills the opening cut in the floors
+-- above, when they show one (floors.triOpen), else grows away from the console's corner whichever way the console faces
+-- (floors.triAway: the corner is the car's corner).
+--
+-- A square platform: the console stands at its cell's spot nearest to the platform, facing as built; the car fills the
+-- shaft the building shows around it (floors.fit; a 1x1 car is its cell), else it goes by the console
+-- (floors.consoleRule). A platform off any building is its own grid.
+local function planCar(size, piece, f, read)
+    read = read or game
+    if size.tri then
+        local base = triBase(piece, piece.yaw, f)
+        local spot, spotIndex = floors.triConsoleSpot(piece, piece.yaw, base, game.STEP)
+        local places, how = floors.triPlaces(base, size.tri, game.STEP), nil
+        if size.tri > 1 then
+            local open = f and f.tri and floors.triOpen(places, read.floorsAbove(piece, 4 * game.STEP, BUILDING_RANGE), game.STEP)
+            if open then
+                places, how = open, 'fits its shaft'
+            else
+                how = (f and f.tri) and 'grows away from its console\'s corner (no shaft found)' or 'grows away from its console\'s corner (no triangle floor under it)'
+            end
         end
+        local place = floors.triAway(places, spotIndex)
+        local spots = {}
+        for i, t in ipairs(place.tris) do spots[i] = { x = t.x, y = t.y, yaw = t.yaw } end
+        local hx = floors.triRadius(place.tris, place.x, place.y, game.STEP) / math.sqrt(2)
+        return { frame = f, yaw = base.yaw, x = place.x, y = place.y, tris = place.tris, base = base,
+            hx = hx, hy = hx, -- a circle around the car (the pentashield test)
+            mount = { dx = spot.x - place.x, dy = spot.y - place.y, yaw = spot.yaw }, spots = spots, how = how,
+            where = (f and f.tri) and 'on its triangle floor' or 'not on a triangle floor' }
     end
-    local place = floors.triAway(places, spotIndex)
-    car.frame, car.yaw, car.x, car.y, car.cell = f, base.yaw, place.x, place.y, nil
-    car.tris, car.base = place.tris, base
-    car.hx = floors.triRadius(place.tris, place.x, place.y, game.STEP) / math.sqrt(2)
-    car.hy = car.hx -- a circle around the car (the pentashield test)
-    car.home = piece.z + LIFT
-    car.z = car.home
-    car.anchor = { x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw }
-    car.mount = { dx = spot.x - place.x, dy = spot.y - place.y, yaw = spot.yaw }
+    local frame = f or { x = piece.x, y = piece.y, yaw = piece.yaw }
+    local ci, cj = floors.cellOf(piece, frame, game.STEP)
+    local cell = floors.gridPoint(ci, cj, frame, game.STEP)
+    local spot, at = floors.mount(piece, cell, frame.yaw, CELL_HALF)
+    local block, how = nil, nil
+    if f and size.w * size.l > 1 then
+        local around = read.shaftPieces(frame, piece, ci, cj, size.l + 1, BUILDING_RANGE)
+        block = floors.fit(floors.places(ci, cj, size.w, size.l), around)
+        how = block and 'fits its shaft'
+    end
+    if not block then
+        block = floors.consoleRule(ci, cj, size.w, size.l, at, floors.facing(piece.yaw, frame.yaw))
+        how = size.w * size.l > 1 and 'placed by its console (no shaft found)' or nil
+    end
+    local center = floors.blockMiddle(block, frame, game.STEP)
     local spots = {}
-    for i, t in ipairs(place.tris) do spots[i] = { x = t.x, y = t.y, yaw = t.yaw } end
-    local style = layTiles(car, spots)
-    mountConsole(car, piece.actor)
-    log(string.format('%d-triangle car at %.0f %.0f %.0f, %s tiles, %s%s', car.tri, car.x, car.y, car.z, style.label,
-        (f and f.tri) and 'on its triangle floor' or 'not on a triangle floor', how and (', ' .. how) or ''))
+    for i, t in ipairs(floors.tiles(block, frame, game.STEP)) do spots[i] = { x = t.x, y = t.y, yaw = frame.yaw } end
+    return { frame = f, yaw = frame.yaw, x = center.x, y = center.y, cell = cell,
+        hx = block.a * CELL_HALF, hy = block.b * CELL_HALF,
+        mount = { dx = spot.x - center.x, dy = spot.y - center.y, yaw = f and floors.roundYaw(piece.yaw, f.yaw) or piece.yaw },
+        spots = spots, how = how,
+        where = f and (f.sure and 'on the building grid' or 'on the nearest building\'s grid (no floor found under the platform)')
+            or 'not on a grid (no building nearby)' }
 end
 
--- Where a square platform's car goes: the console stands at its cell's spot nearest to the platform, facing as built;
--- the car fills the shaft the building shows around it (floors.fit; a 1x1 car is its cell), else it goes by the console
--- (floors.consoleRule). A platform off any building is its own grid. A triangle platform: placeTriCar.
+-- Puts a car where its platform's plan says (planCar), tiles and console, and logs it.
 local function placeCar(car, piece)
     car.restore = nil -- a car placed again starts at its platform
     local ignore = { piece.actor } -- and the car's own tiles: new ones are spawned stacked on the platform
@@ -328,36 +402,19 @@ local function placeCar(car, piece)
         local a = game.find(t)
         if a then ignore[#ignore + 1] = a end
     end
-    local f = frameFor(piece, ignore)
-    if car.tri then return placeTriCar(car, piece, f) end
-    local frame = f or { x = piece.x, y = piece.y, yaw = piece.yaw }
-    local ci, cj = floors.cellOf(piece, frame, game.STEP)
-    local cell = floors.gridPoint(ci, cj, frame, game.STEP)
-    local spot, at = floors.mount(piece, cell, frame.yaw, CELL_HALF)
-    local block, how = nil, nil
-    if f and car.w * car.l > 1 then
-        local around = game.shaftPieces(frame, piece, ci, cj, car.l + 1, BUILDING_RANGE)
-        block = floors.fit(floors.places(ci, cj, car.w, car.l), around)
-        how = block and 'fits its shaft'
-    end
-    if not block then
-        block = floors.consoleRule(ci, cj, car.w, car.l, at, floors.facing(piece.yaw, frame.yaw))
-        how = car.w * car.l > 1 and 'placed by its console (no shaft found)' or nil
-    end
-    local center = floors.blockMiddle(block, frame, game.STEP)
-    car.frame, car.yaw, car.x, car.y, car.cell = f, frame.yaw, center.x, center.y, cell
-    car.hx, car.hy = block.a * CELL_HALF, block.b * CELL_HALF
+    local plan = planCar(car, piece, frameFor(piece, ignore))
+    car.frame, car.yaw, car.x, car.y, car.cell = plan.frame, plan.yaw, plan.x, plan.y, plan.cell
+    car.tris, car.base = plan.tris, plan.base
+    car.hx, car.hy = plan.hx, plan.hy
     car.home = piece.z + LIFT
     car.z = car.home
     car.anchor = { x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw }
-    car.mount = { dx = spot.x - center.x, dy = spot.y - center.y, yaw = f and floors.roundYaw(piece.yaw, f.yaw) or piece.yaw }
-    local spots = {}
-    for i, t in ipairs(floors.tiles(block, frame, game.STEP)) do spots[i] = { x = t.x, y = t.y, yaw = frame.yaw } end
-    local style = layTiles(car, spots)
+    car.mount = plan.mount
+    local style = layTiles(car, plan.spots)
     mountConsole(car, piece.actor)
-    log(string.format('%dx%d car at %.0f %.0f %.0f, %s tiles, %s%s', car.w, car.l, car.x, car.y, car.z, style.label,
-        f and (f.sure and 'on the building grid' or 'on the nearest building\'s grid (no floor found under the platform)')
-        or 'not on a grid (no building nearby)', how and (', ' .. how) or ''))
+    state.epoch = state.epoch + 1
+    log(string.format('%s car at %.0f %.0f %.0f, %s tiles, %s%s', car.tri and (car.tri .. '-triangle') or (car.w .. 'x' .. car.l),
+        car.x, car.y, car.z, style.label, plan.where, plan.how and (', ' .. plan.how) or ''))
 end
 
 -- A car for a new platform, from hidden tiles or new ones; nil (tried again next scan) if a tile cannot be made yet.
@@ -763,6 +820,7 @@ local function scan()
     for key, car in pairs(state.cars) do
         if not seen[key] then
             state.cars[key] = nil
+            state.epoch = state.epoch + 1
             retireCar(car)
             log('a platform is gone: its car is hidden')
         end
@@ -830,6 +888,32 @@ preview.install({
         end
         return floors.consoleSpot(aim, yaw, frame, game.STEP, CELL_HALF)
     end,
+    -- The car a platform would have at `spot` ({ x, y, z, yaw }: where its console will stand, as `target` gives it), for the
+    -- ghost: its tiles { mesh, x, y, z, yaw } as the scan will lay them (the same planner, the grid found from the spot the
+    -- same way, the style chosen for a platform there before, else the shape's default), and the plan (planCar). Nil when
+    -- there is no ghost to show: a call console, and a car that stands where this one would (the platform was just built, maybe a
+    -- few cm off the spot, a click while the preview was still gliding: the scan snaps it to the same place).
+    -- ctx: an object of the world, ignore: what the look down skips (the preview and its brush).
+    car = function(row, spot, ctx, ignore)
+        local size = CARS[row]
+        if not size then return nil end
+        -- a platform stands at the spot already (the crosshair on a built console: its spot, from frame to frame): no plan needed
+        for _, car in pairs(state.cars) do
+            local a = car.anchor
+            if a and math.abs(a.x - spot.x) < 30 and math.abs(a.y - spot.y) < 30 and math.abs(a.z - spot.z) < 100 then return nil end
+        end
+        local plan = planCar(size, spot, gridFrame(spot, ctx, ignore), previewRead)
+        for _, car in pairs(state.cars) do
+            if car.anchor and math.abs(car.anchor.z - spot.z) < 100 and math.abs(car.x - plan.x) < 30 and math.abs(car.y - plan.y) < 30 then return nil end
+        end
+        local style = styles.get(styles.find(choices, spot), size.tri and 'triangle' or 'square')
+        local z = spot.z + LIFT - style.surface -- as tileZ, for a car at home
+        local tiles = {}
+        for i, t in ipairs(plan.spots) do tiles[i] = { mesh = style.mesh, x = t.x, y = t.y, z = z, yaw = t.yaw } end
+        return tiles, plan
+    end,
+    ghost = ghost,
+    epoch = function() return state.epoch end,
     log = log,
 })
 

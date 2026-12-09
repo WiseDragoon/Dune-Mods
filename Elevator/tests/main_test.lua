@@ -429,7 +429,17 @@ local DONE = '/Script/DuneSandbox.Interaction:OnCompleteInteraction'
 local function use(cls, target) local self = look(cls, target); hooks[DONE](self) end
 
 -- ---- load the mod ------------------------------------------------------------------------------------------------
-dofile('Elevator/Scripts/main.lua')
+-- (the build preview's module is replaced by one that keeps what main.lua hands it: Elevator/tests/preview_test.lua runs the real one)
+-- (a global, previewOpts: the main chunk is at Lua's limit of 200 locals)
+do
+    local realDofile = dofile
+    dofile = function(path, ...)
+        if tostring(path):find('Scripts/preview.lua$') then return { install = function(o) previewOpts = o end } end
+        return realDofile(path, ...)
+    end
+    dofile('Elevator/Scripts/main.lua')
+    dofile = realDofile
+end
 local VERSION = readFile('Elevator/mod.json'):match('"version"%s*:%s*"([^"]*)"')
 check(logged('ready %(' .. VERSION:gsub('%.', '%%.') .. '%): prompts on'), 'loads with its version (from mod.json), prompts on, binds no keys')
 check(hooks[CAN] and hooks[DONE], 'hooks CanActivateInteraction and OnCompleteInteraction')
@@ -1037,6 +1047,187 @@ local tsTiles = newTilesSince(before)
 check(#tsTiles == 2 and hasTileAt(tsTiles, TX4, 0, 0) and hasTileAt(tsTiles, TX4, R2, 180)
     and logged(('2%%-triangle car at %d 148 1002, Duneman Triangle Floor tiles, on its triangle floor, fits its shaft'):format(TX4)),
     'floors above two neighbours: the car goes under the opening, though its console faces another edge')
+
+-- The build preview shows the car (a ghost) before the platform is built. It asks main.lua's `car` for the tiles the car
+-- would have with the console at the spot `target` gives, and the scan then builds that very car when the piece is built
+-- there: one planner, the grid found from the spot the same way. Each case: the building, the aim and yaw the player gives,
+-- the piece built at the steered spot, and the tiles the scan puts under it (mesh, place, height), which must be the ones shown.
+do
+    check(previewOpts and previewOpts.grid and previewOpts.target and previewOpts.car and previewOpts.ghost and previewOpts.epoch,
+        'main.lua hands the build preview its grid, target, car, ghost and epoch')
+    local function previewed(tag, kind, row, aimX, aimY, yaw, how, offX, offY)
+        local aim = { x = aimX, y = aimY, z = 1000 }
+        local frame = previewOpts.grid(aim, pawn, {})
+        local spot = previewOpts.target(kind, aim, frame, yaw)
+        local shown, plan = previewOpts.car(row, { x = spot.x, y = spot.y, z = 1000, yaw = spot.yaw }, pawn, {})
+        local epoch = previewOpts.epoch()
+        -- built where the game puts it: the spot, or (offX, offY) off it when the player clicks while the preview still glides
+        piece(row, 'Preview_' .. tag, spot.x + (offX or 0), spot.y + (offY or 0), 1000, spot.yaw, { USE, DOWN, MANAGE })
+        local before = spawned
+        scan()
+        local tiles = newTilesSince(before)
+        local same = shown ~= nil and #tiles == #shown and plan.how == how
+        for _, t in ipairs(shown or {}) do
+            same = same and hasTileAt(tiles, t.x, t.y, t.yaw)
+            for _, built in ipairs(tiles) do
+                if near(built.loc.x, t.x, 0.1) and near(built.loc.y, t.y, 0.1) then
+                    same = same and near(built.loc.z, t.z, 0.01) and meshOf(built) == t.mesh:match('%.([^.]+)$')
+                end
+            end
+        end
+        check(same, tag .. ': the ghost is the car the scan builds (' .. #(shown or {}) .. ' tiles, ' .. tostring(plan and plan.how) .. ')')
+        check(previewOpts.epoch() ~= epoch, tag .. ': building the platform changes the preview\'s epoch')
+        check(previewOpts.car(row, { x = spot.x, y = spot.y, z = 1000, yaw = spot.yaw }, pawn, {}) == nil,
+            tag .. ': no ghost where the car stands already')
+        check(previewOpts.car(row, { x = spot.x, y = spot.y, z = 1400, yaw = spot.yaw }, pawn, {}) ~= nil,
+            tag .. ': a platform on another level, over the same place, is not that car')
+        return plan, tiles
+    end
+    local TXP = TX4 + 100000 -- clear of the buildings the tests below use
+    triangleBuilding('Tri_P1', TXP, 0, 1000)
+    previewed('1 triangle', 'triangle', 'WC_Elevator_Lift1T', TXP + 4, 100, 20, nil)
+    triangleBuilding('Tri_P2', TXP + 1500, 0, 1000)
+    previewed('2 triangles, away from the corner', 'triangle', 'WC_Elevator_Lift2T', TXP + 1500 + 3, -90, 0, "grows away from its console's corner (no shaft found)")
+    triangleBuilding('Tri_P4', TXP + 3000, 0, 1000)
+    do
+        local plan4 = previewed('4 triangles, away from the corner', 'triangle', 'WC_Elevator_Lift4T', TXP + 3000 + D * COS30 + 4, D * SIN30 - 3, 270,
+            "grows away from its console's corner (no shaft found)")
+        check(#plan4.tris == 4 and plan4.hx > 0 and plan4.mount and plan4.where == 'on its triangle floor', 'a plan carries the car\'s triangles, size, console mount and where')
+        local openAbove = component(nil, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE,
+            instances = { { X = TXP + 4500 - 256, Y = -147.8, Z = 1768, yaw = 180 }, { X = TXP + 4500 + 256, Y = -147.8, Z = 1768, yaw = 180 } } })
+        local withOpening = triangleBuilding('Tri_P3', TXP + 4500, 0, 1000)
+        openAbove.owner = withOpening
+        withOpening.components[#withOpening.components + 1] = openAbove
+        previewed('2 triangles, under the opening', 'triangle', 'WC_Elevator_Lift2T', TXP + 4500 - 90, -50, 120, 'fits its shaft')
+    end
+    triangleBuilding('Tri_P5', TXP + 6000, 0, 1000)
+    previewed('2 triangles, built 35 cm off the spot (a click while the preview glides)', 'triangle', 'WC_Elevator_Lift2T', TXP + 6000 + 3, -90, 0,
+        "grows away from its console's corner (no shaft found)", 35, 0)
+    do -- the floors above are read once for an area, not at every spot (a read costs ~13 ms in game), and again after 4 seconds
+        local reads, real = 0, FindAllOf
+        FindAllOf = function(class, ...) -- (only the reads game.floorsAbove makes: game.grid reads the buildings too when its look down misses)
+            if class == 'BP_DuneBuildingBase_C' and debug.getinfo(2, 'n').name == 'floorsAbove' then reads = reads + 1 end
+            return real(class, ...)
+        end
+        local XC = TXP + 20000
+        triangleBuilding('Tri_C1', XC, 0, 1000)
+        triangleBuilding('Tri_C2', XC + 4000, 0, 1000)
+        local function ask(x, y) return previewOpts.car('WC_Elevator_Lift2T', { x = x, y = y, z = 1000, yaw = 0 }, pawn, {}) end
+        check(ask(XC + 3, -90) ~= nil, 'a ghost for a 2-triangle car on a triangle floor')
+        local first = reads
+        check(first >= 1, 'it read the buildings')
+        ask(XC + 3, -80) ask(XC + 40, -90) ask(XC + 3, -90)
+        check(reads == first, 'more spots in the same area: no new read of the floors above')
+        ask(XC + 4003, -90)
+        check(reads > first, 'a spot beyond the area read: a new read')
+        local second = reads
+        ask(XC + 4003, -80)
+        check(reads == second, 'and that is kept in turn')
+        now = now + 5
+        ask(XC + 4003, -70)
+        check(reads > second, 'after 4 seconds the floors are read again (a floor may have been built above)')
+        -- the crosshair moves over a console's top and sides: the spot's height changes from frame to frame, and the list read
+        -- once answers for each height as a fresh read there would (floors 100 to 1600 cm above; here they stand 120 above)
+        local XZ = TXP + 50000
+        local zBuilding = triangleBuilding('Tri_Z', XZ, 0, 1000)
+        local zAbove = component(nil, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE,
+            instances = { { X = XZ - 256, Y = -147.8, Z = 1120, yaw = 180 }, { X = XZ + 256, Y = -147.8, Z = 1120, yaw = 180 } } })
+        zAbove.owner = zBuilding
+        zBuilding.components[#zBuilding.components + 1] = zAbove
+        local function howAt(z)
+            local _, plan = previewOpts.car('WC_Elevator_Lift2T', { x = XZ - 90, y = -50, z = z, yaw = 120 }, pawn, {})
+            return plan.how
+        end
+        now = now + 5 -- (the cache of the cases above has expired)
+        check(howAt(1000) == 'fits its shaft', 'floors 120 cm above the spot: the opening is found')
+        local readAt = reads
+        check(howAt(1050) ~= 'fits its shaft', 'the spot 50 cm higher: the floors are 70 cm above it, out of the band, as a fresh read would say')
+        check(howAt(1010) == 'fits its shaft' and howAt(1019) == 'fits its shaft' and howAt(1021) ~= 'fits its shaft'
+            and howAt(1250) ~= 'fits its shaft' and howAt(1000) == 'fits its shaft',
+            'heights within 3 m, down to the band\'s edge (101 cm above: in, 99 cm: out): each answered by its own height')
+        check(reads == readAt, 'and none of them read the floors again')
+        howAt(1400)
+        check(reads > readAt, 'a height more than 3 m from the read: a new read')
+        FindAllOf = real
+    end
+    check(previewOpts.car('WC_Elevator_CallConsole', { x = TXP, y = 0, z = 1000, yaw = 0 }, pawn, {}) == nil, 'a call console has no car ghost')
+    -- squares: the ghost is the car the scan builds, in a 2x2 shaft cut in the floor above, with no shaft to go by (a lone floor
+    -- tile), a 1x1, and in a 3x3 shaft with walls and pillars around it (the pieces the shaft is told from)
+    local function floorsAt(name, x0, list, extra)
+        local b = register({ loc = { x = x0, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', name)
+        b.components = { component(b, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR, instances = list }) }
+        for _, c in ipairs(extra or {}) do b.components[#b.components + 1] = c end
+    end
+    local function shaftOf(x0, w, l)
+        local list = {}
+        for i = -2, w + 1 do
+            for j = -2, l + 1 do
+                local cut = i >= 0 and i < w and j >= 0 and j < l
+                list[#list + 1] = { X = x0 + 512 * i, Y = 512 * j, Z = cut and 1000 or 1384 }
+            end
+        end
+        return list
+    end
+    local XS = TXP + 8000
+    floorsAt('Floors_P1', XS, shaftOf(XS, 2, 2))
+    previewed('2x2, in its shaft', 'platform', 'WC_Elevator_Lift2x2', XS + 512 + 214, 0, -90, 'fits its shaft')
+    floorsAt('Floors_P1b', XS + 3000, shaftOf(XS + 3000, 2, 2))
+    previewed('2x2, built 35 cm off the spot', 'platform', 'WC_Elevator_Lift2x2', XS + 3000 + 512 + 214, 0, -90, 'fits its shaft', 35, 0)
+    floorsAt('Floors_P2', XS + 6000, { { X = XS + 6000, Y = 0, Z = 1000 } })
+    previewed('3x4, no shaft', 'platform', 'WC_Elevator_Lift3x4', XS + 6000 + 214, 0, -90, 'placed by its console (no shaft found)')
+    floorsAt('Floors_P3', XS + 9000, { { X = XS + 9000, Y = 0, Z = 1000 } })
+    previewed('1x1', 'platform', 'WC_Elevator_Lift1x1', XS + 9000 + 100, 50, 30, nil)
+    -- a square turned 30 degrees off its building's grid, as in a base of squares and triangles (the user's base): its own angle
+    floorsAt('Floors_P3b', XS + 10500, { { X = XS + 10500, Y = 0, Z = 1000, yaw = 30 } })
+    local _, turned = previewed('3x4, on a square turned 30 degrees off its building', 'platform', 'WC_Elevator_Lift3x4', XS + 10500 + 100, 50, 60, 'placed by its console (no shaft found)')
+    check(#turned == 12 and near((turned[1].yaw - 30 + 180) % 360 - 180, 0, 0.01), 'its tiles stand at the square\'s own angle, 30 degrees')
+    do
+        local XW = XS + 12000
+        -- the shaft's outline at the platform's level: a wall on every edge, a pillar on every corner (their own functions: the
+        -- main chunk is at Lua's limit of 200 locals)
+        local function outline(mesh, spots, x0)
+            local list = {}
+            for _, e in ipairs(spots) do list[#list + 1] = { X = x0 + 512 * e[1], Y = 512 * e[2], Z = 1000 } end
+            return component(nil, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = mesh, instances = list })
+        end
+        floorsAt('Floors_P4', XW, shaftOf(XW, 3, 3), {
+            outline(boxMesh('SM_Test_Wall', 512, 30), { { -0.5, 0 }, { -0.5, 1 }, { -0.5, 2 }, { 2.5, 0 }, { 2.5, 1 }, { 2.5, 2 },
+                { 0, -0.5 }, { 1, -0.5 }, { 2, -0.5 }, { 0, 2.5 }, { 1, 2.5 }, { 2, 2.5 } }, XW),
+            outline(boxMesh('SM_Test_Pillar', 40, 40), { { -0.5, -0.5 }, { -0.5, 2.5 }, { 2.5, -0.5 }, { 2.5, 2.5 } }, XW) })
+        previewed('3x3, in a shaft with walls and pillars', 'platform', 'WC_Elevator_Lift3x3', XW + 512 + 214, 512, -90, 'fits its shaft')
+    end
+    do -- the squares' shaft pieces are read once for an area too (~19 ms in game), and answered for each height as a fresh read would
+        local reads, real = 0, FindAllOf
+        FindAllOf = function(class, ...) -- (only the reads game.shaftInstances makes)
+            if class == 'BP_DuneBuildingBase_C' and debug.getinfo(2, 'n').name == 'shaftInstances' then reads = reads + 1 end
+            return real(class, ...)
+        end
+        local XQ = XS + 20000
+        floorsAt('Floors_Q1', XQ, shaftOf(XQ, 2, 2))
+        floorsAt('Floors_Q2', XQ + 8000, shaftOf(XQ + 8000, 2, 2))
+        local function ask(x, y, z)
+            local tiles, plan = previewOpts.car('WC_Elevator_Lift2x2', { x = x, y = y, z = z or 1000, yaw = -90 }, pawn, {})
+            return tiles, plan and plan.how
+        end
+        now = now + 5 -- (the caches of the cases above have expired)
+        check(select(2, ask(XQ + 512 + 214, 0)) == 'fits its shaft', 'a 2x2 ghost in its shaft')
+        local first = reads
+        ask(XQ + 512 + 214, 10) ask(XQ + 512 + 200, 0) ask(XQ + 512 + 214, 0, 1010)
+        check(first >= 1 and reads == first, 'more spots and heights in the area: the shaft pieces are not read again')
+        -- the floors above the shaft stand 384 cm over the bottom ones: they count from 100 cm above the spot, so a spot at 1283
+        -- (101 below them) sees a shaft and one at 1285 (99) does not, from the same list
+        check(select(2, ask(XQ + 512 + 214, 0, 1283)) == 'fits its shaft' and select(2, ask(XQ + 512 + 214, 0, 1285)) ~= 'fits its shaft',
+            'heights up to the band edge: each answered by its own height')
+        check(reads == first, 'and from the same read')
+        ask(XQ + 8000 + 512 + 214, 0)
+        check(reads > first, 'a spot beyond the area read: a new read')
+        local second = reads
+        now = now + 5
+        ask(XQ + 8000 + 512 + 214, 10)
+        check(reads > second, 'after 4 seconds the pieces are read again')
+        FindAllOf = real
+    end
+end
 
 -- a call console on the floor above, on a triangle floor: it snaps to the triangle's own corners, and calls the car. That
 -- triangle (yaw 180) has its base toward -Y: its corner nearest this console is the one at 330 degrees of the plan
