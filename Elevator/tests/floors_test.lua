@@ -230,4 +230,141 @@ for _, p in ipairs({ { x = 1100, y = -250 }, { x = 760, y = 80 }, { x = 1500, y 
         'on a turned grid: built at its spot, it stays there')
 end
 
+-- ---- triangle cars -----------------------------------------------------------------------------------------------
+-- Four real wedge foundations of the user's base (2026-12-09): one and the three across its edges, which make a big triangle
+local SIDE = 512
+local centre = { x = 123480.82, y = 47435.53, yaw = 160 }
+local real = { { 123771.93, 47486.86, -140 }, { 123379.72, 47157.75, -20 }, { 123290.81, 47661.97, -140 } }
+local found = 0
+for k = 0, 2 do
+    local n = floors.triNeighbour(centre, k, SIDE)
+    for _, r in ipairs(real) do
+        if math.abs(n.x - r[1]) < 0.05 and math.abs(n.y - r[2]) < 0.05 and math.abs((n.yaw - r[3] + 60) % 120 - 60) < 0.01 then -- yaws agree modulo 120: a triangle looks the same turned a third
+            found = found + 1
+        end
+    end
+end
+check(found == 3, "the triangles across a triangle's 3 edges are the real ones: 295.6 cm away, turned half a turn")
+local tc = { x = 0, y = 0, yaw = 0 }
+local v = floors.triVertices(tc, SIDE)
+check(math.abs(v[1].x) < 1e-6 and math.abs(v[1].y + 295.6) < 0.1, 'the apex points to -Y: 295.6 cm from the middle')
+check(floors.triContains(tc, { x = 0, y = 0 }, SIDE) and not floors.triContains(tc, { x = 0, y = 160 }, SIDE)
+    and floors.triContains(tc, { x = 0, y = 140 }, SIDE) and not floors.triContains(tc, { x = 0, y = -300 }, SIDE),
+    'a triangle holds its middle and 147.8 cm toward its base, not beyond')
+check(floors.triDistance(tc, { x = 0, y = 0 }, SIDE) == 0, 'inside a triangle the distance is 0')
+check(math.abs(floors.triDistance(tc, { x = 0, y = 247.8 }, SIDE) - 100) < 0.1, 'beside the base: the distance to the edge')
+check(math.abs(floors.triDistance(tc, { x = 0, y = -395.6 }, SIDE) - 100) < 0.1, 'past the apex: the distance to the corner')
+
+-- a triangle has 3 console spots, its corners (not the middles of its edges); each is its own nearest spot, inside the
+-- triangle, as far from its corner as in a square cell (inset x sqrt 2) on the way to the middle
+floors.EDGE_IN, floors.CORNER_IN = 42, 110
+for _, yaw in ipairs({ 0, 160, -50 }) do
+    local t = { x = 1000, y = -2000, yaw = yaw }
+    for i = 0, 4, 2 do
+        local sp = floors.triSpot(t, i, SIDE)
+        check(floors.triContains(t, sp, SIDE), 'spot ' .. i .. ' is inside its triangle')
+        local m, j = floors.triMount(sp, t, SIDE)
+        check(j == i and math.abs(m.x - sp.x) < 1e-6, 'spot ' .. i .. ' is its own nearest spot')
+        local d = math.sqrt((sp.x - t.x) ^ 2 + (sp.y - t.y) ^ 2)
+        check(math.abs(d - (295.6 - 110 * math.sqrt(2))) < 0.1, 'spot ' .. i .. ' is where the settings put it (140 cm from the middle)')
+    end
+    -- the middle of an edge is not a spot: a point there goes to a corner (the nearest of the three, never the edge)
+    for k = 0, 2 do
+        local mid = floors.triNeighbour(t, k, SIDE)
+        local edgeMid = { x = (t.x + mid.x) / 2, y = (t.y + mid.y) / 2 }
+        local m, j = floors.triMount(edgeMid, t, SIDE)
+        check(j % 2 == 0 and floors.triContains(t, m, SIDE), 'a piece at the middle of edge ' .. k .. ' snaps to a corner')
+    end
+end
+local apex = floors.triSpot(tc, 4, SIDE)
+check(math.abs(apex.x) < 1e-6 and apex.y < 0, 'spot 4 is the apex corner (toward -Y), spots 0 and 2 the corners of the base')
+check(floors.triSpot(tc, 0, SIDE).x > 0 and floors.triSpot(tc, 2, SIDE).x < 0 and floors.triSpot(tc, 0, SIDE).y > 0, 'spot 0 is the corner right of the base, spot 2 the one on its left')
+-- at every inset the setting allows (30 to 200) the 3 spots are inside the triangle and apart (a corner is as far from its
+-- corner as in a square cell, and never nearer the middle than half the inradius)
+for _, inset in ipairs({ 30, 110, 160, 200 }) do
+    floors.CORNER_IN = inset
+    for i = 0, 4, 2 do
+        local a = floors.triSpot(tc, i, SIDE)
+        check(floors.triContains(tc, a, SIDE), 'inset ' .. inset .. ': spot ' .. i .. ' is inside')
+        for j = i + 2, 4, 2 do
+            local b = floors.triSpot(tc, j, SIDE)
+            check(math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) > 60, 'inset ' .. inset .. ': spots ' .. i .. ' and ' .. j .. ' are apart')
+        end
+    end
+end
+floors.CORNER_IN = 200
+check(math.abs(math.sqrt(floors.triSpot(tc, 0, SIDE).x ^ 2 + floors.triSpot(tc, 0, SIDE).y ^ 2) - 147.8 / 2) < 0.1,
+    'a big corner inset stops at half the inradius from the middle')
+floors.CORNER_IN = 110
+local cs, si = floors.triConsoleSpot({ x = 3, y = 150 }, 37, tc, SIDE)
+check(si == 0 and near(cs.yaw, 30), 'a piece near the base: the corner on its right (spot 0), turned to the nearest 30 degrees')
+check(near(floors.roundYawTo(100, 40, 30), 100) and near(floors.roundYawTo(114, 40, 30), 100) and near(floors.roundYawTo(116, 40, 30), 130)
+    and near(floors.roundYawTo(-5, 0, 45), 0), 'yaws round to the frame in steps of 30 or 45 degrees')
+
+-- places: 1, 3 and 4 candidates; all of the right size
+check(#floors.triPlaces(centre, 1, SIDE) == 1 and #floors.triPlaces(centre, 2, SIDE) == 3 and #floors.triPlaces(centre, 4, SIDE) == 4,
+    'a triangle is in 1 place of 1, 3 of 2 and 4 of 4 triangles')
+for _, pl in ipairs(floors.triPlaces(centre, 4, SIDE)) do
+    check(#pl.tris == 4 and pl.tris[1] == centre and math.abs(floors.triRadius(pl.tris, pl.x, pl.y, SIDE) - 591.2) < 0.3,
+        'four triangles make a triangle twice as big (591 cm from its middle to a corner), the first being the one asked for')
+    for i = 1, 4 do
+        for j = i + 1, 4 do
+            check((pl.tris[i].x - pl.tris[j].x) ^ 2 + (pl.tris[i].y - pl.tris[j].y) ^ 2 > 1, 'its four triangles are different')
+        end
+    end
+end
+for _, pl in ipairs(floors.triPlaces(centre, 2, SIDE)) do
+    check(#pl.tris == 2 and math.abs(math.sqrt((pl.tris[1].x - pl.tris[2].x) ^ 2 + (pl.tris[1].y - pl.tris[2].y) ^ 2) - 295.6) < 0.1,
+        'two triangles side by side: 295.6 cm apart')
+end
+local mids = {}
+for _, pl in ipairs(floors.triPlaces(centre, 4, SIDE)) do mids[#mids + 1] = pl end
+check(math.abs(mids[1].x - centre.x) < 1e-6 and math.abs(mids[1].y - centre.y) < 1e-6, 'as the middle triangle, the car is centred on it')
+
+-- distance beside a car of triangles
+local rhombus = floors.triPlaces(tc, 2, SIDE)[1]
+check(floors.trisDistance(rhombus.tris, { x = 0, y = 0 }, SIDE) == 0 and floors.trisDistance(rhombus.tris, { x = 0, y = 250 }, SIDE) == 0
+    and floors.trisDistance(rhombus.tris, { x = 0, y = 700 }, SIDE) > 0, 'a point on either triangle of a car is on it')
+
+-- the car grows away from the console's corner, whichever way the console faces (floors.triAway): for the corner of spot i,
+-- 2 triangles are the triangle and the one across the edge opposite that corner (the rhombus's acute corner is the
+-- console's), 4 triangles the big triangle whose corner is the console's
+local places2 = floors.triPlaces(tc, 2, SIDE)
+for _, yaw in ipairs({ 0, 160, -50, 30 }) do
+    local t = { x = 1000, y = -2000, yaw = yaw }
+    for i = 0, 4, 2 do
+        local c = floors.triSpot(t, i, SIDE) -- the console's spot, on the way to the corner
+        local cx, cy = c.x - t.x, c.y - t.y -- toward the corner
+        local len = math.sqrt(cx * cx + cy * cy)
+        local corner = { x = t.x + cx / len * 295.6, y = t.y + cy / len * 295.6 }
+        local two = floors.triAway(floors.triPlaces(t, 2, SIDE), i)
+        local nx, ny = two.tris[2].x - t.x, two.tris[2].y - t.y
+        check(two.tris[1] == t and math.abs(math.sqrt(nx * nx + ny * ny) - 295.6) < 0.1
+            and math.abs((nx * cx + ny * cy) / (len * math.sqrt(nx * nx + ny * ny)) + 1) < 1e-9,
+            'yaw ' .. yaw .. ' spot ' .. i .. ': 2 triangles grow straight away from the corner')
+        local four = floors.triAway(floors.triPlaces(t, 4, SIDE), i)
+        check(four.tris[1] == t and #four.tris == 4 and four.edge ~= nil
+            and math.abs(math.sqrt((corner.x - four.x) ^ 2 + (corner.y - four.y) ^ 2) - 591.2) < 0.3,
+            'yaw ' .. yaw .. ' spot ' .. i .. ': 4 triangles are a triangle with its corner at the console\'s')
+        check(floors.triAway(floors.triPlaces(t, 1, SIDE), i).tris[1] == t, '1 triangle: its one place')
+    end
+end
+-- a car is never made with the platform's triangle as its middle by the console (only an opening above does that)
+for i = 0, 4, 2 do check(floors.triAway(floors.triPlaces(tc, 4, SIDE), i).edge ~= nil, 'spot ' .. i .. ': a corner triangle, not the middle one') end
+-- an opening above can cut the choices down: the place away from the corner if it is left, else the first left
+local fewer = { floors.triPlaces(tc, 2, SIDE)[1], floors.triPlaces(tc, 2, SIDE)[2] } -- across edges 0 and 1
+check(floors.triAway(fewer, 4) == fewer[1] and floors.triAway(fewer, 0) == fewer[2] and floors.triAway(fewer, 2) == fewer[1],
+    'among some places: the one away from the corner when it is there (spot 4 is opposite edge 0, spot 0 edge 1), else the first')
+
+-- floors above: footprints cover triangle middles
+local nb1, nb2 = floors.triNeighbour(tc, 1, SIDE), floors.triNeighbour(tc, 2, SIDE)
+local above = { { x = nb1.x, y = nb1.y, yaw = nb1.yaw, tri = true }, { x = nb2.x + 100, y = nb2.y - 50, yaw = 33 } } -- a triangle and a turned tile
+local open = floors.triOpen(places2, above, SIDE)
+check(open and #open == 1 and math.abs(open[1].tris[2].y - 295.6) < 0.1, 'floors above two of the three neighbours: the car goes under the opening')
+check(floors.triOpen(places2, {}, SIDE) == nil, 'no floors above: nothing to go by')
+local everywhere = { { x = nb1.x, y = nb1.y, yaw = 0 }, { x = nb2.x, y = nb2.y, yaw = 0 }, { x = 0, y = 295.6, yaw = 0 }, { x = 0, y = 0, yaw = 0 } }
+check(floors.triOpen(places2, everywhere, SIDE) == nil, 'a floor over every place: nothing to go by')
+check(floors.covered({ x = 250, y = 0 }, { { x = 0, y = 0, yaw = 45 } }, SIDE) and not floors.covered({ x = 280, y = 0 }, { { x = 0, y = 0, yaw = 0 } }, SIDE),
+    'a tile covers 256 cm each way along its own axes')
+
 return passed .. ' checks passed'

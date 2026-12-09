@@ -259,9 +259,59 @@ def elevator_platform(a, b):
     c.save(ROOT / 'Elevator' / 'Icons' / f'ElevatorPlatform{a}x{b}.png')
 
 
+def elevator_triangles(n):
+    """An Elevator Platform of n triangle floors (Elevator 1.1: 1, 2 or 4), drawn like elevator_platform: a slab seen
+    from the front and above with its tiles, a console beside a corner and the up/down arrow above. A triangle's
+    apex points away from the viewer."""
+    c = Canvas()
+    side = (0x78, 0x62, 0x3C, 255)
+    h = math.sqrt(3) / 2
+    # the slab's outline (clockwise on the screen), the lines between its triangles and the console's place, in tile
+    # units (a triangle's side is 1; Y grows toward the viewer)
+    if n == 1:
+        outline, inner, console = [(0.5, 0), (1, h), (0, h)], [], (0.68, h * 0.8)
+    elif n == 2:
+        outline, inner, console = [(0.5, 0), (1, h), (0.5, 2 * h), (0, h)], [((0, h), (1, h))], (0.66, h * 1.6)
+    else:
+        outline = [(1, 0), (2, 2 * h), (0, 2 * h)]
+        inner = [((0.5, h), (1.5, h)), ((0.5, h), (1, 2 * h)), ((1.5, h), (1, 2 * h))]
+        console = (1.45, h * 1.78)
+    squash = 0.55                                                     # how flat the slab is seen
+    xs, ys = [p[0] for p in outline], [p[1] * squash for p in outline]
+    k = min(440 / (max(xs) - min(xs)), 190 / (max(ys) - min(ys)))
+    ox, oy = 256 - (max(xs) + min(xs)) * k / 2, 255 - min(ys) * k
+
+    def view(points):
+        return [(ox + x * k, oy + y * squash * k) for x, y in points]
+
+    top = view(outline)
+    mid = (sum(p[0] for p in top) / len(top), sum(p[1] for p in top) / len(top))
+    depth = 40
+    for i in range(len(top)):                                         # the sides that face the viewer
+        a, b = top[i], top[(i + 1) % len(top)]
+        nx, ny = b[1] - a[1], a[0] - b[0]
+        if (nx * (a[0] - mid[0]) + ny * (a[1] - mid[1])) < 0:
+            nx, ny = -nx, -ny
+        if ny > 1:
+            c.poly([a, b, (b[0], b[1] + depth), (a[0], a[1] + depth)], side if nx > 0 else DARK, width=10)
+    c.poly(top, MID, width=14)
+    for a, b in inner:
+        c.line(view([a, b]), width=7)
+    cx, cy = view([console])[0]
+    w, hh = 26, 50
+    c.poly([(cx - w / 2, cy - hh), (cx + w / 2, cy - hh - 8), (cx + w / 2, cy - 8), (cx - w / 2, cy)], DARK, outline=MID, width=6)
+    arrow = (0xD9, 0xC2, 0x8E, 255)
+    c.poly([(208, 80), (256, 16), (304, 80)], LIGHT, outline=arrow, width=2)
+    c.poly([(208, 150), (256, 214), (304, 150)], LIGHT, outline=arrow, width=2)
+    c.rect(242, 78, 270, 152, LIGHT, outline=None)
+    c.save(ROOT / 'Elevator' / 'Icons' / f'ElevatorPlatform{n}T.png')
+
+
 ICONS = {'StorageSorter': storage_sorter, 'VehicleCrane': vehicle_crane, 'TrashBin': trash_bin, 'StorageTerminal': storage_terminal, 'BloodTank': blood_tank, 'ATM': atm,
          'ElevatorPlatform3x3': lambda: elevator_platform(3, 3), 'ElevatorPlatform3x4': lambda: elevator_platform(3, 4),
-         'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9)}
+         'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9),
+         'ElevatorPlatform1T': lambda: elevator_triangles(1), 'ElevatorPlatform2T': lambda: elevator_triangles(2),
+         'ElevatorPlatform4T': lambda: elevator_triangles(4)}
 
 if __name__ == '__main__':
     names = sys.argv[1:] or list(ICONS)
