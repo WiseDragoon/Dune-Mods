@@ -68,7 +68,8 @@ variables in the shipping game: `dw.UseBuildingSystemActionMaxAllowedDistanceChe
   `[GameTweaks] the game's own vehicle limit: 10 (warning at 8)`, a first pass with `no player controller yet`, and 12 s
   later `vehicle limit set: 20 (warning at 18)` (the mod reports a write only after it reads back); `DuneSandbox.log`
   `Log: Vehicle.MaxVehiclesPerPlayer = "20"` (the console's echo). So `probe_vehicle_write.lua` was not needed.
-- Not yet seen: assembling an 11th vehicle (or restoring one) with the limit raised.
+- **Seen by the user 2026-12-09** (GameTweaks 0.3.0): 14 vehicles owned, and the game's own message "14/20 vehicles" when the vehicle
+  backup tool is held: the raised limit is what the game counts against.
 
 ## Re-checking after a patch
 

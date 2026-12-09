@@ -30,11 +30,21 @@ local iniText = readFile('GameTweaks/mod.ini')
 local VERSION = readFile('GameTweaks/mod.json'):match('"version"%s*:%s*"([^"]*)"')
 local iniFile = os.tmpname()
 redirect['GameTweaks/mod.ini'], redirect['GameTweaks/mod.ini.tmp'] = iniFile, iniFile .. '.tmp'
+-- the mod's own file of earned dungeon unlocks (and its temporary): also a copy, absent until something is earned
+local recFile = os.tmpname()
+os.remove(recFile)
+redirect['GameTweaks/dungeon_unlocks.txt'], redirect['GameTweaks/dungeon_unlocks.txt.tmp'] = recFile, recFile .. '.tmp'
+local function noRecords() os.remove('GameTweaks/dungeon_unlocks.txt') end
 -- The mod.ini as shipped, with the vehicle limit set and (when given) the schematics setting.
 local function setIni(vehicles, schematics)
     local text = iniText:gsub('VehicleLimit=%d+', 'VehicleLimit=' .. vehicles)
     if schematics ~= nil then text = text:gsub('SchematicsAnywhere=%a+', 'SchematicsAnywhere=' .. tostring(schematics)) end
     writeFile(iniFile, text)
+end
+
+-- Any one setting of the mod.ini copy.
+local function setKey(key, value)
+    writeFile(iniFile, (readFile(iniFile):gsub('\n' .. key .. '=[^\n]*', '\n' .. key .. '=' .. tostring(value))))
 end
 
 -- ---- logs, the loop, the Mod Settings link ------------------------------------------------------------------------
@@ -67,11 +77,19 @@ local NULL = setmetatable({}, { __index = function(_, k)
     return function() return NULL end
 end, __newindex = function(_, k) touched('null write ' .. tostring(k)) end })
 
+-- the engine's date getters: they take the struct (here a table of the seven parts) and give one part
+local MATHLIB = { IsValid = function() return true end }
+for i, getter in ipairs({ 'GetYear', 'GetMonth', 'GetDay', 'GetHour', 'GetMinute', 'GetSecond', 'GetMillisecond' }) do
+    MATHLIB[getter] = function(_, dt) return dt[i] end
+end
+
 -- ---- the fake game: the console variables, the library that reads and writes them, a player controller, the world's
 -- settings (a class default with the two death rules) and the game's list of rule names -----------------------------------
 local cvars, commands, refuse, library, hasPc, libraryLoaded, pc
 local world, worldLoaded, lossList, listLoaded
+local coordinators, scalers, mathLoaded -- the dungeon fakes: the player's lists of best completions, the loaded dungeons' runs (nil: none)
 local function newGame(values)
+    coordinators, scalers, mathLoaded = nil, nil, true
     cvars, commands, refuse, hasPc, libraryLoaded = values, {}, {}, true, true
     pc = { IsValid = function() return true end }
     library = { IsValid = function() return true end }
@@ -96,7 +114,14 @@ function StaticFindObject(path)
     if path == '/Script/Engine.Default__KismetSystemLibrary' and libraryLoaded then return library end
     if path == '/Script/DuneSandbox.Default__UserServerCustomSettings' and worldLoaded then return world end
     if path == '/Script/DuneSandbox.EServerCustomEquipmentLossRule' and listLoaded then return lossList end
+    if path == '/Script/Engine.Default__KismetMathLibrary' and mathLoaded then return MATHLIB end
     return NULL
+end
+-- UE4SS answers nil when there is none of a class; a table of NULL here would loop forever in ipairs
+function FindAllOf(name)
+    if name == 'DungeonCoordinatorComponent' then return coordinators end
+    if name == 'DungeonScalingComponent' then return scalers end
+    return nil
 end
 function FindFirstOf(name)
     if name == 'PlayerController' and hasPc then return pc end
@@ -448,8 +473,380 @@ setIni(5)
 boot()
 check(cvars[LIMIT] == 10 and #commands == 0, 'a setting under 10 reads as 10: the game\'s own, nothing written')
 
+-- =========================================== dungeon unlocks by clear time ==============================================
+-- The user's save (2026-12-09): the best run of each dungeon the game's list holds. The unlock is the entry + 1.
+local ELECTRIC, RADIATION, POISON, FIRE, FACILITY = 'DA_Dgn_152_Electric', 'DA_Dgn_089_Radiation', 'DA_Dgn_195_Poison', 'DA_Dgn_136_Fire', 'DA_Dgn_Facility'
+local DARKNESS, PIT = 'DA_Dgn_024_Darkness', 'DA_Dgn_Pit'
+local function fnameOf(n) return { ToString = function() return n end } end
+-- an entry of the list: only its Difficulty can be written (any other write fails the test); `raw` is the game's side of it
+local function entry(name, diff, ms)
+    local raw = { DungeonName = fnameOf(name), Difficulty = diff, DurationMs = ms, PlayersNum = 1 }
+    local st = { writes = 0, raw = raw }
+    setmetatable(st, { __index = raw, __newindex = function(_, k, v)
+        if k ~= 'Difficulty' then touched('a write to ' .. tostring(k)) return end
+        st.writes = st.writes + 1
+        if not st.refuse then raw.Difficulty = v end
+    end })
+    return st
+end
+local function coordinator(id, structs)
+    local array = { ForEach = function(_, fn) for i, st in ipairs(structs) do fn(i, { get = function() return st end }) end end }
+    return { IsValid = function() return true end, GetFullName = function() return id end,
+        m_BestCompletionStats = { bIsValid = true, Collection = array } }
+end
+local function save() -- what the game builds from the user's save at every load
+    return { entry(ELECTRIC, 5, 1130297), entry(RADIATION, 3, 657305), entry(POISON, 3, 520117), entry(FIRE, 3, 548508), entry(FACILITY, 6, 1064443) }
+end
+local function diffs(structs) -- dungeon -> the entry's Difficulty
+    local d = {}
+    for _, st in ipairs(structs) do d[st.DungeonName:ToString()] = st.Difficulty end
+    return d
+end
+local function writesOf(structs) local n = 0 for _, st in ipairs(structs) do n = n + st.writes end return n end
+-- a dungeon the player is in: a run that took `minutes`:`seconds`.`ms`, each started a second after the one before (every run has a start
+-- of its own), with the times as the date getters give them: { year, month, day, hour, minute, second, millisecond }
+local function at(h, m, sec, ms) return { 2026, 12, 9, h, m, sec, ms or 0 } end
+local startAt = 0
+local function sinceThree(sec, ms) return at(3 + sec // 3600, sec % 3600 // 60, sec % 60, ms) end
+local function finished(name, difficulty, minutes, seconds, ms)
+    startAt = startAt + 1
+    return { IsValid = function() return true end,
+        m_DungeonDataAsset = { IsValid = function() return true end, GetFName = function() return fnameOf(name) end },
+        m_State = { Difficulty = difficulty, bIsCompleted = true, StartTime = sinceThree(startAt), CompletionTime = sinceThree(startAt + minutes * 60 + seconds, ms) } }
+end
+local function mod(structs) -- a game start with the user's list; settings go after this call (it writes the shipped mod.ini)
+    newGame(game())
+    rules(DEFAULT, DEFAULT)
+    setIni(20)
+    coordinators = { coordinator('Player.DungeonCoordinator', structs) }
+end
+local function earned() -- the records file as a table
+    local f = realOpen(recFile, 'r')
+    local t = {}
+    if f then
+        for line in f:lines() do local n, v = line:match('^(%S+) (%d+)$') if n then t[n] = tonumber(v) end end
+        f:close()
+    end
+    return t
+end
+
+-- ---- the runs already in the save count, once: the entries are raised, the records written -----------------------------------
+noRecords()
+local structs = save()
+mod(structs)
+boot()
+local d = diffs(structs)
+check(d[ELECTRIC] == 12 and d[RADIATION] == 12 and d[POISON] == 12 and d[FIRE] == 12 and d[FACILITY] == 13,
+    'the save\'s best runs earn: Electric 5 in 18:50 (8 levels) 12, the three at 3 under 15 minutes 12, the Facility 6 in 17:44 (8 levels) 13')
+check(logged('dungeon unlock: ' .. ELECTRIC .. ' earned up to difficulty 13 (best saved run at difficulty 5 in 18:50: 8 levels)'), 'Electric said: unlocks 13')
+check(logged('dungeon unlock: ' .. RADIATION .. ' earned up to difficulty 13 (best saved run at difficulty 3 in 10:57: 10 levels)'), 'Radiation said')
+check(logged('dungeon unlock: ' .. FACILITY .. ' earned up to difficulty 14 (best saved run at difficulty 6 in 17:44: 8 levels)'), 'the Facility said: unlocks 14')
+check(logged('the game\'s list of best completions: ' .. ELECTRIC .. ' 5, ' .. RADIATION .. ' 3, ' .. POISON .. ' 3, ' .. FIRE .. ' 3, ' .. FACILITY .. ' 6'),
+    'the game\'s own list said once, at the start')
+check(logged('dungeon unlock: ' .. ELECTRIC .. ' now unlocks up to difficulty 13 (the game\'s own: 6)'), 'and what it was given')
+check(logged('ready (' .. VERSION .. '): vehicle limit 20, learn schematics anywhere on, dungeon unlocks on (10 levels up to 15 min, one less per 2 min, at least 5; all dungeons off)'),
+    'the settings in the ready line')
+local rec = earned()
+check(rec[ELECTRIC] == 12 and rec[RADIATION] == 12 and rec[POISON] == 12 and rec[FIRE] == 12 and rec[FACILITY] == 13, 'the records file holds them')
+check(writesOf(structs) == 5, 'each entry written once')
+tick(5)
+check(writesOf(structs) == 5 and count('earned up to') == 5 and count('the game\'s list of best completions') == 1, 'nothing more while the game keeps them')
+check(#structs == 5, 'no entry added or removed')
+check(link.onApply() == true, 'Mod Settings: on target')
+
+-- ---- a restart: the list is rebuilt from the save, the file is read: raised again, nothing earned a second time --------------------
+local before = readFile(recFile)
+structs = save()
+mod(structs)
+boot()
+d = diffs(structs)
+check(d[ELECTRIC] == 12 and d[FACILITY] == 13 and d[FIRE] == 12, 'raised again from the file')
+check(count('earned up to') == 0, 'the records already there: nothing earned again')
+check(readFile(recFile) == before, 'and the file is as it was')
+
+-- ---- a finished run at another difficulty: earned from the difficulty RUN -----------------------------------------------------------
+-- Radiation at 8 in 10:00: 10 levels, up to 18 (the entry 17), whatever the best saved run is
+local radiationRun = finished(RADIATION, 8, 10, 0)
+scalers = { radiationRun }
+tick()
+d = diffs(structs)
+check(d[RADIATION] == 17 and logged('dungeon unlock: ' .. RADIATION .. ' earned up to difficulty 18 (cleared at difficulty 8 in 10:00: 10 levels)'), 'Radiation at 8 in 10:00: up to 18')
+check(d[ELECTRIC] == 12 and d[FACILITY] == 13, 'the others stay with their own')
+check(earned()[RADIATION] == 17, 'in the file')
+local w = writesOf(structs)
+tick(5)
+check(writesOf(structs) == w and count('earned up to') == 1, 'the same finished run, pass after pass: nothing more, said once')
+-- Electric at 5 in 18:50 again (the user's own run): 8 levels, the entry 12: already there
+scalers = { radiationRun, finished(ELECTRIC, 5, 18, 50, 297) }
+tick()
+check(logged('dungeon cleared: ' .. ELECTRIC .. ', difficulty 5 in 18:50: nothing to add (already up to difficulty 13)'), 'a run that earns no more is said, once')
+tick(3)
+check(count('nothing to add') == 1 and diffs(structs)[ELECTRIC] == 12, 'and changes nothing')
+-- a slower, lower run never lowers what is earned: Radiation at 3 in 40:00
+scalers = { finished(RADIATION, 3, 40, 0) }
+tick(2)
+check(diffs(structs)[RADIATION] == 17 and earned()[RADIATION] == 17, 'a slow run at 3 (5 levels, entry 7) does not lower Radiation')
+-- and a better one raises it
+scalers = { finished(RADIATION, 20, 12, 0) }
+tick()
+check(diffs(structs)[RADIATION] == 29 and logged('earned up to difficulty 30 (cleared at difficulty 20 in 12:00: 10 levels)'), 'Radiation at 20 in 12:00: up to 30')
+scalers = nil
+
+-- ---- a finished run of a dungeon the list already has (first pass of a game): not mistaken for a first clear -------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+scalers = { finished(ELECTRIC, 5, 10, 0) }
+boot()
+tick(3)
+check(not logged('has no entry in the game') and not logged('the game made the list entry'), 'an entry the list already has: no first-clear lines')
+check(earned()[ELECTRIC] == 14 and diffs(structs)[ELECTRIC] == 14, 'and the run counts: 5 + 10 - 1')
+
+-- ---- the rounding table, end to end: a first clear of the Old Quarry at 5, in each time (the entry is difficulty + levels - 1) --------
+for _, row in ipairs({ { 15, 0, 0, 14 }, { 15, 1, 0, 13 }, { 16, 59, 0, 13 }, { 17, 0, 0, 13 }, { 17, 1, 0, 12 }, { 19, 0, 0, 12 }, { 19, 1, 0, 11 },
+    { 23, 0, 0, 10 }, { 23, 1, 0, 9 }, { 40, 0, 0, 9 },
+    -- the HUD shows whole seconds: 16:59.999 reads 16:59, 17:00.999 reads 17:00, 17:01.000 reads 17:01
+    { 16, 59, 999, 13 }, { 17, 0, 999, 13 }, { 17, 1, 0, 12 } }) do
+    noRecords()
+    structs = save()
+    mod(structs)
+    scalers = { finished(PIT, 5, row[1], row[2], row[3]) }
+    boot()
+    check(earned()[PIT] == row[4], string.format('a run at 5 in %d:%02d.%03d: the entry %d, unlocks %d', row[1], row[2], row[3], row[4], row[4] + 1))
+end
+
+-- ---- the other settings: the numbers, and the switch ---------------------------------------------------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+setKey('DungeonFastMinutes', 10) setKey('DungeonFastLevels', 4) setKey('DungeonStepMinutes', 5) setKey('DungeonMinLevels', 2)
+boot()
+d = diffs(structs)
+-- Electric 5 in 18:50: 8:50 over 10 minutes is 2 steps of 5: 2 levels, the entry 5 + 2 - 1 = 6. Radiation 3 in 10:57: one step, 3 levels: 5
+check(d[ELECTRIC] == 6 and d[RADIATION] == 5 and d[FACILITY] == 7, 'other numbers: 4 levels in 10 minutes, a level per 5 minutes, at least 2')
+check(logged('dungeon unlocks on (4 levels up to 10 min, one less per 5 min, at least 2; all dungeons off)'), 'said')
+setKey('DungeonUnlock', 'false')
+check(link.onApply() == true and diffs(structs)[ELECTRIC] == 5 and diffs(structs)[RADIATION] == 3 and diffs(structs)[FACILITY] == 6, 'off: the game\'s own values back at once')
+check(logged('dungeon unlock: ' .. ELECTRIC .. ' is back to the game\'s own difficulty 6'), 'said')
+check(logged('settings read: vehicle limit 20, learn schematics anywhere on, dungeon unlocks off'), 'the setting said')
+tick(5)
+check(diffs(structs)[ELECTRIC] == 5, 'and it stays')
+
+-- ---- off from the start: nothing written, nothing earned; on later, the save counts ----------------------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+setKey('DungeonUnlock', 'false')
+scalers = { finished(PIT, 5, 10, 0) }
+boot()
+tick(3)
+check(writesOf(structs) == 0 and next(earned()) == nil and count('earned up to') == 0, 'off: no write, no record, a finished run not counted')
+scalers = nil
+setKey('DungeonUnlock', 'true')
+check(link.onApply() == true and diffs(structs)[ELECTRIC] == 12 and count('earned up to') == 5, 'on: the saved runs count then')
+
+-- ---- the global setting: the highest unlock earned applies to every dungeon with an entry, and goes away when turned off -------------------------
+noRecords()
+structs = save()
+mod(structs)
+boot()
+check(diffs(structs)[FACILITY] == 13 and diffs(structs)[FIRE] == 12, 'not shared: each its own')
+setKey('GlobalDungeonUnlocks', 'true')
+check(link.onApply() == true, 'applied')
+d = diffs(structs)
+check(d[ELECTRIC] == 13 and d[RADIATION] == 13 and d[POISON] == 13 and d[FIRE] == 13 and d[FACILITY] == 13, 'shared: all at the highest earned, the Facility\'s 13 (unlocks 14)')
+check(logged('settings read: vehicle limit 20, learn schematics anywhere on, dungeon unlocks on (10 levels up to 15 min, one less per 2 min, at least 5; all dungeons on)'), 'said')
+check(#structs == 5, 'no entry added: only those the game has')
+scalers = { finished(RADIATION, 8, 10, 0) } -- one clear raises every dungeon
+tick()
+d = diffs(structs)
+check(d[RADIATION] == 17 and d[ELECTRIC] == 17 and d[POISON] == 17 and d[FIRE] == 17 and d[FACILITY] == 17, 'one clear (Radiation at 8 in 10:00) raises them all to 17')
+scalers = nil
+check(earned()[ELECTRIC] == 12 and earned()[RADIATION] == 17, 'the file keeps each dungeon\'s own record')
+setKey('GlobalDungeonUnlocks', 'false')
+check(link.onApply() == true, 'applied')
+d = diffs(structs)
+check(d[RADIATION] == 17 and d[ELECTRIC] == 12 and d[POISON] == 12 and d[FIRE] == 12 and d[FACILITY] == 13, 'turned off: each dungeon back to its own, at once')
+setKey('GlobalDungeonUnlocks', 'true')
+setKey('DungeonUnlock', 'false')
+link.onApply()
+d = diffs(structs)
+check(d[ELECTRIC] == 5 and d[RADIATION] == 3 and d[FACILITY] == 6, 'shared on but the unlocks off: nothing raised, the game\'s own')
+setKey('DungeonUnlock', 'true')
+link.onApply()
+check(diffs(structs)[ELECTRIC] == 17 and count('earned up to') == 6, 'on again: back, and nothing earned a second time (5 saved runs and the clear)')
+-- a restart with shared on: the file has it all
+structs = save()
+mod(structs)
+setKey('GlobalDungeonUnlocks', 'true')
+boot()
+d = diffs(structs)
+check(d[ELECTRIC] == 17 and d[FACILITY] == 17 and count('earned up to') == 0, 'a restart with it on: every entry at 17 from the file')
+
+-- ---- a dungeon never cleared has no entry: the game's list is not added to; its first clear is kept until the game makes the entry -------------------
+noRecords()
+structs = save()
+mod(structs)
+setKey('GlobalDungeonUnlocks', 'true')
+boot()
+check(diffs(structs)[DARKNESS] == nil and diffs(structs)[PIT] == nil and #structs == 5, 'shared: still no entry for dungeons never cleared')
+scalers = { finished(PIT, 3, 10, 0) } -- the first clear of the Old Quarry at 3 in 10:00: the entry 12
+tick(2) -- one pass earns it, the next sees the list still has no entry for it
+check(logged('dungeon unlock: ' .. PIT .. ' earned up to difficulty 13 (cleared at difficulty 3 in 10:00: 10 levels)'), 'earned')
+check(logged('dungeon unlock: ' .. PIT .. ' has no entry in the game\'s list yet (a first clear); it is raised once the game makes one'), 'and said that there is no entry yet')
+tick(4)
+check(#structs == 5 and count('has no entry in the game') == 1, 'nothing added to the list, said once')
+check(earned()[PIT] == 12, 'kept in the file')
+structs[#structs + 1] = entry(PIT, 3, 600000) -- the game makes the entry
+tick()
+check(logged('the game made the list entry of ' .. PIT) and diffs(structs)[PIT] == 13, 'the entry appears: raised (shared: the highest, 13)')
+scalers = nil
+-- the entry that is made for a first clear is the run itself: it earns the same (3 in 10:00)
+noRecords()
+structs = save()
+mod(structs)
+boot()
+structs[#structs + 1] = entry(DARKNESS, 3, 899000) -- a first clear, 14:59: the entry arrives without our live scan having seen the run
+tick()
+check(diffs(structs)[DARKNESS] == 12 and logged('earned up to difficulty 13 (best saved run at difficulty 3 in 14:59: 10 levels)'), 'a new entry earns from its own run')
+
+-- ---- the game changes an entry (a better run, a load of another save): its value is the game's own now ------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+boot()
+structs[4].raw.Difficulty, structs[4].raw.DurationMs = 4, 300000 -- Fire: a better run, difficulty 4 in 5:00; the game replaces the entry (and our raise)
+tick()
+check(logged('the game changed the list entry of ' .. FIRE .. ': difficulty 3 (548508 ms) -> 4 (300000 ms)'), 'said')
+check(diffs(structs)[FIRE] == 13 and earned()[FIRE] == 13 and logged('earned up to difficulty 14 (best saved run at difficulty 4 in 5:00: 10 levels)'),
+    'the new best run earns (4 + 10 - 1) and the entry follows')
+tick(3)
+check(count('the game changed the list entry') == 1, 'said once')
+-- a load without a restart: the list comes back as the save has it; raised again, not mistaken for a change
+noRecords()
+structs = save()
+mod(structs)
+boot()
+for _, st in ipairs(structs) do st.raw.Difficulty = ({ [ELECTRIC] = 5, [RADIATION] = 3, [POISON] = 3, [FIRE] = 3, [FACILITY] = 6 })[st.DungeonName:ToString()] end
+tick()
+d = diffs(structs)
+check(d[ELECTRIC] == 12 and d[FACILITY] == 13 and count('the game changed the list entry') == 0, 'a reload: raised again, not a change of the game\'s own')
+-- a list that lingers from an earlier world, next to the current one: each its own, no flip-flop in the log
+noRecords()
+structs = save()
+local stale = { entry(ELECTRIC, 4, 2000000) }
+mod(structs)
+coordinators[2] = coordinator('Old.DungeonCoordinator', stale)
+boot()
+tick(5)
+check(diffs(structs)[ELECTRIC] == 12 and diffs(stale)[ELECTRIC] == 12, 'two lists: both raised to the record')
+check(count('the game changed the list entry') == 0, 'and no change said between them')
+
+-- ---- the entry's write is refused: said, never claimed ------------------------------------------------------------------------------------------
+noRecords()
+structs = save()
+rawset(structs[1], 'refuse', true) -- the game ignores a write to this entry
+mod(structs)
+boot()
+check(diffs(structs)[ELECTRIC] == 5 and diffs(structs)[RADIATION] == 12, 'one entry refused, the others raised')
+check(logged('dungeon unlocks: could not set the entry of ' .. ELECTRIC .. ' to 12 (the game kept 5); trying again') and count('could not set the entry') == 1, 'said once')
+tick(3)
+check(count('could not set the entry') == 1, 'not every pass')
+local ok2, why2 = link.onApply()
+check(ok2 == false and why2:find('could not set the entry of ' .. ELECTRIC, 1, true), 'Mod Settings is told')
+rawset(structs[1], 'refuse', nil)
+tick()
+check(diffs(structs)[ELECTRIC] == 12 and link.onApply() == true, 'raised when the game takes it')
+
+-- ---- the records file can't be written: kept in memory, said once, written when it can ------------------------------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+redirect['GameTweaks/dungeon_unlocks.txt.tmp'] = '/nonexistent-dir/x.tmp'
+boot()
+check(diffs(structs)[ELECTRIC] == 12, 'the entries are raised all the same')
+check(count('could not save dungeon_unlocks.txt (') == 1, 'said once')
+tick(3)
+check(count('could not save dungeon_unlocks.txt (') == 1 and next(earned()) == nil, 'and nothing in the file yet')
+redirect['GameTweaks/dungeon_unlocks.txt.tmp'] = recFile .. '.tmp'
+tick()
+check(earned()[ELECTRIC] == 12 and earned()[FACILITY] == 13, 'written when it can be')
+
+-- ---- a run that can't be timed earns nothing -------------------------------------------------------------------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+local unset = finished(PIT, 5, 10, 0)
+unset.m_State.StartTime = { 1, 1, 1, 0, 0, 0, 0 }
+local noLevel = finished(PIT, 0, 10, 0) -- a difficulty that was never chosen
+local backwards = finished(DARKNESS, 5, 10, 0)
+backwards.m_State.CompletionTime = at(2, 0, 0)
+local notDone = finished(POISON, 5, 10, 0)
+notDone.m_State.bIsCompleted = false
+scalers = { unset, noLevel, backwards, notDone }
+boot()
+tick(3)
+check(earned()[PIT] == nil and earned()[DARKNESS] == nil and earned()[POISON] == 12, 'none of them earns: only the saved run does')
+check(logged('dungeon cleared: ' .. PIT .. ', but the run could not be timed (difficulty 5, start 1,1,1,0,0,0,0') and logged('dungeon cleared: ' .. DARKNESS .. ', but the run could not be timed (difficulty 5,')
+    and count('could not be timed') == 2, 'each dungeon whose finished run could not be timed said once (two runs of the Old Quarry: once)')
+check(not logged(POISON .. ', but the run'), 'one not finished is not a run')
+-- the date getters not found yet: not a run yet, a run when they are
+noRecords()
+structs = save()
+mod(structs)
+scalers = { finished(PIT, 5, 10, 0) }
+mathLoaded = false
+boot()
+tick(2)
+check(earned()[PIT] == nil and logged('but the run could not be timed (difficulty 5, start unreadable, end unreadable)'), 'no date getters: said, nothing earned')
+mathLoaded = true
+tick()
+check(earned()[PIT] == 14, 'counted when they are found: 5 + 10 - 1')
+
+-- ---- no list yet (the main menu), and a settings file that is not the shipped one -------------------------------------------------------------------
+newGame(game())
+rules(DEFAULT, DEFAULT)
+setIni(20)
+boot()
+tick(3)
+check(link.onApply() == true and count('error in dungeon unlocks') == 0, 'no list of best completions: nothing to do, no error')
+
+-- ---- the pass throws: the others still run ------------------------------------------------------------------------------------------------------------
+noRecords()
+structs = save()
+mod(structs)
+patchRules = function(R) R.dungeonLevels = function() error('dungeon rules boom') end end
+boot()
+tick(3)
+check(cvars[LIMIT] == 20 and count('error in dungeon unlocks (') == 1 and logged('dungeon rules boom'), 'the dungeon pass throws: the vehicle limit is applied, the error said once')
+ok2, why2 = link.onApply()
+check(ok2 == false and why2 == 'error in dungeon unlocks', 'Mod Settings is told')
+patchRules = nil
+
+-- ---- an update from 0.2.0: the mod.ini has the old two settings; the new ones are added with the user's values kept -----------------------------------------------
+local oldIni2 = iniText:sub(1, iniText:find('\n; @label Dungeon unlocks by clear time', 1, true)):gsub('VehicleLimit=%d+', 'VehicleLimit=33')
+check(oldIni2:find('SchematicsAnywhere', 1, true) and not oldIni2:find('DungeonUnlock', 1, true), 'the 0.2.0 file has no dungeon setting')
+local defaultFile2 = os.tmpname()
+writeFile(defaultFile2, iniText)
+redirect['GameTweaks/mod.ini.default'] = defaultFile2
+noRecords()
+structs = save()
+mod(structs)
+writeFile(iniFile, oldIni2)
+boot()
+check(logged('settings added to mod.ini by this version: DungeonUnlock, DungeonFastMinutes, DungeonFastLevels, DungeonStepMinutes, DungeonMinLevels, GlobalDungeonUnlocks'),
+    'all six new settings are added')
+local upgraded2 = readFile(iniFile)
+check(upgraded2:find('VehicleLimit=33', 1, true) and upgraded2:find('DungeonUnlock=true', 1, true) and upgraded2:find('GlobalDungeonUnlocks=false', 1, true)
+    and upgraded2:find('; @label Dungeon unlocks: shared by all dungeons', 1, true), 'the user\'s value kept, the new ones with their notes and defaults')
+check(cvars[LIMIT] == 33 and diffs(structs)[ELECTRIC] == 12, 'and both apply: dungeon unlocks on, shared off')
+redirect['GameTweaks/mod.ini.default'] = nil
+os.remove(defaultFile2)
+noRecords()
+
 check(#touches == 0, 'no null object was used:\n' .. table.concat(touches, '\n'))
 check(readFile('GameTweaks/mod.ini') == iniText, 'the repository\'s own mod.ini is as it was')
 os.remove(iniFile)
+noRecords()
 print = function(...) io.stdout:write(table.concat({ ... }, '\t') .. '\n') end
 print(passed .. ' checks passed')
