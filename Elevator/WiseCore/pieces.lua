@@ -36,4 +36,8 @@ return {
     piece('WC_Elevator_Lift3x4', 'Elevator Platform 3x4', 80, 'Icons/ElevatorPlatform3x4.png'),
     piece('WC_Elevator_Lift3x5', 'Elevator Platform 3x5', 100, 'Icons/ElevatorPlatform3x5.png'),
     piece('WC_Elevator_Lift5x9', 'Elevator Platform 5x9', 250, 'Icons/ElevatorPlatform5x9.png'),
+    -- 1.1: cars of triangle floors, on triangle foundations (icons drawn by tools/icons.py)
+    piece('WC_Elevator_Lift1T', 'Elevator Platform 1 Triangle', 10, 'Icons/ElevatorPlatform1T.png'),
+    piece('WC_Elevator_Lift2T', 'Elevator Platform 2 Triangles', 20, 'Icons/ElevatorPlatform2T.png'),
+    piece('WC_Elevator_Lift4T', 'Elevator Platform 4 Triangles', 40, 'Icons/ElevatorPlatform4T.png'),
 }

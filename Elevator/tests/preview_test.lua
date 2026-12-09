@@ -107,6 +107,22 @@ local carthag = obj({ name = 'InstancedBuildingComponent_1', classPath = INSTANC
 function carthag:GetInstanceCount() return 1 end
 function carthag:GetInstanceTransform(i, t) t.Translation = { X = CARTHAG.x, Y = CARTHAG.y, Z = 0 } return i == 0 end
 roof.components = { roofTiles, carthag }
+-- a third building: one triangle floor (a foundation wedge, 509 x 442 cm, its pivot at its middle, its point toward -Y)
+-- at (12000, 0), turned half a turn by its own rotation
+local WEDGE_AT = { x = 12000, y = 0, yaw = 180 }
+local wedgeH = 509 * math.sqrt(3) / 2
+local WEDGE = obj({ name = 'SM_Env_PB_Choam_Level2_FoundationWedge', GetBoundingBox = function()
+    return { Min = { X = -254.5, Y = -2 * wedgeH / 3, Z = 0 }, Max = { X = 254.5, Y = wedgeH / 3, Z = 20 } } end })
+local triBuilding = obj({ name = 'BP_DuneBuildingBase_C_3', cls = BuildingBP, yaw = 0, loc = { x = WEDGE_AT.x, y = WEDGE_AT.y, z = 0 } })
+local wedgeFloor = obj({ name = 'InstancedBuildingComponent_0', classPath = INSTANCED, StaticMesh = WEDGE })
+function wedgeFloor:GetInstanceCount() return 1 end
+function wedgeFloor:GetInstanceTransform(i, t)
+    t.Translation = { X = WEDGE_AT.x, Y = WEDGE_AT.y, Z = 0 }
+    t.Rotation = { X = 0, Y = 0, Z = math.sin(math.rad(WEDGE_AT.yaw) / 2), W = math.cos(math.rad(WEDGE_AT.yaw) / 2) }
+    return i == 0
+end
+triBuilding.components = { wedgeFloor }
+local seenTri
 local CAMERA = { X = 0, Y = -2000, Z = 600 }
 local held = {}
 local cam = obj({ name = 'Camera', GetCameraLocation = function() return { X = CAMERA.X, Y = CAMERA.Y, Z = CAMERA.Z } end,
@@ -124,7 +140,7 @@ byPath[h.path] = h
 local misses = 0
 function StaticFindObject(path) if byPath[path] then return byPath[path] end misses = misses + 1 return NULL end
 function FindFirstOf(n) if n == 'DunePlayerController' then return pc end return NULL end
-function FindAllOf(n) if n == 'BP_DuneBuildingBase_C' then return { building, roof } end return nil end
+function FindAllOf(n) if n == 'BP_DuneBuildingBase_C' then return { building, roof, triBuilding } end return nil end
 
 -- the game's side: its own spot is the aim (on the floor), plus the offset; the preview glides there 44 % a frame and
 -- shows the free rotation rounded to 5 degrees
@@ -150,13 +166,18 @@ function kismet:LineTraceSingle(ctx, from, to, channel, complex, ignore, draw, h
         return true
     end
     if from.X == CAMERA.X and from.Y == CAMERA.Y and from.Z == CAMERA.Z then
-        return struck(world.aim, world.aim.x > 6000 and roof or building, world.nz)
+        return struck(world.aim, world.aim.x > 11000 and triBuilding or (world.aim.x > 6000 and roof or building), world.nz)
     end
     assert(from.X == to.X and from.Y == to.Y and from.Z > to.Z, 'the other trace goes straight down')
     if not ignored(rug) and math.abs(from.X - rug.loc.x) < 150 and math.abs(from.Y - rug.loc.y) < 150 then
         return struck({ x = from.X, y = from.Y, z = 2 }, rug, 1)
     end
     if math.abs(from.X) < 3000 and math.abs(from.Y) < 3000 then return struck({ x = from.X, y = from.Y, z = 0 }, building, 1) end
+    if from.X > 11000 and from.X < 13000 and math.abs(from.Y) < 1000 then -- the triangle floor
+        hit.Component = { Get = function() return wedgeFloor end }
+        hit.Item = 0
+        return struck({ x = from.X, y = from.Y, z = 0 }, triBuilding, 1)
+    end
     if from.X > 8000 and from.X < 9000 and math.abs(from.Y) < 1000 then
         hit.Component = { Get = function() return carthag end }
         hit.Item = 0
@@ -194,7 +215,19 @@ local function frames() local n = 0 for _, l in pairs(loops) do if l.ms == 1 the
 local preview_ = dofile('Elevator/Scripts/preview.lua')
 preview_.install({
     kinds = { WC_Elevator_CallConsole = 'call', WC_Elevator_Lift1x1 = 'platform', WC_Elevator_Lift2x2 = 'platform' },
-    target = function(kind, aim, f, yaw) return floors.consoleSpot(aim, yaw, f, 512, 256) end,
+    target = function(kind, aim, f, yaw)
+        if f.tri then -- a triangle floor under the crosshair, as main.lua's target does
+            seenTri = f.tri
+            local m = floors.triConsoleSpot(aim, yaw, f.tri, 512)
+            m.step = 30
+            return m
+        end
+        local m = floors.consoleSpot(aim, yaw, f, 512, 256)
+        if world.step then -- a triangle floor: the target turns to its own step and says it
+            m.step, m.yaw = world.step, floors.roundYawTo(yaw, f.yaw, world.step)
+        end
+        return m
+    end,
     grid = function(p, pawn, ignore) return game.grid(p, pawn, ignore) end,
     log = log,
 })
@@ -223,6 +256,27 @@ check(near(brush.loc.x, want.x, 0.2) and near(brush.loc.y, want.y, 0.2), 'aimed 
 local built = { x = brush.loc.x, y = brush.loc.y }
 local again = floors.consoleSpot(built, brush.yaw, GRID, 512, 256)
 check(near(again.x, built.x, 0.2) and near(again.y, built.y, 0.2), 'built there, the scan has nothing to move')
+
+-- a spot that asks for another Alt+wheel step (a triangle floor: 30 degrees): the game's step follows it, and goes back
+world.step = 30 tick(60)
+check(settings.m_FreeRotateSpeed == 30, 'a target with its own step: one Alt+wheel notch is 30 degrees there')
+local yaw0 = h.m_FreeRotation.Yaw
+notch(1) tick(20)
+check(angle(h.m_FreeRotation.Yaw, yaw0 + 30), 'one notch: 30 degrees on to the next direction')
+notch(-1) tick(20)
+world.step = nil tick(60)
+check(settings.m_FreeRotateSpeed == 45, 'back on a square grid: 45 degrees again')
+
+-- a triangle floor under the crosshair: the triangle comes through the scan's own grid lookup and the preview to the
+-- target (its middle, its own angle), the console stands at that triangle's spot, and one notch is 30 degrees
+world.aim = { x = WEDGE_AT.x + 20, y = 90, z = 0 } tick(60)
+local tspot = floors.triConsoleSpot(world.aim, h.m_FreeRotation.Yaw, { x = WEDGE_AT.x, y = WEDGE_AT.y, yaw = WEDGE_AT.yaw }, 512)
+check(seenTri and near(seenTri.x, WEDGE_AT.x) and near(seenTri.y, WEDGE_AT.y) and near(seenTri.yaw, WEDGE_AT.yaw),
+    'a triangle floor under the crosshair reaches the target as frame.tri (its middle and its own angle)')
+check(near(brush.loc.x, tspot.x, 0.2) and near(brush.loc.y, tspot.y, 0.2) and settings.m_FreeRotateSpeed == 30,
+    "the preview stands on the triangle's spot, and one Alt+wheel notch is 30 degrees")
+world.aim = { x = 120, y = 90, z = 0 } tick(60)
+check(settings.m_FreeRotateSpeed == 45, 'back on the square floor: 45 degrees again')
 
 -- on a rug: looked through to the building's tile
 world.aim = { x = 920, y = 880, z = 2 } tick(60)

@@ -6,6 +6,8 @@
 --     shaft. Prompt title: the name set in Manage > General Settings, else automatic ("Base" on the platform's floor,
 --     "1st Floor", "2nd Floor"... above, "Basement 1"... below). E: Call the elevator; hold F: Manage. In a column
 --     with no car: E Up / F Down teleport, and Manage.
+--   Elevator Platform 1 Triangle, 2 Triangles and 4 Triangles (1.1; as below, on triangle floors: the car is made of
+--     triangle tiles, the platform's triangle its first; floors.triPlaces, placeTriCar).
 --   Elevator Platform (1x1), 2x2, 3x3, 3x4, 3x5 and 5x9 (the same small storage container with the console model): on
 --     the bottom floor of a shaft. A car of that many floor tiles, snapped to the building grid, appears there: it
 --     fills the shaft found in the building around the platform (floors cut above it, or walls, railings or pillars
@@ -13,13 +15,14 @@
 --     ride with it. Prompt title: "Elevator (<floor>)", then its floors, the top one first,
 --     numbered from 1 for the lowest: while the player looks at this console, number keys 1-9 send the car there
 --     (and the hotbar's 1-8 are off). E: Up;
---     F: Down; hold E: Change tiles (the next of 14 of the game's floor and rooftop pieces, Scripts/styles.lua; kept
+--     F: Down; hold E: Change tiles (the next of 17 of the game's floor and rooftop pieces, or of 13 triangle ones on a triangle car, Scripts/styles.lua; kept
 --     per elevator in tiles.txt).
 --   Retired pieces (0.1-0.3 Elevator Console and Platform, the 0.4.0 chair platforms) still load but are out of the
 --   build menu and do nothing.
 -- Consoles snap to the nearest of their grid cell's 8 spots (edge middles, corners), turned as built to 45 degrees of
--- the grid. Only the console models (and their prompt boxes) move; the placed pieces stay where they were put, so
--- saves and the construction tool are unaffected.
+-- the grid; on a triangle floor to the nearest of its triangle's 3 corners, turned to 30 degrees of it. Only the console
+-- models (and their prompt boxes) move; the placed pieces stay where they were put, so saves and the construction tool
+-- are unaffected.
 -- Keys: the game's own (its Interact and F actions), through the prompts (Scripts/prompts.lua), and the number keys
 -- 1-9, which act only while the player looks at a car's console.
 -- Car tiles: StaticMeshActors we spawn (game mesh, Movable, BlockAll collision), moved every frame while riding; a
@@ -40,10 +43,12 @@ local TAG = '[Elevator] '
 -- never change them once pieces are placed.
 local PIECE_CLASS = 'BP_SpiceSiloContainer_C'
 local CALL_CONSOLE = 'WC_Elevator_CallConsole'
--- The cars: w x l tiles, w <= l (a long car runs either way round, floors.fit and floors.consoleRule).
+-- The cars: w x l square tiles, w <= l (a long car runs either way round, floors.fit and floors.consoleRule), or tri
+-- triangle tiles (1, 2 or 4: floors.triPlaces).
 local CARS = {
     WC_Elevator_Lift1x1 = { w = 1, l = 1 }, WC_Elevator_Lift2x2 = { w = 2, l = 2 }, WC_Elevator_Lift3x3 = { w = 3, l = 3 },
     WC_Elevator_Lift3x4 = { w = 3, l = 4 }, WC_Elevator_Lift3x5 = { w = 3, l = 5 }, WC_Elevator_Lift5x9 = { w = 5, l = 9 },
+    WC_Elevator_Lift1T = { tri = 1 }, WC_Elevator_Lift2T = { tri = 2 }, WC_Elevator_Lift4T = { tri = 4 },
 }
 local ROWS = { [CALL_CONSOLE] = true } -- every row the scan looks for
 for row in pairs(CARS) do ROWS[row] = true end
@@ -137,8 +142,11 @@ local choices = styles.load(TILES_FILE)
 local stopped = parked.load(PARKED_FILE)
 
 -- ---- state (per world) -------------------------------------------------------------------------------------------
--- car = { key = platform address, w, l (its size: CARS), tiles = { paths }, style (tile style id), x, y (block middle),
---         yaw (its grid's), hx, hy (half its size along its grid's X and Y), z (walk surface now), home (walk surface
+-- car = { key = platform address, w, l (its size: CARS; a car of triangles has tri, its count, instead, shape =
+--         'triangle' and tris = its triangles { x, y, yaw }, base = the triangle its platform stands on), tiles = {
+--         paths }, style (tile style id), x, y (block middle),
+--         yaw (its grid's), hx, hy (half its size along its grid's X and Y; a triangle car's: the same
+--         half-diagonal each, a circle around it), z (walk surface now), home (walk surface
 --         at the platform's floor), frame (the building grid or nil), cell (the middle of the console's cell),
 --         mount = { dx, dy, yaw } (the console's spot on the car), anchor = { x, y, z, yaw } (the platform as
 --         placed), moving }
@@ -160,7 +168,7 @@ local function frameFor(piece, ignore)
     local f = state.frames[piece.key]
     if f == nil then
         local g, sure = game.grid(piece, piece.actor, ignore or { piece.actor }, BUILDING_RANGE)
-        f = g and { x = g.x, y = g.y, yaw = g.yaw, sure = sure } or false
+        f = g and { x = g.x, y = g.y, yaw = g.yaw, sure = sure, tri = g.tri } or false
         state.frames[piece.key] = f
     end
     return f or nil
@@ -169,8 +177,14 @@ end
 -- How far beside a car (any size) its call consoles may stand: the Shaft radius setting is from a 1x1 car's middle.
 -- (Up to 0.11, from any car's middle: SHAFT, plus 512 cm for a 2x2.)
 local function reach() return math.max(0, SHAFT - CELL_HALF) end
-local function beside(car, p) return floors.rectDistance(p, car, car.yaw, car.hx, car.hy) end
-local function onCar(car, p) return floors.inRect(p, car, car.yaw, car.hx, car.hy) end
+local function beside(car, p)
+    if car.tris then return floors.trisDistance(car.tris, p, game.STEP) end
+    return floors.rectDistance(p, car, car.yaw, car.hx, car.hy)
+end
+local function onCar(car, p)
+    if car.tris then return floors.trisDistance(car.tris, p, game.STEP) == 0 end
+    return floors.inRect(p, car, car.yaw, car.hx, car.hy)
+end
 
 -- The car whose shaft a stop (a call console) is in: the nearest within reach.
 local function carNear(s)
@@ -222,7 +236,7 @@ end
 local function consoleSpot(car) return { x = car.x + car.mount.dx, y = car.y + car.mount.dy, z = car.z + SIT } end
 
 -- The pivot height of the car's first tile: its style's walk surface at car.z (the other tiles ride on it).
-local function tileZ(car) return car.z - styles.get(car.style).surface end
+local function tileZ(car) return car.z - styles.get(car.style, car.shape).surface end
 
 -- The platform's console model stands on the car at its spot, and its prompt box follows the model. Both stay in the
 -- platform's own actor: attached to a tile (another actor), the game no longer offered the prompt (0.4.0). While the
@@ -241,13 +255,72 @@ end
 -- The console's spot on a placed car, worked out again (a setting changed) in its cell: the car stays where it is, and
 -- the next scan moves its console there.
 local function remount(car)
-    local spot = floors.mount(car.anchor, car.cell, car.yaw, CELL_HALF)
+    local spot = car.tris and floors.triMount(car.anchor, car.base, game.STEP) or floors.mount(car.anchor, car.cell, car.yaw, CELL_HALF)
     car.mount.dx, car.mount.dy = spot.x - car.x, spot.y - car.y
 end
 
--- Where a platform's car goes: the console stands at its cell's spot nearest to the platform, facing as built; the car
--- fills the shaft the building shows around it (floors.fit; a 1x1 car is its cell), else it goes by the console
--- (floors.consoleRule). A platform off any building is its own grid.
+-- Puts the car's tiles on `spots` ({ x, y, yaw } each: tile i on spot i), shown, in the car's style; the first is the
+-- one that moves (the others ride on it). Returns the style.
+local function layTiles(car, spots)
+    local style = styles.get(car.style, car.shape)
+    car.firstX, car.firstY = spots[1].x, spots[1].y
+    for i, t in ipairs(car.tiles) do
+        game.detachTile(t) -- a reused tile may still hang off another (left by an earlier start of the mod), even the first
+        game.setPartMesh(t, style.mesh) -- a reused tile may show another style
+        game.placePart(t, { x = spots[i].x, y = spots[i].y, z = tileZ(car) }, spots[i].yaw)
+        game.showPart(t, true)
+    end
+    for i = 2, #car.tiles do game.attachTile(car.tiles[i], car.tiles[1]) end
+    return style
+end
+
+-- The triangle a triangle platform at p (turned to yaw) stands on: the triangle floor under it (f.tri), else, with none
+-- (a square floor, or no building), a triangle on the platform's cell with its apex pointing the way the console
+-- faces. The build preview uses it too.
+local function triBase(p, yaw, f)
+    if f and f.tri then return f.tri end
+    local frame = f or { x = p.x, y = p.y, yaw = yaw }
+    local ci, cj = floors.cellOf(p, frame, game.STEP)
+    local cell = floors.gridPoint(ci, cj, frame, game.STEP)
+    return { x = cell.x, y = cell.y, yaw = (floors.roundYawTo(yaw, frame.yaw, 30) + 180) % 360 }
+end
+
+-- Where a triangle platform's car goes: the platform's triangle is the car's first. The console stands at that
+-- triangle's corner nearest to the platform (3 spots: no edge middles), turned to 30 degrees. A car of 2 or 4 triangles
+-- fills the opening cut in the floors above, when they show one (floors.triOpen), else grows away from the console's
+-- corner whichever way the console faces (floors.triAway: the corner is the car's corner).
+local function placeTriCar(car, piece, f)
+    local base = triBase(piece, piece.yaw, f)
+    local spot, spotIndex = floors.triConsoleSpot(piece, piece.yaw, base, game.STEP)
+    local places, how = floors.triPlaces(base, car.tri, game.STEP), nil
+    if car.tri > 1 then
+        local open = f and f.tri and floors.triOpen(places, game.floorsAbove(piece, 4 * game.STEP, BUILDING_RANGE), game.STEP)
+        if open then
+            places, how = open, 'fits its shaft'
+        else
+            how = (f and f.tri) and 'grows away from its console\'s corner (no shaft found)' or 'grows away from its console\'s corner (no triangle floor under it)'
+        end
+    end
+    local place = floors.triAway(places, spotIndex)
+    car.frame, car.yaw, car.x, car.y, car.cell = f, base.yaw, place.x, place.y, nil
+    car.tris, car.base = place.tris, base
+    car.hx = floors.triRadius(place.tris, place.x, place.y, game.STEP) / math.sqrt(2)
+    car.hy = car.hx -- a circle around the car (the pentashield test)
+    car.home = piece.z + LIFT
+    car.z = car.home
+    car.anchor = { x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw }
+    car.mount = { dx = spot.x - place.x, dy = spot.y - place.y, yaw = spot.yaw }
+    local spots = {}
+    for i, t in ipairs(place.tris) do spots[i] = { x = t.x, y = t.y, yaw = t.yaw } end
+    local style = layTiles(car, spots)
+    mountConsole(car, piece.actor)
+    log(string.format('%d-triangle car at %.0f %.0f %.0f, %s tiles, %s%s', car.tri, car.x, car.y, car.z, style.label,
+        (f and f.tri) and 'on its triangle floor' or 'not on a triangle floor', how and (', ' .. how) or ''))
+end
+
+-- Where a square platform's car goes: the console stands at its cell's spot nearest to the platform, facing as built;
+-- the car fills the shaft the building shows around it (floors.fit; a 1x1 car is its cell), else it goes by the console
+-- (floors.consoleRule). A platform off any building is its own grid. A triangle platform: placeTriCar.
 local function placeCar(car, piece)
     car.restore = nil -- a car placed again starts at its platform
     local ignore = { piece.actor } -- and the car's own tiles: new ones are spawned stacked on the platform
@@ -256,6 +329,7 @@ local function placeCar(car, piece)
         if a then ignore[#ignore + 1] = a end
     end
     local f = frameFor(piece, ignore)
+    if car.tri then return placeTriCar(car, piece, f) end
     local frame = f or { x = piece.x, y = piece.y, yaw = piece.yaw }
     local ci, cj = floors.cellOf(piece, frame, game.STEP)
     local cell = floors.gridPoint(ci, cj, frame, game.STEP)
@@ -277,17 +351,9 @@ local function placeCar(car, piece)
     car.z = car.home
     car.anchor = { x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw }
     car.mount = { dx = spot.x - center.x, dy = spot.y - center.y, yaw = f and floors.roundYaw(piece.yaw, f.yaw) or piece.yaw }
-    local style = styles.get(car.style)
-    local yaw = frame.yaw
-    local places = floors.tiles(block, frame, game.STEP)
-    car.firstX, car.firstY = places[1].x, places[1].y -- the tile that moves (the others ride on it)
-    for i, t in ipairs(car.tiles) do
-        game.detachTile(t) -- a reused tile may still hang off another (left by an earlier start of the mod), even the first
-        game.setPartMesh(t, style.mesh) -- a reused tile may show another style
-        game.placePart(t, { x = places[i].x, y = places[i].y, z = tileZ(car) }, yaw)
-        game.showPart(t, true)
-    end
-    for i = 2, #car.tiles do game.attachTile(car.tiles[i], car.tiles[1]) end
+    local spots = {}
+    for i, t in ipairs(floors.tiles(block, frame, game.STEP)) do spots[i] = { x = t.x, y = t.y, yaw = frame.yaw } end
+    local style = layTiles(car, spots)
     mountConsole(car, piece.actor)
     log(string.format('%dx%d car at %.0f %.0f %.0f, %s tiles, %s%s', car.w, car.l, car.x, car.y, car.z, style.label,
         f and (f.sure and 'on the building grid' or 'on the nearest building\'s grid (no floor found under the platform)')
@@ -295,18 +361,20 @@ local function placeCar(car, piece)
 end
 
 -- A car for a new platform, from hidden tiles or new ones; nil (tried again next scan) if a tile cannot be made yet.
--- Its tiles are the style chosen for this platform before (tiles.txt), else Observer Floor.
+-- Its tiles are the style chosen for this platform before (tiles.txt), else the default of its shape (Observer Floor,
+-- Duneman Triangle Floor).
 local function newCar(key, pawn, piece, size)
-    local style = styles.get(styles.find(choices, piece))
+    local shape = size.tri and 'triangle' or 'square'
+    local style = styles.get(styles.find(choices, piece), shape)
     local tiles = {}
-    for i = 1, size.w * size.l do
+    for i = 1, size.tri or size.w * size.l do
         tiles[i] = table.remove(state.tiles) or game.spawnPart(pawn, style.mesh, piece, piece.yaw)
         if tiles[i] == nil then
             for j = 1, i - 1 do state.tiles[#state.tiles + 1] = tiles[j] end
             return nil
         end
     end
-    local car = { key = key, w = size.w, l = size.l, tiles = tiles, moving = false, style = style.id }
+    local car = { key = key, w = size.w, l = size.l, tri = size.tri, shape = shape, tiles = tiles, moving = false, style = style.id }
     placeCar(car, piece)
     local height = parked.find(stopped, piece)
     if height and math.abs(height - car.home) >= 1 then car.restore, car.restoreScans = height, 0 end -- see restore
@@ -317,7 +385,7 @@ end
 -- on the car moves; only the tiles' pivot does. The choice is saved at once.
 local function restyle(car)
     if car.moving then return end
-    local style = styles.next(car.style)
+    local style = styles.next(car.style, car.shape)
     car.style = style.id
     for _, t in ipairs(car.tiles) do game.setPartMesh(t, style.mesh) end
     local first = game.find(car.tiles[1])
@@ -593,12 +661,17 @@ end
 -- ---- the scan: cars from platforms, call consoles snapped, prompts and titles ------------------------------------
 local function snapConsole(piece)
     local car = carNear(piece)
-    local f = car and car.frame or frameFor(piece)
+    local own = frameFor(piece)
+    local f = car and not car.tris and car.frame or own -- (a triangle car has no square grid of its own)
     local stop = { key = piece.key, x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw, custom = game.customName(piece.actor) }
     local model = game.model(piece.actor)
     if model then game.fitConsole(piece.actor, model, 'call') end
-    if f and model then
-        local m = floors.consoleSpot(piece, piece.yaw, f, game.STEP, CELL_HALF)
+    -- on a triangle floor, by no car or a triangle car: the triangle's own 3 corner spots; anywhere else its cell's 8 (a car's
+    -- grid in its shaft: a console on a triangle floor beside a square car goes by that car, as before 1.1)
+    local onTri = own and own.tri and (not car or car.tris)
+    local m = model and ((onTri and floors.triConsoleSpot(piece, piece.yaw, own.tri, game.STEP))
+        or (f and floors.consoleSpot(piece, piece.yaw, f, game.STEP, CELL_HALF)))
+    if m then
         stop.x, stop.y, stop.yaw = m.x, m.y, m.yaw
         game.placeModel(model, { x = m.x, y = m.y, z = piece.z + SIT }, stop.yaw)
     end
@@ -736,14 +809,24 @@ end)
 -- scan (floors.consoleSpot: its cell's nearest spot; a call console in a car's shaft uses the car's grid). So new
 -- pieces are built and saved at their spot, and the scan has nothing to move on them.
 local kinds = { [CALL_CONSOLE] = 'call' }
-for row in pairs(CARS) do kinds[row] = 'platform' end
+for row, size in pairs(CARS) do kinds[row] = size.tri and 'triangle' or 'platform' end
 preview.install({
     kinds = kinds,
     grid = function(p, pawn, ignore) return game.grid(p, pawn, ignore) end,
     target = function(kind, aim, frame, yaw)
+        if kind == 'triangle' then -- a triangle platform: its triangle's spots, the Alt+wheel in steps of 30 degrees
+            local m = floors.triConsoleSpot(aim, yaw, triBase(aim, yaw, frame), game.STEP)
+            m.step = 30
+            return m
+        end
         if kind == 'call' then
             local car = carNear(aim)
-            frame = car and car.frame or frame
+            if frame.tri and (not car or car.tris) then -- as snapConsole
+                local m = floors.triConsoleSpot(aim, yaw, frame.tri, game.STEP)
+                m.step = 30
+                return m
+            end
+            frame = car and not car.tris and car.frame or frame
         end
         return floors.consoleSpot(aim, yaw, frame, game.STEP, CELL_HALF)
     end,

@@ -182,7 +182,15 @@ function Obj:SetStaticMesh(m) self.StaticMesh = m return true end
 function Obj:SetVisibility(v) self.visible = v end
 function Obj:IsVisible() return self.visible ~= false end
 function Obj:GetInstanceCount() return #self.instances end
-function Obj:GetInstanceTransform(i, t) t.Translation = self.instances[i + 1] return true end
+function Obj:GetInstanceTransform(i, t)
+    local w = self.instances[i + 1]
+    t.Translation = w
+    if w.yaw then -- a piece turned by itself, off its building's yaw: its rotation quaternion (about Z)
+        local r = math.rad(w.yaw) / 2
+        t.Rotation = { X = 0, Y = 0, Z = math.sin(r), W = math.cos(r) }
+    end
+    return true
+end
 -- player
 function Obj:K2_GetPawn() return self.pawn end
 function Obj:HasAuthority() return true end
@@ -248,6 +256,16 @@ local function boxMesh(name, sx, sy)
 end
 local FLOOR = boxMesh('SM_Env_PB_Atre_Outpost_Floor', 523, 525)
 local BIG_FLOOR = boxMesh('SM_Env_Arch_Eco_Carthag_Floor_01', 2560, 2560)
+local SMUG_FOUNDATION = boxMesh('SM_Player_PB_Smug_Foundation', 659, 658) -- a 512 cm cell, its sides flared (measured)
+-- a triangle floor, sized like the game's (the Choam Level 2 foundation wedge: 509 x 442): equilateral, its pivot in its
+-- middle, its apex toward -Y, so its bounds' middle is a sixth of its height off the pivot (measured on 16 meshes)
+local function wedgeMesh(name, side)
+    local m = boxMesh(name, side, side * math.sqrt(3) / 2)
+    local h = side * math.sqrt(3) / 2
+    m.GetBoundingBox = function() return { Min = { X = -side / 2, Y = -2 * h / 3, Z = 0 }, Max = { X = side / 2, Y = h / 3, Z = 20 } } end
+    m.tri = { r = h / 3 } -- its inradius: the footprint the fake trace uses
+    return m
+end
 -- the game's input contexts on the player (InputSystemUtils): the hotbar's keys are off while the blacklist is on
 local contexts = {}
 local inputs = setmetatable({ addr = addr(), name = 'Default__InputSystemUtils' }, Obj)
@@ -267,14 +285,21 @@ function kismet:LineTraceSingle(ctx, from, to, channel, complex, ignore, draw, h
     assert(from.X == to.X and from.Y == to.Y and from.Z > to.Z and type(ignore) == 'table', 'a trace straight down')
     local best
     for _, b in ipairs(byClass['BP_DuneBuildingBase_C'] or {}) do
-        local r = math.rad(b.yaw)
-        local c, sn = math.cos(r), math.sin(r)
         for _, comp in ipairs(b.components or {}) do
             local half = comp.StaticMesh and comp.StaticMesh.half or { x = 256, y = 256 }
             for i, w in ipairs(comp.instances or {}) do
+                local r = math.rad(w.yaw or b.yaw) -- a piece's own yaw, else its building's
+                local c, sn = math.cos(r), math.sin(r)
                 local dx, dy = from.X - w.X, from.Y - w.Y
-                if math.abs(dx * c + dy * sn) <= half.x and math.abs(-dx * sn + dy * c) <= half.y and w.Z <= from.Z and w.Z >= to.Z
-                    and (best == nil or w.Z > best.z) then
+                local lx, ly = dx * c + dy * sn, -dx * sn + dy * c
+                local tri = comp.StaticMesh and comp.StaticMesh.tri
+                local inside
+                if tri then -- a triangle: apex toward -Y, the three edges at inradius r from its middle
+                    inside = ly <= tri.r and (-math.sqrt(3) / 2 * lx - 0.5 * ly) <= tri.r and (math.sqrt(3) / 2 * lx - 0.5 * ly) <= tri.r
+                else
+                    inside = math.abs(lx) <= half.x and math.abs(ly) <= half.y
+                end
+                if inside and w.Z <= from.Z and w.Z >= to.Z and (best == nil or w.Z > best.z) then
                     best = { z = w.Z, building = b, comp = comp, item = i - 1 }
                 end
             end
@@ -549,8 +574,8 @@ check(saved:find('shelter-rooftop 122552.50 54651.10 6976.75', 1, true) and save
     and not saved:find('no-such-style', 1, true), "the choice is saved by where its platform stands, beside the 2x2 car's")
 use(DOWN, platform); ride(6)
 check(near(tile.loc.z, 6976.75 + 2.0 - 2.78), 'the car rides with its new tiles flush (walk surface 2.78 over the pivot)')
-for _ = 1, 14 do use(TILES, platform) end
-check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02', 'the 14 styles cycle')
+for _ = 1, 17 do use(TILES, platform) end
+check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02', 'the 17 styles cycle')
 
 -- number keys: while the player looks at the car's console, 1-9 pick a floor (1 the lowest), and the hotbar is off
 check(binds[Key.ONE] and binds[Key.NINE] and binds[48] == nil, 'keys 1-9 are bound, and only those')
@@ -860,6 +885,222 @@ scan()
 check(near(at(lift3x5.model).Z, 1002 + 1.4) and logged('the floor the car last stopped at is not in its shaft any more: it stays at its platform'),
     'a floor that is gone: the car stays at its platform')
 call3x5.bHidden = nil
+
+-- a base of squares and triangles (2026-12-09): one building whose squares stand at their own angles, 30 degrees apart
+-- (each its own grid), and whose first tile-sized piece is far away and off every square's grid. The platform's car
+-- is the square under it, turned as that square is: the grid is the piece under the platform, not the building's.
+local MIX = { x = 800000, y = 0, z = 1000 }
+local mix = register({ loc = { x = MIX.x, y = MIX.y, z = MIX.z }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'BP_DuneBuildingBase_C_3')
+local C2 = { x = MIX.x + 600, y = 400 } -- a square turned 30 degrees, 7 m from the first
+mix.components = {
+    component(mix, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR,
+        instances = { { X = MIX.x - 6000 + 137, Y = 4000 + 211, Z = 1000 } } }),
+    component(mix, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = SMUG_FOUNDATION,
+        instances = { { X = MIX.x, Y = MIX.y, Z = 1000 }, { X = C2.x, Y = C2.y, Z = 1000, yaw = 30 } } }),
+}
+local function turned(dx, dy, yaw) -- (dx, dy) turned by yaw degrees
+    local r = math.rad(yaw)
+    return dx * math.cos(r) - dy * math.sin(r), dx * math.sin(r) + dy * math.cos(r)
+end
+local ox, oy = turned(-143, -143, 30)
+local onFirst = piece('WC_Elevator_Lift1x1', 'Lift1x1_mix1', MIX.x - 143, MIX.y - 143, 1000, 0, { USE, DOWN, MANAGE })
+local onTurned = piece('WC_Elevator_Lift1x1', 'Lift1x1_mix2', C2.x + ox, C2.y + oy, 1000, 30, { USE, DOWN, MANAGE })
+local beforeMix = spawned
+scan()
+local mixTiles = {}
+for k = beforeMix + 1, spawned do mixTiles[#mixTiles + 1] = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_' .. k] end
+check(#mixTiles == 2 and near(mixTiles[1].loc.x, MIX.x, 0.5) and near(mixTiles[1].loc.y, MIX.y, 0.5)
+    and near(mixTiles[1].yaw % 360, 0, 0.01), 'a 1x1 car goes on the square under its platform, though the building\'s first tile is far off')
+check(near(mixTiles[2].loc.x, C2.x, 0.5) and near(mixTiles[2].loc.y, C2.y, 0.5) and near(mixTiles[2].yaw % 360, 30, 0.01),
+    'on a square turned 30 degrees from its building, the car is turned with the square')
+
+do -- its own scope: the main chunk is at Lua's limit of 200 locals
+-- ---- cars of triangles (1.1) ---------------------------------------------------------------------------------------
+-- Hand-checkable triangle floors: a wedge at yaw 0 has its apex toward -Y, its base 147.8 cm from its middle toward +Y;
+-- the three triangles across its edges are 295.6 cm away (across the base: straight +Y; across the other two: 256 cm
+-- along X and 147.8 toward -Y), each turned half a turn.
+local WEDGE = wedgeMesh('SM_Env_PB_Choam_Level2_FoundationWedge', 509)
+local R2 = 295.6
+local function triangleBuilding(name, x, y, z, extra)
+    local b = register({ loc = { x = x, y = y, z = z }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', name)
+    local list = { { X = x, Y = y, Z = z, yaw = 0 }, { X = x, Y = y + R2, Z = z, yaw = 180 },
+        { X = x - 256, Y = y - 147.8, Z = z, yaw = 180 }, { X = x + 256, Y = y - 147.8, Z = z, yaw = 180 } }
+    b.components = { component(b, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE, instances = list }) }
+    for _, c in ipairs(extra or {}) do b.components[#b.components + 1] = c end
+    return b
+end
+local function newTilesSince(before)
+    local list = {}
+    for k = before + 1, spawned do list[#list + 1] = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_' .. k] end
+    return list
+end
+local function hasTileAt(tiles, x, y, yaw)
+    for _, t in ipairs(tiles) do
+        if near(t.loc.x, x, 0.1) and near(t.loc.y, y, 0.1) and near((t.yaw - yaw + 180) % 360 - 180, 0, 0.01) then return true end
+    end
+    return false
+end
+local TX = 900000
+
+-- A console on a triangle floor snaps to one of the triangle's 3 corners (no edge middles): D from its middle toward the
+-- corner, D = 2 x inradius - inset x sqrt 2 (the settings test above set the corner inset to 150)
+local D = 512 / math.sqrt(3) - 150 * math.sqrt(2)
+local COS30, SIN30 = math.cos(math.rad(30)), math.sin(math.rad(30))
+-- 1 triangle: the car is the triangle under the platform; its console stands at the corner nearest the platform (the
+-- one on the right of the base, here), turned to the nearest 30 degrees of the triangle
+triangleBuilding('Tri_1', TX, 0, 1000)
+local lift1T = piece('WC_Elevator_Lift1T', 'Lift1T_1', TX + 4, 100, 1000, 20, { USE, DOWN, MANAGE })
+local before = spawned
+scan()
+local t1tiles = newTilesSince(before)
+check(#t1tiles == 1 and meshOf(t1tiles[1]) == 'SM_MTX_Env_PB_Neut_DesertMechanic_FloorWedge' and hasTileAt(t1tiles, TX, 0, 0)
+    and near(t1tiles[1].loc.z, 1000 + 2.0 - 1.85), 'a 1-triangle car: one Duneman Triangle Floor tile (the default), on the triangle under the platform, turned like it')
+check(logged('1%-triangle car at 900000 0 1002, Duneman Triangle Floor tiles, on its triangle floor'), 'it says so in the log')
+check(near(at(lift1T.model).X, TX + D * COS30, 0.1) and near(at(lift1T.model).Y, D * SIN30, 0.1) and near(lift1T.model.cyaw, 30),
+    "its console: the corner of the triangle on the right of its base (not the middle of the base), turned to 30 degrees")
+
+-- A 2 or 4 triangles car grows away from the corner its console stands at, whichever way the console faces (floors.triAway:
+-- the corner is the car's corner). Each case: a triangle building at x, a platform at (x + dx, dy) turned to yaw, the tiles
+-- it gets (the first is the platform's)
+local function carAt(tag, x, row, dx, dy, yaw)
+    triangleBuilding('Tri_' .. tag, x, 0, 1000)
+    piece(row, 'Lift_' .. tag, x + dx, dy, 1000, yaw, { USE, DOWN, MANAGE })
+    local before = spawned
+    scan()
+    return newTilesSince(before)
+end
+local TX2 = TX + 10000
+do -- 2 triangles, the console at the apex corner (90 cm toward -Y): the car is the triangle and the one across the base
+    local tiles = carAt('2a', TX2, 'WC_Elevator_Lift2T', 3, -90, 0)
+    check(#tiles == 2 and hasTileAt(tiles, TX2, 0, 0) and hasTileAt(tiles, TX2, R2, 180) and tiles[2].parentActor == tiles[1],
+        "a 2-triangle car, its console at the apex corner: the platform's triangle and the one across the base, away from the corner; the second rides on the first")
+    check(logged(('2%%-triangle car at %d 148 1002, Duneman Triangle Floor tiles, on its triangle floor, grows away from its console\'s corner %%(no shaft found%%)'):format(TX2)),
+        'the log says it grows away from the console\'s corner')
+end
+do -- the same corner, the console facing the other way (yaw 180): the same car
+    local tiles = carAt('2o', TX2 + 1500, 'WC_Elevator_Lift2T', 3, -90, 180)
+    check(#tiles == 2 and hasTileAt(tiles, TX2 + 1500, 0, 0) and hasTileAt(tiles, TX2 + 1500, R2, 180),
+        'the same corner, the console facing the other way: the same car')
+end
+do -- the corner on the right of the base (30 degrees): away from it is across edge 1 (toward -X, -Y)
+    local x = TX2 + 3000
+    local tiles = carAt('2b', x, 'WC_Elevator_Lift2T', D * COS30 + 4, D * SIN30 - 3, 90)
+    check(#tiles == 2 and hasTileAt(tiles, x, 0, 0) and hasTileAt(tiles, x - 256, -147.8, 180),
+        'a console at the corner on the right of the base: the car grows away from it, across the opposite edge')
+end
+do -- the middle of an edge is not a spot: a console placed at the middle of the base snaps to the corner on its right
+    local x = TX2 + 4500
+    local tiles = carAt('2c', x, 'WC_Elevator_Lift2T', 3, 100, 0)
+    check(#tiles == 2 and hasTileAt(tiles, x, 0, 0) and hasTileAt(tiles, x - 256, -147.8, 180),
+        'a console placed at the middle of an edge snaps to a corner (the nearest, on its right of the base), and the car grows away from it')
+end
+-- 4 triangles, the console at the apex corner: the big triangle has its corner there, whichever way the console faces: the
+-- platform's triangle is the corner triangle, the middle one the triangle across the base
+local TX3 = TX2 + 6000
+do
+    local tiles = carAt('4a', TX3, 'WC_Elevator_Lift4T', 3, -90, 0)
+    check(#tiles == 4 and hasTileAt(tiles, TX3, 0, 0) and hasTileAt(tiles, TX3, R2, 180) and hasTileAt(tiles, TX3 - 256, 443.4, 0)
+        and hasTileAt(tiles, TX3 + 256, 443.4, 0), 'a 4-triangle car, its console at a corner of its triangle: the corner of the car, a triangle twice as big')
+    check(logged(('4%%-triangle car at %d 296 1002'):format(TX3)), "its middle is the big triangle's")
+end
+do -- the same corner facing the other way (yaw 180): the same car
+    local x = TX3 + 1500
+    local tiles = carAt('4b', x, 'WC_Elevator_Lift4T', 3, -90, 180)
+    check(#tiles == 4 and hasTileAt(tiles, x, 0, 0) and hasTileAt(tiles, x, R2, 180) and hasTileAt(tiles, x - 256, 443.4, 0)
+        and hasTileAt(tiles, x + 256, 443.4, 0), "a corner console facing the other way: the same car, still at the car's corner")
+end
+do -- the corner on the right of the base: the middle triangle is the one across edge 1, the car runs toward -X
+    local x = TX3 + 3000
+    local tiles = carAt('4c', x, 'WC_Elevator_Lift4T', D * COS30 + 4, D * SIN30 - 3, 270)
+    check(#tiles == 4 and hasTileAt(tiles, x, 0, 0) and hasTileAt(tiles, x - 256, -147.8, 180) and hasTileAt(tiles, x - 256, -443.4, 0)
+        and hasTileAt(tiles, x - 512, 0, 0), 'a 4-triangle car, its console at the corner on the right of the base: the car grows away from it')
+end
+do -- the corner on the left of the base: across edge 2, the car runs toward +X
+    local x = TX3 + 4500
+    local tiles = carAt('4d', x, 'WC_Elevator_Lift4T', -D * COS30 - 4, D * SIN30 - 3, 30)
+    check(#tiles == 4 and hasTileAt(tiles, x, 0, 0) and hasTileAt(tiles, x + 256, -147.8, 180) and hasTileAt(tiles, x + 256, -443.4, 0)
+        and hasTileAt(tiles, x + 512, 0, 0), 'the corner on the left of the base: the car grows away from it, the other way')
+end
+
+-- the floors above decide when they are cut open: floors over two of the three neighbours leave the one across the
+-- base, whichever way the console faces (spot 3, yaw 120, faces edge 1)
+local TX4 = TX3 + 6000
+local above = component(nil, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE,
+    instances = { { X = TX4 - 256, Y = -147.8, Z = 1768, yaw = 180 }, { X = TX4 + 256, Y = -147.8, Z = 1768, yaw = 180 } } })
+local shaftBuilding = triangleBuilding('Tri_4', TX4, 0, 1000)
+above.owner = shaftBuilding
+shaftBuilding.components[#shaftBuilding.components + 1] = above
+local lift2Ts = piece('WC_Elevator_Lift2T', 'Lift2T_3', TX4 - 90, -50, 1000, 120, { USE, DOWN, MANAGE })
+before = spawned
+scan()
+local tsTiles = newTilesSince(before)
+check(#tsTiles == 2 and hasTileAt(tsTiles, TX4, 0, 0) and hasTileAt(tsTiles, TX4, R2, 180)
+    and logged(('2%%-triangle car at %d 148 1002, Duneman Triangle Floor tiles, on its triangle floor, fits its shaft'):format(TX4)),
+    'floors above two neighbours: the car goes under the opening, though its console faces another edge')
+
+-- a call console on the floor above, on a triangle floor: it snaps to the triangle's own corners, and calls the car. That
+-- triangle (yaw 180) has its base toward -Y: its corner nearest this console is the one at 330 degrees of the plan
+local callT = piece('WC_Elevator_CallConsole', 'CallT_1', TX4 - 256 + 15, -147.8 - 95, 1768, 15, { USE, DOWN, MANAGE })
+scan()
+check(near(at(callT.model).X, TX4 - 256 + D * math.cos(math.rad(330)), 0.1) and near(at(callT.model).Y, -147.8 + D * math.sin(math.rad(330)), 0.1)
+    and near(callT.model.cyaw, 30),
+    "a call console on a triangle floor goes to the nearest of that triangle's 3 corners, turned to 30 degrees of it")
+check(header(callT) == '1st Floor' and header(lift2Ts):find('^Elevator %(Base%)\n2   1st Floor\n1   Base'),
+    'it belongs to the triangle car\'s shaft (distance beside the car, not its middle), and the car lists both floors')
+-- a vehicle on the car's second triangle rides; one beside the car, within a circle around it but off its triangles, does not
+local onSecond = vehicle('Trike_on', TX4, R2, 1002 + 150)
+local offCar = vehicle('Trike_off', TX4 + 230, 500, 1002 + 150)
+scan()
+use(CALL, callT); ride(6)
+check(near(tsTiles[1].loc.z, 1768 - 1.85, 0.01) and logged('car called to 1st Floor'), 'the car rides up to the floor of the call console on a triangle floor')
+check(near(onSecond.loc.z, 1002 + 150 + 766, 0.1) and near(offCar.loc.z, 1002 + 150, 0.01),
+    'a vehicle on one of its triangles rides along; one off them, inside the car\'s bounding circle, stays')
+
+-- hold E: the next style of its own shape (Atreides Triangle Rooftop follows Duneman Triangle Floor), kept in tiles.txt
+use(TILES, lift1T)
+check(meshOf(t1tiles[1]) == 'SM_Env_PB_Atre_Outpost_RoofTopWedge' and logged('tiles: Atreides Triangle Rooftop')
+    and readFile(tilesFile):find('atreides%-triangle%-rooftop 900004%.00 100%.00 1000%.00'),
+    'hold E on a triangle car: the next triangle tiles, saved by where its platform stands')
+check(near(t1tiles[1].loc.z, 1002 - 15.11, 0.01), "the new tiles' walk surface (15.11 over the pivot) stays level with the floor")
+
+-- no triangle floor under a triangle platform: a triangle on its cell, its apex the way the console faces
+local TX5 = TX4 + 3000
+local sq = register({ loc = { x = TX5, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'Tri_5')
+sq.components = { component(sq, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR,
+    instances = { { X = TX5, Y = 0, Z = 1000 } } }) }
+piece('WC_Elevator_Lift1T', 'Lift1T_2', TX5 + 100, 50, 1000, 40, { USE, DOWN, MANAGE })
+before = spawned
+scan()
+local sqTiles = newTilesSince(before)
+check(#sqTiles == 1 and hasTileAt(sqTiles, TX5, 0, 210) and logged(('1%%-triangle car at %d 0 1002, Duneman Triangle Floor tiles, not on a triangle floor'):format(TX5)),
+    'a triangle platform on a square floor: a triangle on that cell, its apex the way the console faces (30 + 180)')
+
+-- a call console on a triangle floor beside a SQUARE car keeps going by that car's grid, as before 1.1 (the car's cell
+-- spots; the corner inset is the 150 the settings test above set)
+local TX6 = TX5 + 3000
+local sq6 = register({ loc = { x = TX6, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'Sq_6')
+sq6.components = { component(sq6, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR,
+    instances = { { X = TX6, Y = 0, Z = 1000 } } }) }
+triangleBuilding('Tri_6', TX6 + 700, 0, 1000)
+piece('WC_Elevator_Lift1x1', 'Lift1x1_6', TX6 + 100, 50, 1000, 0, { USE, DOWN, MANAGE })
+local besideSq = piece('WC_Elevator_CallConsole', 'CallT_6', TX6 + 700 + 10, 20, 1000, 15, { USE, DOWN, MANAGE })
+scan()
+local floorsMod = dofile('Elevator/Scripts/floors.lua')
+floorsMod.CORNER_IN = 150
+local sqSpot = floorsMod.consoleSpot({ x = TX6 + 710, y = 20 }, 15, { x = TX6, y = 0, yaw = 0 }, 512, 256)
+check(near(at(besideSq.model).X, sqSpot.x, 0.05) and near(at(besideSq.model).Y, sqSpot.y, 0.05) and near(besideSq.model.cyaw, sqSpot.yaw),
+    "a call console on a triangle floor beside a square car: its cell's spot on the car's grid, as before")
+
+-- styles: Sardaukar squares at the end of the square list (what hold E gave before does not change), triangles in their own
+local styles_ = dofile('Elevator/Scripts/styles.lua')
+check(styles_.next('watershipper-floor-2').id == 'sardaukar-rooftop' and styles_.next('sardaukar-floor-2').id == 'choam-rooftop'
+    and styles_.next('smuggler-floor').id == 'watershipper-floor', 'the Sardaukar squares come after the old ones; the old order is kept')
+check(styles_.next('smuggler-triangle-floor', 'triangle').id == 'duneman-triangle-floor' and styles_.next('duneman-floor', 'triangle').id == 'atreides-triangle-rooftop'
+    and styles_.get('observer-floor', 'triangle').id == 'duneman-triangle-floor' and styles_.get('smuggler-triangle-floor').id == 'observer-floor',
+    'a style of the other shape gives the default of the shape; triangles cycle among triangles')
+check(#styles_.LIST == 17 and #styles_.TRIANGLES == 13, '17 square and 13 triangle styles')
+
+end
 
 check(#nullTouches == 0, 'no UE4SS method is ever used on a null object (would crash the game)\n' .. (nullTouches[1] or ''))
 local scanErrors = {}

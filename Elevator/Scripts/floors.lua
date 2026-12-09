@@ -304,6 +304,193 @@ function M.consoleRule(ci, cj, w, l, spot, facing)
     return { i0 = first(ci, w, rightX), j0 = dy > 0 and cj or cj - l + 1, a = w, b = l }
 end
 
+-- ---- triangle cars ------------------------------------------------------------------------------------------------
+-- The game's triangle floors are equilateral, `side` cm a side (512, the building grid's cell). A triangle is { x, y,
+-- yaw }: its centre (the middle of the three corners; every game triangle floor has its pivot there, measured on 16
+-- meshes) and the way it is turned. Its apex points to the model's -Y, so turned by yaw it points at the world
+-- direction yaw - 90 degrees. Its edges are numbered 0 (the base, opposite the apex, outward normal +Y) and 1, 2, each
+-- 120 degrees further round. Checked on the user's base (2026-12-09): the triangle across an edge has its centre one
+-- 2 x inradius (295.6 cm) away along the edge's normal, turned 180 degrees, and 128 of 128 neighbours matched to 0.01 cm.
+local SQ3 = math.sqrt(3)
+local EDGE_N = { { 0, 1 }, { -SQ3 / 2, -0.5 }, { SQ3 / 2, -0.5 } } -- outward normals, in the triangle's own axes
+
+local function inradius(side) return side / (2 * SQ3) end
+
+-- (x, y) in a triangle's own axes -> the world offset.
+local function turn(x, y, yaw)
+    local r = math.rad(yaw)
+    local c, s = math.cos(r), math.sin(r)
+    return x * c - y * s, x * s + y * c
+end
+
+local function edgeNormal(t, k)
+    local nx, ny = turn(EDGE_N[k + 1][1], EDGE_N[k + 1][2], t.yaw)
+    return nx, ny
+end
+
+-- The corners, apex first.
+function M.triVertices(t, side)
+    local R = 2 * inradius(side)
+    local list = {}
+    for k = 0, 2 do
+        local nx, ny = edgeNormal(t, k)
+        list[#list + 1] = { x = t.x - R * nx, y = t.y - R * ny } -- the corner opposite edge k
+    end
+    return list
+end
+
+-- The triangle across edge k: the game puts the next floor there, turned half a turn.
+function M.triNeighbour(t, k, side)
+    local nx, ny = edgeNormal(t, k)
+    local d = 2 * inradius(side)
+    return { x = t.x + d * nx, y = t.y + d * ny, yaw = (t.yaw + 180) % 360 }
+end
+
+function M.triContains(t, p, side)
+    local r = inradius(side)
+    for k = 0, 2 do
+        local nx, ny = edgeNormal(t, k)
+        if (p.x - t.x) * nx + (p.y - t.y) * ny > r then return false end
+    end
+    return true
+end
+
+-- How far p is from a triangle: 0 inside it.
+function M.triDistance(t, p, side)
+    if M.triContains(t, p, side) then return 0 end
+    local v, best = M.triVertices(t, side), math.huge
+    for i = 1, 3 do
+        local a, b = v[i], v[i % 3 + 1]
+        local abx, aby = b.x - a.x, b.y - a.y
+        local u = math.max(0, math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / (abx * abx + aby * aby)))
+        best = math.min(best, math.sqrt((p.x - a.x - u * abx) ^ 2 + (p.y - a.y - u * aby) ^ 2))
+    end
+    return best
+end
+
+-- A console's 3 mounting spots in a triangle, its corners (the middles of its edges are not spots: the user, 2026-12-09,
+-- "it is not intuitive"): i = 0, 2 and 4 at 30 + 60 i degrees from the triangle's X axis (the corner on the right of the
+-- base, the one on its left, the apex). A spot is as far from its corner as in a square cell (CORNER_IN x sqrt 2: what
+-- clears a column standing there), on the way to the middle, but never nearer to the middle than half the inradius: the
+-- three stay apart at any setting.
+function M.triSpot(t, i, side)
+    local r = inradius(side)
+    local d = math.max(r / 2, 2 * r - math.sqrt(2) * M.CORNER_IN)
+    local ox, oy = turn(d * math.cos(math.rad(30 + 60 * i)), d * math.sin(math.rad(30 + 60 * i)), t.yaw)
+    return { x = t.x + ox, y = t.y + oy }
+end
+
+-- The spot of triangle t nearest to p, and its index i (0, 2 or 4).
+function M.triMount(p, t, side)
+    local best, bestI, bestD = nil, nil, math.huge
+    for i = 0, 4, 2 do
+        local s = M.triSpot(t, i, side)
+        local d = (s.x - p.x) ^ 2 + (s.y - p.y) ^ 2
+        if d < bestD then best, bestI, bestD = s, i, d end
+    end
+    return best, bestI
+end
+
+-- A yaw turned to the nearest `step` degrees of a frame's yaw (45 on a square grid, 30 on a triangle).
+function M.roundYawTo(yaw, frameYaw, step)
+    return (frameYaw + math.floor((yaw - frameYaw) / step + 0.5) * step) % 360
+end
+
+-- Where a console goes for a piece at p (as placed, turned to yaw) on triangle t: its nearest spot, turned to the
+-- nearest 30 degrees of the triangle. Returns { x, y, yaw } and the spot's index.
+function M.triConsoleSpot(p, yaw, t, side)
+    local spot, i = M.triMount(p, t, side)
+    return { x = spot.x, y = spot.y, yaw = M.roundYawTo(yaw, t.yaw, 30) }, i
+end
+
+-- Every car of n triangles (1, 2 or 4: a triangle, two making a rhombus, four making a triangle twice as big) that
+-- includes triangle t. Each place: { tris = { t first, then the others }, x, y = its middle, edge = the edge of t
+-- (0 to 2) it shares with the car's next triangle: the one across it (2) or the middle triangle (4), nil when t is
+-- itself the middle triangle }.
+-- 2: t and the triangle across one of its 3 edges. 4: t as the middle of the big triangle (the three across its edges),
+-- or as one of its 3 corners (the middle triangle across one edge, and the two across that one's other edges).
+function M.triPlaces(t, n, side)
+    local function place(tris, edge)
+        local x, y = 0, 0
+        for _, q in ipairs(tris) do x, y = x + q.x, y + q.y end
+        return { tris = tris, x = x / #tris, y = y / #tris, edge = edge }
+    end
+    if n == 1 then return { place({ t }) } end
+    local list = {}
+    if n == 2 then
+        for k = 0, 2 do list[#list + 1] = place({ t, M.triNeighbour(t, k, side) }, k) end
+    elseif n == 4 then
+        list[1] = place({ t, M.triNeighbour(t, 0, side), M.triNeighbour(t, 1, side), M.triNeighbour(t, 2, side) })
+        for k = 0, 2 do
+            local mid = M.triNeighbour(t, k, side)
+            local tris = { t, mid }
+            for j = 0, 2 do
+                local q = M.triNeighbour(mid, j, side)
+                if (q.x - t.x) ^ 2 + (q.y - t.y) ^ 2 > 1 then tris[#tris + 1] = q end
+            end
+            list[#list + 1] = place(tris, k)
+        end
+    end
+    return list
+end
+
+-- Whether p is under a piece of `above`: a list of { x, y, yaw, tri = true for a triangle, else a tile }, each a
+-- footprint of `side` cm.
+function M.covered(p, above, side)
+    for _, a in ipairs(above) do
+        if a.tri then
+            if M.triContains(a, p, side) then return true end
+        else
+            local lx, ly = unturn(p.x - a.x, p.y - a.y, a.yaw)
+            if math.abs(lx) <= side / 2 and math.abs(ly) <= side / 2 then return true end
+        end
+    end
+    return false
+end
+
+-- The places with nothing above any of their triangles (a floor cut open for the car), when that sets some of the
+-- places apart from the others; else nil (no floors above, or one over every place: nothing is known).
+function M.triOpen(places, above, side)
+    local open = {}
+    for _, pl in ipairs(places) do
+        local clear = true
+        for _, q in ipairs(pl.tris) do
+            if M.covered(q, above, side) then clear = false break end
+        end
+        if clear then open[#open + 1] = pl end
+    end
+    if #open == 0 or #open == #places then return nil end
+    return open
+end
+
+-- The place of a car that grows away from the corner of spot i (0, 2 or 4) of triangle t, whichever way the console faces:
+-- the triangle across the edge opposite that corner (2 triangles), and the middle triangle across it (4: the corner
+-- is the big triangle's). The corner at spot i is opposite edge (i / 2 + 1) % 3. A car of 1 triangle has one place. With
+-- `places` cut down to some (the opening in the floors above), that one if it is among them, else the first.
+function M.triAway(places, i)
+    local edge = (i // 2 + 1) % 3
+    for _, pl in ipairs(places) do
+        if pl.edge == edge then return pl end
+    end
+    return places[1]
+end
+
+-- The farthest any corner of the triangles is from (x, y).
+function M.triRadius(tris, x, y, side)
+    local far = 0
+    for _, t in ipairs(tris) do
+        for _, v in ipairs(M.triVertices(t, side)) do far = math.max(far, math.sqrt((v.x - x) ^ 2 + (v.y - y) ^ 2)) end
+    end
+    return far
+end
+
+-- How far p is beside a car of triangles (0 on it).
+function M.trisDistance(tris, p, side)
+    local best = math.huge
+    for _, t in ipairs(tris) do best = math.min(best, M.triDistance(t, p, side)) end
+    return best
+end
+
 -- How far p ({ x, y }) is beside a rectangle (0 inside): its middle `center`, turned by yaw degrees, half sizes hx
 -- along its X and hy along its Y (a car: its riders, its shaft's call consoles).
 function M.rectDistance(p, center, yaw, hx, hy)

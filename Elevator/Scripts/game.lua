@@ -252,7 +252,8 @@ end
 --   consoles half a tile off, on the tile lines, on the user's Carthag floor (2026-12-02).
 local KISMET, BUILDING_CLASS = '/Script/Engine.Default__KismetSystemLibrary', '/Script/DuneSandbox.BuildingBase'
 local NO_COLOUR = { R = 0, G = 0, B = 0, A = 0 }
-local TILE_MIN, TILE_MAX, TILE_OFF = 400, 600, 64 -- cm: a tile's length, and how far a pivot may be off its middle
+local TILE_MIN, TILE_MAX, TILE_OFF = 400, 700, 64 -- cm: a tile's length, and how far a pivot may be off its middle
+local WEDGE_OFF = 20                                -- cm: how far a triangle's bounds may be off the shape (measured: 16 meshes within 4)
 local THIN = 150                                   -- cm: a wall's thickness at most, a pillar's size
 local GRID_S = 10                                  -- s: a building's grid is looked up again after this long
 local NEARBY_CM = 15000                            -- another building of the base is looked at this close
@@ -262,9 +263,10 @@ local kinds, grids = {}, {}                        -- by mesh address: its kind;
 function G.forgetGrids() kinds, grids = {}, {} end
 
 -- What a building piece is, by the size of its mesh (its pivot in its middle along it): 'tile' (a tile each way:
--- floors, foundations, stairs), 'wall' (a tile long and thin: walls, windows, doors, railings), 'pillar' (thin each
--- way), or false (anything else: bigger floors, half ramps, wide door frames...). Measured: the Atreides floor is
--- 523 x 525 cm.
+-- floors, foundations, stairs), 'wedge' (a triangle floor or foundation, equilateral, a tile a side), 'wall' (a tile
+-- long and thin: walls, windows, doors, railings), 'pillar' (thin each way), or false (anything else: bigger floors, half ramps, wide door frames...). Measured: the Atreides floor is
+-- 523 x 525 cm, the Smuggler foundation 659 x 658 (its sides flare past its 512 cm cell), the Choam Level 2 foundation
+-- wedge (a triangle) 509 x 442 with its pivot 73 cm off the middle: not a tile.
 local function meshKind(mesh)
     local k = mesh:GetAddress()
     if kinds[k] == nil then
@@ -273,6 +275,13 @@ local function meshKind(mesh)
             local sx, sy = b.Max.X - b.Min.X, b.Max.Y - b.Min.Y
             local cx, cy = math.abs(b.Max.X + b.Min.X) / 2, math.abs(b.Max.Y + b.Min.Y) / 2
             local function tile(n) return n >= TILE_MIN and n <= TILE_MAX end
+            -- a triangle: its sides as long as a tile, its height 0.866 of that, its pivot in its middle (a third of
+            -- the height from its base: the bounds' middle is height / 6 off the pivot, toward the apex, which is -Y)
+            local mx, my = (b.Max.X + b.Min.X) / 2, (b.Max.Y + b.Min.Y) / 2
+            if tile(sx) and sy >= 0.82 * sx and sy <= 0.91 * sx and math.abs(mx) < WEDGE_OFF
+                and math.abs(-my - sy / 6) < WEDGE_OFF then
+                return 'wedge'
+            end
             if tile(sx) and tile(sy) and cx < TILE_OFF and cy < TILE_OFF then return 'tile' end
             if (tile(sx) and sy < THIN and cx < TILE_OFF) or (tile(sy) and sx < THIN and cy < TILE_OFF) then return 'wall' end
             if sx < THIN and sy < THIN then return 'pillar' end
@@ -303,11 +312,27 @@ local function tileOf(b, now)
     return at
 end
 
+-- The yaw (degrees) of a piece's instance transform, from its rotation quaternion, or nil.
+local function instanceYaw(t)
+    local q = t.Rotation
+    local x, y, z, w = call(function() return q.X end), call(function() return q.Y end), call(function() return q.Z end),
+        call(function() return q.W end)
+    if type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number' or type(w) ~= 'number' then return nil end
+    return math.deg(math.atan(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+end
+
 -- The building grid at p: { x, y, yaw } (x, y: a tile's middle) and whether a building is under p. Found from the
 -- building piece under p (a line trace down from 50 cm over p, through anything that is not a building: `ignore`,
 -- and up to 8 more): that piece if it is tile-sized, else a tile-sized piece of its building, else of another building
 -- of its yaw nearby, else its building's origin. ctx: an object of the world (the trace's context). With no building
 -- under p: given maxDist, the nearest building within it (sideways) and false; else nil.
+-- A triangle floor under p adds `tri` to the answer: { x, y, yaw } of that triangle (its middle, and its own yaw: a
+-- triangle has no grid to be off). The rest of the answer is as for any other piece, so square cars and consoles keep
+-- the grid they had.
+-- A piece under p gives its own yaw when it is turned off its building's grid (a multiple of 90 degrees from the
+-- building's yaw): in a base of squares and triangles each square stands at its own angle, 30 degrees from the next
+-- (measured on the user's base, 2026-12-09: one building, its squares at 170, 140, 110, 50 and 20 degrees). The
+-- pieces' own place is no use there: another tile of the building is on another grid.
 function G.grid(p, ctx, ignore, maxDist)
     local kismet, buildingClass = StaticFindObject(KISMET), StaticFindObject(BUILDING_CLASS)
     local now = os.clock()
@@ -327,8 +352,16 @@ function G.grid(p, ctx, ignore, maxDist)
                 local comp = call(function() return hit.Component:Get() end)
                 local mesh = valid(comp) and call(function() return comp.StaticMesh end)
                 local item, t = call(function() return hit.Item end), {}
+                local tri = nil -- the triangle floor hit, for a car made of triangles
+                if valid(mesh) and meshKind(mesh) == 'wedge' and type(item) == 'number' and item >= 0
+                    and call(function() return comp:GetInstanceTransform(item, t, true) end) and t.Translation then
+                    local own = instanceYaw(t)
+                    if own then tri = { x = t.Translation.X, y = t.Translation.Y, yaw = own % 360 } end
+                end
                 if valid(mesh) and tileSized(mesh) and type(item) == 'number' and item >= 0
                     and call(function() return comp:GetInstanceTransform(item, t, true) end) and t.Translation then
+                    local own = instanceYaw(t)
+                    if own and math.abs((own - yaw + 45) % 90 - 45) >= 0.5 then yaw = own % 360 end
                     return { x = t.Translation.X, y = t.Translation.Y, yaw = yaw }, true
                 end
                 local at = tileOf(actor, now)
@@ -347,7 +380,7 @@ function G.grid(p, ctx, ignore, maxDist)
                     local l = call(function() return actor:K2_GetActorLocation() end)
                     at = l and { x = l.X, y = l.Y }
                 end
-                if at then return { x = at.x, y = at.y, yaw = yaw }, true end
+                if at then return { x = at.x, y = at.y, yaw = yaw, tri = tri }, true end
                 break
             end
             skip[#skip + 1] = actor
@@ -416,6 +449,36 @@ function G.shaftPieces(frame, p, ci, cj, reach, range)
         end
     end
     return pieces
+end
+
+-- The floors above p, for a car of triangles (floors.triOpen): the footprints of every tile-sized and triangle piece
+-- ABOVE_FROM to ABOVE_TO over p, within `reach` cm sideways of it, each { x, y, yaw, tri } (tri: a triangle, else a
+-- tile), with the piece's own yaw: in a base of squares and triangles each stands at its own angle.
+function G.floorsAbove(p, reach, range)
+    local list = {}
+    for _, b in ipairs(FindAllOf('BP_DuneBuildingBase_C') or {}) do
+        local l = valid(b) and call(function() return b:K2_GetActorLocation() end)
+        if l and (l.X - p.x) ^ 2 + (l.Y - p.y) ^ 2 <= range * range then
+            local byaw = call(function() return b:K2_GetActorRotation().Yaw end) or 0
+            for _, comp in ipairs(components(b, '/Script/DuneSandbox.DuneInstancedBuildingComponent')) do
+                local mesh = call(function() return comp.StaticMesh end)
+                local kind = valid(mesh) and meshKind(mesh)
+                if kind == 'tile' or kind == 'wedge' then
+                    for i = 0, (call(function() return comp:GetInstanceCount() end) or 0) - 1 do
+                        local t = {}
+                        if call(function() return comp:GetInstanceTransform(i, t, true) end) and t.Translation then
+                            local w = t.Translation
+                            local dz = w.Z - p.z
+                            if dz > ABOVE_FROM and dz <= ABOVE_TO and (w.X - p.x) ^ 2 + (w.Y - p.y) ^ 2 <= reach * reach then
+                                list[#list + 1] = { x = w.X, y = w.Y, yaw = instanceYaw(t) or byaw, tri = kind == 'wedge' }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return list
 end
 
 -- ---- car parts: StaticMeshActors we spawn, Movable, BlockAll collision. They are never saved and vanish with the

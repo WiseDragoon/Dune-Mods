@@ -1,4 +1,4 @@
-# Elevator (1.0.0)
+# Elevator (1.1.0)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -19,6 +19,12 @@ game's own interaction prompts and keys.
     shaft, as you do. Get out once the car has stopped:
     while it moves, the game does not let you back in. Getting out on the way up still lands you on the car (the
     camera dips under it for a moment).
+- **Elevator Platform 1 Triangle**, **2 Triangles** and **4 Triangles**: the same, for a shaft of triangle floors.
+  Place one on a triangle foundation or floor on the bottom floor of the shaft. The car is made of triangle tiles
+  (side 5.12 m): one triangle, two triangles side by side (a rhombus), or four triangles (a triangle twice as big).
+  The triangle under the platform is always one of them (see
+  [Where the car goes on triangles](#where-the-car-goes-on-triangles)). Prompt, number keys, vehicles and sound are
+  the same as on the square platforms.
 - **Elevator Call Console**: put one on each floor beside the shaft, including the bottom floor. The car stops level
   with the floor each console stands on.
   - Prompt: the floor's name, **E Call the elevator**, **hold F Manage**.
@@ -29,10 +35,13 @@ game's own interaction prompts and keys.
   between floors, named Floor 1, Floor 2…
 
 Consoles snap to one of 8 spots of their grid cell (a side's middle or a corner), whichever is nearest to where you put
-them. They keep the angle you built them at, rounded to 45° of the building's grid.
+them. They keep the angle you built them at, rounded to 45° of the building's grid. On a triangle floor a console
+snaps to one of the 3 corners of that triangle (never the middle of an edge) and keeps its angle rounded to 30° of
+the triangle. A call console on a triangle floor beside a square car still goes by that car's grid, as before 1.1.
 
 The build preview already shows the console where it will stand. Aim at the floor: the preview of a call console or a
-platform jumps to the spot and angle its console will have, and each Alt+wheel notch turns it one direction (45°). The game then builds, and saves, the piece right there. With the crosshair
+platform jumps to the spot and angle its console will have, and each Alt+wheel notch turns it one direction (45°, or
+30° on a triangle floor). The game then builds, and saves, the piece right there. With the crosshair
 elsewhere than on a floor, or off a building, the preview is the game's, and the console still snaps once built.
 
 The keys are the game's own: E is its Interact, and F is its tap and hold actions. While you look at a console, the
@@ -46,7 +55,7 @@ its tiles back.
 
 ## Tiles
 
-Hold E on a car's console to change its tiles to the next of these 14 game pieces (the prompt line names the current
+Hold E on a car's console to change its tiles to the next of these 17 game pieces (the prompt line names the current
 ones):
 
 | Set | Pieces |
@@ -58,11 +67,26 @@ ones):
 | Duneman | Floor |
 | Smuggler | Floor |
 | Water Shipper | Floor, Floor 2 |
+| Sardaukar | Rooftop, Floor, Floor 2 |
+
+The game spells it Sardaukar. A car of triangles cycles through these 13 triangle pieces instead (the same way: hold
+E, the prompt line names the current ones):
+
+| Set | Pieces |
+|---|---|
+| Duneman | Triangle Floor (the default) |
+| Atreides Stronghold | Triangle Rooftop, Triangle Floor |
+| CHOAM Facility | Triangle Rooftop, Triangle Floor |
+| CHOAM Shelter | Triangle Rooftop, Triangle Floor |
+| Harkonnen Stronghold | Triangle Rooftop, Triangle Floor |
+| Sardaukar | Triangle Rooftop, Triangle Floor |
+| Smuggler | Triangle Rooftop, Triangle Floor |
 
 - Each piece's walk surface is set level with the floors, so you can change tiles while standing on the car.
 - The choice is per elevator and saved at once in `tiles.txt` in the mod's folder, by where the platform stands.
   The launcher keeps that file when it updates the mod.
-- To go back to Observer Floor, cycle round, or delete the elevator's line from `tiles.txt`.
+- To go back to the default (Observer Floor, or Duneman Triangle Floor on a triangle car), cycle round, or delete the
+  elevator's line from `tiles.txt`.
 
 ## Where the car goes
 
@@ -85,6 +109,34 @@ tile is always one of the car's. The car goes, in this order:
 
 The car is placed when it appears: when the platform is built, and every time the world loads. Building the shaft
 after the platform? Reload, or build the platform again.
+
+## Where the car goes on triangles
+
+A triangle platform's own triangle is the car's first tile. The car's console stands at the nearest of that triangle's 3
+corners (never the middle of an edge), and the car's corner is there. A 1 Triangle car is just the platform's triangle.
+A 2 or 4 Triangles car goes, in this order:
+
+1. **Into the opening, when the floors above show one.** If the floors above the platform are cut open over some of
+   the places the car could take, and not over others, the car takes the opening, and the console can be anywhere on
+   it. (With the floors above covering every place, or no floors above, nothing is known and the next rule decides.)
+2. **Otherwise, away from the console's corner**, whichever way the console faces:
+   - **2 Triangles:** the platform's triangle and the one across the edge opposite the console's corner, so the car
+     is a rhombus with its sharp corner at the console.
+   - **4 Triangles:** a triangle twice as big, with its corner at the console. The platform's triangle is the corner
+     triangle there, and the triangle across its opposite edge is the middle one.
+
+Example, a 4 Triangles platform on a triangle floor, with the point of the triangle toward you and its base away from
+you:
+
+1. Put its console at the point, and the big triangle has its corner there, growing away from you. The triangle across
+   the base is the middle one, and the two beside it complete the car.
+2. Put the console at the corner on the right of the base instead, and the car grows the other way, away from that
+   corner.
+3. Turn the console any way before building: the car stays the same.
+
+If there is no triangle floor under the platform (a square floor, or no building), the car's first triangle is put on
+the platform's grid cell with its point toward where the console faces, and the rest follows the same rules. The log
+says "not on a triangle floor".
 
 ## Building a shaft
 
@@ -127,7 +179,7 @@ menu apply at once.
 | Shaft radius | 800 cm | Call consoles this close (sideways) to a 1×1 car's middle belong to its shaft: on any car, up to this less 256 cm beside its sides. Teleporting consoles this close to each other form one column. |
 | Minimum floor height | 200 cm | Consoles closer than this in height count as the same floor. Keep it under your floor-to-floor height: a wall is 3.84 m, a half wall 1.92 m. |
 | Car speed | 250 cm/s | About 1.5 s per wall height (3.84 m), with a smooth start and stop. Every ride takes at least 1 s. |
-| Corner spot inset | 110 cm | How far in from both sides of its tile a console snapped to a corner stands. 110 clears the corner columns of most sets (up to 80 cm into the tile); Observer columns reach 112–220 cm and need about 160. Live in NBS Settings: consoles move at once. |
+| Corner spot inset | 110 cm | How far in from both sides of its tile a console snapped to a corner stands. 110 clears the corner columns of most sets (up to 80 cm into the tile); Observer columns reach 112–220 cm and need about 160. On a triangle, a corner spot is as far from its corner as on a square tile (the inset times 1.41), but never nearer the triangle's middle than 74 cm. Live in NBS Settings: consoles move at once. |
 | Fade | on | Fades the screen while teleporting. |
 
 If the gear still shows **Up** and **Down** keys, it is showing 0.1's settings: the launcher keeps a `mod.ini` that
@@ -137,7 +189,7 @@ was saved from its gear when it updates a mod. Replace that file with this versi
 
 - **Pieces** (`WiseCore/pieces.lua`; actors of the Small Storage Container's class `BP_SpiceSiloContainer_C`, told
   apart by their building type: `WC_Elevator_CallConsole`, `WC_Elevator_Lift1x1`, `..._Lift2x2`, `..._Lift3x3`,
-  `..._Lift3x4`, `..._Lift3x5`, `..._Lift5x9`):
+  `..._Lift3x4`, `..._Lift3x5`, `..._Lift5x9`, and for triangles `..._Lift1T`, `..._Lift2T`, `..._Lift4T`):
   - The call console is the game's **Small Storage Container**, because that kind can be renamed in General
     Settings. Its crate is swapped for the BeneT recruitment console (picked with the Model Viewer), and its
     storage has 0 slots.
@@ -198,21 +250,31 @@ was saved from its gear when it updates a mod. Replace that file with this versi
     its length before the car stops (1 s of the 2 s the game reports), whatever the speed.
 - **The building grid** (`game.grid`, used by the scan and the preview alike): a line trace down from a piece to the
   building piece under it, through anything that is not a building (a new car's tiles, stacked on its platform, too).
-  The grid runs through the middle of a tile-sized piece (a floor, foundation or stairs, 400–600 cm each way, its
-  pivot in its middle): the one hit, else one of its building's. Not through the building's origin: the game keeps a
+  The grid runs through the middle of a tile-sized piece (a floor, foundation or stairs, 400–700 cm each way, its
+  pivot in its middle): the one hit, else one of its building's. Its angle is its building's, unless the piece hit is
+  turned off the building's grid (not a multiple of 90° from it): then the piece's own, as in a base of squares and
+  triangles, where each square stands at its own angle. A triangle floor under the piece (a mesh 509 × 442 cm, its
+  pivot at its middle, its point toward the piece's −Y) is reported too, as the answer's `tri`: its middle and its own
+  angle. Not through the building's origin: the game keeps a
   base as building objects anchored on 100 m squares of the map, and while all their pieces share one grid, only the
   anchors in the base's first square are on it. Nor through a bigger piece's pivot: a Carthag floor's is on a tile
   corner (the user's base, 2026-12-02).
 - **Building pieces are told apart by their size** (their mesh's bounds) and where their pivot stands: tile-sized in
   a tile's middle (floors), a tile long and thin on a side (walls, windows, doors, railings), thin both ways on a
   corner (pillars). Anything else (bigger floors, half ramps, wide door frames) is left out of the shaft check.
+- **Triangles** (`Scripts/floors.lua`, tested offline; `game.floorsAbove`, `meshKind` 'wedge'): a triangle floor is
+  equilateral, 512 cm a side, its pivot at its middle (inradius 147.8 cm), its point toward its local −Y. The
+  neighbour across an edge is 295.6 cm away along that edge's outward normal, turned half a turn (checked on 128 real
+  neighbouring pairs of the user's base, 2026-12-09, to 0.01 cm). Triangles have no grid, so a triangle car is its
+  list of triangles, and its riders and shaft consoles are told by their distance to those triangles, not a
+  rectangle. The pentashield test uses a circle around the car.
 - **Floors** (`Scripts/floors.lua`, pure Lua): building-grid snap (512 cm cells), the 8 console spots, where a car
   goes (its shaft or its console), floor steps by real height, automatic names. `consoleSpot` is where a console stands: the scan places
   built consoles with it, and the preview shows new ones there.
 - **Preview** (`Scripts/preview.lua`): steers the game's build preview of call consoles and platforms onto their
   console's spot. It uses the technique measured for Placement Snap (MODDING-NOTES "The build preview"):
   - the build handler's position offset, steered against the preview's glide, and its free rotation;
-  - the game's Alt+wheel step, set to 45 while steering;
+  - the game's Alt+wheel step, set to 45 while steering (30 on a triangle floor);
   - the crosshair's point on a floor as the player's spot;
   - a line trace down to the building there: its grid is the scan's (see The building grid below), so the preview
     and the built piece always agree.
@@ -223,17 +285,18 @@ was saved from its gear when it updates a mod. Replace that file with this versi
 - **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
   allows. The mod calls it once a second from its own loop.
 - Tests (`lua5.4`, from the repository root):
-  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 74 checks: the user's drawing of the
+  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 223 checks: the user's drawing of the
     console rule (all five squares), long cars, shafts found by floors above, pillars or railings, a wall inside, the
     user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there.
   - `lua5.4 Elevator/tests/preview_test.lua`: the build preview against a fake build handler that glides and rounds
-    like the game's, 28 checks (with the scan's own grid lookup, game.lua):
-    - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid;
+    like the game's, 34 checks (with the scan's own grid lookup, game.lua):
+    - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid, and a triangle floor
+      (its triangle reaches the target, the console stands at its spot, one notch is 30°);
     - the Alt step set again if changed, item switches, a chest left alone, Placement Snap told.
   - `lua5.4 Elevator/tests/main_test.lua`: cars, tiles, sounds, prompts, riding vehicles, the player put back on
     the car, a 3×5 car filling its shaft (on a building whose origin is off its grid), a 3×4 placed by its console and the
     settings menu against a fake UE4SS and
-    a fake world made from in-game measurements, 94 checks: also the car coming back where it stopped after a reload
+    a fake world made from in-game measurements, 121 checks (the triangle cars among them): also the car coming back where it stopped after a reload
     (its floor's console a scan late, or gone), a 3×5 platform on a big floor (its pivot on a tile corner) with its new
     tiles stacked on it, a vehicle riding through a pentashield across the shaft (only that shield ignored, and
     only for the ride), and that the whole run logs no scan error. It
@@ -296,6 +359,31 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.1.0**: triangle platforms and the Sardaukar tiles (the user, 2026-12-09: "can we add triangular elevators?").
+  - **1 Triangle**, **2 Triangles** and **4 Triangles** platforms (10, 20 and 40 Stone), for shafts of triangle floors.
+    The car is made of triangle tiles: the platform's own triangle, plus one across an edge (2) or three more making a
+    bigger triangle (4). It fills the opening the floors above show, else grows away from the console's corner,
+    whichever way the console faces (the user, 2026-12-09, after the first in-game try: the side spots and a car that
+    followed the console's facing were "not intuitive").
+  - Consoles on a triangle floor snap to the triangle's 3 corners, in steps of 30° (the build preview too: Alt+wheel
+    turns 30° there). A call console on a triangle floor beside a square car still goes by that car's grid.
+  - 13 triangle tile styles (Duneman, Atreides, CHOAM Facility, CHOAM Shelter, Harkonnen, Sardaukar, Smuggler), and the
+    Sardaukar Rooftop, Floor and Floor 2 added to the 14 square ones.
+  - A triangle floor is found as the trace's hit, with its own angle; the measurements were read off the user's
+    base (the Choam foundation wedge, 509 × 442 cm, its pivot 73 cm off its middle: not a tile, so square cars
+    never take it for one). Run on the user's base from DevBridge: all 23 platforms and call consoles keep their grid, and
+    the 40 triangle foundations tried were found exactly. Offline-tested (triangle cars of 1, 2 and 4 with the
+    floors above, a console on a triangle floor, tiles). Not yet tried in game.
+- **1.0.1**: a car went to the wrong place in a base of squares and triangles (the user, 2026-12-09: a 1×1 platform on
+  the central square of five, with triangular foundations between them, put its car partly over a triangle). The
+  square there is the Smuggler foundation, 659 cm across (its sides flare past its 512 cm cell), and a tile-sized
+  piece was taken to be 600 cm at most, so the mod ignored the square under the platform and took the grid from
+  another tile of the same building. In that base the squares are not on one grid: they stand 30° apart. Now a piece
+  up to 700 cm counts as a tile, and a square turned off its building's grid gives the car its own angle. Run on the
+  user's base from DevBridge: the platform's car moves to its square (its grid came from a tile 81 m away before); the other
+  seven platforms, including the 2×2, 3×4, 3×5 and 5×9 shafts, keep their grids and their shafts. Offline-tested
+  (a base with a far-off first tile and a square turned 30°). A platform on a triangle still takes the grid from some
+  other tile of its building.
 - **0.13.2**: vehicles pass the pentashields across a shaft (the user, 2026-12-03: their ornithopter shafts each have a
   pentashield hatch, and a ride up left the ornithopter under it: "a vehicle on the car is stuck"). Proven with a test
   block of the mod's own (spawned and destroyed in one frame): a teleport into the shield is refused, and accepted

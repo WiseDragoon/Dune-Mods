@@ -9,8 +9,8 @@
 -- - The game's own spot is where the crosshair is, so the spot is worked out from that point, and only when it is
 --   on a floor (the game judges the surface under the crosshair) of a building (a line trace down; the grid: the
 --   scan's, opts.grid). Elsewhere the preview is the game's; the scan still snaps the console.
--- - One Alt+wheel notch turns one console direction: BuildingSettings' m_FreeRotateSpeed is 45 meanwhile (the game's
---   value, read at start, is put back after).
+-- - One Alt+wheel notch turns one console direction: BuildingSettings' m_FreeRotateSpeed is 45 meanwhile, 30 on a
+--   triangle floor (the game's value, read at start, is put back after).
 -- - Placement Snap (also in this repository) stands down for a preview while the shared variable PreviewSteeredBy
 --   holds its brush's address. It is held the whole time an Elevator piece's preview is out, steered or not: 0.10.0
 --   let go whenever the crosshair left a floor for a frame, Placement Snap snapped the console then (at a neighbour's
@@ -56,7 +56,9 @@ local function permanent(path)
 end
 
 -- opts.kinds: preview row (building type) -> kind (passed on to target); opts.target(kind, aim, frame, yaw): the console's
--- { x, y, yaw } for a piece at aim (a point { x, y, z }) turned to yaw, on frame ({ x, y, yaw } of a building), or nil;
+-- { x, y, yaw, step } for a piece at aim (a point { x, y, z }) turned to yaw, on frame ({ x, y, yaw } of a building, plus
+-- tri = { x, y, yaw } when a triangle floor is under aim), or nil; step: the degrees one Alt+wheel notch turns the
+-- preview there (45 by default: on a square grid; 30 on a triangle floor);
 -- opts.grid(p, pawn, ignore): the building grid at p ({ x, y, yaw }: through the middle of its tiles) or nil, looking
 -- down through `ignore`; opts.log(text).
 function P.install(opts)
@@ -129,10 +131,11 @@ function P.install(opts)
 
     -- The game's Alt+wheel step: 45 degrees while steering (set again whenever something else changed it), the
     -- game's own (read at start) after.
-    local function alignStep(on)
+    local function alignStep(on, step)
         if not (bs and type(S.own) == 'number') then return end
         if on then
-            if call(function() return bs.m_FreeRotateSpeed end) ~= STEP then pcall(function() bs.m_FreeRotateSpeed = STEP end) end
+            step = step or STEP
+            if call(function() return bs.m_FreeRotateSpeed end) ~= step then pcall(function() bs.m_FreeRotateSpeed = step end) end
             S.stepped = true
         elseif S.stepped then
             pcall(function() bs.m_FreeRotateSpeed = S.own end)
@@ -203,7 +206,7 @@ function P.install(opts)
         else
             S.rot.written = spot.yaw
         end
-        alignStep(true)
+        alignStep(true, spot.step)
         local t = call(function() return h.m_FreeTranslate end)
         local cur = vec(t)
         if not cur then return true end
