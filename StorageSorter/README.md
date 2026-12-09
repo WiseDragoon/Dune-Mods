@@ -1,4 +1,9 @@
-# Storage Sorter (1.5.1)
+# Storage Sorter (1.5.2)
+
+**New in 1.5.2:** when the crafting window's counts can't be written (the sorter checks the game's count table before
+touching it, and leaves it alone if it isn't as expected), `UE4SS.log` now says so every time a window opens, not only the
+first time, and shows the table as it is: its header, the free slots and the free list, the game's own counts and what the
+sorter has written to it. Nothing else changed.
 
 **New in 1.5.1:** the vehicle service no longer waits to refuel a Carrier Ornithopter's Cargo Container (it has no fuel tank).
 
@@ -478,7 +483,9 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   at the end, the elements grown with the game's own allocator, the native bridge's `NativeRealloc`; the set relinked
   into one bucket, which the game rehashes itself), makes the window re-read them
   (`CraftingPanel:UpdateRequiredResourcesSection`), and checks them every frame (`craftcache.check`: byte comparisons)
-  against the game's own late updates. Orders by keys call none of the window's functions, so the materials are lent
+  against the game's own late updates. A table that fails the layout checks is left alone and said in the log once
+  each time a window opens (`craftcache.describe`: the header, the free slots by the bits against the free list as
+  linked, the entries, and `craftcache.stats`, what this session's writes did). Orders by keys call none of the window's functions, so the materials are lent
   ahead (`lendFor`), recorded in `craftloans.txt` first, with the base's own part of a merged stack.
 - `Scripts/terminal.lua`: the Storage Terminal's rules, pure Lua (`tests/terminal_test.lua`): gathering in name order
   (each stack recorded first), sending home, the records file. `game.terminals`, `game.everyStorage`,

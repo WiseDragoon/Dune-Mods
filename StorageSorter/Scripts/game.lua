@@ -2045,6 +2045,13 @@ function G.craftCountsMatch(counts)
     return CraftCache.check(cacheMem, at, lastKeys, lastNonzero)
 end
 
+-- The window's count table as it is now, in one line of text (the log when it is refused: craftcache.lua), or nil.
+function G.craftCacheDescribe()
+    local at = cacheAt()
+    if not at then return nil end
+    return call(function() return CraftCache.describe(cacheMem, cacheName, at) end)
+end
+
 -- Makes the window count counts[template] for each; returns how many were written and the items it found no place for,
 -- or nil and why.
 function G.setCraftCounts(counts)

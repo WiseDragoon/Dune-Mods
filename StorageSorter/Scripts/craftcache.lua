@@ -24,6 +24,9 @@ local C = {}
 C.SUBSYSTEM = 'AvailableCraftingResourcesPlayerCacheSubsystem'
 C.SUBSYSTEM_SIZE = 352 -- its class size (build 26983797): anything else, and the layout is not trusted
 C.MAP_AT, C.ELEM, C.HEADER = 128, 20, 80
+-- What this session's writes did to the set (named in the log line of a refused set, C.describe: a refusal with every
+-- count 0 is the game's own doing, not ours).
+C.stats = { relinked = 0, freeSlot = 0, atEnd = 0, grown = 0 }
 
 local function u32(s, o) return (string.unpack('<I4', s, o + 1)) end
 local function i32(s, o) return (string.unpack('<i4', s, o + 1)) end
@@ -103,6 +106,7 @@ local function oneBucket(mem, m)
     if not mem.write(m.buckets, string.pack('<i4', m.order[1] or -1)) then return false end
     if not mem.write(m.at + 72, string.pack('<i4', 1)) then return false end
     m.hashSize = 1
+    C.stats.relinked = C.stats.relinked + 1
     return true
 end
 
@@ -146,6 +150,7 @@ function C.apply(mem, name, key, at, counts)
                 if not mem.write(m.data + nextFree * C.ELEM, string.pack('<i4', -1)) then return nil, 'write failed' end
             end
             m.firstFree, m.numFree = nextFree, m.numFree - 1
+            C.stats.freeSlot = C.stats.freeSlot + 1
         elseif m.num < 128 then
             if m.num >= m.max then
                 -- no room: grown with the game's own allocator, as TArray grows (the game reallocates and frees it later)
@@ -158,6 +163,7 @@ function C.apply(mem, name, key, at, counts)
                         if not mem.write(m.at, string.pack('<I8', data)) then return nil, 'write failed' end
                         if not mem.write(m.at + 12, string.pack('<i4', newMax)) then return nil, 'write failed' end
                         m.data, m.max = data, newMax
+                        C.stats.grown = C.stats.grown + 1
                         i = m.num
                     end
                 end
@@ -181,6 +187,7 @@ function C.apply(mem, name, key, at, counts)
                 if not mem.write(m.at + 40, string.pack('<i4', i + 1)) then return nil, 'write failed' end
                 if not mem.write(m.at + 8, string.pack('<i4', i + 1)) then return nil, 'write failed' end
                 m.num = i + 1
+                C.stats.atEnd = C.stats.atEnd + 1
             end
             if not mem.write(m.buckets, string.pack('<i4', i)) then return nil, 'write failed' end
             m.elems[i] = { key = k, name = template, count = counts[template], next = head, bucket = 0 }
@@ -216,6 +223,52 @@ function C.check(mem, at, want, nonzero)
         end
     end
     return seen == nonzero
+end
+
+-- The set as it is, in one line of text whatever state it is in, for the log when it is refused (what C.load saw): the
+-- header's fields and allocation words, the free slots the bits show against the free list as linked (each link as
+-- index[prev,next], a '!' after one the bits call allocated; the walk stops at an index outside the set or one seen
+-- twice), the entries by name and count (what the game itself counts), and what this session's writes did (C.stats).
+function C.describe(mem, name, at)
+    local h = mem.read(at, C.HEADER)
+    if not h or #h < C.HEADER then return 'the set is unreadable' end
+    local num, data = i32(h, 8), u64(h, 0)
+    local out = {
+        string.format('num %d, max %d, bits %d of %d%s, %d free from %d, hash size %d%s', num, i32(h, 12), i32(h, 40), i32(h, 44),
+            u64(h, 32) ~= 0 and ' (on the heap)' or '', i32(h, 52), i32(h, 48), i32(h, 72), u64(h, 64) == 0 and ' (inline)' or ''),
+        string.format('allocation words %08x %08x %08x %08x', u32(h, 16), u32(h, 20), u32(h, 24), u32(h, 28)),
+    }
+    local raw = num > 0 and num <= 128 and plausible(data) and mem.read(data, num * C.ELEM) or nil
+    if raw then
+        local function allocated(i) return (u32(h, 16 + (i // 32) * 4) >> (i % 32)) & 1 == 1 end
+        local free, entries = {}, {}
+        for i = 0, num - 1 do
+            if allocated(i) then
+                local o = i * C.ELEM
+                entries[#entries + 1] = string.format('%s=%d', name(u32(raw, o), u32(raw, o + 4)) or '?', i32(raw, o + 8))
+            else
+                free[#free + 1] = i
+            end
+        end
+        local walk, seen, i = {}, {}, i32(h, 48)
+        while i ~= -1 do
+            if i < 0 or i >= num then walk[#walk + 1] = i .. ' (outside)'; break end
+            if seen[i] then walk[#walk + 1] = i .. ' (again)'; break end
+            seen[i] = true
+            local o = i * C.ELEM
+            walk[#walk + 1] = string.format('%d[%d,%d]%s', i, i32(raw, o), i32(raw, o + 4), allocated(i) and '!' or '')
+            i = i32(raw, o + 4)
+        end
+        out[#out + 1] = 'free by the bits: ' .. (#free > 0 and table.concat(free, ' ') or 'none')
+        out[#out + 1] = 'free list: ' .. (#walk > 0 and table.concat(walk, ' ') or 'empty')
+        out[#out + 1] = 'entries: ' .. table.concat(entries, ' ')
+    elseif num > 0 then
+        out[#out + 1] = 'the elements are not readable'
+    end
+    local s = C.stats
+    out[#out + 1] = string.format('this session the sorter relinked %d, took %d free slots, added %d at the end, grew %d',
+        s.relinked, s.freeSlot, s.atEnd, s.grown)
+    return table.concat(out, '; ')
 end
 
 -- The counts the set holds, { [template] = count }, or nil and why.
