@@ -393,4 +393,46 @@ check(shown == 1 and text:match('^Storage report 1/3'), 'after the last page, th
 check(plan.reportPage({ 'a', 'b' }, 1, 10) == 'Storage report\na\nb', 'one page: no page numbers')
 check(plan.reportPage({}, 1, 10) == 'Storage report\nNo storages in this base', 'no storages')
 
+-- ---- Quick Deposit on a Terminal or a Dump: the backpack's stacks that the network holds the item of --------------------
+local network = { st('b-iron', 'Iron', { { 'IronIngot', 5 } }), st('c-plain', '', { { 'GraniteStone', 1 } }),
+    st('d-dump', 'Dump', { { 'CopperIngot', 3 } }), out('e-out', { { 'Battery', 2 } }), st('f-plain', '') }
+local held = plan.heldTemplates(network)
+check(held.IronIngot and held.GraniteStone and not held.CopperIngot and not held.Battery,
+    'the network holds what its storages hold: not a Dump\'s, not an output\'s')
+
+local function bag(items) return storage('bag', 'output', '', items) end
+local function deposit(source, limit, avoidList, heldSet)
+    return plan.deposit(network, source, heldSet or held, catalog, limit or 20, NAMES, avoidList)
+end
+local source = bag({ { 'IronIngot', 40, 'i1' }, { 'CopperIngot', 30, 'c1' }, { 'Battery', 2, 'b1' }, { 'GraniteStone', 10, 'g1' } })
+moves = deposit(source)
+check(#moves == 2 and find(moves, 'bag', 'IronIngot').to == 'b-iron' and find(moves, 'bag', 'GraniteStone').to == 'c-plain',
+    'each stack the network holds goes where the sorter would put it (the named storage, the one holding it)')
+check(not find(moves, 'bag', 'CopperIngot') and not find(moves, 'bag', 'Battery'),
+    'a stack the network does not hold stays (a Dump\'s item is not in the network)')
+
+-- only the backpack is swept: a stray item in a storage stays until the sorter's own round
+moves = plan.deposit({ st('a-iron', 'Iron', { { 'IronOre', 10 }, { 'Battery', 1 } }), st('b-plain', '', { { 'Battery', 1 } }) },
+    bag({ { 'IronOre', 7, 'o1' } }), { IronOre = true, Battery = true }, catalog, 20, NAMES)
+check(#moves == 1 and moves[1].from == 'bag' and moves[1].to == 'a-iron', 'the stray Battery in "Iron" is left for the sorter')
+
+-- held by another base only: the item still goes into this base (an unnamed storage takes it)
+moves = deposit(bag({ { 'CopperIngot', 30, 'c1' } }), 20, nil, { CopperIngot = true })
+check(#moves == 1 and (moves[1].to == 'c-plain' or moves[1].to == 'f-plain'), 'an item another base holds goes into this base\'s default storage')
+check(moves[1].to ~= 'd-dump' and moves[1].to ~= 'e-out', '... never into a Dump or an output')
+
+-- no room: what nothing can take stays in the backpack; the brim is filled and the rest goes on
+moves = plan.deposit({ st('a-iron', 'Iron', { { 'IronIngot', 5 } }, 45, 10) }, bag({ { 'IronIngot', 40, 'i1' } }),
+    { IronIngot = true }, catalog, 20, NAMES)
+check(#moves == 1 and moves[1].count == 5 and moves[1].partial, 'a storage with room for 5 takes 5 (the stack is split)')
+moves = plan.deposit({ st('a-iron', 'Iron', { { 'IronIngot', 5 } }, 1, 5) }, bag({ { 'IronIngot', 40, 'i1' } }),
+    { IronIngot = true }, catalog, 20, NAMES)
+check(#moves == 0, 'a full storage: nothing moves (the stack stays in the backpack)')
+
+-- a refusal remembered by main.lua is respected, and the limit applies
+moves = deposit(bag({ { 'IronIngot', 40, 'i1' } }), 20, { IronIngot = { ['b-iron'] = true } })
+check(#moves == 1 and moves[1].to ~= 'b-iron', 'a storage that refused the item is skipped')
+moves = deposit(bag({ { 'IronIngot', 40, 'i1' }, { 'GraniteStone', 10, 'g1' } }), 1)
+check(#moves == 1, 'at most `limit` moves')
+
 io.stdout:write(passed .. ' checks passed\n')

@@ -1026,9 +1026,10 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   Recycler 25 / 300, live with WPS_Inventory; the Medium's class default reads 75 / 3500). Also there:
   `m_bCanConnectToInventoryCircuit` (the base's shared storage that crafting draws from). NBS can't set the inventory
   part: native.log says `ContainerInventory.m_InitialMaxItemCount not set` (the Storage Sorter tried, 0.1-0.4).
-- **Prompt lists:** the Small Storage Container offers `BP_OpenPlaceableGUIMainInteraction` and
-  `BP_OpenPlaceableGUISecondaryInteraction` (Open, Manage); a placed Chest has `BP_StoragePlaceableQuickDepositInteraction`
-  between them.
+- **Prompt lists:** a placed Small Storage Container, Storage Container, Medium Storage Container and Chest each offer Use (E),
+  `BP_StoragePlaceableQuickDepositInteraction_C` (Quick Deposit, F tap) and Manage (hold F), live 2026-12-10 (see "Quick Deposit"
+  below). Only the hidden build-menu copies of the classes (at the world origin) list Use and Manage alone: an older note here took
+  that for the placed Small Storage Container, which was wrong.
 - **Other mods put items in a base's storages:** NBS's Stash Must Flow ("only plain storage chests of the base") and
   vehicle pads (unloading into the base's chests). A Radiation Shielded Latticing turned up in the Storage Sorter's
   hidden storage (2026-11-29), which nobody could open. So a piece built on a storage base may receive items it never
@@ -1859,6 +1860,54 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
 - **Pitfalls met:** a method call on a null object crashes UE4SS and `pcall` does not catch it (`pc.Character` is null while the player sits;
   check `IsValid()` first); a DevBridge call keeps no state (globals are gone in the next call), so a multi-tick test is one call with its
   own `LoopInGameThreadWithDelay` and a log file; the rounds must not sort what a session holds (the parked and queued cells).
+
+### Quick Deposit: the game's own, and ours for the Terminal and Dump (live 2026-12-10, for StorageSorter 1.6.0)
+
+- **Every storage has the F line.** The Small Storage Container, Storage Container and Medium Storage Container (and so the
+  Storage Terminal and every other WiseCore piece built on the Small one) list `OpenPlaceableGUIMainInteraction` (E),
+  `BP_StoragePlaceableQuickDepositInteraction_C` (`InteractHoldQuickDeposit`, a tap of F) and
+  `OpenPlaceableGUISecondaryInteraction` (hold F). (The hidden build-menu copies of the classes, at the world origin, list
+  Use and Manage only: that was once taken for the placed pieces.)
+  The line shows on an empty chest too, so no `CanActivateInteraction` override is needed.
+- **Seeing a tap:** a post-hook on `/Script/DuneSandbox.Interaction:OnCompleteInteraction` (the base function; it is called for
+  the Blueprint subclass), `self:get():GetClass()` named `...StoragePlaceableQuickDeposit...`, `GetTargetActor()` the chest.
+  The game's own deposit has run by then. `Scripts/prompt.lua installQuickDeposit`.
+- **The game's deposit action** `PlaceableActionStorageQuickDeposit` has one field of its own, `m_Placeable` (+208), and
+  PlayerAction's `m_Instigator` (+112); its class has no functions of its own. Built like `PlaceableActionRecycleItem`
+  (`StaticConstructObject` on the `PlayerActionSystemHandler`, `m_Instigator` = the controller, `m_Placeable` = the chest, sent
+  with `ServerPerformAction`) it worked: standing 3.3 m from an Ammunition Chest it moved the backpack's 6127 Heavy Darts and 3846
+  Light Darts into the chest's stacks (merged, 11712 and 11071). Fired at the same chest from 22 m it moved nothing and the game
+  logged nothing: it is **range-gated** like the Recycle action, so it cannot serve a network. The sorter's own moves (the cheat
+  move, merges through the trading inventory) work at any distance, and are what Quick Deposit on the Terminal uses.
+- **"No Matching Items" (researched live 2026-12-10, NOT shipped):** the red entry on the HUD's left (with the info ring's diamond)
+  is a pooled `W_InfoRingErrorNotificationEntry_C` (`ErrorMessageNotificationEntryWidget`: `m_ErrorMessage` the text block,
+  `m_Background`; two of them). It is raised by native code, not by a UFunction: hooks on `NotificationEntryWidget:OnNotificationDataSet`
+  / `HUDNotificationEntryWidget:BP_UpdateView` never fired for it (only BP subclasses that override them, such as
+  `W_ToastNotification_C`, are hooked that way). A 16 ms poll after a tap (`StorageSorter/research/record_notifications.lua`)
+  showed its life: within 16 ms of `OnCompleteInteraction` the entry has its text (the text stays after use, so it proves nothing),
+  47 ms later `GetVisibility()` goes Collapsed (1) -> HitTestInvisible (3), `RenderOpacity` 0 -> 1 over 1.0 s, `GetTimeLeft()` 3 s
+  counting down, opacity 1 -> 0 over 0.5 s, Collapsed again. The message key `NoMatchingItems` is one of the interaction message keys
+  with `InventoryFull`, `StorageFull`, `VehicleInventoryFull` and the toggles (`WalkModeToggleOn`...), from
+  `EStorageQuickDepositResult::NoItemsToDeposit` of the deposit action's response (`PlaceableActionResponseStorageQuickDeposit`:
+  `m_ResultType`, `m_TransferredItemIDs`, `m_TransferredItemAmounts`, `m_HardCapItemInfo`). "Walk Mode On/Off" is another notice of the
+  same red list.
+  - **The list:** `ErrorMessageNotificationListHUDWidget.m_NotificationList` is a `NotificationListView` (a `ListView`) of
+    `ErrorMessageNotificationData` items (`GetNumItems`, `GetItemAt`, `RemoveItem`, all reflected); the pooled entries show them. An
+    item leaves the list when its entry's fade-out is done, and the lines the HUD draws from the list to the player (a Y of lines and
+    dots) stay while it holds one.
+  - **Tried and dropped (the user asked for 1.6.0 back): hiding the notice on a Terminal or Dump tap.** (1) `SetVisibility(Collapsed)` on
+    the entry that shows: the entry's life never ends, its item stays in the list for good (`GetNumItems()` 1 with both entries
+    collapsed) and so do the lines; later notices could not show either. (2) `ListView:RemoveItem(item)` on the items that came after a
+    snapshot taken in a pre-hook of the tap: cleaned the stuck items live (1 -> 0) but was never seen working on a fresh notice, and the
+    user saw the message missing for normal chests too (not found why: the stuck item of (1) may still have been in the list).
+  - Count ticks, not `os.clock()` seconds: `os.clock()` is process CPU time here (about 1.4x the game's own timers).
+- **The player's inventories** (`FindAllOf('ItemInventory')` with the pawn's name in the path): `BackpackInventory` (60 slots, 3500
+  volume, no sub-inventories), `RadialMenuShortcutInventory` (the hotbar, 8), `EquipmentInventory` (10),
+  `EmoteRadialMenuShortcutInventory` (8), `PlayerBankInventory` (500, with two sub-inventories), `P2pTradingInventory` (10),
+  `AbilityInventory`, and empty ones (Delivery, Inbox, Transactional...). The game's own Quick Deposit never takes the hotbar
+  (the user). Probes: `StorageSorter/research/probe_quick_deposit.lua` (class fields, interaction lists, inventories),
+  `probe_deposit_overlap.lua` (where the network holds what the player carries), `fire_quick_deposit.lua` (WRITES: fires the
+  action at a chest, then reports what moved).
 
 ### Licenses: what we may touch
 

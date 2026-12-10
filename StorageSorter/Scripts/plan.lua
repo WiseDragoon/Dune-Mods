@@ -499,7 +499,8 @@ end
 -- the stack: the game splits it) }; a merge of two stacks in one storage has from == to. The storages' item lists are
 -- updated as if each move had been made, so later moves in the same plan see the room they leave.
 -- avoid (optional): { [template] = { [storage id] = true } }: storages the game refused the item into (main.lua).
-function M.plan(storages, catalog, limit, names, avoid)
+-- only (optional): the id of the one source to sweep; nothing else is moved (M.deposit).
+function M.plan(storages, catalog, limit, names, avoid, only)
     limit = limit or 20
     local ctx = M.context(catalog, names)
     local moves = {}
@@ -584,14 +585,14 @@ function M.plan(storages, catalog, limit, names, avoid)
     -- outputs (machines, Dump) first, then storages that hold an item a better storage should have
     for _, s in ipairs(storages) do
         if #moves >= limit then break end
-        if s.kind == 'output' or isDump(s) then sweep(s, true) end
+        if (s.kind == 'output' or isDump(s)) and (not only or s.id == only) then sweep(s, true) end
     end
-    for _, s in ipairs(targets) do
+    for _, s in ipairs(only and {} or targets) do
         if #moves >= limit then break end
         sweep(s, false)
     end
     -- then stacks of one item in one storage, merged: the smallest onto the biggest, when they fit one stack
-    for _, s in ipairs(targets) do
+    for _, s in ipairs(only and {} or targets) do
         local byTemplate = {}
         for _, it in ipairs(s.items) do
             if it.slot >= 0 and it.count > 0 and catalog[it.template] then
@@ -615,6 +616,39 @@ function M.plan(storages, catalog, limit, names, avoid)
     end
     for _, s in ipairs(storages) do s.catalogOf = nil end
     return moves
+end
+
+-- ---- Quick Deposit on a Storage Terminal or a Dump ----------------------------------------------------------------
+-- The game's Quick Deposit puts the stacks of the player's backpack that match what the storage they look at holds into
+-- it. On a Terminal or a Dump (the user, 2026-12-09) it takes everything the whole network holds: every stack of the
+-- backpack whose item some storage of the network holds goes where the sorter would put it.
+
+-- The templates the network holds: every item in a storage that receives (not an output, not a Dump). storages may
+-- be those of several bases.
+function M.heldTemplates(storages)
+    local held = {}
+    for _, s in ipairs(storages) do
+        if receives(s) then
+            for _, it in ipairs(s.items) do held[it.template] = true end
+        end
+    end
+    return held
+end
+
+-- The backpack's stacks that the network holds the item of (the backpack's record is `source`, an output; `held` from
+-- M.heldTemplates): the moves that put them where the sorter would, at most `limit`. Only the source is swept: the
+-- storages themselves are left as they are. storages: the storages of the one base the stacks go into. catalog, names
+-- and avoid as for M.plan. Stacks nothing can take (no room, or no storage for them) are not moved.
+function M.deposit(storages, source, held, catalog, limit, names, avoid)
+    local kept = {}
+    for _, it in ipairs(source.items) do
+        if held[it.template] then kept[#kept + 1] = it end
+    end
+    source.items = kept
+    local list = {}
+    for i, s in ipairs(storages) do list[i] = s end
+    list[#list + 1] = source
+    return M.plan(list, catalog, limit, names, avoid, source.id)
 end
 
 return M
