@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "1.5.2",
+  "version": "1.6.0",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
   "id": "StorageSorter",
   "name": "Storage Sorter",
   "type": "native",
-  "description": "A buildable Storage Sorter: keeps its base storage sorted. Moves the stacks in refineries, recyclers and storages named Dump into chests and storage containers by their names (item or category), and gathers each item where it belongs. Parked vehicles are unloaded once after each trip; generators, wind turbines and windtraps are kept full, idle deathstills get corpses, and scrap goes to a Trash Bin to be recycled. Also a Trash Bin: what you leave in it is recycled by the base's Recycler when you close it, and a Vehicle Service Crane that repairs parked vehicles with Welding Wire from the base's storage, restocks their rockets and refuels them. Every base's storage, everywhere: building and crafting in one base take what they lack from your other bases' chests, and a Storage Terminal shows all your bases' storage in one window, with a search box. All four pieces are in the WiseCore build tab; needs WiseCore.",
+  "description": "A buildable Storage Sorter: keeps its base storage sorted. Moves the stacks in refineries, recyclers and storages named Dump into chests and storage containers by their names (item or category), and gathers each item where it belongs. Parked vehicles are unloaded once after each trip; generators, wind turbines and windtraps are kept full, idle deathstills get corpses, and scrap goes to a Trash Bin to be recycled. Also a Trash Bin: what you leave in it is recycled by the base's Recycler when you close it, and a Vehicle Service Crane that repairs parked vehicles with Welding Wire from the base's storage, restocks their rockets and refuels them. Every base's storage, everywhere: building and crafting in one base take what they lack from your other bases' chests, and a Storage Terminal shows all your bases' storage in one window, with a search box. Quick Deposit (F) on the terminal or on a Dump takes everything your storage holds. All four pieces are in the WiseCore build tab; needs WiseCore.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "1.0.0" } ],
   "nexus": {
     "gameDomain": "duneawakening",

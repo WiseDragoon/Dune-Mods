@@ -11,6 +11,9 @@
 -- Also the Trash Bin (WiseCore/pieces.lua): what is put in one is recycled by a Recycler of its base once the bin is
 -- closed near it (Scripts/bin.lua has the rules), whether sorting is on or not.
 --
+-- And the game's Quick Deposit (F) on a Storage Terminal or a Dump: it takes every stack of the backpack that the whole
+-- network holds the item of (Scripts/deposit.lua has the rules; Scripts/plan.lua M.deposit decides where each goes).
+--
 -- Settings: mod.ini, the launcher's gear, or the NBS Settings menu (F10), which applies them at once.
 -- Cost: a pass finds the base's pieces (a few ms), re-reads only the storages whose content changed, and plans in about
 -- 30 ms (60 storages, 174 stacks, measured in game on the user's base 2026-11-28; 0.2.3 took 260 ms).
@@ -26,6 +29,7 @@ local service = dofile(ROOT .. '/Scripts/service.lua')
 local refuel = dofile(ROOT .. '/Scripts/refuel.lua')
 local supply = dofile(ROOT .. '/Scripts/supply.lua')
 local terminal = dofile(ROOT .. '/Scripts/terminal.lua')
+local deposit = dofile(ROOT .. '/Scripts/deposit.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
 local looks = dofile(ROOT .. '/Scripts/looks.lua')
@@ -117,12 +121,13 @@ local function loadSettings()
     cfg.scrap = flag('RecycleScrap', true)
     cfg.service = flag('ServiceVehicles', true)
     cfg.rockets = number('RocketsPerVehicle', 250, 0, 100000)
+    cfg.quickDeposit = flag('QuickDeposit', true)
 end
 loadSettings()
 
 local function settingsText()
     return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s, '
-        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s', cfg.enabled and 'on' or 'off',
+        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s, quick deposit %s', cfg.enabled and 'on' or 'off',
         cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
         cfg.vehicles and 'unloaded after each trip' or 'left alone',
         cfg.build and string.format('with every base\'s storage (materials for %d pieces)', cfg.stock) or 'with this base\'s storage only',
@@ -130,7 +135,8 @@ local function settingsText()
         cfg.generators and ('refilled, ' .. (cfg.bestFirst and 'best' or 'lowest') .. ' quality first') or 'left alone',
         cfg.coolers and 'refilled' or 'left alone',
         cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted',
-        cfg.service and (cfg.rockets > 0 and string.format('on (rockets up to %d)', cfg.rockets) or 'on (rockets left alone)') or 'off')
+        cfg.service and (cfg.rockets > 0 and string.format('on (rockets up to %d)', cfg.rockets) or 'on (rockets left alone)') or 'off',
+        cfg.quickDeposit and 'takes what every storage holds' or 'the game\'s own')
 end
 
 local function manifest()
@@ -1249,6 +1255,26 @@ local function statusText(actor)
     if S.moved == 0 then return 'Sorting this base' end
     return string.format('Sorting: %d stack%s moved', S.moved, S.moved == 1 and '' or 's')
 end
+-- ---- Quick Deposit on a Storage Terminal or a Dump (Scripts/deposit.lua has the rules) ---------------------------------
+-- The tap (Scripts/prompt.lua) only notes the request; the loop below serves it, a few moves a tick.
+local DEPOSIT_MS = 100
+local dstate = deposit.newState()
+local depositGame = setmetatable({ read = readStorages, names = game.itemNames, refusals = standingRefusals, run = runMoves,
+    showMessage = game.showMessage }, { __index = game })
+
+local function quickDeposit(actor)
+    if not (ready and cfg.quickDeposit) then return end
+    local facts = game.depositFacts(actor)
+    local kind = deposit.kind(facts, { terminalRow = game.TERMINAL_ROW, storageRows = game.STORAGE_ROWS,
+        hasSorter = function(totem)
+            for _, sorter in ipairs(game.sorters()) do
+                if sorter.totem == totem then return true end
+            end
+            return false
+        end })
+    if kind then deposit.request(dstate, kind, facts.totem) end
+end
+
 promptOn = prompt.install({
     isOurs = function(actor) return game.isSorter(actor) or game.isCrane(actor) end,
     textFor = function(line, actor)
@@ -1262,6 +1288,8 @@ promptOn = prompt.install({
     log = log,
 })
 if not promptOn then log('a borrowed prompt class is missing: the sorter keeps the game\'s prompt (no status, no looks)') end
+local okTap, tapErr = pcall(prompt.installQuickDeposit, quickDeposit, log)
+if not okTap then log('Quick Deposit on the Terminal and Dump: the game\'s interactions could not be hooked: ' .. tostring(tapErr)) end
 
 -- World loads (the game's LoadMap: going back to the main menu and continuing, travelling). Item ids are handed out
 -- again at every load, so nothing learned about the last world's items carries over (game.forgetWorld). Nothing runs
@@ -1275,6 +1303,7 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
         stranded = {}
         if binState.pending then log('a stack being recycled when the world changed may be in your backpack') end
         binState, known = bin.newState(), { bins = {}, recyclers = {} }
+        dstate = deposit.newState()
         vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
         -- a session in flight is dropped; cells it had parked stay recorded in fuelcells.txt and are found again (fuelSecond)
         fuel, fuelAfter, fuelSeen, fuelTries, svcServed = nil, {}, {}, 0, {}
@@ -1370,6 +1399,16 @@ LoopInGameThreadWithDelay(TERMINAL_MS, function()
     if loading or not ready then return end
     local ok, err = pcall(terminal.step, game, tstate, terminalIo, log, os.time())
     if not ok then warnOnce('Storage Terminal error: ' .. tostring(err)) end
+end)
+
+-- Quick Deposit's loop (DEPOSIT_MS): a tap on a Storage Terminal or a Dump is served within it.
+LoopInGameThreadWithDelay(DEPOSIT_MS, function()
+    if loading or not ready or not dstate.job then return end
+    local ok, err = pcall(deposit.step, depositGame, dstate, log)
+    if not ok then
+        dstate.job = nil
+        warnOnce('Quick Deposit error: ' .. tostring(err))
+    end
 end)
 
 -- Every frame while a crafting window is open (supply.watchTick): the game's own updates to the window's counts seen in

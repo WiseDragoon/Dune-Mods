@@ -355,7 +355,7 @@ end
 
 -- ---- the base ----------------------------------------------------------------------------------------------------
 -- The sorter's prompt lines (interaction classes, in order), and room for all of them before the game folds them into
--- its wheel. Its base, the Small Storage Container, would offer Open and Manage.
+-- its wheel. Its base, the Small Storage Container, would offer Use, Quick Deposit and Manage.
 function G.setPrompts(actor, classes)
     local comp = call(function() return actor.m_InteractionsComponent end)
     local list = valid(comp) and call(function() return comp.m_InteractionList end)
@@ -2253,6 +2253,33 @@ function G.everyStorage(pawn)
         end
     end
     return list
+end
+
+-- ---- Quick Deposit on a Terminal or a Dump (Scripts/plan.lua M.deposit; main.lua serves it) ---------------------------
+-- What a piece is, for a Quick Deposit tapped on it: { row, name (as given in Manage, '' when never renamed), totem (its
+-- base's console entity id) }, or nil for a build preview, or a piece outside any base.
+function G.depositFacts(actor)
+    if not valid(actor) or call(function() return actor.m_bIsHologram end) then return nil end
+    local totem = call(function() return actor.m_TotemOwnerEntityId.m_Id end)
+    if not totem or totem == 0 then return nil end
+    return { row = rowOf(actor), name = G.customName(actor), totem = totem }
+end
+
+-- Whether the player may use the base with this console entity id (their land: the game's own check).
+function G.mayUseBase(pawn, totem)
+    for _, b in ipairs(myBases(pawn)) do
+        if b.id == totem then return true end
+    end
+    return false
+end
+
+-- The player's backpack as a source for the planner: an output (emptied, never filled) named "your backpack", as
+-- G.leftovers does for the trading inventory. Nil without a backpack.
+function G.backpackSource(pawn)
+    local inv = G.backpack(pawn)
+    if not inv then return nil end
+    return { id = pathOf(inv), inv = inv, kind = 'output', row = 'backpack', label = 'your backpack', name = '',
+        slots = call(function() return inv.m_InitialMaxItemCount end) or 0, volume = 0 }
 end
 
 -- Totals by item of a list of storages ({ inv, items }).

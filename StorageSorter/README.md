@@ -1,4 +1,9 @@
-# Storage Sorter (1.5.2)
+# Storage Sorter (1.6.0)
+
+**New in 1.6.0: Quick Deposit on the Storage Terminal and the Dump.** The game's Quick Deposit (F on a chest) puts away
+the stacks of your backpack that match what that chest holds. On a Storage Terminal or a chest named **Dump** it now
+puts away every stack whose item *any* storage of your network holds, each where the sorter would put it ("Quick
+Deposit", below).
 
 **New in 1.5.2:** when the crafting window's counts can't be written (the sorter checks the game's count table before
 touching it, and leaves it alone if it isn't as expected), `UE4SS.log` now says so every time a window opens, not only the
@@ -154,8 +159,32 @@ the terminal's own base.
 - Nothing gets lost in a crash: where each stack came from is written to `terminal.txt` (the mod's folder) before it
   moves, so a stack still in the terminal after a reload goes home the next time the terminal is seen closed. What
   fits nowhere (its base is full) stays in the terminal, said once, and is tried again every minute.
+- **Quick Deposit:** F on the terminal (or on a Dump) puts away what your backpack holds of anything the network holds
+  ("Quick Deposit", below).
 - Don't dismantle a terminal while it holds anything: close it and let it empty first.
 - Building and crafting don't take from it (it is not part of the base's shared storage), and the sorter leaves it alone.
+
+## Quick Deposit on the Terminal and the Dump
+
+The game's own Quick Deposit (look at a chest and tap **F**, or the key you set for it) moves the stacks of your backpack
+that match what that chest holds into it. **On a Storage Terminal, and on a storage named Dump, it takes every stack of
+your backpack whose item any storage of the network holds**, and puts each one where the sorter would: the storage
+named for it, else one that holds it, filling storages to the brim and splitting a stack when it has to.
+
+- **The network:** every base you own for a Terminal; the Dump's own base for a Dump (a Dump works only in a base with
+  a Storage Sorter, like its sweeping). A Terminal puts what it takes into its own base.
+- **Only your backpack.** Your hotbar and what you wear are never touched, as with the game's own Quick Deposit.
+- **A stack stays in your backpack** when no storage of the base can take it (no room, or no storage whose name takes
+  it); a message says how many stayed. Tap F again after making room.
+- The game's own deposit still happens first, into the Terminal or the Dump itself (usually nothing: a Terminal is
+  empty when closed, and a Dump is emptied by the sorter within seconds).
+- Example: your backpack holds 40 Iron Ingots, 30 Copper Ingots and 10 Granite Stone. A Storage Terminal stands in
+  base A. Base A's chests hold Iron Ingots, base B's chests hold Copper Ingots, and nothing holds Granite Stone. You tap F
+  on the terminal: the 40 Iron Ingots go to the chest in base A that holds them, the 30 Copper Ingots also go into
+  base A (the sorter's rules pick the chest, because a terminal puts away into its own base), and the 10 Granite Stone
+  stay in your backpack. Tapping F on a Dump in base A would put away only the 40 Iron Ingots, because a Dump looks at
+  its own base only.
+- Off with "Quick Deposit on the Terminal and Dump" (the game's own Quick Deposit is then all you get).
 
 ## Generators, deathstills and scrap
 
@@ -404,6 +433,7 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 | Refill cooling systems | on | Industrial Cooling Systems kept full of Processed Ice from the base's storage |
 | Refill deathstills | on | an idle deathstill gets a corpse from the base's storage, wherever you are |
 | Recycle scrap | on | the base's scrap goes into a Trash Bin, recycled when you are next to the Recycler |
+| Quick Deposit on the Terminal and Dump | on | Quick Deposit (F) there takes everything the network holds (above) |
 
 ## Removing it
 
@@ -490,9 +520,16 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 - `Scripts/terminal.lua`: the Storage Terminal's rules, pure Lua (`tests/terminal_test.lua`): gathering in name order
   (each stack recorded first), sending home, the records file. `game.terminals`, `game.everyStorage`,
   `game.inventoryKey` (an inventory's entity id: it lasts across loads), `game.itemDb` (an item's database id: the same).
+- `Scripts/deposit.lua`: Quick Deposit on the Terminal and the Dump, pure Lua (`tests/deposit_test.lua`): what a tap is
+  for, and the request served a few moves a tick. `plan.heldTemplates` (what the network holds) and `plan.deposit` (the
+  backpack as an output the planner sweeps alone) have the rules; `prompt.installQuickDeposit` hooks
+  `Interaction:OnCompleteInteraction` for the game's Quick Deposit interaction (`BP_StoragePlaceableQuickDepositInteraction_C`
+  on every storage, the Terminal's base too), and `game.depositFacts`, `game.mayUseBase`, `game.backpackSource` are the
+  game side. The game's own `PlaceableActionStorageQuickDeposit` (one field, `m_Placeable`) cannot be fired at a distant
+  storage: it moved nothing at 22 m, and everything at 3.3 m (live 2026-12-10), so the stacks move as the sorter's do.
 - Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
   and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
-  building and crafting, from where, to where), `terminal_test.lua`, `native_test.lua` (the call guard),
+  building and crafting, from where, to where), `terminal_test.lua`, `deposit_test.lua` (Quick Deposit), `native_test.lua` (the call guard),
   `bin_test.lua` (the Trash Bin's rules), `feed_test.lua` (generators, deathstills, scrap).
 - `research/`: the DevBridge probes used to find all this; MODDING-NOTES, "Inventories and items", has the findings.
 - `Scripts/settings_upgrade.lua` (canonical copy: `shared/settings_upgrade.lua`, tested by
