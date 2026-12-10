@@ -30,10 +30,17 @@ local refuel = dofile(ROOT .. '/Scripts/refuel.lua')
 local supply = dofile(ROOT .. '/Scripts/supply.lua')
 local terminal = dofile(ROOT .. '/Scripts/terminal.lua')
 local deposit = dofile(ROOT .. '/Scripts/deposit.lua')
+local favorites = dofile(ROOT .. '/Scripts/favorites.lua')
+local favoriteui = dofile(ROOT .. '/Scripts/favoriteui.lua')
+local favoritehide = dofile(ROOT .. '/Scripts/favoritehide.lua')
+local park = dofile(ROOT .. '/Scripts/park.lua')
+local parkrunModule = dofile(ROOT .. '/Scripts/parkrun.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
 local looks = dofile(ROOT .. '/Scripts/looks.lua')
 local LOOKS_FILE = ROOT .. '/looks.txt'                         -- each sorter's look (the launcher keeps it on updates)
+local PARK_FILE = ROOT .. '/parked.txt'                       -- favorites set aside while the game's Quick Deposit runs (a journal; the launcher keeps it too)
+local FAVORITES_FILE = ROOT .. '/favorites.txt'                 -- the player's favorite items, by database id (the launcher keeps it too)
 
 local STACKS_EVERY_S = 60  -- stack limits are looked up again this often (WPS Stacks' presets change them)
 local MAX_FAILURES = 3     -- a round stops after this many refused moves (something may be wrong with all of them)
@@ -122,6 +129,9 @@ local function loadSettings()
     cfg.service = flag('ServiceVehicles', true)
     cfg.rockets = number('RocketsPerVehicle', 250, 0, 100000)
     cfg.quickDeposit = flag('QuickDeposit', true)
+    -- the favorite key is an Unreal key name (the launcher's keybind type stores T, F7, SpaceBar...); it is read once, at the start
+    local key = (ini['StorageSorter.FavoriteKey'] or ''):match('^%s*(.-)%s*$')
+    cfg.favoriteKey = (key ~= '' and key ~= 'None' and key:match('^[%w_]+$')) and key or 'Y'
 end
 loadSettings()
 
@@ -784,6 +794,9 @@ local function feedDeathstills(pc, pawn, totem, list, byId)
     return done
 end
 
+local parkrun -- the favorites set aside for the game's Quick Deposit (Scripts/parkrun.lua), made below once the favorites are known
+local function parkBusy() return parkrun ~= nil and parkrun.busy() end
+
 local unreadTold = false -- the specialized storages' rules were reported unreadable (until they are read)
 
 -- Sorts one base. Returns the number of moves made and nil, or that number and the first refusal's reason.
@@ -793,7 +806,8 @@ local function sortBase(pc, pawn, totem)
         log(string.format('%d specialized storage(s) left alone: the game\'s list of what they take could not be read (tried again soon)', unread))
     end
     unreadTold = unread > 0
-    local left = game.leftovers(pawn) -- what a failed move left in the staging inventory: sorted like an output's
+    -- what a failed move left in the staging inventory: sorted like an output's (not while favorites are set aside in it: parkBusy)
+    local left = not parkBusy() and game.leftovers(pawn)
     if left then stores[#stores + 1] = left end
     local unloading = {} -- this base's parked vehicles due: { d, rec (their cargo as an output), before (its stacks) }
     for _, d in ipairs(S.due) do
@@ -1255,12 +1269,62 @@ local function statusText(actor)
     if S.moved == 0 then return 'Sorting this base' end
     return string.format('Sorting: %d stack%s moved', S.moved, S.moved == 1 and '' or 's')
 end
+-- ---- favorite items (Scripts/favorites.lua, Scripts/favoriteui.lua) -----------------------------------------------------
+-- A favorite is known by its database id (it lasts: slots, other inventories and restarts do not change it), kept in favorites.txt.
+local favStore = favorites.parse(readFile(FAVORITES_FILE))
+
+-- The database id (text) and the name of an item by its entity id, or nil when it cannot be read.
+local function favoriteKeyOf(pawn, id)
+    local d = game.item(pawn, id)
+    if not d then return nil end
+    local key = favorites.idOf(d.db)
+    if not key then return nil end
+    return key, d.template
+end
+
+-- Whether the item is a favorite, or nil when it cannot be read.
+local function isFavorite(id)
+    local _, pawn = game.player()
+    if not pawn then return nil end
+    local key, template = favoriteKeyOf(pawn, id)
+    if not key then return nil end
+    return favorites.has(favStore, key, template)
+end
+
+-- Marks the item, or unmarks it; returns whether it is a favorite now, or nil when it cannot be read.
+local function toggleFavorite(id)
+    local _, pawn = game.player()
+    if not pawn then return nil end
+    local key, template = favoriteKeyOf(pawn, id)
+    if not key then return nil end
+    local now = favorites.toggle(favStore, key, template)
+    if not saveText(FAVORITES_FILE, favorites.serialize(favStore)) then
+        log('favorites: favorites.txt could not be written (the change holds until the game closes)')
+    end
+    log(string.format('favorite: %s %s (id %s), %d favorite%s', now and 'marked' or 'unmarked', template, key, favorites.count(favStore),
+        favorites.count(favStore) == 1 and '' or 's'))
+    return now
+end
+
+-- ---- favorites and the game's own Quick Deposit (Scripts/park.lua and Scripts/parkrun.lua) --------------------------------
+-- The game's deposit cannot leave an item alone: the backpack's favorites are set aside in the trading inventory when the tap completes
+-- (before the game's code, which takes the items some 30 ms later) and put back by the loop at the end of this file.
+parkrun = parkrunModule.new({
+    park = park, game = game, file = PARK_FILE, log = log, read = readFile, save = saveText,
+    keyOf = favoriteKeyOf,
+    isFavorite = function(key, template) return favorites.has(favStore, key, template) end,
+})
+
 -- ---- Quick Deposit on a Storage Terminal or a Dump (Scripts/deposit.lua has the rules) ---------------------------------
 -- The tap (Scripts/prompt.lua) only notes the request; the loop below serves it, a few moves a tick.
 local DEPOSIT_MS = 100
 local dstate = deposit.newState()
 local depositGame = setmetatable({ read = readStorages, names = game.itemNames, refusals = standingRefusals, run = runMoves,
-    showMessage = game.showMessage }, { __index = game })
+    showMessage = game.showMessage,
+    isFavorite = function(pawn, it)
+        local key, template = favoriteKeyOf(pawn, it.id)
+        return key ~= nil and favorites.has(favStore, key, template)
+    end }, { __index = game })
 
 local function quickDeposit(actor)
     if not (ready and cfg.quickDeposit) then return end
@@ -1288,8 +1352,19 @@ promptOn = prompt.install({
     log = log,
 })
 if not promptOn then log('a borrowed prompt class is missing: the sorter keeps the game\'s prompt (no status, no looks)') end
-local okTap, tapErr = pcall(prompt.installQuickDeposit, quickDeposit, log)
+local okTap, tapErr = pcall(prompt.installQuickDeposit, quickDeposit, log, function() if ready then parkrun.before() end end)
 if not okTap then log('Quick Deposit on the Terminal and Dump: the game\'s interactions could not be hooked: ' .. tostring(tapErr)) end
+
+-- The tooltip's Favorite line and its key, and the Recycler and vendor windows without the favorites.
+if ready then
+    local okUi, uiErr = pcall(favoriteui.install, { key = cfg.favoriteKey, favorite = isFavorite, toggle = toggleFavorite, log = log })
+    if not okUi then log('favorites: ' .. tostring(uiErr)) end
+    local okHide, hideErr = pcall(favoritehide.install, { log = log, staticAt = game.staticAt, staticAtPointer = game.staticAtPointer, isFavorite = function(template, db)
+        local key = favorites.idOf(db)
+        return key ~= nil and favorites.has(favStore, key, template)
+    end })
+    if not okHide then log('favorites: ' .. tostring(hideErr)) end
+end
 
 -- World loads (the game's LoadMap: going back to the main menu and continuing, travelling). Item ids are handed out
 -- again at every load, so nothing learned about the last world's items carries over (game.forgetWorld). Nothing runs
@@ -1304,6 +1379,7 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
         if binState.pending then log('a stack being recycled when the world changed may be in your backpack') end
         binState, known = bin.newState(), { bins = {}, recyclers = {} }
         dstate = deposit.newState()
+        parkrun.reset() -- what was set aside is returned from the journal
         vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
         -- a session in flight is dropped; cells it had parked stay recorded in fuelcells.txt and are found again (fuelSecond)
         fuel, fuelAfter, fuelSeen, fuelTries, svcServed = nil, {}, {}, 0, {}
@@ -1319,6 +1395,20 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
     end)
 else
     log('this UE4SS has no map load hooks: restart the game after loading another world, or the sorter misreads items')
+end
+
+-- The favorites set aside for the game's Quick Deposit come back (Scripts/park.lua): a short loop, idle unless some are set aside.
+if ready then
+    local parkFailed = false
+    LoopInGameThreadWithDelay(50, function()
+        if loading then return false end
+        local ok, err = pcall(parkrun.step)
+        if not ok and not parkFailed then
+            parkFailed = true
+            log('favorites: returning the set aside items failed: ' .. tostring(err))
+        end
+        return false
+    end)
 end
 
 local linkFailed = false

@@ -5,7 +5,7 @@
 -- it. On a Terminal or a Dump it takes every stack whose item the whole network holds, and puts it where the sorter would
 -- (plan.deposit). The network is every base the player may use for a Terminal, and the Dump's own base for a Dump, which
 -- works only in a base with a sorter, like its sweeping. Only the backpack: the hotbar and what is worn are never touched
--- (the game's own Quick Deposit leaves them alone too: the user).
+-- (the game's own Quick Deposit leaves them alone too: the user). Favorite items (Scripts/favorites.lua) are never taken either.
 --
 -- The game's deposit action itself can't be used for this: fired at a storage it works only within a few metres (live
 -- 2026-12-10: a chest 3.3 m away took the darts, one 22 m away nothing). Our own moves work at any distance, as the
@@ -41,6 +41,7 @@ end
 
 -- One tick of the request being served. g: the game side:
 --   player() -> controller, pawn          backpackSource(pawn) -> the backpack as a planner source (an output), or nil
+--   isFavorite(pawn, item) -> bool        whether a backpack stack ({ id, template, ... }) is one of the player's favorites
 --   mayUseBase(pawn, totem) -> bool       everyStorage(pawn) -> every storage of every base the player may use (planner
 --                                         records with base, items), the cached reads as they are
 --   storages(totem) -> the base's storages and outputs, as the game finds them
@@ -73,6 +74,12 @@ function D.step(g, st, log)
         if s.id == source.id then bag = s else others[#others + 1] = s end
     end
     if not bag then st.job = nil return end
+    -- the favorites stay where they are: not planned, and not counted as stacks that found no room
+    local kept = {}
+    for _, it in ipairs(bag.items) do
+        if not g.isFavorite(pawn, it) then kept[#kept + 1] = it end
+    end
+    bag.items = kept
     local moves = plan.deposit(others, bag, job.held, catalog, D.MOVES, g.names(), g.refusals(byId))
     if #moves == 0 then
         -- done: the stacks of the network's items still in the backpack have nowhere to go

@@ -55,6 +55,7 @@ local function game(w, calls)
         for _, st in ipairs(stores) do list[#list + 1] = snapshot(byInv[st.id]); byId[st.id] = st end
         return list, CATALOG, byId
     end
+    function g.isFavorite(_, it) return w.favorites ~= nil and w.favorites[it.id] == true end
     function g.names() return {} end
     function g.refusals() return {} end
     function g.run(_, _, moves)
@@ -144,6 +145,23 @@ w = world(base())
 serve(w, 'dump', 1)
 check('Iron went to "Iron"', count(w, 'a-iron', 'Iron') == 45)
 check('Copper is held only in another base: not in the Dump\'s network, it stays', bagHas(w, 'Copper') == 30 and count(w, 'a-plain', 'Copper') == 0)
+
+-- ---- favorites: never taken, never counted as left over ---------------------------------------------------------------------
+spec = base()
+w = world(spec)
+w.favorites = { ['bag#1'] = true, ['bag#4'] = true } -- the Iron stack and the Battery stack (nobody holds Batteries)
+st = serve(w, 'terminal', 1)
+check('a favorite Iron stack stays in the backpack although "Iron" holds Iron', bagHas(w, 'Iron') == 40 and count(w, 'a-iron', 'Iron') == 5)
+check('the other stacks are put away as before', count(w, 'a-plain', 'Copper') == 30 and bagHas(w, 'Copper') == 0)
+check('a favorite is not counted as a stack that found no room', #w.messages == 0 and st.job == nil)
+
+spec = base()
+spec.stores = { { id = 'a-iron', base = 1, name = 'Iron', slots = 1, volume = 5, items = { { 'Iron', 5 } } } }
+w = world(spec)
+w.favorites = { ['bag#1'] = true } -- the Iron stack: it would find no room in the full storage and be told about, but it is a favorite
+serve(w, 'terminal', 1)
+check('a favorite that would find no room is not told about either', #w.messages == 0)
+check('the favorite Iron did not move', bagHas(w, 'Iron') == 40 and count(w, 'a-iron', 'Iron') == 5)
 
 -- ---- no room: the stack stays, and the player is told ----------------------------------------------------------------------
 local spec = base()

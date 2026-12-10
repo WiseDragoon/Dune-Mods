@@ -230,6 +230,23 @@ function G.item(pawn, id)
     return { id = id, template = c.template, count = N.i32(raw, s.out + COUNT_AT), db = c.db, size = c.size, tags = c.tags }
 end
 
+-- The template and database id (8 raw bytes) of a GameItemStaticData struct at `addr` in memory (the item data behind a window's list entry
+-- holds one: the Recycler's), or nil when it cannot be read.
+function G.staticAt(addr)
+    local raw = N.read(addr, TAGS_AT)
+    local template = raw and N.name(raw, TEMPLATE_AT)
+    if not template then return nil end
+    return { template = template, db = raw:sub(DATABASE_AT + 1, DATABASE_AT + 8) }
+end
+
+-- Like staticAt, for the struct that the pointer stored at `addr` points to (a vendor window's list item holds one: its item's), or nil.
+function G.staticAtPointer(addr)
+    local raw = N.read(addr, 8)
+    local ptr = raw and string.unpack('<I8', raw)
+    if not ptr or ptr < 0x10000 or ptr > 0x7FFFFFFFFFFF then return nil end
+    return G.staticAt(ptr)
+end
+
 -- A storage's items: { { slot, id, template, count } } sorted by slot, cached until its checksum changes; nil if
 -- unreadable. Callers get the cached list: copy it before changing it.
 function G.items(pawn, inv)
@@ -1159,6 +1176,12 @@ function G.recyclerAt(path) return recyclerRecord(find(path)) end
 
 -- The player's backpack (its main grid), or nil.
 function G.backpack(pawn) return owned(pawn, 'BackpackInventory.BackpackInventory_Inner') end
+
+-- Whether slot `slot` of inventory inv holds nothing (false when the inventory cannot be read).
+function G.slotFree(inv, slot)
+    local ids = slotIds(inv)
+    return ids ~= nil and (ids[slot] or 0) == 0
+end
 
 -- Whether item id is in inventory inv; the inventory's free slots.
 function G.holds(inv, id) return slotOf(inv, id) ~= nil end

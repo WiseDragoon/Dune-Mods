@@ -1909,6 +1909,58 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
   `probe_deposit_overlap.lua` (where the network holds what the player carries), `fire_quick_deposit.lua` (WRITES: fires the
   action at a chest, then reports what moved).
 
+### Item favorites: tooltip, ids, the game's deposit, the Recycler list (live 2026-12-10, for StorageSorter 1.7.0)
+
+- **Identity.** An item's **database id** (8 bytes in its static data at +112, `game.item(pawn, id).db`) is what lasts: 13 of 13 backpack
+  items kept it across a game restart, while every entity id was handed out again. A stack that is split keeps its database id on the
+  original part and the new part gets a new, higher one. Slots and entity ids must not be used as the key.
+- **The tooltip** is one reused `W_InfoCard_C` (`InfoCardWidget`). Its footer, `m_FooterList` (a WrapBox), holds the action lines
+  ("X Drop Item", "Split", ...), each a `W_InputActionView_C` (the card's `m_InputHintClass`), rebuilt by
+  `InfoCardWidget:UpdateActionWidgets` (a post-hook sees the new footer). Which item the mouse is on:
+  `InfoCardInputHandlerInventoryBase:OnHighlightedGameItemChanged(ItemEntityId)`, once per handler of the window, with 0 when the mouse
+  leaves; the Recycler window raises none. A line made with `WidgetBlueprintLibrary:Create(pc, card.m_InputHintClass, pc)` and
+  `footer:AddChildToWrapBox` is born collapsed (`SetVisibility(3)`). The key can be the game's picture
+  (`/Game/Dune/GUI/Textures/Input/PCIcons/T_UI_InputPC<Key>_D`: letters, digits 0-8, Tab, Space, L_Ctrl, L_Alt, L_Shift, R_Shift, Enter,
+  Escape, arrows; no F keys) in the switcher's index 1, or its name as text (`m_KeyName`, index 0). The game has its own favorite
+  WEAPON ("Set Quick Swap", `ToggleFavoriteWeapon`), unrelated.
+- **The game's own Quick Deposit** (F on a chest): the deposit happens about two ticks (16 ms each) AFTER `Interaction:OnCompleteInteraction`
+  of `BP_StoragePlaceableQuickDepositInteraction_C` runs (the hook's before and after fire in the same tick), no
+  `PlayerActionSystemHandler:ServerPerformAction` is seen, and only the BACKPACK changes (hotbar and equipment untouched).
+  `research/watch_native_deposit.lua` records it without moving anything. It cannot be told to skip an item, so StorageSorter sets the
+  favorites aside in the trading inventory in the interaction's pre-hook and returns them once the backpack has changed and stayed still.
+- **The Recycler window** (`W_RecyclerMenu_C`): its `m_ItemList` (`W_RecyclerList_C` < `RepairStationListWidget`, with
+  `m_InventoriesToConsider` = the backpack and the Recycler's container, `m_LastSelectedItemData`) holds a `W_ListView_C` (a `DuneListView`,
+  which is not a UMG ListView) whose `m_ListView` (`DuneInternalListView`) is the real list. Its items are `RepairStationListEntryData`
+  with a `GameItemStaticData` at +216 (the same database id and template as the backpack's item). `m_ListView:RemoveItem(data)` takes the
+  entry off the screen. The window opens with the first entry selected, and the Recycle buttons act on the selection, which a removal
+  does NOT change: `wrapper:SelectFirstEntry()` selects the first one left (both `m_LastSelectedItemData` and `BP_GetSelectedItem` follow);
+  with none left `m_ListView:BP_ClearSelection()` and `list.m_LastSelectedItemData = nil` clear it. Closing and opening the window
+  makes a new window object with every entry again and no hook fires for it (`DuneListViewItemWidget:BP_SetItemData` does not), so
+  a 100 ms loop looks at every visible `W_RecyclerMenu_C` (`FindAllOf`, 0.33 ms; a closed one can linger valid but hidden).
+  Probes: `research/classes_recycler_sell.lua`, `classes_recycler_native.lua`, `read_recycler_window.lua`, `read_recycler_entry_data.lua`,
+  `read_recycler_db_ids.lua`, `recycler_remove_one.lua`, `recycler_selection.lua`.
+- **The NPC vendor's window** (`W_VendingMachineWindow_C`, native `VendingMachineWindow`, seen at an NPC, Sell tab): `m_ShopListView` is a
+  `DuneListView` of `W_ShopItemView_C` entries whose items are `ShopItemGuiData`, a class with NO reflected property or function. The
+  window sells from three inventories (`m_InventoriesToFetchBuySellItems`: backpack, hotbar, equipment). At +144 of a `ShopItemGuiData` is a
+  pointer to the item's `GameItemStaticData` (template FName +96, entity id +104, database id +112: `game.staticAt` reads it). What the
+  Sell button acts on is the window's `m_CurrentSelectedItemData`; `RemoveItem` on `m_ShopListView.m_ListView` leaves it unchanged, and
+  `m_ShopListView:SelectFirstEntry()` moves both it and the list's selection (an emptied list: `BP_ClearSelection` and
+  `m_CurrentSelectedItemData = nil`). The Sell button (`m_BuySellButton`, a `W_StandardButton_C`) keeps the label and price of the item
+  that was selected at open ("Sell (28,500)") even with the list empty, and `m_NoItemsToSell` (Hidden, vis 2) is not shown: the mod
+  collapses the button (SetVisibility 1) and shows the text (4) while its own removals leave the list empty, and restores both when the
+  list has items again. The Recycler has the same flaw: its preview panel (`m_RecyclerStation`, a `W_Recycler_C` < `RecyclerStationWidget` <
+  `StationWidget` with `m_Title`, `m_EntryData`, the resources slots, fed by `StationWidget:OnSelectionChanged`) and its `m_RecycleButton` /
+  `m_RecycleStackButton` keep showing the item selected at open when the list is left empty (screenshot 2026-12-10): hidden (2) the same
+  way, the `m_OutputInventoryView` (`W_InventoryGridCraftCompletedView_C`, the BACKPACK side panel) is left alone. UE4SS visibility numbers: 0 Visible, 1 Collapsed, 2 Hidden, 3 HitTestInvisible, 4 SelfHitTestInvisible. DO NOT
+  `ForEachProperty` on a UFunction (`StaticFindObject('/Script/...Class:Function')`): the bridge hung, then the game crashed (2026-12-10).
+  Probes: `find_vendor_window.lua`, `read_vendor_window.lua`, `scan_shop_item_data.lua`,
+  `scan_shop_item_entities.lua`, `scan_shop_item_pointers.lua`, `vendor_remove_one.lua`.
+- **A probe crashed the game (2026-12-10 05:28 UTC):** `FindFirstOf('W_RecyclerMenu_C')` returned a stale object while the window was
+  closed and `GetFullName()` was called without `IsValid()` first (`UObject::HasAnyInternalFlags` read 0x10). `valid(o)` before any
+  method call, FindFirstOf results included; read the classes (not instances) of a window that is closed.
+- **os.clock is CPU time here:** a debounce counted in it lasts seconds. `GameplayStatics:GetRealTimeSeconds(pc)` is wall time (frame
+  resolution).
+
 ### Licenses: what we may touch
 
 - **This repository (ours):** public at https://github.com/WiseDragoon/Dune-Mods since 2026-12-04, under MIT
