@@ -1,4 +1,9 @@
-# Storage Sorter (1.6.0)
+# Storage Sorter (1.7.0)
+
+**New in 1.7.0: favorite items.** Hold the mouse over an item in your inventory and press **Y** (you can change the key):
+the list of actions under the tooltip gets a **Favorite** line, which reads **Unfavorite** once the item is marked. A
+favorite is never moved by Quick Deposit (the game's own on a chest, or the Terminal's and the Dump's) and the Recycler
+window and a vendor's Sell window do not list it ("Favorite items", below).
 
 **New in 1.6.0: Quick Deposit on the Storage Terminal and the Dump.** The game's Quick Deposit (F on a chest) puts away
 the stacks of your backpack that match what that chest holds. On a Storage Terminal or a chest named **Dump** it now
@@ -185,6 +190,27 @@ named for it, else one that holds it, filling storages to the brim and splitting
   stay in your backpack. Tapping F on a Dump in base A would put away only the 40 Iron Ingots, because a Dump looks at
   its own base only.
 - Off with "Quick Deposit on the Terminal and Dump" (the game's own Quick Deposit is then all you get).
+
+## Favorite items
+
+Hold the mouse over any item of your inventory (a weapon, a piece of armor, ammunition, a consumable, anything) and press
+**Y**, or the key you set in "Favorite key". The tooltip's list of actions, where the game shows "X Drop Item" or "Split",
+gets a line **Favorite**; once the item is marked it reads **Unfavorite**, and pressing the key again takes the mark off.
+
+- **The mark belongs to the item, not to its slot.** Moving the item to another slot, or to another inventory and back,
+  keeps it marked, and so does closing the game: the game tells every item apart by a number of its own, and the mark is
+  kept in that number in `favorites.txt` in the mod's folder (the launcher keeps it when the mod updates).
+- **Splitting a stack:** the part that stays where it was keeps the mark, and the new part starts without one.
+- **Quick Deposit leaves favorites alone**, the game's own (look at a chest and tap F) and the Terminal's and the Dump's.
+  The game's own deposit cannot be told to skip an item, so for the fraction of a second that it takes the mod sets your
+  marked backpack items aside in your trading inventory and puts them back in their own slots. Your hotbar and what you
+  wear are never touched, and never set aside. If the trading inventory is full, a message says how many favorites could
+  not be set aside. Should the game close in that moment, the items are put back the next time you load a world.
+- **The Recycler window and a trader's Sell window do not list favorites**, so they cannot be recycled or sold by mistake.
+  The Sell window also lists what is in your hotbar and what you wear; a favorite there is not listed either.
+- Example: your backpack holds two Maula Pistols, and the chest in front of you holds a Maula Pistol. You mark one of
+  your pistols. You tap F on the chest: the pistol without the mark goes into the chest, and the marked one stays in its
+  slot.
 
 ## Generators, deathstills and scrap
 
@@ -434,6 +460,7 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 | Refill deathstills | on | an idle deathstill gets a corpse from the base's storage, wherever you are |
 | Recycle scrap | on | the base's scrap goes into a Trash Bin, recycled when you are next to the Recycler |
 | Quick Deposit on the Terminal and Dump | on | Quick Deposit (F) there takes everything the network holds (above) |
+| Favorite key | Y | the key that marks the item under the mouse as a favorite (applies after the game restarts) |
 
 ## Removing it
 
@@ -527,6 +554,17 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   on every storage, the Terminal's base too), and `game.depositFacts`, `game.mayUseBase`, `game.backpackSource` are the
   game side. The game's own `PlaceableActionStorageQuickDeposit` (one field, `m_Placeable`) cannot be fired at a distant
   storage: it moved nothing at 22 m, and everything at 3.3 m (live 2026-12-10), so the stacks move as the sorter's do.
+- `Scripts/favorites.lua` (pure, `tests/favorites_test.lua`): the favorites, by the item's database id and template (the
+  database id is in the static data at +112 and survives a restart, 13 of 13 items, live 2026-12-10; entity ids do not).
+  `Scripts/favoriteui.lua` (`tests/favoriteui_test.lua`): the tooltip's Favorite line and its key: the item under the mouse
+  comes from `InfoCardInputHandlerInventoryBase:OnHighlightedGameItemChanged`, the line is added to the footer
+  (`m_FooterList`) after `InfoCardWidget:UpdateActionWidgets`, and the key is a UE4SS key bind.
+  `Scripts/favoritehide.lua` (`tests/favoritehide_test.lua`): a loop that takes the favorites off the open Recycler window's
+  and vendor window's lists (`m_ListView:RemoveItem` on the entries' `RepairStationListEntryData` and `ShopItemGuiData`) and
+  moves the selection off a removed entry. `Scripts/park.lua` and `Scripts/parkrun.lua`
+  (`tests/park_test.lua`, `tests/parkrun_test.lua`): the game's own Quick Deposit takes the backpack's items about two ticks
+  after `Interaction:OnCompleteInteraction`, so the favorites are set aside in the trading inventory in that hook's pre-hook
+  and returned by a 50 ms loop once the backpack has changed and stayed still, with a journal (`parked.txt`) for a crash.
 - Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
   and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
   building and crafting, from where, to where), `terminal_test.lua`, `deposit_test.lua` (Quick Deposit), `native_test.lua` (the call guard),

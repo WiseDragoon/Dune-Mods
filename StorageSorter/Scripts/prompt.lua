@@ -93,23 +93,25 @@ function P.install(o)
 end
 
 -- The game's own Quick Deposit (F tap on a chest, a Storage Container, ...: the Blueprint copy
--- BP_StoragePlaceableQuickDepositInteraction_C, or the native class), seen when the player completes it: onTap(target
--- actor). The game does its own deposit first (it fires OnCompleteInteraction on the interaction it made for that look), and
--- nothing is changed here. Interaction:OnCompleteInteraction is called for Blueprint subclasses too (Elevator/research/
--- interaction_log.lua, 2026-11-27: seen on BP_StorageContainer_C). log(text) says an error in onTap.
-function P.installQuickDeposit(onTap, log)
-    RegisterHook('/Script/DuneSandbox.Interaction:OnCompleteInteraction', function() end, function(self)
+-- BP_StoragePlaceableQuickDepositInteraction_C, or the native class), seen when the player completes it: onBefore(target actor) just before
+-- the game's code runs (the game's own deposit follows about two ticks later: 2026-12-10, Scripts/park.lua), onTap(target actor) after it.
+-- Nothing is changed here. Interaction:OnCompleteInteraction is called for Blueprint subclasses too (Elevator/research/
+-- interaction_log.lua, 2026-11-27: seen on BP_StorageContainer_C). log(text) says an error in either.
+function P.installQuickDeposit(onTap, log, onBefore)
+    local function tapped(self, handler, what)
         local i = call(function() return self:get() end)
         if not valid(i) then return nil end
         local class = call(function() return i:GetClass():GetFName():ToString() end)
         if not (class and class:find('StoragePlaceableQuickDeposit', 1, true)) then return nil end
         local t = call(function() return i:GetTargetActor() end)
-        if valid(t) then
-            local ok, err = pcall(onTap, t)
-            if not ok and log then log('quick deposit error: ' .. tostring(err)) end
+        if valid(t) and handler then
+            local ok, err = pcall(handler, t)
+            if not ok and log then log('quick deposit ' .. what .. ' error: ' .. tostring(err)) end
         end
         return nil
-    end)
+    end
+    RegisterHook('/Script/DuneSandbox.Interaction:OnCompleteInteraction', function(self) return tapped(self, onBefore, 'before') end,
+        function(self) return tapped(self, onTap, 'after') end)
     return true
 end
 
