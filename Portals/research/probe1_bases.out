@@ -1,0 +1,81 @@
+== A) rows with a power draw: 44
+AdvancedWeaponsFabricator_Placeable          power=150    items=10    vol=200.0  "Advanced Weapons Fabricator"  BP_AdvancedWeaponsFabricator.BP_AdvancedWeaponsFabricator_C
+AdvancedWearablesFabricator_Placeable        power=150    items=10    vol=200.0  "Advanced Garment Fabricator"  BP_AdvancedWearablesFabricator.BP_AdvancedWearablesFabricator_C
+Advanced_SurvivalFabricator_Placeable        power=150    items=10    vol=200.0  "Advanced Survival Fabricator"  BP_AdvancedSurvivalFabricator.BP_AdvancedSurvivalFabricator_C
+Advanced_VehiclesFabricator_Placeable        power=150    items=10    vol=200.0  "Advanced Vehicle Fabricator"  BP_AdvancedVehiclesFabricator.BP_AdvancedVehiclesFabricator_C
+Atreides_PrudenceDoor_S_Placeable            power=5      items=-1    vol=0.0    "Prudence Door"  BP_Atre_PrudenceDoor_S.BP_Atre_PrudenceDoor_S_C
+BloodWaterExtractionAdvanced_Placeable       power=35     items=-1    vol=0.0    "Improved Blood Purifier"  BP_BloodWaterExtractor_Advanced.BP_BloodWaterExtractor_Advanced_C
+BloodWaterExtractor_Placeable                power=10     items=-1    vol=0.0    "Blood Purifier"  BP_BloodWaterExtractor.BP_BloodWaterExtractor_C
+Choam_PentashieldSurfaceHorizontal_Placeable power=3      items=-1    vol=0.0    "Pentashield Surface Horizontal"  BP_CHOAM_PentashieldSurfaceHorizontal.BP_CHOAM_PentashieldSurfaceHorizontal_C
+Choam_PentashieldSurfaceVertical_Placeable   power=3      items=-1    vol=0.0    "Pentashield Surface Vertical"  BP_CHOAM_PentashieldSurfaceVertical.BP_CHOAM_PentashieldSurfaceVertical_C
+Choam_PrudenceDoor_S_Placeable               power=5      items=-1    vol=0.0    "Prudence Door"  BP_CHOAM_PrudenceDoor_S.BP_CHOAM_PrudenceDoor_S_C
+ConstructionFabricator_Placeable             power=25     items=25    vol=125.0  "Construction Fabricator"  BP_ConstructionFabricator.BP_ConstructionFabricator_C
+DeathstilOldl_Placeable                      power=10     items=-1    vol=0.0    "XX_DEBUG Deathstill"  BP_DeathstillOld.BP_DeathstillOld_C
+Deathstill_Placeable                         power=350    items=-1    vol=0.0    "Advanced Fremen Deathstill"  BP_Deathstill.BP_Deathstill_C
+Fabricator_Placeable                         power=10     items=10    vol=200.0  "Fabricator"  BP_Fabricator.BP_Fabricator_C
+FastRefinery_Placeable                       power=1500   items=5     vol=500.0  "Rapid Refinery"  BP_FastRefinery.BP_FastRefinery_C
+Fremen_Deathstill_Placeable                  power=200    items=-1    vol=0.0    "Fremen Deathstill"  BP_Fremen_Deathstill.BP_Fremen_Deathstill_C
+Harkonnen_PrudenceDoor_S_Placeable           power=5      items=-1    vol=0.0    "Prudence Door"  BP_Hark_PrudenceDoor_Level3_S.BP_Hark_PrudenceDoor_Level3_S_C
+IceRefinery_Placeable                        power=350    items=5     vol=200.0  "Ice Refinery"  BP_IceRefinery.BP_IceRefinery_C
+LargeOreRefinery_Placeable                   power=350    items=5     vol=1000.0 "Large Ore Refinery"  BP_LargeOreRefinery.BP_LargeOreRefinery_C
+LargeSpiceRefinery_Placeable                 power=500    items=5     vol=1000.0 "Large Spice Refinery"  BP_LargeSpiceRefinery.BP_LargeSpiceRefinery_C
+LargeWindtrap_Placeable                      power=135    items=5     vol=25.0   "Large Windtrap"  BP_LargeWindtrap_Placeable.BP_LargeWindtrap_Placeable_C
+MTX_Neut_DesertMechanic_Prudence_Door_Placeable power=5      items=-1    vol=0.0    "Prudence Door"  BP_MTX_B1C2_Dunemen_Prudence_Door_S.BP_MTX_B1C2_Dunemen_Prudence_Door_S_C
+MTX_Smug_Prudence_Door_Placeable             power=5      items=-1    vol=0.0    "Prudence Door"  BP_MTX_Smug_Prudence_Door.BP_MTX_Smug_Prudence_Door_C
+MediumChemicalRefinery_Placeable             power=350    items=5     vol=200.0  "Medium Chemical Refinery"  BP_MediumChemicalRefinery.BP_MediumChemicalRefinery_C
+MediumOreRefinery_Placeable                  power=45     items=5     vol=500.0  "Medium Ore Refinery"  BP_MediumOreRefinery.BP_MediumOreRefinery_C
+MediumSpiceRefinery_Placeable                power=350    items=5     vol=500.0  "Medium Spice Refinery"  BP_MediumSpiceRefinery.BP_MediumSpiceRefinery_C
+ModdingStation_Placeable                     power=50     items=-1    vol=0.0    "Augmentation Station"  BP_ModdingStation.BP_ModdingStation_C
+PolarFabricator_Placeable                    power=10     items=10    vol=200.0  "Polar Fabricator"  BP_PolarFabricator.BP_PolarFabricator_C
+PortableFabricator_Placeable                 power=5      items=-1    vol=0.0    "Portable Fabricator"  BP_FabricatorPortable.BP_FabricatorPortable_C
+Recycler_Placeable                           power=15     items=25    vol=300.0  "Recycler"  BP_Recycler.BP_Recycler_C
+RepairStation_Placeable                      power=20     items=5     vol=200.0  "Repair Station"  BP_RepairStation.BP_RepairStation_C
+SmallChemicalRefinery_Placeable              power=15     items=5     vol=200.0  "Small Chemical Refinery"  BP_SmallChemicalRefinery.BP_SmallChemicalRefinery_C
+SmallOreRefinery_Placeable                   power=15     items=5     vol=200.0  "Small Ore Refinery"  BP_SmallOreRefinery.BP_SmallOreRefinery_C
+SpiceRefinery_Placeable                      power=200    items=5     vol=200.0  "Spice Refinery"  BP_SpiceRefinery.BP_SpiceRefinery_C
+SuperCooler_Placeable                        power=400    items=5     vol=25.0   "Industrial Cooling System"  BP_SuperCooler_Placeable.BP_SuperCooler_Placeable_C
+SurvivalFabricator_Placeable                 power=40     items=10    vol=200.0  "Survival Fabricator"  BP_SurvivalFabricator.BP_SurvivalFabricator_C
+TotemTemporary_Placeable                     power=10     items=5     vol=50.0   "Survival Sub-Fief Console"  BP_TotemTemporary.BP_TotemTemporary_C
+Totem_Placeable                              power=15     items=5     vol=50.0   "Advanced Sub-Fief Console"  BP_Totem.BP_Totem_C
+Totem_Small_Placeable                        power=15     items=5     vol=50.0   "Sub-Fief Console"  BP_TotemSmall.BP_TotemSmall_C
+Turret_Placeable                             power=10     items=-1    vol=0.0    "XX_DEBUG Turret"  BP_Turret_Placeable.BP_Turret_Placeable_C
+VehiclesFabricator_Placeable                 power=40     items=10    vol=200.0  "Vehicles Fabricator"  BP_VehiclesFabricator.BP_VehiclesFabricator_C
+WeaponsFabricator_Placeable                  power=40     items=10    vol=200.0  "Weapons Fabricator"  BP_WeaponsFabricator.BP_WeaponsFabricator_C
+WearablesFabricator_Placeable                power=40     items=10    vol=200.0  "Garment Fabricator"  BP_WearablesFabricator.BP_WearablesFabricator_C
+Windtrap_Placeable                           power=75     items=5     vol=25.0   "Windtrap"  BP_Windtrap_Placeable.BP_Windtrap_Placeable_C
+== B) column / pillar / beam / arch / gate / portal rows: 1
+Gate_M_SquishUp_Placeable                    power=0      items=-1    vol=0.0    "XX_Gate_M_SquishUp_Placeable"  BP_Gate_M_SquishUp.BP_Gate_M_SquishUp_C
+== C) classes with Power in the name
+/Script/DuneSandbox.BTDecorator_CheckPowerPackPower  < BTDecoratorBase
+/Script/DuneSandbox.BasePowerStateChangeConditionData  < ConditionData
+/Script/DuneSandbox.BuildablePowerInfoCardDataProvider  < BuildableInfoCardDataProvider
+/Script/DuneSandbox.DunePowerCostExecution  < DuneEnergyCostExecution
+/Script/DuneSandbox.DunePowerCost_ForceDelay_Execution  < DunePowerCostExecution
+/Script/DuneSandbox.DunePowerRegenExecution  < DuneEnergyRegenExecution
+/Script/DuneSandbox.FuelPoweredPlaceable  < DuneInteractablePlaceableBase
+/Script/DuneSandbox.FuelPoweredPlaceableListEntryData  < DuneListViewItemData
+/Script/DuneSandbox.FuelPoweredPlaceableListEntryWidget  < DuneListViewItemWidget
+/Script/DuneSandbox.FuelPoweredPlaceableMenuWidget  < PlaceableUserWidget
+/Script/DuneSandbox.GameItemEquipableActions_PowerPack  < GameItemEquipmentSlotsActions
+/Script/DuneSandbox.ItemCraftingPowerStateWidget  < InteractableWidget
+/Script/DuneSandbox.ItemStatPowerConsumptionInfoCardDataProvider  < ItemInfoCardDataProvider
+/Script/DuneSandbox.ItemStatSuspensorBeltPowerDrainInfoCardDataProvider  < ItemInfoCardDataProvider
+/Script/DuneSandbox.NotEnoughPowerOrStaminaWidget  < DuneHUDWidget
+/Script/DuneSandbox.PlaceableActionFuelPoweredPlaceableAddFromBackpack  < PlaceableAction
+/Script/DuneSandbox.PlaceableActionFuelPoweredPlaceableListenState  < PlaceableAction
+/Script/DuneSandbox.PlaceableActionFuelPoweredPlaceableListenStateResponse  < PlayerActionResponse
+/Script/DuneSandbox.PlaceableActionSetPowerCircuit  < PlaceableAction
+/Script/DuneSandbox.PlaceableActionSubscribePowerCircuitsMenu  < PlaceableAction
+/Script/DuneSandbox.PlaceableActionSubscribePowerUpdate  < PlaceableAction
+/Script/DuneSandbox.PlaceableActionTogglePlaceablePower  < PlaceableAction
+/Script/DuneSandbox.PlaceableListenActionResponsePowerCircuitsMenu  < PlayerActionSystemMessage
+/Script/DuneSandbox.PlaceableListenActionResponseSubscribePowerUpdate  < PlayerActionSystemMessage
+/Script/DuneSandbox.PlaceablePowerWidget  < PlaceableUserWidget
+/Script/DuneSandbox.PowerConsoleMeshComponent  < StaticMeshComponent
+/Script/DuneSandbox.PowerDiamondWidget  < DuneHUDWidget
+/Script/DuneSandbox.PoweredPlaceableAnimInstance  < ServerSyncAnimInstance
+/Script/DuneSandbox.TechBuildablePowerInfoCardDataProvider  < TechBuildableInfoCardDataProvider
+/Script/DuneSandbox.TotemOverviewPowerBoxWidget  < PlaceableUserWidget
+/Script/DuneSandbox.VehiclePowerComponent_BlueprintAcessLibrary  < FglComponentBlueprintAccessBase
+=> 44 powered rows, 1 column-ish rows, 31 power classes
+-- done in 99.0 ms

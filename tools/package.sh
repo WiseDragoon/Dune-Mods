@@ -17,9 +17,13 @@ for id in "$@"; do
     fi
     for t in "$id"/tests/*_test.lua; do [ -e "$t" ] && lua5.4 "$t" > /dev/null; done
     for f in "$id"/Scripts/*.lua; do luac5.4 -p "$f"; done
-    if [ -f "$id/Scripts/mod_settings_link.lua" ]; then
-        cmp -s shared/mod_settings_link.lua "$id/Scripts/mod_settings_link.lua" || { echo "$id: stale mod_settings_link.lua" >&2; exit 1; }
-    fi
+    # the shared files a mod ships (Mod Settings link, settings upgrade, building grid...) are the canonical copies
+    for shared in shared/*.lua; do
+        name="$(basename "$shared")"
+        if [ -f "$id/Scripts/$name" ]; then
+            cmp -s "$shared" "$id/Scripts/$name" || { echo "$id: stale $name (copy shared/$name over it)" >&2; exit 1; }
+        fi
+    done
     stage="$(mktemp -d)"
     mkdir -p "$stage/$id"
     for part in mod.json mod.ini README.md Scripts WiseCore NBS Icons dlls native; do

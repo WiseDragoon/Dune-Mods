@@ -1,0 +1,83 @@
+== A) class members
+/Script/DuneSandbox.DuneVehicle
+  SetOwner(ObjectProperty<Actor> NewOwner)  flags=0x4020400  (Actor)
+  GetOwner(ObjectProperty<Actor> ReturnValue)  flags=0x54020401  (Actor)
+  m_CollisionDamageScaleToHitCharacter             FloatProperty                                      @2516  (DuneVehicle)
+  OnModuleAttached                                 MulticastInlineDelegateProperty                    @1976  (DuneVehicle)
+  ModuleCanBeAttached(StructProperty<EVehicleModuleTemplateID> ModuleTemplateID, EnumProperty ModuleType, EnumProperty OutFailureReason, StrProperty OutFailureContext, BoolProperty ReturnValue)  flags=0x54420401  (DuneVehicle)
+  GetAttachedActors(Array<ObjectProperty<Actor>> OutActors, BoolProperty bResetArray, BoolProperty bRecursivelyIncludeAttachedActors)  flags=0x54420401  (Actor)
+  OnBeginAttachHarness                             MulticastInlineDelegateProperty                    @1256  (DuneVehicle)
+  OnEndAttachHarness                               MulticastInlineDelegateProperty                    @1272  (DuneVehicle)
+  m_HarnessParent                                  ObjectProperty<DuneVehicle>                        @2552  (DuneVehicle)
+  m_HarnessedVehicleId                             StructProperty<PersistenceActorId>                 @2560  (DuneVehicle)
+  IsBeingHarnessed(BoolProperty ReturnValue)  flags=0x54020401  (DuneVehicle)
+  GetHarnessData(ObjectProperty<Actor> CurrentActor, ObjectProperty<Actor> PotentialActor, BoolProperty bIsHarnessing, BoolProperty bIsReelingUp, BoolProperty bIsReelingDown, BoolProperty bCanReelDown, BoolProperty bIsAttachable, BoolProperty bCanBeHarnessed)  flags=0x44420401  (DuneVehicle)
+/Script/DuneSandbox.DuneOrnithopter
+  SetOwner(ObjectProperty<Actor> NewOwner)  flags=0x4020400  (Actor)
+  GetOwner(ObjectProperty<Actor> ReturnValue)  flags=0x54020401  (Actor)
+  m_CollisionDamageScaleToHitCharacter             FloatProperty                                      @2516  (DuneVehicle)
+  OnModuleAttached                                 MulticastInlineDelegateProperty                    @1976  (DuneVehicle)
+  ModuleCanBeAttached(StructProperty<EVehicleModuleTemplateID> ModuleTemplateID, EnumProperty ModuleType, EnumProperty OutFailureReason, StrProperty OutFailureContext, BoolProperty ReturnValue)  flags=0x54420401  (DuneVehicle)
+  GetAttachedActors(Array<ObjectProperty<Actor>> OutActors, BoolProperty bResetArray, BoolProperty bRecursivelyIncludeAttachedActors)  flags=0x54420401  (Actor)
+  OnBeginAttachHarness                             MulticastInlineDelegateProperty                    @1256  (DuneVehicle)
+  OnEndAttachHarness                               MulticastInlineDelegateProperty                    @1272  (DuneVehicle)
+  m_HarnessParent                                  ObjectProperty<DuneVehicle>                        @2552  (DuneVehicle)
+  m_HarnessedVehicleId                             StructProperty<PersistenceActorId>                 @2560  (DuneVehicle)
+  ServerHarnessRelease()  flags=0x280cc0  (DuneOrnithopter)
+  OnHarnessStateChanged(ObjectProperty<Actor> ChildVehicle)  flags=0x80401  (DuneOrnithopter)
+  IsBeingHarnessed(BoolProperty ReturnValue)  flags=0x54020401  (DuneVehicle)
+  GetHarnessData(ObjectProperty<Actor> CurrentActor, ObjectProperty<Actor> PotentialActor, BoolProperty bIsHarnessing, BoolProperty bIsReelingUp, BoolProperty bIsReelingDown, BoolProperty bCanReelDown, BoolProperty bIsAttachable, BoolProperty bCanBeHarnessed)  flags=0x44420401  (DuneVehicle)
+/Script/DuneSandbox.DuneContainerVehicle
+  SetOwner(ObjectProperty<Actor> NewOwner)  flags=0x4020400  (Actor)
+  GetOwner(ObjectProperty<Actor> ReturnValue)  flags=0x54020401  (Actor)
+  m_CollisionDamageScaleToHitCharacter             FloatProperty                                      @2516  (DuneVehicle)
+  OnModuleAttached                                 MulticastInlineDelegateProperty                    @1976  (DuneVehicle)
+  ModuleCanBeAttached(StructProperty<EVehicleModuleTemplateID> ModuleTemplateID, EnumProperty ModuleType, EnumProperty OutFailureReason, StrProperty OutFailureContext, BoolProperty ReturnValue)  flags=0x54420401  (DuneVehicle)
+  GetAttachedActors(Array<ObjectProperty<Actor>> OutActors, BoolProperty bResetArray, BoolProperty bRecursivelyIncludeAttachedActors)  flags=0x54420401  (Actor)
+  OnBeginAttachHarness                             MulticastInlineDelegateProperty                    @1256  (DuneVehicle)
+  OnEndAttachHarness                               MulticastInlineDelegateProperty                    @1272  (DuneVehicle)
+  m_HarnessParent                                  ObjectProperty<DuneVehicle>                        @2552  (DuneVehicle)
+  m_HarnessedVehicleId                             StructProperty<PersistenceActorId>                 @2560  (DuneVehicle)
+  IsBeingHarnessed(BoolProperty ReturnValue)  flags=0x54020401  (DuneVehicle)
+  GetHarnessData(ObjectProperty<Actor> CurrentActor, ObjectProperty<Actor> PotentialActor, BoolProperty bIsHarnessing, BoolProperty bIsReelingUp, BoolProperty bIsReelingDown, BoolProperty bCanReelDown, BoolProperty bIsAttachable, BoolProperty bCanBeHarnessed)  flags=0x44420401  (DuneVehicle)
+== B) vehicles in the world
+-- BP_TransportOrnithopter_CHOAM_C_2147371741 at 124834 48172 11840  attach parent: none
+   HarnessDecal                             <object DecalComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741.HarnessDecal>
+   BP_HarnessCableComponent                 <object BP_HarnessCableComponent_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741.BP_HarnessCableComponent>
+   HarnessVisMaterial                       <object MaterialInstanceDynamic /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741.HarnessDecal.MaterialInstanceDynamic_2146934008>
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=7777
+-- BP_ContainerVehicle_C_2147371737 at 124834 48172 11640  attach parent: BP_TransportOrnithopter_CHOAM_C_2147371741
+   Harness Cable                            (not a plain value)
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          <object BP_TransportOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741>
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   IsBeingHarnessed: true
+   m_HarnessParent: BP_TransportOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741
+   root attach parent: BoxComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147371741.Chassis
+   m_HarnessedVehicleId: UID=0
+-- BP_WaterContainerVehicle_C_2146962452 at 124493 46624 9432  attach parent: none
+   Harness Cable                            (not a plain value)
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=0
+=> done
+-- done in 95.0 ms

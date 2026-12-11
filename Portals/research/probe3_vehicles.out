@@ -1,0 +1,31 @@
+== A) vehicle classes (Blueprint classes that are a DuneVehicle)
+BP_Buggy_CHOAM_C                                     < BP_TankBase_C
+BP_ContainerVehicleBase_C                            < DuneContainerVehicle
+BP_ContainerVehicle_C                                < BP_ContainerVehicleBase_C
+BP_Damage_HunterSeeker_C                             < BP_HunterSeeker_C
+BP_HarvesterBase_C                                   < DuneHarvesterVehicle
+BP_HunterSeeker_C                                    < DuneDroneFlyingVehicle
+BP_LightOrnithopter_Choam_C                          < BP_OrnithopterBase_C
+BP_MediumOrnithopter_CHOAM_C                         < BP_OrnithopterBase_C
+BP_OrnithopterBase_C                                 < DuneOrnithopter
+BP_SandCrawler_CHOAM_C                               < BP_HarvesterBase_C
+BP_SandbikeBase_C                                    < DuneSandbikeVehicle
+BP_Sandbike_CHOAM_C                                  < BP_SandbikeBase_C
+BP_TankBase_C                                        < DuneTankVehicle
+BP_TransportOrnithopter_CHOAM_C                      < BP_OrnithopterBase_C
+BP_TreadWheelBase_C                                  < DuneTreadWheelVehicle
+BP_TreadWheel_C                                      < BP_TreadWheelBase_C
+BP_WaterContainerVehicle_C                           < BP_ContainerVehicleBase_C
+== B) vehicles in the world
+BP_LightOrnithopter_Choam_C              BP_LightOrnithopter_Choam_C_2147371749   at 130118 50099 9581  parent=none  seated=0  hidden=false
+BP_LightOrnithopter_Choam_C              BP_LightOrnithopter_Choam_C_2147362809   at 129659 46759 9582  parent=none  seated=0  hidden=false
+BP_MediumOrnithopter_CHOAM_C             BP_MediumOrnithopter_CHOAM_C_2147371745  at 125071 50850 9699  parent=none  seated=0  hidden=false
+BP_TransportOrnithopter_CHOAM_C          BP_TransportOrnithopter_CHOAM_C_2147371741 at 127392 49948 9636  parent=none  seated=0  hidden=false
+BP_ContainerVehicle_C                    BP_ContainerVehicle_C_2147371737         at 124676 47444 9432  parent=none  seated=0  hidden=false
+BP_WaterContainerVehicle_C               BP_WaterContainerVehicle_C_2146962452    at 124531 46848 9432  parent=none  seated=0  hidden=false
+BP_SandCrawler_CHOAM_C                   BP_SandCrawler_CHOAM_C_2147371753        at 129739 50817 7226  parent=none  seated=0  hidden=false
+BP_Sandbike_CHOAM_C                      BP_Sandbike_CHOAM_C_2147371766           at 125984 53722 7066  parent=none  seated=0  hidden=false
+BP_Buggy_CHOAM_C                         BP_Buggy_CHOAM_C_2147371757              at 129915 52776 7222  parent=none  seated=0  hidden=false
+BP_TreadWheel_C                          BP_TreadWheel_C_2147371732               at 125602 51582 7081  parent=none  seated=0  hidden=false
+=> 17 vehicle classes, 10 vehicles in the world
+-- done in 6.0 ms

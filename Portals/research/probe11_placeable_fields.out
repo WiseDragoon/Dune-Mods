@@ -1,0 +1,162 @@
+row struct: PlaceableDataRowBase
+-- SpiceSilo_Placeable
+   m_PlaceableBoxesData                           StructProperty         <object ScriptStruct /Script/DuneSandbox.PlaceableBoxesData>
+   m_Placeable                                    SoftClassProperty      SoftClassProperty
+   m_bBuildingBlueprintValidationIncluded         BoolProperty           true
+   m_bBuildingBlueprintViewIncluded               BoolProperty           true
+   m_bBuildingBlueprintViewUsePlaceableAsset      BoolProperty           false
+   m_StaticMesh                                   SoftObjectProperty     SoftObjectProperty
+   m_StaticMeshOffset                             StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_StaticMeshLocalRotation                      StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_StaticMeshScaleOverride                      StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_bDestroyActorOnZeroHealth                    BoolProperty           true
+   m_bMustBeAttachedToSocket                      BoolProperty           false
+   m_bGeneratesSandwormThreat                     BoolProperty           true
+   m_SandwormThreatDelay                          FloatProperty          300.0
+   m_PowerOnAudioEvent                            SoftObjectProperty     SoftObjectProperty
+   m_PowerOnLoopAudioEvent                        SoftObjectProperty     SoftObjectProperty
+   m_PowerOffAudioEvent                           SoftObjectProperty     SoftObjectProperty
+   m_PowerOffLoopAudioEvent                       SoftObjectProperty     SoftObjectProperty
+   m_bForceAutoAlign                              BoolProperty           false
+   m_bRequiresUnshelterToPower                    BoolProperty           false
+   m_AllowRotationByPlayer                        BoolProperty           true
+   m_bCompatibleWithRelativeToPlayerFacingRotation BoolProperty           true
+   m_PlaceableNormal                              StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_MaxAutoAlignRotation                         StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_PowerProduction                              IntProperty            0
+   m_PowerConsumption                             IntProperty            0
+   m_InventoryMaxItemCount                        IntProperty            10
+   m_InventoryMaxItemVolume                       FloatProperty          250.0
+   m_bCanConnectToPowerCircuit                    BoolProperty           false
+   m_bCanConnectToInventoryCircuit                BoolProperty           true
+   m_bCanConnectToWaterCircuit                    BoolProperty           false
+   m_bCanStoreWater                               BoolProperty           false
+   m_StoragePriority                              IntProperty            300
+   m_WaterStorageCircuitPriority                  UInt16Property         100
+   m_WaterCapacity                                IntProperty            1000
+   m_WaterGenerationAmountPerUpdate               IntProperty            1
+   m_WaterGenerationRateInSecs                    FloatProperty          0.0
+   m_WaterStartingAmount                          IntProperty            0
+   m_WaterBaseEvaporationRate                     FloatProperty          0.10000000149012
+   m_WaterEvaporationModifier                     FloatProperty          1.0
+   m_PowerProductionShelterThreshold              FloatProperty          1.0
+   m_WaterProductionShelterThreshold              FloatProperty          1.0
+   m_AudioGroup                                   EnumProperty           0
+   m_InteractFocusTab                             EnumProperty           10
+   m_InteractSecondaryFocusTab                    EnumProperty           8
+   m_bAllowDrinkingFromPlaceable                  BoolProperty           false
+   m_bHasWorkState                                BoolProperty           false
+   m_bCanQuickDeposit                             BoolProperty           true
+   m_bAllowsVehicleDeposit                        BoolProperty           true
+   m_bIgnoreTerrainOverlap                        BoolProperty           false
+   m_DataEditorPreset                             EnumProperty           1
+   m_CustomizationGroupType                       StructProperty         <object ScriptStruct /Script/DuneSandbox.EPlaceableCustomizationGroupType>
+   m_bLongReplicationProxiesEnabled               BoolProperty           true
+-- Choam_PentashieldSurfaceHorizontal_Placeable
+   m_PlaceableBoxesData                           StructProperty         <object ScriptStruct /Script/DuneSandbox.PlaceableBoxesData>
+   m_Placeable                                    SoftClassProperty      SoftClassProperty
+   m_bBuildingBlueprintValidationIncluded         BoolProperty           true
+   m_bBuildingBlueprintViewIncluded               BoolProperty           true
+   m_bBuildingBlueprintViewUsePlaceableAsset      BoolProperty           false
+   m_StaticMesh                                   SoftObjectProperty     SoftObjectProperty
+   m_StaticMeshOffset                             StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_StaticMeshLocalRotation                      StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_StaticMeshScaleOverride                      StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_bDestroyActorOnZeroHealth                    BoolProperty           true
+   m_bMustBeAttachedToSocket                      BoolProperty           true
+   m_bGeneratesSandwormThreat                     BoolProperty           true
+   m_SandwormThreatDelay                          FloatProperty          300.0
+   m_PowerOnAudioEvent                            SoftObjectProperty     SoftObjectProperty
+   m_PowerOnLoopAudioEvent                        SoftObjectProperty     SoftObjectProperty
+   m_PowerOffAudioEvent                           SoftObjectProperty     SoftObjectProperty
+   m_PowerOffLoopAudioEvent                       SoftObjectProperty     SoftObjectProperty
+   m_bForceAutoAlign                              BoolProperty           false
+   m_bRequiresUnshelterToPower                    BoolProperty           false
+   m_AllowRotationByPlayer                        BoolProperty           true
+   m_bCompatibleWithRelativeToPlayerFacingRotation BoolProperty           true
+   m_PlaceableNormal                              StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_MaxAutoAlignRotation                         StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_PowerProduction                              IntProperty            0
+   m_PowerConsumption                             IntProperty            3
+   m_InventoryMaxItemCount                        IntProperty            -1
+   m_InventoryMaxItemVolume                       FloatProperty          0.0
+   m_bCanConnectToPowerCircuit                    BoolProperty           true
+   m_bCanConnectToInventoryCircuit                BoolProperty           false
+   m_bCanConnectToWaterCircuit                    BoolProperty           false
+   m_bCanStoreWater                               BoolProperty           false
+   m_StoragePriority                              IntProperty            100
+   m_WaterStorageCircuitPriority                  UInt16Property         100
+   m_WaterCapacity                                IntProperty            1000
+   m_WaterGenerationAmountPerUpdate               IntProperty            1
+   m_WaterGenerationRateInSecs                    FloatProperty          0.0
+   m_WaterStartingAmount                          IntProperty            0
+   m_WaterBaseEvaporationRate                     FloatProperty          0.10000000149012
+   m_WaterEvaporationModifier                     FloatProperty          1.0
+   m_PowerProductionShelterThreshold              FloatProperty          1.0
+   m_WaterProductionShelterThreshold              FloatProperty          1.0
+   m_AudioGroup                                   EnumProperty           0
+   m_InteractFocusTab                             EnumProperty           0
+   m_InteractSecondaryFocusTab                    EnumProperty           8
+   m_bAllowDrinkingFromPlaceable                  BoolProperty           false
+   m_bHasWorkState                                BoolProperty           false
+   m_bCanQuickDeposit                             BoolProperty           false
+   m_bAllowsVehicleDeposit                        BoolProperty           true
+   m_bIgnoreTerrainOverlap                        BoolProperty           false
+   m_DataEditorPreset                             EnumProperty           1
+   m_CustomizationGroupType                       StructProperty         <object ScriptStruct /Script/DuneSandbox.EPlaceableCustomizationGroupType>
+   m_bLongReplicationProxiesEnabled               BoolProperty           true
+-- Choam_PentashieldSurfaceVertical_Placeable
+   m_PlaceableBoxesData                           StructProperty         <object ScriptStruct /Script/DuneSandbox.PlaceableBoxesData>
+   m_Placeable                                    SoftClassProperty      SoftClassProperty
+   m_bBuildingBlueprintValidationIncluded         BoolProperty           true
+   m_bBuildingBlueprintViewIncluded               BoolProperty           true
+   m_bBuildingBlueprintViewUsePlaceableAsset      BoolProperty           false
+   m_StaticMesh                                   SoftObjectProperty     SoftObjectProperty
+   m_StaticMeshOffset                             StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_StaticMeshLocalRotation                      StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_StaticMeshScaleOverride                      StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_bDestroyActorOnZeroHealth                    BoolProperty           true
+   m_bMustBeAttachedToSocket                      BoolProperty           true
+   m_bGeneratesSandwormThreat                     BoolProperty           true
+   m_SandwormThreatDelay                          FloatProperty          300.0
+   m_PowerOnAudioEvent                            SoftObjectProperty     SoftObjectProperty
+   m_PowerOnLoopAudioEvent                        SoftObjectProperty     SoftObjectProperty
+   m_PowerOffAudioEvent                           SoftObjectProperty     SoftObjectProperty
+   m_PowerOffLoopAudioEvent                       SoftObjectProperty     SoftObjectProperty
+   m_bForceAutoAlign                              BoolProperty           false
+   m_bRequiresUnshelterToPower                    BoolProperty           false
+   m_AllowRotationByPlayer                        BoolProperty           true
+   m_bCompatibleWithRelativeToPlayerFacingRotation BoolProperty           true
+   m_PlaceableNormal                              StructProperty         <object ScriptStruct /Script/CoreUObject.Vector>
+   m_MaxAutoAlignRotation                         StructProperty         <object ScriptStruct /Script/CoreUObject.Rotator>
+   m_PowerProduction                              IntProperty            0
+   m_PowerConsumption                             IntProperty            3
+   m_InventoryMaxItemCount                        IntProperty            -1
+   m_InventoryMaxItemVolume                       FloatProperty          0.0
+   m_bCanConnectToPowerCircuit                    BoolProperty           true
+   m_bCanConnectToInventoryCircuit                BoolProperty           false
+   m_bCanConnectToWaterCircuit                    BoolProperty           false
+   m_bCanStoreWater                               BoolProperty           false
+   m_StoragePriority                              IntProperty            100
+   m_WaterStorageCircuitPriority                  UInt16Property         100
+   m_WaterCapacity                                IntProperty            1000
+   m_WaterGenerationAmountPerUpdate               IntProperty            1
+   m_WaterGenerationRateInSecs                    FloatProperty          0.0
+   m_WaterStartingAmount                          IntProperty            0
+   m_WaterBaseEvaporationRate                     FloatProperty          0.10000000149012
+   m_WaterEvaporationModifier                     FloatProperty          1.0
+   m_PowerProductionShelterThreshold              FloatProperty          1.0
+   m_WaterProductionShelterThreshold              FloatProperty          1.0
+   m_AudioGroup                                   EnumProperty           0
+   m_InteractFocusTab                             EnumProperty           0
+   m_InteractSecondaryFocusTab                    EnumProperty           8
+   m_bAllowDrinkingFromPlaceable                  BoolProperty           false
+   m_bHasWorkState                                BoolProperty           false
+   m_bCanQuickDeposit                             BoolProperty           false
+   m_bAllowsVehicleDeposit                        BoolProperty           true
+   m_bIgnoreTerrainOverlap                        BoolProperty           false
+   m_DataEditorPreset                             EnumProperty           1
+   m_CustomizationGroupType                       StructProperty         <object ScriptStruct /Script/DuneSandbox.EPlaceableCustomizationGroupType>
+   m_bLongReplicationProxiesEnabled               BoolProperty           true
+=> done
+-- done in 2.0 ms

@@ -1,0 +1,12 @@
+m_bIsPillar false  m_bIsFoundation false  group Arch  tier Tier1  faction Watershippers  name Arch
+mesh /Game/DLC/B1C4/Player/PlayerBuilt/WaterS/Meshes/SM_Player_PB_WaterS_Arch.SM_Player_PB_WaterS_Arch
+box -286.3 -164.1 -32.8 .. 286.2 1486.4 1155.0
+sockets 0, collision trace flag 2
+group Arch:
+  tier Tier0: Stone 12
+  tier Tier1: Stone 15
+  tier Tier2: Stone 18
+  ignored groups: 23
+  Ramp Ramp_Half Ramp_Corner Ramp_Corner_Half Ramp_Corner_Inward Ramp_Corner_Half_Inward Stairs Stairs_Half Stairs_Corner Stairs_Corner_Half Stairs_Corner_Inward Stairs_Corner_Half_Inward Roof Roof_Half Roof_Corner Roof_Corner_Half Roof_Corner_Inward Roof_Corner_Half_Inward Pillar_Corner Hatch_Frame Hatch Wall_Protuding Ladder
+=> arches built: 0
+-- done in 9.0 ms

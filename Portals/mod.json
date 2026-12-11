@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "version": "0.0.1",
+  "author": "WiseDragoon",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26983797", "27097626" ] } ] },
+  "id": "Portals",
+  "name": "Portals",
+  "type": "lua",
+  "description": "Work in progress. Portal Pillar (WiseCore build tab, Foundations): a stone pillar that snaps to the 4 corners and the middle of a floor tile, or stands on another pillar. Portals needs WiseCore, whose native helper reads and takes the fuel.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "1.0.2" } ],
+  "loadAfter": [ "WiseCore" ]
+}

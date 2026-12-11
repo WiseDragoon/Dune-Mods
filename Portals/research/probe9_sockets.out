@@ -1,0 +1,12 @@
+(probe9_sockets.lua printed nothing: the m_SocketSetup field is a row-name handle, not a struct. Read with an inline snippet instead:
+ for each group, groups:FindRow(g).m_SocketSetup.Name:ToString())
+Pillar          Pillar
+Pillar_Corner   Pillar_Corner
+Wall            Wall
+Wall_Half       Wall_Half
+Railing         Railing
+Floor           Floor
+Foundation      Foundation
+Arch            Arch
+Door_Frame      Door_Frame
+Passageway      Wall

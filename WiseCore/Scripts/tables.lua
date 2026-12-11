@@ -80,6 +80,59 @@ function T.keep(tbls)
     return failed
 end
 
+-- A piece's `placementGate` (1.1): its row's check list holds the game's strict check, PlaceableCanBePlaced, until the piece's
+-- mod asks for the gate to be open (main.lua polls the mod's shared variable). Open is the No Placement Block technique (measured
+-- live 2026-12-11: with it the test pieces stacked, without it the game said "not enough support" and "Invalid position"; and
+-- flipping the entries on a running game turned a held preview red and green within a frame, with nothing moved): the list is
+-- overwritten in place, never resized: each PlaceableCanBePlaced entry becomes another check the row already has, else
+-- InsideLandclaimCanBePlaced ("inside your base"), because the game refuses an empty list. Closed puts the strict check back in
+-- the same entries. It is the list the game reads for the preview and again when the player builds. The row is our own copy
+-- (WC_AddRow), so the game's rows keep their check.
+T.OVERLAP_CHECK = '/Script/DuneSandbox.PlaceableCanBePlaced'
+T.CLAIM_CHECK = '/Script/DuneSandbox.InsideLandclaimCanBePlaced'
+local gates = {} -- row name -> { slots = { list positions the strict check was in }, standIn = the check put there }
+
+-- Opens or closes one row's gate. `row` is the row's struct, `name` its row name. Returns true when the list changed, false
+-- when it was already so (or a closed gate has no entries to restore: someone else opened that row). Raises on a list that
+-- will not take the write.
+function T.setGate(row, name, open)
+    local strict = call(function() return StaticFindObject(T.OVERLAP_CHECK) end)
+    local claim = call(function() return StaticFindObject(T.CLAIM_CHECK) end)
+    if not (valid(strict) and valid(claim)) then error('placementGate: the placement check classes were not found', 0) end
+    local list = row.m_CanBePlacedFunctions
+    local strictAt = strict:GetAddress()
+    local slots, other = {}, nil
+    for i = 1, list:GetArrayNum() do
+        local check = list[i]
+        if valid(check) then
+            if check:GetAddress() == strictAt then slots[#slots + 1] = i elseif not other then other = check end
+        end
+    end
+    if open then
+        if #slots == 0 then return false end
+        local standIn = other or claim
+        for _, i in ipairs(slots) do list[i] = standIn end
+        for _, i in ipairs(slots) do
+            if not valid(list[i]) or list[i]:GetAddress() ~= standIn:GetAddress() then
+                error('placementGate: the check list could not be changed', 0)
+            end
+        end
+        gates[name] = { slots = slots }
+        return true
+    end
+    local g = gates[name]
+    if #slots > 0 or not g then return false end
+    for _, i in ipairs(g.slots) do
+        if i <= list:GetArrayNum() then list[i] = strict end
+    end
+    for _, i in ipairs(g.slots) do
+        if i <= list:GetArrayNum() and (not valid(list[i]) or list[i]:GetAddress() ~= strictAt) then
+            error('placementGate: the check list could not be restored', 0)
+        end
+    end
+    return true
+end
+
 -- A field's offset in a row struct (walking its parents), from reflection.
 local offsets = {}
 function T.offset(rowStruct, field)
@@ -273,7 +326,8 @@ function T.apply(tbls, entry, tab)
     local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
     local classPath = ksl:Conv_SoftClassReferenceToString(row.m_Placeable):ToString()
     return classPath:match('%.([^.]+)$'), string.format('%s "%s" (%s, from %s): %s, %s, %s', p.row, p.name, state,
-        p.base, p.section, p.unlock and ('unlocked with ' .. p.unlock) or 'no unlock', costText), classPath
+        p.base, p.section, p.unlock and ('unlocked with ' .. p.unlock) or 'no unlock', costText)
+        .. (p.placementGate and ', with a placement gate' or ''), classPath
 end
 
 -- The WiseCore tab: a copy of the Placeables tab, with our title, icon and the sections our pieces use.

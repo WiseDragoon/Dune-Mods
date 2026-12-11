@@ -1,0 +1,94 @@
+-- Portals: the Portal Console's prompt lines, on the game's own interaction prompts: "Next portal" (E), "Previous portal" (F), "Open"
+-- (hold E: the console's storage) and the game's Manage (hold F: rename, switch off). The user's keys, 2026-12-11. The first three
+-- borrow native interactions, as the ATM, the Storage Sorter and the Elevator do (MODDING-NOTES, "Interaction prompts", measured
+-- 2026-11-27):
+--   - looking at a piece makes one interaction object per line and polls CanActivateInteraction about 10 times a second; a text set on
+--     that object shows, the class default does not;
+--   - PetAnimal (E; hidden by its own check, so CanActivate is forced), the native StoragePlaceableQuickDeposit (F tap; chests use a
+--     Blueprint copy) and the vehicle seat EnterTurretSeat (hold E) show and complete on our pieces with no effect of their own.
+-- Those mods hook the same functions for their own pieces; each mod only answers for its own, so all can run.
+local P = {}
+
+P.CLASSES = {
+    next = '/Script/DuneSandbox.PetAnimalInteraction',
+    previous = '/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction',
+    open = '/Script/DuneSandbox.EnterTurretSeatInteraction',
+    manage = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C',
+}
+P.LINES = { 'next', 'previous', 'open', 'manage' }
+
+local function call(f)
+    local ok, v = pcall(f)
+    if ok then return v end
+    return nil
+end
+
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+
+-- A line's interaction class, or nil. Manage is a Blueprint and may need loading.
+function P.class(name)
+    local path = P.CLASSES[name]
+    local k = StaticFindObject(path)
+    if not valid(k) and name == 'manage' then
+        call(function() LoadAsset(path:match('^(.*)%.')) end)
+        k = StaticFindObject(path)
+    end
+    if valid(k) then return k end
+    return nil
+end
+
+-- The classes of P.LINES, or nil if one is missing.
+function P.classes()
+    local list = {}
+    for i, name in ipairs(P.LINES) do
+        list[i] = P.class(name)
+        if not list[i] then return nil end
+    end
+    return list
+end
+
+-- o.isOurs(actor) -> true for a Portal Console; o.textFor(line, actor) -> the line's text there ('next', 'previous' or 'open');
+-- o.onUse(line, actor) runs when the player completes one of them on a console; o.log(text).
+-- Returns false if a borrowed class is missing (the console then keeps the game's prompt).
+function P.install(o)
+    local slots = {}
+    for _, name in ipairs({ 'next', 'previous', 'open' }) do
+        local k = P.class(name)
+        if not k then return false end
+        slots[k:GetAddress()] = name
+    end
+    -- line name, interaction, target when self is one of our lines on a console; nil otherwise
+    local function ours(self)
+        local i = call(function() return self:get() end)
+        if not valid(i) then return nil end
+        local name = slots[call(function() return i:GetClass():GetAddress() end) or 0]
+        if not name then return nil end
+        local t = call(function() return i:GetTargetActor() end)
+        if not (valid(t) and o.isOurs(t)) then return nil end
+        return name, i, t
+    end
+    RegisterHook('/Script/DuneSandbox.Interaction:CanActivateInteraction', function() end, function(self)
+        local name, i, t = ours(self)
+        if not name then return nil end
+        local text = call(function() return o.textFor(name, t) end) or 'Portal'
+        if call(function() return i.m_DisplayName:ToString() end) ~= text then
+            call(function() i.m_DisplayName = FText(text) end)
+        end
+        return true
+    end)
+    RegisterHook('/Script/DuneSandbox.Interaction:OnCompleteInteraction', function() end, function(self)
+        local name, _, t = ours(self)
+        if name then
+            local ok, err = pcall(o.onUse, name, t)
+            if not ok and o.log then o.log('prompt error: ' .. tostring(err)) end
+        end
+        return nil
+    end)
+    return true
+end
+
+return P

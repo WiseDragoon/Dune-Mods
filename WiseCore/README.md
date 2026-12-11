@@ -34,9 +34,18 @@ return {
         hide = { 'SkeletalMeshComponent' }, -- parts of the base hidden on every piece
         values = { m_InventoryMaxItemCount = 0 },
         placement = { box = { offset = { 0, 7, 105 }, extent = { 65, 39, 95 } }, corners = { { -65, -32 }, ... } },
+        placementGate = true, -- optional: its mod can open the placement gate (see below)
     },
 }
 ```
+
+`placementGate = true` (unreleased): the piece's row keeps the game's strict placement check. While the piece's own mod holds the gate
+open, that check is swapped for "inside your base" only, so the piece can go on top of other pieces, through walls and in
+mid-air (the technique of the No Placement Block mod, applied to this piece only). The mod opens and closes the gate with a UE4SS
+shared variable, `ModRef:SetSharedVariable('WiseCore.PlacementGate.<row>', 1)` to open and `0` to close (nothing set means closed);
+WiseCore applies it within a frame, and runs nothing at all when no piece has a gate. With the gate open the game says yes to
+anything, so the mod must close it whenever its preview is not on a spot it accepts: the game's own refusal ("not enough support")
+then does the rest.
 
 Since 0.2.0: `iconFrom = 'GameRow'` uses a game piece's icon instead of a PNG (the Training Dummy), and `tables = { {
 path = '/Game/...DT.DT', from = 'GameRow', values = { ... } } }` adds the piece's row to other tables the game reads by
@@ -69,6 +78,12 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   `research/exe-functions.md` (re-check them after a game patch: `python3 research/re/anchors.py`). Every read is
   guarded, every call runs under SEH, and after a fault no further call is made until the game restarts. Log:
   `dlls/core.log`.
+- `native/bridge.hpp`, the same DLL's **native helper for Lua mods**: `NativeBridgeVersion` (4), `NativeRead`, `NativeWrite`,
+  `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`. Lua cannot read an inventory's items (the game keeps them in native
+  data) or call a function with a raw parameter block; these can, with the same guards (a bad address or a failing call answers
+  nil, and after a fault no call is made until the game restarts). They are registered only into the Lua states of the mods listed
+  in `bridge::AllowedMods` (`native/bridge.hpp`: Portals, the Storage Sorter and DevBridge); one DLL serves any number of mods. A mod that needs them asks to be added to that list; its Lua
+  side is `shared/native.lua` in the repository (`Scripts/native.lua` in the mod). Log: `dlls/bridge.log`.
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
 - `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
   other tables, whose tables it keeps loaded).

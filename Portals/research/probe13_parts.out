@@ -1,0 +1,50 @@
+== SpiceSilo_Placeable  /Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C
+   BP_SpiceSilo SM_Base                                  StaticMeshComponent
+   ItemContaine m_SkeletalMeshComponent                  SkeletalMeshComponentBudgeted
+   ItemContaine m_ActorPersistenceComponent              DuneActorPersistenceComponent
+   DuneInteract m_SceneComponent                         SceneComponent
+   DuneInteract m_InteractionsComponent                  InteractableBaseComponent
+   DunePlaceabl m_DamageableActorComponent               DamageableActorComponent
+   DunePlaceabl m_SecurityZoneMemberComponent            SecurityZoneMemberComponent
+   PlaceableBas m_BuildStaticSockets                     BuildableStaticSocketComponent
+   PlaceableBas m_PlaceablePersistenceComponent          BuildablePersistenceComponent
+   Actor        InputComponent                           InputComponent
+   Actor        RootComponent                            SceneComponent
+== Table  /Game/Dune/Systems/Building/Pieces/BP_BasicTable_Placeable.BP_BasicTable_Placeable_C
+   BP_BasicTabl SM_Prop_Basic_Table_01                   StaticMeshComponent
+   DunePlaceabl m_DamageableActorComponent               DamageableActorComponent
+   DunePlaceabl m_SecurityZoneMemberComponent            SecurityZoneMemberComponent
+   PlaceableBas m_BuildStaticSockets                     BuildableStaticSocketComponent
+   PlaceableBas m_PlaceablePersistenceComponent          BuildablePersistenceComponent
+   Actor        InputComponent                           InputComponent
+   Actor        RootComponent                            SceneComponent
+== PlantPot_S_Placeable  /Game/Dune/Systems/Building/Pieces/Decoration/Vase/Choam/BP_PlantPot_S_Placeable.BP_PlantPot_S_Placeable_C
+   BP_PlantPot_ SM_Env_Prop_Choam_PlantPot_Small         StaticMeshComponent
+   DunePlaceabl m_DamageableActorComponent               DamageableActorComponent
+   DunePlaceabl m_SecurityZoneMemberComponent            SecurityZoneMemberComponent
+   PlaceableBas m_BuildStaticSockets                     BuildableStaticSocketComponent
+   PlaceableBas m_PlaceablePersistenceComponent          BuildablePersistenceComponent
+   Actor        InputComponent                           InputComponent
+   Actor        RootComponent                            SceneComponent
+== Neut_FloorLamp_1_Player_Placeable  /Game/Dune/Systems/Building/Pieces/Decoration/Light/Neut/BP_Neut_FloorLamp_1_Player_Placeable.BP_Neut_FloorLamp_1_Player_Placeable_C
+   BP_Neut_Floo SpotLight                                SpotLightComponent
+   BP_Neut_Floo PointLight1_diffuse                      PointLightComponent
+   BP_Neut_Floo Sphere                                   StaticMeshComponent
+   DunePlaceabl m_DamageableActorComponent               DamageableActorComponent
+   DunePlaceabl m_SecurityZoneMemberComponent            SecurityZoneMemberComponent
+   PlaceableBas m_BuildStaticSockets                     BuildableStaticSocketComponent
+   PlaceableBas m_PlaceablePersistenceComponent          BuildablePersistenceComponent
+   Actor        InputComponent                           InputComponent
+   Actor        RootComponent                            SceneComponent
+== Neut_FloorLamp_2_Player_Placeable  /Game/Dune/Systems/Building/Pieces/Decoration/Light/Neut/BP_Neut_FloorLamp_2_Player_Placeable.BP_Neut_FloorLamp_2_Player_Placeable_C
+   BP_Neut_Floo SpotLight                                SpotLightComponent
+   BP_Neut_Floo PointLight1_diffuse                      PointLightComponent
+   BP_Neut_Floo Sphere                                   StaticMeshComponent
+   DunePlaceabl m_DamageableActorComponent               DamageableActorComponent
+   DunePlaceabl m_SecurityZoneMemberComponent            SecurityZoneMemberComponent
+   PlaceableBas m_BuildStaticSockets                     BuildableStaticSocketComponent
+   PlaceableBas m_PlaceablePersistenceComponent          BuildablePersistenceComponent
+   Actor        InputComponent                           InputComponent
+   Actor        RootComponent                            SceneComponent
+=> done
+-- done in 204.0 ms
