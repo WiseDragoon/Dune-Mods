@@ -1,0 +1,205 @@
+== A) building rows
+-- Atreides_Outpost_Column
+  -- own (BuildingDataRowBase)
+     m_AttachedPlaceables                       ArrayProperty              ArrayProperty x0
+     m_StaticMesh                               SoftObjectProperty         SoftObjectProperty
+     m_StaticMeshReduced                        SoftObjectProperty         SoftObjectProperty
+     m_bIsFoundation                            BoolProperty               false
+     m_bIsPillar                                BoolProperty               true
+     m_OverrideCollisionDetectionPercentage     StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_CollisionDetectionOffset                 StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bUseStaticMeshForCollisionCheck          BoolProperty               false
+     m_bUseOverrideCollisionPercentage          BoolProperty               true
+  -- base (BuildableDataRowBase)
+     m_BuildableGroupType                       StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableGroupType>
+     m_BuildingMenuOrderWeight                  IntProperty                234010000
+     m_BuildableTier                            StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableTier>
+     m_BuildableFaction                         StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableUiCategory>
+     m_CanBePlacedFunctions                     ArrayProperty              ArrayProperty x1
+     m_DestructibleGeometryCollectionActorClass SoftClassProperty          SoftClassProperty
+     m_DestructibleGeometryCollection           SoftObjectProperty         SoftObjectProperty
+     m_DefaultTranslate                         StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     ShootAtOffset                              StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bShowInList                              BoolProperty               true
+     m_DisplayName                              TextProperty               <object ?>
+     m_BuildableIcon                            SoftObjectProperty         SoftObjectProperty
+     m_ClassesFailedOverlapMessageOverride      ArrayProperty              ArrayProperty x0
+     m_DamageMitigationStats                    MapProperty                MapProperty x0
+     m_ValidPlacementClassesOverride            ArrayProperty              ArrayProperty x0
+     m_ValidPlacementActorTags                  SetProperty                SetProperty x0
+     m_bOverrideValidPlacementComponentClasses  BoolProperty               false
+     m_ValidPlacementComponentClassesOverride   ArrayProperty              ArrayProperty x0
+     m_bRequiresTotem                           BoolProperty               true
+     m_bShouldPassOwner                         BoolProperty               false
+     m_bCanBeAffectedByBuildingTool             BoolProperty               true
+     m_BuildableActionAudioEvents               MapProperty                MapProperty x0
+     m_BuildableAudioCategory                   StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableAudioCategory>
+     m_BuildAndFillHoldTime                     EnumProperty               0
+     m_CustomBuildAndFillHoldTime               FloatProperty              0.5
+-- Atreides_Outpost_Column_Corner
+  -- own (BuildingDataRowBase)
+     m_AttachedPlaceables                       ArrayProperty              ArrayProperty x0
+     m_StaticMesh                               SoftObjectProperty         SoftObjectProperty
+     m_StaticMeshReduced                        SoftObjectProperty         SoftObjectProperty
+     m_bIsFoundation                            BoolProperty               false
+     m_bIsPillar                                BoolProperty               true
+     m_OverrideCollisionDetectionPercentage     StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_CollisionDetectionOffset                 StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bUseStaticMeshForCollisionCheck          BoolProperty               false
+     m_bUseOverrideCollisionPercentage          BoolProperty               true
+  -- base (BuildableDataRowBase)
+     m_BuildableGroupType                       StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableGroupType>
+     m_BuildingMenuOrderWeight                  IntProperty                234010001
+     m_BuildableTier                            StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableTier>
+     m_BuildableFaction                         StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableUiCategory>
+     m_CanBePlacedFunctions                     ArrayProperty              ArrayProperty x1
+     m_DestructibleGeometryCollectionActorClass SoftClassProperty          SoftClassProperty
+     m_DestructibleGeometryCollection           SoftObjectProperty         SoftObjectProperty
+     m_DefaultTranslate                         StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     ShootAtOffset                              StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bShowInList                              BoolProperty               true
+     m_DisplayName                              TextProperty               <object ?>
+     m_BuildableIcon                            SoftObjectProperty         SoftObjectProperty
+     m_ClassesFailedOverlapMessageOverride      ArrayProperty              ArrayProperty x0
+     m_DamageMitigationStats                    MapProperty                MapProperty x0
+     m_ValidPlacementClassesOverride            ArrayProperty              ArrayProperty x0
+     m_ValidPlacementActorTags                  SetProperty                SetProperty x0
+     m_bOverrideValidPlacementComponentClasses  BoolProperty               false
+     m_ValidPlacementComponentClassesOverride   ArrayProperty              ArrayProperty x0
+     m_bRequiresTotem                           BoolProperty               true
+     m_bShouldPassOwner                         BoolProperty               false
+     m_bCanBeAffectedByBuildingTool             BoolProperty               true
+     m_BuildableActionAudioEvents               MapProperty                MapProperty x0
+     m_BuildableAudioCategory                   StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableAudioCategory>
+     m_BuildAndFillHoldTime                     EnumProperty               0
+     m_CustomBuildAndFillHoldTime               FloatProperty              0.5
+-- MTX_Smug_Column
+  -- own (BuildingDataRowBase)
+     m_AttachedPlaceables                       ArrayProperty              ArrayProperty x0
+     m_StaticMesh                               SoftObjectProperty         SoftObjectProperty
+     m_StaticMeshReduced                        SoftObjectProperty         SoftObjectProperty
+     m_bIsFoundation                            BoolProperty               false
+     m_bIsPillar                                BoolProperty               true
+     m_OverrideCollisionDetectionPercentage     StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_CollisionDetectionOffset                 StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bUseStaticMeshForCollisionCheck          BoolProperty               false
+     m_bUseOverrideCollisionPercentage          BoolProperty               true
+  -- base (BuildableDataRowBase)
+     m_BuildableGroupType                       StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableGroupType>
+     m_BuildingMenuOrderWeight                  IntProperty                234010000
+     m_BuildableTier                            StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableTier>
+     m_BuildableFaction                         StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableUiCategory>
+     m_CanBePlacedFunctions                     ArrayProperty              ArrayProperty x1
+     m_DestructibleGeometryCollectionActorClass SoftClassProperty          SoftClassProperty
+     m_DestructibleGeometryCollection           SoftObjectProperty         SoftObjectProperty
+     m_DefaultTranslate                         StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     ShootAtOffset                              StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_bShowInList                              BoolProperty               true
+     m_DisplayName                              TextProperty               <object ?>
+     m_BuildableIcon                            SoftObjectProperty         SoftObjectProperty
+     m_ClassesFailedOverlapMessageOverride      ArrayProperty              ArrayProperty x0
+     m_DamageMitigationStats                    MapProperty                MapProperty x0
+     m_ValidPlacementClassesOverride            ArrayProperty              ArrayProperty x0
+     m_ValidPlacementActorTags                  SetProperty                SetProperty x0
+     m_bOverrideValidPlacementComponentClasses  BoolProperty               false
+     m_ValidPlacementComponentClassesOverride   ArrayProperty              ArrayProperty x0
+     m_bRequiresTotem                           BoolProperty               true
+     m_bShouldPassOwner                         BoolProperty               false
+     m_bCanBeAffectedByBuildingTool             BoolProperty               true
+     m_BuildableActionAudioEvents               MapProperty                MapProperty x0
+     m_BuildableAudioCategory                   StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableAudioCategory>
+     m_BuildAndFillHoldTime                     EnumProperty               0
+     m_CustomBuildAndFillHoldTime               FloatProperty              0.5
+== B) build groups
+-- Pillar
+  -- own (BuildableGroupDataRowBase)
+     m_BuildableTierData                        MapProperty                MapProperty x3
+     m_SocketSetup                              StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableSocketSetup>
+     m_IgnoreBuildableGroups                    ArrayProperty              ArrayProperty x3
+     m_BlockoutBuildable                        StructProperty             <object ScriptStruct /Script/DuneSandboxCore.EBuildableType>
+     m_BuildableStructureCategory               StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableStructureCategoryType>
+     m_bShowBrushOrientation                    BoolProperty               false
+     m_bShowBrushOrientationArrow               BoolProperty               true
+     m_BrushPlacementSnapRotation               EnumProperty               2
+     m_BuildableBrushCornersShape               EnumProperty               0
+     m_GhostScoreCenterOffset                   StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_GhostScoreCenterOffsetVerticalPercentage FloatProperty              -0.55000001192093
+     m_GhostFacingCameraAngleOffset             FloatProperty              0.0
+     m_GhostScoreDotProductMultiplier           FloatProperty              1.0
+     m_GhostScoreDistToLookPointMultiplier      FloatProperty              1.0
+     m_GhostScorePlayerProximityMultiplier      FloatProperty              1.0
+     m_GhostScoreFacingCameraMultiplier         FloatProperty              1.0
+     m_GhostScoreSameSnapMultiplier             FloatProperty              1.0
+     m_GhostScoreRotationLockedSnapPointMultiplier FloatProperty              1.0
+  -- base (BuildableGroupDataRowBase)
+     m_BuildableTierData                        MapProperty                MapProperty x3
+     m_SocketSetup                              StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableSocketSetup>
+     m_IgnoreBuildableGroups                    ArrayProperty              ArrayProperty x3
+     m_BlockoutBuildable                        StructProperty             <object ScriptStruct /Script/DuneSandboxCore.EBuildableType>
+     m_BuildableStructureCategory               StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableStructureCategoryType>
+     m_bShowBrushOrientation                    BoolProperty               false
+     m_bShowBrushOrientationArrow               BoolProperty               true
+     m_BrushPlacementSnapRotation               EnumProperty               2
+     m_BuildableBrushCornersShape               EnumProperty               0
+     m_GhostScoreCenterOffset                   StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_GhostScoreCenterOffsetVerticalPercentage FloatProperty              -0.55000001192093
+     m_GhostFacingCameraAngleOffset             FloatProperty              0.0
+     m_GhostScoreDotProductMultiplier           FloatProperty              1.0
+     m_GhostScoreDistToLookPointMultiplier      FloatProperty              1.0
+     m_GhostScorePlayerProximityMultiplier      FloatProperty              1.0
+     m_GhostScoreFacingCameraMultiplier         FloatProperty              1.0
+     m_GhostScoreSameSnapMultiplier             FloatProperty              1.0
+     m_GhostScoreRotationLockedSnapPointMultiplier FloatProperty              1.0
+     tier Tier0      Stone 8
+     tier Tier1      Stone 10
+     tier Tier2      Plastone 12
+-- Pillar_Corner
+  -- own (BuildableGroupDataRowBase)
+     m_BuildableTierData                        MapProperty                MapProperty x3
+     m_SocketSetup                              StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableSocketSetup>
+     m_IgnoreBuildableGroups                    ArrayProperty              ArrayProperty x47
+     m_BlockoutBuildable                        StructProperty             <object ScriptStruct /Script/DuneSandboxCore.EBuildableType>
+     m_BuildableStructureCategory               StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableStructureCategoryType>
+     m_bShowBrushOrientation                    BoolProperty               false
+     m_bShowBrushOrientationArrow               BoolProperty               true
+     m_BrushPlacementSnapRotation               EnumProperty               2
+     m_BuildableBrushCornersShape               EnumProperty               0
+     m_GhostScoreCenterOffset                   StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_GhostScoreCenterOffsetVerticalPercentage FloatProperty              -0.55000001192093
+     m_GhostFacingCameraAngleOffset             FloatProperty              0.0
+     m_GhostScoreDotProductMultiplier           FloatProperty              1.0
+     m_GhostScoreDistToLookPointMultiplier      FloatProperty              1.0
+     m_GhostScorePlayerProximityMultiplier      FloatProperty              1.0
+     m_GhostScoreFacingCameraMultiplier         FloatProperty              1.0
+     m_GhostScoreSameSnapMultiplier             FloatProperty              1.0
+     m_GhostScoreRotationLockedSnapPointMultiplier FloatProperty              1.0
+  -- base (BuildableGroupDataRowBase)
+     m_BuildableTierData                        MapProperty                MapProperty x3
+     m_SocketSetup                              StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableSocketSetup>
+     m_IgnoreBuildableGroups                    ArrayProperty              ArrayProperty x47
+     m_BlockoutBuildable                        StructProperty             <object ScriptStruct /Script/DuneSandboxCore.EBuildableType>
+     m_BuildableStructureCategory               StructProperty             <object ScriptStruct /Script/DuneSandbox.EBuildableStructureCategoryType>
+     m_bShowBrushOrientation                    BoolProperty               false
+     m_bShowBrushOrientationArrow               BoolProperty               true
+     m_BrushPlacementSnapRotation               EnumProperty               2
+     m_BuildableBrushCornersShape               EnumProperty               0
+     m_GhostScoreCenterOffset                   StructProperty             <object ScriptStruct /Script/CoreUObject.Vector>
+     m_GhostScoreCenterOffsetVerticalPercentage FloatProperty              -0.55000001192093
+     m_GhostFacingCameraAngleOffset             FloatProperty              0.0
+     m_GhostScoreDotProductMultiplier           FloatProperty              1.0
+     m_GhostScoreDistToLookPointMultiplier      FloatProperty              1.0
+     m_GhostScorePlayerProximityMultiplier      FloatProperty              1.0
+     m_GhostScoreFacingCameraMultiplier         FloatProperty              1.0
+     m_GhostScoreSameSnapMultiplier             FloatProperty              1.0
+     m_GhostScoreRotationLockedSnapPointMultiplier FloatProperty              1.0
+     tier Tier0      Stone 8
+     tier Tier1      Stone 10
+     tier Tier2      Plastone 12
+== C) the Atreides column mesh
+  box -61.7 -61.4 -0.0 .. 61.7 61.4 384.0
+  sockets: 0; collision trace flag 2
+== D) rows that could span two columns
+  Blockout_Arch                                        grp=Arch
+  Watershippers_Arch_01                                grp=Arch
+=> done
+-- done in 7.0 ms

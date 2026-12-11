@@ -1,0 +1,108 @@
+-- A vehicle the player drives, as the teleport needs it: what it is, how big, what it carries, and the move itself. The game calls only
+-- (the decisions are travel.lua / network.lua, tests/world_test.lua has a fake vehicle). Vehicles run on the game's own physics, so they
+-- are moved the way the Elevator moves them (MODDING-NOTES "Vehicles: physics, sleep, moving them"): K2_TeleportTo moves the body and its
+-- simulation, and it refuses a vehicle someone sits in unless the seated characters' collision is off for the call.
+--
+-- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
+local V = {}
+
+V.CLASS = '/Script/DuneSandbox.DuneVehicle'
+V.FALLBACK = 300 -- cm: the size taken for a vehicle whose bounds cannot be read
+V.LIFT = 15      -- cm: a vehicle comes out this much higher than it went in (its suspension settles it; a body in the floor is refused)
+V.PUSH = 20      -- AddImpulse(dv * 20, true, true) changes the velocity by dv (the game's step is 0.05 s: MODDING-NOTES, Elevator research)
+
+local function call(f) local ok, v = pcall(f) if ok then return v end end
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+
+-- True when the pawn is a vehicle (a DuneVehicle).
+function V.is(pawn)
+    local class = call(function() return StaticFindObject(V.CLASS) end)
+    return valid(class) and valid(pawn) and call(function() return pawn:IsA(class) end) == true
+end
+
+-- The class names of an actor, nearest first: BP_Sandbike_CHOAM_C, BP_SandbikeBase_C, DuneSandbikeVehicle...
+function V.names(actor)
+    local list = {}
+    local c = call(function() return actor:GetClass() end)
+    for _ = 1, 12 do
+        if not valid(c) then break end
+        local n = call(function() return c:GetFName():ToString() end)
+        if type(n) == 'string' then list[#list + 1] = n end
+        c = call(function() return c:GetSuperStruct() end)
+    end
+    return list
+end
+
+local withChildArg -- which form of GetActorBounds the game took (nil until one did): the call is made at every poll
+local function number(t, k) local v = t and call(function() return t[k] end) return type(v) == 'number' and v or nil end
+
+-- A vehicle's body: the middle of its colliding parts (cx, cy, cz), its pivot's offset from that middle (ox, oy, oz), and its largest horizontal
+-- half-extent (radius). `source` is 'bounds' or 'fallback' (the bounds could not be read: the pivot is the middle and the radius V.FALLBACK).
+-- Nil when the vehicle's place cannot be read.
+function V.body(pawn)
+    local l = call(function() return pawn:K2_GetActorLocation() end)
+    local px, py, pz = number(l, 'X'), number(l, 'Y'), number(l, 'Z')
+    if not (px and py and pz) then return nil end
+    for _, withChild in ipairs(withChildArg ~= nil and { withChildArg } or { false, true }) do -- the game's signature has a fourth parameter in some builds
+        local origin, extent = {}, {}
+        local ok = call(function()
+            if withChild then pawn:GetActorBounds(true, origin, extent, false) else pawn:GetActorBounds(true, origin, extent) end
+            return true
+        end)
+        local cx, cy, cz = number(origin, 'X'), number(origin, 'Y'), number(origin, 'Z')
+        local ex, ey = number(extent, 'X'), number(extent, 'Y')
+        if ok and cx and cy and cz and ex and ey then
+            withChildArg = withChild
+            return { cx = cx, cy = cy, cz = cz, ox = px - cx, oy = py - cy, oz = pz - cz, radius = math.max(ex, ey), source = 'bounds' }
+        end
+    end
+    return { cx = px, cy = py, cz = pz, ox = 0, oy = 0, oz = 0, radius = V.FALLBACK, source = 'fallback' }
+end
+
+-- The vehicles a Carrier holds: every vehicle whose harness parent is `pawn` ({ actor, names } each). The harness is a real attachment, so
+-- moving the Carrier moves them (PLAN, "Probe 6").
+function V.loads(pawn)
+    local list = {}
+    local me = call(function() return pawn:GetAddress() end)
+    for _, v in ipairs(call(function() return FindAllOf('DuneVehicle') end) or {}) do
+        if valid(v) and call(function() return v:GetFName():ToString():sub(1, 9) end) ~= 'Default__' then
+            local parent = call(function() return v.m_HarnessParent end)
+            if valid(parent) and call(function() return parent:GetAddress() end) == me then
+                list[#list + 1] = { actor = v, names = V.names(v) }
+            end
+        end
+    end
+    return list
+end
+
+-- { x, y, z } cm/s, or nil.
+function V.velocity(pawn)
+    local v = call(function() return pawn:GetVelocity() end)
+    local x, y, z = number(v, 'X'), number(v, 'Y'), number(v, 'Z')
+    if x and y and z then return { x = x, y = y, z = z } end
+end
+
+-- Moves the vehicle's pivot to `at` ({ X, Y, Z }) turned to `rot` ({ Pitch, Yaw, Roll }), body and simulation. The seated characters' collision is
+-- off for the call and back on after, even when it is refused. True when it moved.
+function V.carry(pawn, at, rot)
+    local seated = {}
+    for _, c in ipairs(call(function() return pawn:GetSeatedCharacters() end) or {}) do
+        if not valid(c) then c = call(function() return c:get() end) end -- array elements may come wrapped
+        if valid(c) and call(function() return c:GetActorEnableCollision() end) == true then seated[#seated + 1] = c end
+    end
+    for _, c in ipairs(seated) do call(function() c:SetActorEnableCollision(false) end) end
+    local moved = call(function() return pawn:K2_TeleportTo(at, rot) end)
+    for _, c in ipairs(seated) do call(function() c:SetActorEnableCollision(true) end) end
+    return moved == true
+end
+
+-- Changes the vehicle's velocity by dv ({ x, y, z } cm/s). True when the game took the call.
+function V.push(pawn, dv)
+    return call(function() pawn:AddImpulse({ X = dv.x * V.PUSH, Y = dv.y * V.PUSH, Z = dv.z * V.PUSH }, true, true) return true end) == true
+end
+
+return V

@@ -7,13 +7,16 @@
 -- missing their row loads them as their base game piece (the game's own recovery), and they stay so once saved.
 --
 -- Cost: while waiting for the tables, one listing of the data tables every 500 ms (start-up only). Then one listing
--- of each base class every 250 ms (a few pieces: well under 0.1 ms), and a row check every 5 s.
+-- of each base class every 250 ms (a few pieces: well under 0.1 ms), and a row check every 5 s. Pieces with a placementGate add
+-- one shared-variable read and one row lookup per gated piece every frame; with no gated piece, nothing.
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
 local VERSION = '1.0.2'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
+local GATE_MS = 16                              -- a piece's placement gate follows its mod's shared variable within a frame
+local GATE_VAR = 'WiseCore.PlacementGate.'      -- + the piece's row: 1 = open, 0 or nothing = closed
 
 local function log(text) print(TAG .. text .. '\n') end
 local function valid(o)
@@ -141,6 +144,42 @@ local function looks()
     ExecuteInGameThreadWithDelay(LOOK_MS, looks)
 end
 
+-- The placement gates (pieces' `placementGate`): each frame, a gated piece's row follows its mod's shared variable. The row is
+-- looked up in the live table each time (a world load can have replaced the table we edited), and a row that was rebuilt
+-- closed is opened again by the next pass.
+local gateWarned = {}
+local function gatePass()
+    local live = T.live('placeables')
+    if valid(live) then
+        for _, e in ipairs(found) do
+            local row = e.piece.row
+            if e.piece.placementGate and applied[row] then
+                local ok, err = pcall(function()
+                    local v = ModRef:GetSharedVariable(GATE_VAR .. row)
+                    local struct = live:FindRow(row)
+                    if struct then T.setGate(struct, row, v == 1 or v == true) end
+                end)
+                if not ok and not gateWarned[row] then
+                    gateWarned[row] = true
+                    log(row .. ': placement gate: ' .. tostring(err))
+                end
+            end
+        end
+    end
+    ExecuteInGameThreadWithDelay(GATE_MS, gatePass)
+end
+local function startGates()
+    local any = false
+    for _, e in ipairs(found) do if e.piece.placementGate and applied[e.piece.row] then any = true end end
+    if not any then return end
+    if type(ModRef) ~= 'table' and type(ModRef) ~= 'userdata' then
+        log('placement gates: no ModRef, so no mod can open them')
+        return
+    end
+    log('placement gates: following the shared variables ' .. GATE_VAR .. '<row>')
+    ExecuteInGameThreadWithDelay(GATE_MS, gatePass)
+end
+
 local function waitForMenu()
     local pc = FindFirstOf('PlayerController')
     if valid(pc) then
@@ -161,6 +200,7 @@ local function wait()
         tbls = t
         local added = applyAll(tbls)
         log(string.format('ready (%s): %d of %d piece(s) in the WiseCore tab', VERSION, added, #found))
+        startGates()
         waitForMenu()
         return
     end

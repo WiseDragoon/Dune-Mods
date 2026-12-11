@@ -1,0 +1,28 @@
+== placeable rows
+WC_PortalTestChest                             PlaceableCanBePlaced
+WC_PortalTestTable                             PlaceableCanBePlaced
+WC_PortalTestPot                               PlaceableCanBePlaced
+SpiceSilo_Placeable                            PlaceableCanBePlaced
+Table                                          PlaceableCanBePlaced
+PlantPot_S_Placeable                           PlaceableCanBePlaced
+Neut_FloorLamp_1_Player_Placeable              PlaceableCanBePlaced
+Choam_PentashieldSurfaceHorizontal_Placeable   PlaceableCanBePlaced, PentashieldSurfaceCanBePlaced
+Gate_M_SquishUp_Placeable                      PlaceableCanBePlaced
+Banner_Atreides_Placeable                      PlaceableCanBePlaced
+== building rows
+Atreides_Outpost_Column                        BuildingCanBePlaced
+Atreides_Outpost_Column_Corner                 BuildingCanBePlaced
+Watershippers_Arch_01                          BuildingCanBePlaced
+== every check class
+  DuneTotemCanBePlaced                                 3 rows
+  PlaceableCanBePlaced                                 651 rows
+  RespawnBeaconCanBePlaced                             1 rows
+  InsideLandclaimCanBePlaced                           7 rows
+  PentashieldSurfaceCanBePlaced                        4 rows
+  StakingUnitCanBePlaced                               1 rows
+  StakingUnitVerticalCanBePlaced                       1 rows
+  VehicleModuleCanBePlaced                             472 rows
+  VehicleChassisCanBePlaced                            45 rows
+  BuildingCanBePlaced                                  784 rows
+=> done
+-- done in 11.0 ms

@@ -1,0 +1,26 @@
+-- Choam_Shelter_Door_Frame: 1 entry
+   entry type: ScriptStruct
+-- Choam_Shelter_Hatch: 1 entry
+   entry type: ScriptStruct
+-- Choam_Shelter_PrudenceDoor_Frame: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Outpost_Door_Frame: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Outpost_Door_Frame_Tall: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Outpost_Door_Frame_Wide: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Outpost_Hatch: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Outpost_PrudenceDoor_Frame: 1 entry
+   entry type: ScriptStruct
+-- Harkonnen_Garage_Door_Frame: 1 entry
+   entry type: ScriptStruct
+-- Atreides_Outpost_Door_Frame: 1 entry
+   entry type: ScriptStruct
+-- Atreides_Outpost_Door_Frame_Wide_02: 1 entry
+   entry type: ScriptStruct
+-- Atreides_Outpost_Door_Frame_Tall: 1 entry
+   entry type: ScriptStruct
+=> 46 rows with attached placeables
+-- done in 3.0 ms

@@ -22,6 +22,13 @@
 --              (start it 5 to 15 cm above the floor) and the corner probes (x, y; the game's are 5 x 5 x 15 boxes)
 --   values     { m_Field = number or boolean, ... }: other plain fields of the placeable row
 --              (m_InventoryMaxItemCount = 0, m_bCanConnectToInventoryCircuit = false...)
+--   placementGate  true: the piece's own mod decides, moment by moment, where it may stand. The row keeps the game's strict
+--              check (overlaps, support, surface: "not enough support"); while the mod holds the gate open the row's
+--              PlaceableCanBePlaced is swapped for "inside your base" only (the technique of the No Placement Block mod), so the piece can
+--              go on top of other pieces, through walls, in mid-air. The mod opens and closes it with a UE4SS shared variable:
+--              ModRef:SetSharedVariable('WiseCore.PlacementGate.' .. row, 1) (open) or 0 (closed, also what nil means). WiseCore
+--              applies it within a frame (Scripts/main.lua) and only runs while some piece has a gate. The mod must close it
+--              whenever the preview is not on a spot it accepts: with it open the game says yes to anything.
 --   tables     { { path = '/Game/...DT_X.DT_X', from = 'GameRow', values = { m_Field = ... } }, ... }: rows of the
 --              piece in other data tables the game reads by the piece's row name (the Blood Tank's
 --              DT_PlaceableBlood_Settings row): a copy of `from` named like the piece, with these values
@@ -90,6 +97,7 @@ function P.check(p)
         end
         need(ok, 'values: { m_Field = number or boolean, ... }')
     end
+    need(p.placementGate == nil or type(p.placementGate) == 'boolean', 'placementGate: true or false')
     if p.tables ~= nil then
         local ok = type(p.tables) == 'table' and #p.tables >= 1
         for _, t in ipairs(ok and p.tables or {}) do

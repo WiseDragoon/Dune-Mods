@@ -2,6 +2,8 @@
 // Open source (MIT), part of https://github.com/WiseDragoon/Dune-Mods. Clean room: written from the game's
 // reflection, its exe (WiseCore/research/exe-functions.md) and Unreal Engine 5.2's public source. No NBS code.
 //
+// Also carries the native helper for Lua mods (bridge.hpp: NativeRead, NativeWrite, NativeCall...), for the mods in bridge::AllowedMods.
+//
 // Lua functions, registered into the Lua states of the mods in AllowedMods before their main.lua runs:
 //   WC_Version()                                     -> the API version (integer)
 //   WC_FindRow(table, nameIndex, nameNumber)         -> the row's address, or nil
@@ -29,6 +31,7 @@
 // SEH, and after the first fault no further call is made until the game restarts. Logs: WiseCore/dlls/core.log.
 #include "ue4ss_abi.hpp"
 #include "guarded.hpp"
+#include "bridge.hpp"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -359,20 +362,38 @@ namespace
         // UE4SS calls both forms for every Lua mod that starts, before its main.lua; registering twice is harmless.
         auto on_lua_start(RC::StringViewType mod, Lua& lua, Lua& main, Lua&, Lua* hook) -> void override
         {
-            if (!Allowed(mod)) return;
-            Register(lua);
-            Register(main);
-            if (hook) Register(*hook);
-            Log("functions registered for " + Utf8(mod.data(), static_cast<int>(mod.size())));
+            if (Allowed(mod))
+            {
+                Register(lua);
+                Register(main);
+                if (hook) Register(*hook);
+                Log("functions registered for " + Utf8(mod.data(), static_cast<int>(mod.size())));
+            }
+            if (bridge::Allowed(mod))
+            {
+                bridge::Register(lua);
+                bridge::Register(main);
+                if (hook) bridge::Register(*hook);
+                bridge::Log("native helper registered for " + Utf8(mod.data(), static_cast<int>(mod.size())));
+            }
         }
 
         auto on_lua_start(RC::StringViewType mod, Lua& lua, Lua& main, Lua&, std::vector<Lua*>& hooks) -> void override
         {
-            if (!Allowed(mod)) return;
-            Register(lua);
-            Register(main);
-            for (Lua* hook : hooks)
-                if (hook) Register(*hook);
+            if (Allowed(mod))
+            {
+                Register(lua);
+                Register(main);
+                for (Lua* hook : hooks)
+                    if (hook) Register(*hook);
+            }
+            if (bridge::Allowed(mod))
+            {
+                bridge::Register(lua);
+                bridge::Register(main);
+                for (Lua* hook : hooks)
+                    if (hook) bridge::Register(*hook);
+            }
         }
     };
 }

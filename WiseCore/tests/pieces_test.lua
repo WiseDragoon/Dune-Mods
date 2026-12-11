@@ -22,6 +22,10 @@ full.hide, full.values = { 'SkeletalMeshComponent' }, { m_InventoryMaxItemCount 
 full.placement = { box = { offset = { 0, 7, 105 }, extent = { 65, 39, 95 } }, corners = { { -65, -32 }, { 65, 46 } } }
 check(#P.check(full) == 0, 'every field, well formed, is fine: ' .. table.concat(P.check(full), '; '))
 
+full.placementGate = true
+check(#P.check(full) == 0, 'placementGate = true is fine')
+bad(function(p) p.placementGate = 'yes' end, 'placementGate that is not a boolean')
+
 bad(function(p) p.row = 'ATM' end, 'a row without the WC_ prefix (NBS names, the game\'s rows)')
 bad(function(p) p.row = 'WC_Lift_2' end, 'a row ending in _<digits> (an FName number: the name would not match)')
 bad(function(p) p.row = 'WC_A-B' end, 'a row with other characters')

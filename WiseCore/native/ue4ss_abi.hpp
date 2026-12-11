@@ -90,6 +90,13 @@ namespace RC
             RC_UE4SS_API auto ClearRootSet() -> void;
         };
 
+        // The game's own allocator (UE4SS finds GMalloc at start-up: "Found GMalloc" in UE4SS.log; FMemory forwards to it).
+        // What the engine's containers use: memory from here can be handed to them, and they may free or grow it later.
+        struct FMemory
+        {
+            RC_UE4SS_API static void* Realloc(void* Original, size_t Count, uint32_t Alignment); // ?Realloc@FMemory@Unreal@RC@@SAPEAXPEAX_KI@Z
+        };
+
         // Only member reads here. NEVER declare UStruct/UField virtual wrappers (InitializeStruct, DestroyStruct...):
         // this game's VTableLayout.ini lists 89 UObject slots (more than stock) and nothing for UField or UStruct,
         // so UE4SS calls those through stock slots, which are other functions in this game. A call to

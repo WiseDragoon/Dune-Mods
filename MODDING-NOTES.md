@@ -400,6 +400,13 @@ not nil, so `tonumber(call(...))` raises "value expected" exactly when the call 
     `m_bCallOnInteractOnComplete` and `m_bAllowPrimaryInteraction` false, like their Blueprint copies that vehicles
     show. Elevator 0.5.0 borrows `EnterTurretSeatInteraction` for hold E: it shows, completes, and does nothing of
     its own on our pieces (2026-11-27).
+  - **A title changed while the player looks at the piece does not redraw** (the game writes it once, when the look starts). The
+    prompt is `W_InteractionFeedbackView_C` (native `FeedbackListView`; `FindAllOf` gives a hidden template with no fields and the live
+    views in the base UMG layer, the one with `#m_CurrentFeedbackItems > 0` and `IsVisible()` is the prompt on screen):
+    `m_TargetName` is a `CommonTextBlock` holding the title. **`m_TargetName:SetText(FText(new))` redraws it at once and it stays**
+    (live 2026-12-11: set on the live view, read back every half second for 2.5 s, unchanged). Change only a text block that still
+    shows the title you replaced (`GetText():ToString() == old`). Portals `consoles.lua redraw`. Prints from a delayed callback
+    of a DevBridge call do not reach the reply or UE4SS.log: write to a file.
   - **A prompt box must stay in its own actor's attachment tree.** Elevator 0.4.0 attached a platform's console model,
     and with it the prompt component and box, to a spawned tile (another actor). The game then offered no prompt. In
     0.4.1 the model stays in its own actor and is moved every frame instead.
@@ -1214,6 +1221,15 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   into them without raising their limit (`volumes()` in game.lua leaves them out), so it can under-fill, never over-fill.
 
 ### A C++ mod giving Lua native functions (`StorageSorter/native`, 2026-11-28)
+
+- **Where the helper lives (2026-12-11):** the bridge (`NativeRead`, `NativeWrite`, `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`)
+  is registered only into the Lua states of the mods its allowlist names, so the Storage Sorter's own bridge serves the Storage Sorter and
+  DevBridge and nobody else (DragBuild builds its own with `BRIDGE_ALLOWED_MODS`). Portals needs it to count and take Spice Residue, so the
+  same code now also sits in WiseCore (`WiseCore/native/bridge.hpp`, included by `core.cpp`) with `bridge::AllowedMods = { Portals,
+  StorageSorter, DevBridge }`. One DLL serves any number of mods (it registers into each mod's own Lua state: the Storage Sorter's and
+  WiseCore's DLLs already did it for two). Two DLLs naming the same mod (WiseCore's and the Sorter's, until the Sorter's next release drops
+  its own) are harmless: `Lua::register_function` is `lua_pushcclosure` + `lua_setglobal` (LuaMadeSimple.cpp), so the second registration
+  replaces the first, and both are the same code.
 
 - **Hybrid mods:** a folder can hold both `dlls/main.dll` and `Scripts/main.lua`; its `mod.json` says
   `"type": "native"` (WPS_Framework does the same). UE4SS starts C++ mods before Lua mods.

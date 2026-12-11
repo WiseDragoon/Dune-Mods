@@ -101,8 +101,14 @@ end
 local SILO_CLASS = '/Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C'
 local CRATE = '/Game/Dune/Environment/Props/Neut/Crates/Meshes/SM_Env_Prop_Neut_Crate_Spice_01_A.SM_Env_Prop_Neut_Crate_Spice_01_A'
 local TERMINAL = '/Game/Dune/Environment/Props/Hark/Terminals/Meshes/SM_Env_Prop_Hark_Terminal_Comms02.SM_Env_Prop_Hark_Terminal_Comms02'
+-- the game's placement checks (classes) and ModRef's shared variables, for the placement gate
+local STRICT = object({ cls = 'Class', name = 'PlaceableCanBePlaced', path = '/Script/DuneSandbox.PlaceableCanBePlaced' })
+local CLAIM = object({ cls = 'Class', name = 'InsideLandclaimCanBePlaced', path = '/Script/DuneSandbox.InsideLandclaimCanBePlaced' })
+local SHARED = {}
+ModRef = { GetSharedVariable = function(_, k) return SHARED[k] end }
 local placeableRows = {
     SpiceSilo_Placeable = {
+        m_CanBePlacedFunctions = array({ STRICT }),
         m_DisplayName = FText('Small Storage Container'), m_BuildableFaction = { Name = name('Placeables') },
         m_BuildableGroupType = { Name = name('SpiceSilo') }, m_BuildableTier = { Name = name('Tier0') },
         m_Placeable = { path = SILO_CLASS }, m_InventoryMaxItemCount = 10, m_InventoryMaxItemVolume = 250,
@@ -189,6 +195,8 @@ local libs = {
     ['/Script/Engine.PrimitiveComponent'] = object({ cls = 'Class', name = 'PrimitiveComponent' }),
 }
 libs[EXTRA_TABLE] = extraTable
+libs[STRICT.path] = STRICT
+libs[CLAIM.path] = CLAIM
 -- the five build tables are found by path too (StaticFindObject), as in the game
 for _, t in ipairs({ placeables, groups, tabs, sections, unlocks }) do libs[t.path] = t end
 local NULL = { IsValid = function() return false end }
@@ -301,7 +309,7 @@ sh(string.format('mkdir -p "%s/Extra/WiseCore"', mods))
 write(mods .. '/Extra/WiseCore/pieces.lua', "return { { row = 'WC_Extra', base = 'SpiceSilo_Placeable', name = 'Extra', "
     .. "section = 'Storage', iconFrom = 'MTX_Icon_Placeable', tables = { { path = '" .. EXTRA_TABLE .. "', "
     .. "from = 'SpiceSilo_Placeable', values = { m_Rate = 0 } } }, model = { mesh = '/Game/Props/SM_Canister.SM_Canister' }, "
-    .. "hide = { 'SkeletalMeshComponent' } } }")
+    .. "hide = { 'SkeletalMeshComponent' }, placementGate = true } }")
 local EARLY = '/Game/Props/SM_Early.SM_Early'
 write(mods .. '/Early/WiseCore/pieces.lua', "return { { row = 'WC_Early', base = 'SpiceSilo_Placeable', name = 'Early', "
     .. "section = 'Storage', model = { mesh = '" .. EARLY .. "' } } }")
@@ -352,6 +360,29 @@ check(assets[CRATE].geometry == false, 'nothing else was loaded with it')
 check(logged('WC_Early: its model was loaded before WiseCore (or without its non-Nanite geometry): its build preview shows SpiceSilo_Placeable instead'),
     'a model loaded by something else first is reported')
 check(logged('models loaded: 2 piece(s) show their model on build previews'), 'two pieces show their model on previews')
+
+-- the placement gate (a piece's `placementGate`): the row's check follows the mod's shared variable, frame by frame
+local GATE = 'WiseCore.PlacementGate.WC_Extra'
+check(logged('placement gates: following the shared variables WiseCore.PlacementGate.<row>'), 'a gated piece starts the gate loop')
+local function checkOf(row) return row.m_CanBePlacedFunctions[1] end
+local gated, plain, game = placeables.rows.WC_Extra, placeables.rows.WC_ATM, placeables.rows.SpiceSilo_Placeable
+run(100)
+check(checkOf(gated).address == STRICT.address, 'a gated piece starts with the game\'s strict check')
+SHARED[GATE] = 1
+run(40)
+check(checkOf(gated).address == CLAIM.address, 'the mod sets the variable to 1: the row\'s check becomes "inside your base"')
+check(checkOf(plain).address == STRICT.address and checkOf(game).address == STRICT.address,
+    'a piece without a gate and the game\'s own row keep the strict check')
+SHARED[GATE] = 0
+run(40)
+check(checkOf(gated).address == STRICT.address, 'the mod sets it to 0: the strict check is back')
+SHARED[GATE] = true
+run(40)
+check(checkOf(gated).address == CLAIM.address, 'true opens it too')
+SHARED[GATE] = nil
+run(40)
+check(checkOf(gated).address == STRICT.address, 'no variable at all means closed')
+check(not logged('placement gate: '), 'no gate error was logged')
 
 -- Continue: a world load. Its garbage collection frees a loaded table that nothing keeps (DT_PlaceableBlood_Settings:
 -- the game's pieces look it up by path as they start), and the game loads it again from its package, without our row.

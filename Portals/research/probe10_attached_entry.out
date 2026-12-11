@@ -1,0 +1,5 @@
+entry struct	AttachedPlaceableData
+  m_PlaceableType                    StructProperty     <object ScriptStruct /Script/DuneSandboxCore.EBuildableType>
+  m_RelativeTransform                StructProperty     <object ScriptStruct /Script/CoreUObject.Transform>
+=> done
+-- done in 0.0 ms
