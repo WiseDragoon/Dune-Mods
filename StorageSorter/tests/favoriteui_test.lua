@@ -77,7 +77,11 @@ local function world(opts)
     W.window, W.wd = window, wd
     -- UE4SS
     local lib = new({ Create = function() local v, d = line() W.created[#W.created + 1] = d return v end }, { class = 'WidgetBlueprintLibrary' })
-    local tex = new({}, { class = 'Texture2D' })
+    W.newTexture = function() -- the game's picture of a key; the one before it is gone (freed when the menus closed)
+        if W.tex and W.texData then W.texData.dead = true end
+        W.tex, W.texData = new({}, { class = 'Texture2D' })
+    end
+    W.newTexture()
     function RegisterHook(path, pre, post) W.hooks[path] = post return 1, 2 end
     function RegisterKeyBind(key, fn) W.binds[key] = fn end
     function ExecuteInGameThread(f) f() end
@@ -85,10 +89,10 @@ local function world(opts)
     function FText(text) return ftext(text) end
     function StaticFindObject(path)
         if path == '/Script/UMG.Default__WidgetBlueprintLibrary' then return lib end
-        if W.textures and path:find('T_UI_InputPC', 1, true) then W.lookedFor = path return tex end
+        if W.textures and path:find('T_UI_InputPC', 1, true) and not W.unloaded then W.lookedFor = path return W.tex end
         return nil
     end
-    function LoadAsset() return nil end
+    function LoadAsset() if W.unloaded then W.unloaded = false W.loadedAgain = (W.loadedAgain or 0) + 1 W.newTexture() end return nil end
     function FindFirstOf(class)
         if class == 'PlayerController' then return new({}, { class = 'PC' }) end
         if class == 'W_InfoCard_C' then return W.card end
@@ -160,6 +164,20 @@ check('it reads Favorite, shows (3), label on the right of the key', labelOf(min
     and mine.m_LabelRight.vis == 3 and mine.m_LabelPosition == 2)
 check('its key is the game\'s picture of T (picture mode)', mine.m_KeyIcon.brush ~= nil and mine.m_KeyVisualSwitcher.active == 1 and mine.m_KeyIcon.vis == 4 and mine.m_KeyIcon2.vis == 1
     and W.lookedFor:find('T_UI_InputPCT_D', 1, true) ~= nil)
+
+-- ---- the game frees its key pictures between two openings of the inventory: the line gets the picture again each time ----------
+W.newTexture() -- the picture the first line used is gone, the game made another one
+W.fd.children = { W.fd.children[1] } -- the footer is rebuilt
+update()
+mine = ours()
+check('the picture of the key was freed by the game: the next line has the new one, not the key as text',
+    mine.m_KeyVisualSwitcher.active == 1 and mine.m_KeyIcon.vis == 4 and mine.m_KeyIcon.brush == W.tex)
+W.unloaded = true -- the picture is not in memory at all this time
+W.fd.children = { W.fd.children[1] }
+update()
+mine = ours()
+check('the picture is not in memory: it is loaded, and the line has it', W.loadedAgain == 1 and mine.m_KeyVisualSwitcher.active == 1
+    and mine.m_KeyIcon.brush == W.tex)
 
 -- ---- the key marks it, the line turns to Unfavorite ---------------------------------------------------------------------------
 W.binds[84]()

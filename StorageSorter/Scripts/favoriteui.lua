@@ -100,7 +100,6 @@ function U.install(o)
     local hover = { id = 0, window = nil } -- the item the mouse is on (entity id) and the window it is in
     local card = nil                       -- the tooltip the game's footer hook last gave us
     local made = nil                       -- the Favorite line made last, to change its text when the key is pressed
-    local texture, textureTried = nil, false
     local lastPress = -1
     local said = {}
 
@@ -120,20 +119,21 @@ function U.install(o)
         return hover.id
     end
 
+    -- The game's picture of the key, looked up each time: the game unloads and loads these pictures as its menus come and go, so one
+    -- kept from an earlier look is a dead object by the next time the inventory is opened (live 2026-12-11: the line showed the picture
+    -- once after the game loaded, then only the key as text "[Y]"). Not in memory: loaded. Not there at all: nil, and the key as text.
     local function picture()
-        if texture and valid(texture) then return texture end
         local name = U.pictureName(o.key)
-        if not name or textureTried then return nil end
-        textureTried = true
+        if not name then return nil end
         local path = string.format(U.TEXTURE, name)
         local full = path .. '.' .. path:match('[^/]+$')
-        texture = call(function() return StaticFindObject(full) end)
+        local texture = call(function() return StaticFindObject(full) end)
         if not valid(texture) then
             call(function() LoadAsset(path) end)
             texture = call(function() return StaticFindObject(full) end)
         end
-        if not valid(texture) then texture = nil end
-        return texture
+        if valid(texture) then return texture end
+        return nil
     end
 
     local function labelText(fav) return fav and 'Unfavorite' or 'Favorite' end

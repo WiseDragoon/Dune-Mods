@@ -1,4 +1,8 @@
-# Storage Sorter (1.7.0)
+# Storage Sorter (1.7.1)
+
+**New in 1.7.1:** the key on the Favorite line is the game's picture of the key every time you open the inventory. Before,
+it was the picture only until the game freed it, and from the second opening on the line showed the key as plain text,
+like "[Y]". Nothing else changed.
 
 **New in 1.7.0: favorite items.** Hold the mouse over an item in your inventory and press **Y** (you can change the key):
 the list of actions under the tooltip gets a **Favorite** line, which reads **Unfavorite** once the item is marked. A
