@@ -1921,7 +1921,13 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
   leaves; the Recycler window raises none. A line made with `WidgetBlueprintLibrary:Create(pc, card.m_InputHintClass, pc)` and
   `footer:AddChildToWrapBox` is born collapsed (`SetVisibility(3)`). The key can be the game's picture
   (`/Game/Dune/GUI/Textures/Input/PCIcons/T_UI_InputPC<Key>_D`: letters, digits 0-8, Tab, Space, L_Ctrl, L_Alt, L_Shift, R_Shift, Enter,
-  Escape, arrows; no F keys) in the switcher's index 1, or its name as text (`m_KeyName`, index 0). The game has its own favorite
+  Escape, arrows; no F keys) in the switcher's index 1, or its name as text (`m_KeyName`, index 0). The game loads and frees these
+  pictures as its menus come and go: a `Texture2D` found once is a dead object the next time the inventory opens (live 2026-12-11:
+  the line had the picture right after the game loaded and only the key as text "[Y]" afterwards; the old code cached the object and
+  its failure), so look it up (`StaticFindObject`, then `LoadAsset(path)` and again) at every line made. The game's own lines hold
+  the key picture in `m_KeyIcon` (`Brush.ResourceObject`, vis 4) with `m_KeyIcon2` Collapsed; a line made by hand and given no picture
+  keeps the class default `T_UI_InputXbox1A_D` in both, with `m_KeyIcon` Hidden. `research/watch_footer_keys.lua` logs the footer's
+  lines. The game has its own favorite
   WEAPON ("Set Quick Swap", `ToggleFavoriteWeapon`), unrelated.
 - **The game's own Quick Deposit** (F on a chest): the deposit happens about two ticks (16 ms each) AFTER `Interaction:OnCompleteInteraction`
   of `BP_StoragePlaceableQuickDepositInteraction_C` runs (the hook's before and after fire in the same tick), no
