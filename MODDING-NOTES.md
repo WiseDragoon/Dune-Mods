@@ -1924,7 +1924,10 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
   Escape, arrows; no F keys) in the switcher's index 1, or its name as text (`m_KeyName`, index 0). The game loads and frees these
   pictures as its menus come and go: a `Texture2D` found once is a dead object the next time the inventory opens (live 2026-12-11:
   the line had the picture right after the game loaded and only the key as text "[Y]" afterwards; the old code cached the object and
-  its failure), so look it up (`StaticFindObject`, then `LoadAsset(path)` and again) at every line made. The game's own lines hold
+  its failure), so look it up (`StaticFindObject`, then `LoadAsset(full)` and again) at every line made. `LoadAsset` wants the FULL object
+  name (`/Game/Dune/GUI/Textures/Input/PCIcons/T_UI_InputPCY_D.T_UI_InputPCY_D`): with the package path alone it returns and loads nothing
+  (read live 2026-12-11), and the key pictures are NOT in memory while a storage, refinery or fabricator window is open, so the first fix
+  (path only) still showed "[Y]" there. The game's own lines hold
   the key picture in `m_KeyIcon` (`Brush.ResourceObject`, vis 4) with `m_KeyIcon2` Collapsed; a line made by hand and given no picture
   keeps the class default `T_UI_InputXbox1A_D` in both, with `m_KeyIcon` Hidden. `research/watch_footer_keys.lua` logs the footer's
   lines. The game has its own favorite
