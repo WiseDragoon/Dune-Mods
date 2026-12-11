@@ -92,7 +92,12 @@ local function world(opts)
         if W.textures and path:find('T_UI_InputPC', 1, true) and not W.unloaded then W.lookedFor = path return W.tex end
         return nil
     end
-    function LoadAsset() if W.unloaded then W.unloaded = false W.loadedAgain = (W.loadedAgain or 0) + 1 W.newTexture() end return nil end
+    -- as measured live: the package path alone ('/Game/.../T_UI_InputPCY_D') loads nothing, the full object name ('...PCY_D.T_UI_InputPCY_D') does
+    function LoadAsset(path)
+        W.loadCalls = (W.loadCalls or 0) + 1
+        if W.unloaded and path:match('%.[^/]+$') then W.unloaded = false W.loadedAgain = (W.loadedAgain or 0) + 1 W.newTexture() end
+        return nil
+    end
     function FindFirstOf(class)
         if class == 'PlayerController' then return new({}, { class = 'PC' }) end
         if class == 'W_InfoCard_C' then return W.card end

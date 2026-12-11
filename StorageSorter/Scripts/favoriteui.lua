@@ -121,7 +121,8 @@ function U.install(o)
 
     -- The game's picture of the key, looked up each time: the game unloads and loads these pictures as its menus come and go, so one
     -- kept from an earlier look is a dead object by the next time the inventory is opened (live 2026-12-11: the line showed the picture
-    -- once after the game loaded, then only the key as text "[Y]"). Not in memory: loaded. Not there at all: nil, and the key as text.
+    -- once after the game loaded, then only the key as text "[Y]"). Not in memory (inside a storage window, say): loaded with LoadAsset. Not
+    -- there at all: nil, and the key as text.
     local function picture()
         local name = U.pictureName(o.key)
         if not name then return nil end
@@ -129,7 +130,7 @@ function U.install(o)
         local full = path .. '.' .. path:match('[^/]+$')
         local texture = call(function() return StaticFindObject(full) end)
         if not valid(texture) then
-            call(function() LoadAsset(path) end)
+            call(function() LoadAsset(full) end) -- the full object name: the package path alone loads nothing (live 2026-12-11)
             texture = call(function() return StaticFindObject(full) end)
         end
         if valid(texture) then return texture end

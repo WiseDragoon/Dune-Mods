@@ -1,4 +1,7 @@
-# Storage Sorter (1.7.1)
+# Storage Sorter (1.7.2)
+
+**New in 1.7.2:** the key on the Favorite line is the game's picture of the key inside storage, refinery and fabricator
+windows too. In 1.7.1 it still showed as plain text, like "[Y]", in those windows. Nothing else changed.
 
 **New in 1.7.1:** the key on the Favorite line is the game's picture of the key every time you open the inventory. Before,
 it was the picture only until the game freed it, and from the second opening on the line showed the key as plain text,

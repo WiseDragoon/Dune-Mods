@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "version": "1.7.1",
+  "version": "1.7.2",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
   "id": "StorageSorter",
