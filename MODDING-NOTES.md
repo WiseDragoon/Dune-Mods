@@ -1220,17 +1220,16 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   these storages' windows as it does to chests is not known either: the sorter counts their nominal volume and moves
   into them without raising their limit (`volumes()` in game.lua leaves them out), so it can under-fill, never over-fill.
 
-### A C++ mod giving Lua native functions (`StorageSorter/native`, 2026-11-28)
+### A C++ mod giving Lua native functions (written in `StorageSorter/native`, 2026-11-28; now `WiseCore/native` and `DragBuild/native`)
 
-- **Where the helper lives (2026-12-11):** the bridge (`NativeRead`, `NativeWrite`, `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`)
-  is registered only into the Lua states of the mods its allowlist names, so the Storage Sorter's own bridge serves the Storage Sorter and
-  DevBridge and nobody else (DragBuild builds its own with `BRIDGE_ALLOWED_MODS`). Portals needs it to count and take Spice Residue, so the
-  same code now also sits in WiseCore (`WiseCore/native/bridge.hpp`, included by `core.cpp`) with `bridge::AllowedMods = { Portals,
-  StorageSorter, DevBridge }`. One DLL serves any number of mods (it registers into each mod's own Lua state: the Storage Sorter's and
-  WiseCore's DLLs already did it for two). Two DLLs naming the same mod (WiseCore's and the Sorter's, until the Sorter's next release drops
-  its own) are harmless: `Lua::register_function` is `lua_pushcclosure` + `lua_setglobal` (LuaMadeSimple.cpp), so the second registration
-  replaces the first, and both are the same code.
-
+- **Where the helper lives (2026-12-12):** the bridge (`NativeRead`, `NativeWrite`, `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`)
+  is registered only into the Lua states of the mods its allowlist names. It was written in the Storage Sorter (`StorageSorter/native`, the
+  rest of this section); since 2026-12-11 the same code sits in WiseCore (`WiseCore/native/bridge.hpp`, included by `core.cpp`) with
+  `bridge::AllowedMods = { Portals, StorageSorter, DevBridge }`, and on 2026-12-12 the Storage Sorter dropped its own DLL, so it is a plain
+  Lua mod that requires WiseCore. One DLL serves any number of mods: it registers into each mod's own Lua state. DragBuild does not
+  require WiseCore and keeps its own copy (`DragBuild/native/bridge.cpp`, allowlist DragBuild); the two copies must be changed together.
+  (While both DLLs named the Storage Sorter, the second registration replaced the first: `Lua::register_function` is `lua_pushcclosure` +
+  `lua_setglobal`, LuaMadeSimple.cpp, and both were the same code.)
 - **Hybrid mods:** a folder can hold both `dlls/main.dll` and `Scripts/main.lua`; its `mod.json` says
   `"type": "native"` (WPS_Framework does the same). UE4SS starts C++ mods before Lua mods.
 - **Registering functions:** for every Lua mod that starts, UE4SS calls each C++ mod's
@@ -1269,12 +1268,12 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   - **Never `memcpy` inside the `__try` under Proton.** A fault inside the C runtime's `memcpy` (or an inlined copy)
     is not caught there. The game died on a `NativeRead` of address 0x50 (2026-11-28 19:12; stack: VCRUNTIME140
     `memcpy` ← `main.dll`).
-  - `StorageSorter/native/guarded.hpp` does it properly: it checks every page with `VirtualQuery` first, then
+  - `WiseCore/native/guarded.hpp` (and DragBuild's copy) does it properly: it checks every page with `VirtualQuery` first, then
     copies with its own `noinline` volatile loop. `guarded_test.cpp` proves it under the game's GE-Proton Wine, and
     a `memcpy` mutant fails that test. Faults inside game code (which has unwind tables) were caught fine. But a fault inside game code can leave the
   game broken (a lock held, half-done work, a damaged object), so the bridge refuses every call after the first
   fault until the game restarts. Only call the game with values it gave out itself.
-- `StorageSorter/build.sh` builds it and checks that every UE4SS symbol the DLL imports is in `UE4SS.dll`'s export
+- `WiseCore/build.sh` and `DragBuild/build.sh` build it and check that every UE4SS symbol the DLL imports is in `UE4SS.dll`'s export
   table.
 
 ### The save file (read 2026-12-01, game build 26983797)
