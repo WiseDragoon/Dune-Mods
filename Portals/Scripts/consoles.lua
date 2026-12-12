@@ -3,22 +3,27 @@
 -- portal it goes to). Next and previous pick the destination among the other consoles (Scripts/network.lua) and keep it in
 -- destinations.txt, so it survives a restart; a console that is moved keeps its pick. Opening the storage is the game's own loot-container
 -- window (DuneHUDBase:ShowUIWindow(41, ...), MODDING-NOTES "Any storage's window, from anywhere").
--- What stands round a console (its frame, the opening, the power, the shield) is Scripts/world.lua; the on-foot teleport is Scripts/teleport.lua. Every console
--- counts as being on this map.
+-- What stands round a console (its frame, the opening, the power, the shield) is Scripts/world.lua; the teleport is Scripts/teleport.lua. A console's map is the
+-- one the player is in; the portals of the other maps are what each map last wrote to maps.txt (Scripts/maps.lua), and a console may pick them too: the trip
+-- to one is the game's own map travel (Scripts/interworld.lua).
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local N = dofile(ROOT .. '/Scripts/network.lua')
+local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
 local world = dofile(ROOT .. '/Scripts/world.lua')
 local teleport = dofile(ROOT .. '/Scripts/teleport.lua')
 local stock = dofile(ROOT .. '/Scripts/stock.lua')
+local maps = dofile(ROOT .. '/Scripts/maps.lua')
+local interworld = dofile(ROOT .. '/Scripts/interworld.lua')
 
 local C = {}
 local ROW = 'WC_PortalConsole'
 local CLASS = 'BP_SpiceSiloContainer_C'   -- the Small Storage Container's class (the console's base)
 local PASS_MS = 1000
 local file = ROOT .. '/destinations.txt'  -- the launcher keeps it on updates
+local mapsFile = ROOT .. '/maps.txt'          -- what each map last published (maps.lua)
 local LOOT_WINDOW = 41                    -- EWindowWidgets::LootContainer
 
 local function call(f)
@@ -43,7 +48,7 @@ local function readFile(path)
     return text
 end
 
-local chosen = {}                     -- console place -> destination place (read from the file at start)
+local chosen = {}                     -- console place -> destination id (a place on this map, or 'Map:place' of another map; read from the file at start)
 local toldState = {}                    -- console key -> the state of its portal that was logged last
 local lastWorldError
 local seenAt = {}                        -- console key (entity, else address) -> the place it was last seen at (a moved console keeps its pick)
@@ -53,6 +58,83 @@ local function save()
     if not f then return log('could not write destinations.txt: ' .. tostring(err)) end
     f:write(N.serialize(chosen))
     f:close()
+end
+
+-- The map the player is in ('Survival_1', 'PolarCap_1'...), or nil when the world's name cannot be read.
+local function currentMap()
+    local pc = call(function() return FindFirstOf('PlayerController') end)
+    local world = valid(pc) and call(function() return pc:GetWorld() end)
+    local name = valid(world) and call(function() return world:GetFullName() end)
+    return name and maps.key(name) or nil
+end
+
+-- This map's arrival points (where the game's map travel puts a player: the TravelDestinationComponents), read once: they do not change.
+local arrivalCache = {}
+local function arrivalsHere(key)
+    if arrivalCache[key] then return arrivalCache[key] end
+    local list, unplaced = {}, false
+    for _, comp in ipairs(call(function() return FindAllOf('TravelDestinationComponent') end) or {}) do
+        if valid(comp) then
+            local name = call(function() return comp.m_TravelDestinationName:ToString() end)
+            local owner = call(function() return comp:GetOwner() end)
+            local l = valid(owner) and call(function() return owner:K2_GetActorLocation() end)
+            local x, y, z = l and call(function() return l.X end), l and call(function() return l.Y end), l and call(function() return l.Z end)
+            if type(name) == 'string' and name ~= '' and name ~= 'None' and type(x) == 'number' and type(y) == 'number' and type(z) == 'number' then
+                if maps.placed(x, y, z) then list[#list + 1] = { name = name, x = x, y = y, z = z } else unplaced = true end
+            end
+        end
+    end
+    if #list > 0 and not unplaced then arrivalCache[key] = list end -- an empty list may only mean the world is not loaded yet, and a point not placed yet reads 0, 0, 0: asked again
+    return list
+end
+
+-- Writes this map's section of maps.txt when it has changed and stayed the same for PUBLISH_AFTER passes (a map still loading shows only some of its
+-- consoles: a half list must not replace the real one), and never in the first PUBLISH_QUIET seconds after a map change.
+local PUBLISH_AFTER, PUBLISH_QUIET = 5, 10
+local KEEP_RADIUS = 15000 -- cm: a console of the last list that is not seen now stays in it, unless the player is this near its place (the game has surely loaded it then)
+
+local function playerAt()
+    local pc = call(function() return FindFirstOf('PlayerController') end)
+    local pawn = valid(pc) and call(function() return pc:K2_GetPawn() end)
+    local l = valid(pawn) and call(function() return pawn:K2_GetActorLocation() end)
+    local x, y = l and call(function() return l.X end), l and call(function() return l.Y end)
+    if type(x) == 'number' and type(y) == 'number' then return x, y end
+end
+local candidate, stable, quietUntil = nil, 0, 0
+local function publish(list, key)
+    if os.time() < quietUntil then return end
+    local arrivals = arrivalsHere(key)
+    if #arrivals == 0 then return end -- not a map with arrival points (the Overland, a world still loading)
+    local portals = {}
+    for _, p in ipairs(list) do
+        if p.gate then
+            portals[#portals + 1] = { id = p.id, name = p.name or '', x = p.x, y = p.y, z = p.z, gate = p.gate, built = p.built == true, powered = p.powered == true }
+        end
+    end
+    local current = readFile(mapsFile) or ''
+    -- a console the game has not loaded is not seen: it stays in the list unless the player is near enough that it would be (a demolished one is gone from it then)
+    local old = maps.parse(current)[key]
+    if old then
+        local seen = {}
+        for _, p in ipairs(portals) do seen[p.id] = true end
+        local px, py = playerAt()
+        for _, p in ipairs(old.portals) do
+            if not seen[p.id] and not (px and (p.x - px) ^ 2 + (p.y - py) ^ 2 <= KEEP_RADIUS ^ 2) then portals[#portals + 1] = p end
+        end
+    end
+    local text = maps.publish(current, key, portals, arrivals)
+    if text == current then candidate, stable = nil, 0 return end
+    if text ~= candidate then candidate, stable = text, 1 return end
+    stable = stable + 1
+    if stable < PUBLISH_AFTER then return end
+    local f, err = io.open(mapsFile, 'w')
+    if not f then return log('could not write maps.txt: ' .. tostring(err)) end
+    f:write(text)
+    f:close()
+    candidate, stable = nil, 0
+    local published = maps.parse(text)[key]
+    local count = published and #published.portals or #portals
+    log(string.format('%s: %d portal%s published for the other maps (maps.txt)', maps.label(key), count, count == 1 and '' or 's'))
 end
 
 -- The name given in Manage, or '' when never renamed (the game keeps "##<row>" until then).
@@ -71,6 +153,7 @@ end
 -- (the ATM's G.atms does the same check).
 function C.find()
     local list = {}
+    local key = currentMap() or 'here'
     for _, a in ipairs(call(function() return FindAllOf(CLASS) end) or {}) do
         if isOurs(a) and not call(function() return a.m_bIsHologram end) and not call(function() return a.bHidden end)
             and call(function() return a.bActorIsBeingDestroyed end) ~= true then
@@ -84,7 +167,7 @@ function C.find()
             if x and y and z and addr and placed and type(yaw) == 'number' then
                 local id = N.idAt(x, y, z)
                 list[#list + 1] = { actor = a, addr = addr, key = (entity and entity ~= 0) and ('e' .. entity) or ('a' .. addr), id = id,
-                    name = customName(a), x = x, y = y, z = z, yaw = yaw, map = 'here', built = false, powered = true, chosen = chosen[id] }
+                    name = customName(a), x = x, y = y, z = z, yaw = yaw, map = key, built = false, powered = true, chosen = chosen[id] }
             end
         end
     end
@@ -154,7 +237,7 @@ function C.header(p, portals)
     elseif p.reason == 'nopower' then
         note = ' (no power there)'
     elseif p.reason == 'fuel' then
-        local has, need = N.fuel(portals, p), N.COST.player
+        local has, need = N.fuel(portals, p), N.cost('player', settings.fuelMultiplier())
         note = p.fuelWhy and (' (' .. p.fuelWhy .. ')') or string.format(' (needs %d Spice Residue, %d in the network)', need, has)
     end
     return N.title(p) .. '\nTo: ' .. N.title(to) .. note
@@ -174,17 +257,31 @@ function C.pass(promptOn)
         save()
         for _, p in ipairs(list) do p.chosen = chosen[p.id] end
     end
-    local okWorld, errWorld = pcall(world.update, list, toldState, log)
+    -- the portals of the other maps (as they last published themselves), which a console may go to
+    local key = currentMap()
+    local remote = {}
+    if key then
+        local okRemote, found = pcall(function() return maps.remote(maps.parse(readFile(mapsFile)), key) end)
+        if okRemote then remote = found end
+    end
+    local okWorld, errWorld = pcall(world.update, list, toldState, log, remote)
     if not okWorld then
         if errWorld ~= lastWorldError then log('portal frames: ' .. tostring(errWorld)) end
         lastWorldError = errWorld
     end
+    local all = {}
+    for _, p in ipairs(list) do all[#all + 1] = p end
+    for _, p in ipairs(remote) do all[#all + 1] = p end
     for _, p in ipairs(list) do
         if classes then pcall(setPrompts, p.actor, classes) end
-        pcall(setHeader, p.actor, C.header(p, list))
+        pcall(setHeader, p.actor, C.header(p, all))
     end
-    C.last = list -- the portals as of this pass, for the teleport watcher
-    return list
+    C.last = all -- the portals as of this pass (this map's and the other maps'), for the teleport watcher
+    if key then
+        local okPublish, errPublish = pcall(publish, list, key)
+        if not okPublish then log('could not publish this map\'s portals: ' .. tostring(errPublish)) end
+    end
+    return list, all
 end
 
 -- The loot-container window on the console's storage, as the game's own for a chest.
@@ -225,7 +322,7 @@ local function onUse(promptOn, line, actor)
     local addr = call(function() return actor:GetAddress() end)
     ExecuteInGameThread(function() -- after the interaction is done with
         local ok, err = pcall(function()
-            local list = C.pass(promptOn)
+            local list, all = C.pass(promptOn)
             local from
             for _, p in ipairs(list) do if p.addr == addr then from = p end end
             if not from then return end
@@ -233,7 +330,7 @@ local function onUse(promptOn, line, actor)
                 if not C.open(from.actor, N.title(from)) then log('the storage window of ' .. N.title(from) .. ' could not be opened') end
                 return
             end
-            local id = N.pick(list, from, line == 'next' and 1 or -1)
+            local id = N.pick(all, from, line == 'next' and 1 or -1)
             if not id then
                 local sentence = N.title(from) .. ': no other portal to go to'
                 log(sentence)
@@ -242,9 +339,9 @@ local function onUse(promptOn, line, actor)
             end
             chosen[from.id] = id
             save()
-            local list2 = C.pass(promptOn) -- the title is set at once (the screen shows it only after a look away)
+            local _, all2 = C.pass(promptOn) -- the title is set at once (the screen shows it only after a look away)
             local to
-            for _, p in ipairs(list2) do if p.id == id then to = p end end
+            for _, p in ipairs(all2) do if p.id == id then to = p end end
             local sentence = N.title(from) .. ' goes to ' .. (to and N.title(to) or id)
             log(sentence)
             if not C.say(sentence) then log('(the message could not be shown on screen)') end
@@ -258,6 +355,7 @@ end
 function C.start(o)
     if o and o.log then log = o.log end
     if o and o.file then file = o.file end
+    if o and o.mapsFile then mapsFile = o.mapsFile end
     if o and o.world then world = o.world end
     chosen = N.parse(readFile(file))
     local on = false
@@ -269,17 +367,24 @@ function C.start(o)
     })
     if not on then log('a borrowed prompt class is missing: the Portal Console keeps the game\'s prompt (no next / previous)') end
     LoopInGameThreadWithDelay(PASS_MS, function() pcall(C.pass, on) end)
+    local take = o and o.take or function(p, amount)
+        local ctx, why = stock.context()
+        if not ctx then return 0, why end
+        return stock.take(ctx, p.actor, world.FUEL, amount)
+    end
+    local say = o and o.say or C.say
     pcall(teleport.start, {
-        portals = function() return C.last end, log = log, say = o and o.say or C.say,
+        portals = function() return C.last end, log = log, say = say,
         fuelOf = function(p) return world.fuelOf(p) end,
-        take = o and o.take or function(p, amount)
-            local ctx, why = stock.context()
-            if not ctx then return 0, why end
-            return stock.take(ctx, p.actor, world.FUEL, amount)
-        end,
+        take = take, depart = o and o.depart or interworld.depart,
     })
+    pcall(interworld.start, { mapKey = function() return currentMap() or 'here' end, portals = function() return C.last end, take = take, log = log, say = say })
     if type(RegisterLoadMapPreHook) == 'function' then
-        pcall(RegisterLoadMapPreHook, function() world.forget() toldState = {} end) -- the shields go with the world
+        pcall(RegisterLoadMapPreHook, function() -- the shields go with the world, and nothing is published while the next map loads
+            world.forget()
+            toldState = {}
+            candidate, stable, quietUntil = nil, 0, os.time() + PUBLISH_QUIET
+        end)
     end
     return on
 end

@@ -1,0 +1,9 @@
+world: World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1
+parameter block 25 bytes: OutDuneMapId@16+8 out, PlayerActor@0+8 in, ReturnValue@24+1 out, TravelDestinationName@8+8 in out
+Overland_to_PolarCap_N1 -> TRUE; out struct (8 bytes) 9645990002000000
+     out +0 decodes as the name PolarCap_1
+Overland_to_Survival1_E1 -> TRUE; out struct (8 bytes) 9690b00000000000
+     out +0 decodes as the name HaggaBasin
+     out +4 decodes as the name None
+=> Overland_to_PolarCap_N1: TRUE | Overland_to_Survival1_E1: TRUE
+-- done in 3.0 ms

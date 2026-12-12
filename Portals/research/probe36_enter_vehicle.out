@@ -1,0 +1,198 @@
+== 5 classes
+
+# EnterSeatInteraction (super Interaction) Class /Script/DuneSandbox.EnterSeatInteraction
+
+# EnterVehicleInteraction (super Interaction) Class /Script/DuneSandbox.EnterVehicleInteraction
+
+# InteractableInterface (super Interface) Class /Script/DuneSandbox.InteractableInterface
+   fn NotifyOnInteract                             0x08020800 (CharacterInstigator:Object, Interaction:Object)
+   fn GetInteractableName                          0x48020C00 (ReturnValue:Text)
+   fn GetDisplayNameArgumentsFor                   0x48020C00 (Interaction:Object, ReturnValue:Map)
+
+# Interaction (super Object) Class /Script/DuneSandbox.Interaction
+   fn SupportsIGW                                  0x54020401 (ReturnValue:Bool)
+   fn ShouldShowInInteractionWheel                 0x54020401 (ReturnValue:Bool)
+   fn SetPlayerVisualData                          0x04420401 (PlayerVisualData:Struct)
+   fn SetPayload                                   0x04420401 (Payload:Array)
+   fn OnStartInteraction                           0x08020C00 ()
+   fn OnReceiveConfirm                             0x08420C00 (Payload:Array)
+   fn OnReceiveCancel                              0x08420C00 (Payload:Array)
+   fn OnInteractionProgress                        0x08020C00 (ProgressSeconds:Float, ProgressPercent:Float)
+   fn OnCompleteInteraction                        0x08020C00 (ReturnValue:Bool)
+   fn OnCancelInteraction                          0x08020C00 ()
+   fn IsInventoryAction                            0x54020401 (ReturnValue:Bool)
+   fn IsInteractionInProgress                      0x54020401 (ReturnValue:Bool)
+   fn IsGreyedOut                                  0x54020401 (ReturnValue:Bool)
+   fn InitAdditionalInteractionWidget              0x08020C00 (AdditionalWidget:Object)
+   fn GetTraceType                                 0x54020401 (ReturnValue:Enum)
+   fn GetTargetBP                                  0x54020401 (ReturnValue:Interface)
+   fn GetTargetActor                               0x54020401 (ReturnValue:Object)
+   fn GetProgressSeconds                           0x54020401 (ReturnValue:Float)
+   fn GetPlayerVisualData                          0x54020401 (ReturnValue:Struct)
+   fn GetPayload                                   0x14420401 (OutPayload:Array)
+   fn GetInteractionWheelIcon                      0x54020401 (ReturnValue:SoftObject)
+   fn GetInstigator                                0x54020401 (ReturnValue:Object)
+   fn GetInputContext                              0x54020403 (ReturnValue:Struct)
+   fn GetHitLocation                               0x54820401 (ReturnValue:Struct)
+   fn GetDuration                                  0x54020401 (ReturnValue:Float)
+   fn GetDisplayNameArguments                      0x48020C00 (ReturnValue:Map)
+   fn GetDisplayName                               0x54020401 (ReturnValue:Text)
+   fn GetAdditionalInteractionWidgetClass          0x14020400 (ReturnValue:SoftClass)
+   fn CanActivateInteraction                       0x08420C02 (OutFailReason:Struct, ReturnValue:Bool)
+   fn BlockByLifespan                              0x54020401 (ReturnValue:Bool)
+   fn AllowPrimaryInteraction                      0x54020401 (ReturnValue:Bool)
+   prop m_DisplayName                                TextProperty
+   prop m_InputContext                               StructProperty
+   prop m_ExecutionMode                              EnumProperty
+   prop m_TraceType                                  EnumProperty
+   prop m_CooldownTime                               FloatProperty
+   prop m_bMulticast                                 BoolProperty
+   prop m_bSendStartRequestToServer                  BoolProperty
+   prop m_bSendConfirmationToClient                  BoolProperty
+   prop m_bCallOnInteractOnComplete                  BoolProperty
+   prop m_bCanEverShowFeedback                       BoolProperty
+   prop m_bSupportsIgw                               BoolProperty
+   prop m_bBlockByLifespan                           BoolProperty
+   prop m_bBlockWhenFullscreenGUI                    BoolProperty
+   prop m_bAllowPrimaryInteraction                   BoolProperty
+   prop m_bShowInInteractionWheel                    BoolProperty
+   prop m_bIsInventoryAction                         BoolProperty
+   prop m_bAllowDuringGameplayAction                 BoolProperty
+   prop m_InteractionWheelIcon                       SoftObjectProperty
+   prop m_AdditionalInteractionWidgetClass           SoftClassProperty
+   prop m_DisallowIGWInteractionMessage              TextProperty
+   prop m_Instigator                                 ObjectProperty
+   prop m_Target                                     InterfaceProperty
+   prop m_CachedInteractionData                      StructProperty
+   prop m_Payload                                    ArrayProperty
+
+# PlayerInteractionComponent (super ActorComponent) Class /Script/DuneSandbox.PlayerInteractionComponent
+   fn ServerRequestStartInteraction                0x00A20CC0 (InteractionData:Struct, UniqueID:Struct)
+   fn ServerRequestExecuteInteraction              0x00A20CC0 (InteractionData:Struct, UniqueID:Struct)
+   fn ServerRequestCancelInteraction               0x00A20CC0 (UniqueID:Struct)
+   fn OnPlayerCharacterPossessed                   0x00080401 (Pawn:Object, OldController:Object, NewController:Object)
+   fn MulticastRequestStartInteraction             0x00824CC0 (InteractionData:Struct, UniqueID:Struct)
+   fn MulticastRequestExecuteInteraction           0x00824CC0 (InteractionData:Struct, UniqueID:Struct)
+   fn ClientReceiveInteractionResponse             0x01820CC0 (UniqueID:Struct, bSuccess:Bool, Payload:Array)
+   prop m_ClientInteractions                         ArrayProperty
+   prop m_ServerInteractions                         MapProperty
+   prop m_PendingCheckInteractions                   ArrayProperty
+   prop m_PendingConfirmationInteractions            MapProperty
+   prop m_BestInteractions                           ArrayProperty
+   prop m_PreviousBestInteractions                   ArrayProperty
+   prop m_InteractionWheelInteractions               ArrayProperty
+   prop m_WhitelistedInteractions                    ArrayProperty
+   prop m_FailedInteractions                         MapProperty
+   prop m_InteractionObjectsToRemove                 MapProperty
+   prop m_InteractionWheelInteraction                ObjectProperty
+   prop m_CurrentHighlightedActors                   MapProperty
+   prop m_LoadedInteractionAssets                    ArrayProperty
+   prop m_InteractionInProgress                      ObjectProperty
+   prop m_SweepInteractionDiameter                   FloatProperty
+   prop m_InteractionMaximumDistance                 FloatProperty
+   prop m_DiegeticMaximumDistance                    FloatProperty
+   prop m_SweepInteractionDistance                   FloatProperty
+   prop m_InteractionMaxAngleDegrees                 FloatProperty
+   prop m_InteractionRadius                          FloatProperty
+   prop m_TraceStartRelativeOffset                   FloatProperty
+   prop m_InteractionFeedbackCameraBias              FloatProperty
+
+== 4 live EnterVehicleInteraction objects
+
+[1] EnterVehicleInteraction_2147325484 class EnterVehicleInteraction; outers: BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C) <- PersistentLevel (Level) <- PolarCap_1 (World) <- /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1 (Package)
+   Interaction  m_ExecutionMode                      2
+   Interaction  m_TraceType                          0
+   Interaction  m_CooldownTime                       -1.0
+   Interaction  m_bMulticast                         false
+   Interaction  m_bSendStartRequestToServer          false
+   Interaction  m_bSendConfirmationToClient          true
+   Interaction  m_bCallOnInteractOnComplete          true
+   Interaction  m_bCanEverShowFeedback               true
+   Interaction  m_bSupportsIgw                       false
+   Interaction  m_bBlockByLifespan                   true
+   Interaction  m_bBlockWhenFullscreenGUI            true
+   Interaction  m_bAllowPrimaryInteraction           true
+   Interaction  m_bShowInInteractionWheel            false
+   Interaction  m_bIsInventoryAction                 false
+   Interaction  m_bAllowDuringGameplayAction         false
+   Interaction  m_Instigator                         object BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C)
+
+[2] EnterVehicleInteraction_2147323155 class EnterVehicleInteraction; outers: BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C) <- PersistentLevel (Level) <- PolarCap_1 (World) <- /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1 (Package)
+   Interaction  m_ExecutionMode                      2
+   Interaction  m_TraceType                          0
+   Interaction  m_CooldownTime                       -1.0
+   Interaction  m_bMulticast                         false
+   Interaction  m_bSendStartRequestToServer          false
+   Interaction  m_bSendConfirmationToClient          true
+   Interaction  m_bCallOnInteractOnComplete          true
+   Interaction  m_bCanEverShowFeedback               true
+   Interaction  m_bSupportsIgw                       false
+   Interaction  m_bBlockByLifespan                   true
+   Interaction  m_bBlockWhenFullscreenGUI            true
+   Interaction  m_bAllowPrimaryInteraction           true
+   Interaction  m_bShowInInteractionWheel            false
+   Interaction  m_bIsInventoryAction                 false
+   Interaction  m_bAllowDuringGameplayAction         false
+   Interaction  m_Instigator                         object BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C)
+
+[3] EnterVehicleInteraction_2147322676 class EnterVehicleInteraction; outers: BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C) <- PersistentLevel (Level) <- PolarCap_1 (World) <- /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1 (Package)
+   Interaction  m_ExecutionMode                      2
+   Interaction  m_TraceType                          0
+   Interaction  m_CooldownTime                       -1.0
+   Interaction  m_bMulticast                         false
+   Interaction  m_bSendStartRequestToServer          false
+   Interaction  m_bSendConfirmationToClient          true
+   Interaction  m_bCallOnInteractOnComplete          true
+   Interaction  m_bCanEverShowFeedback               true
+   Interaction  m_bSupportsIgw                       false
+   Interaction  m_bBlockByLifespan                   true
+   Interaction  m_bBlockWhenFullscreenGUI            true
+   Interaction  m_bAllowPrimaryInteraction           true
+   Interaction  m_bShowInInteractionWheel            false
+   Interaction  m_bIsInventoryAction                 false
+   Interaction  m_bAllowDuringGameplayAction         false
+   Interaction  m_Instigator                         object BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C)
+
+[4] EnterVehicleInteraction_2147321680 class EnterVehicleInteraction; outers: BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C) <- PersistentLevel (Level) <- PolarCap_1 (World) <- /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1 (Package)
+   Interaction  m_ExecutionMode                      2
+   Interaction  m_TraceType                          0
+   Interaction  m_CooldownTime                       -1.0
+   Interaction  m_bMulticast                         false
+   Interaction  m_bSendStartRequestToServer          false
+   Interaction  m_bSendConfirmationToClient          true
+   Interaction  m_bCallOnInteractOnComplete          true
+   Interaction  m_bCanEverShowFeedback               true
+   Interaction  m_bSupportsIgw                       false
+   Interaction  m_bBlockByLifespan                   true
+   Interaction  m_bBlockWhenFullscreenGUI            true
+   Interaction  m_bAllowPrimaryInteraction           true
+   Interaction  m_bShowInInteractionWheel            false
+   Interaction  m_bIsInventoryAction                 false
+   Interaction  m_bAllowDuringGameplayAction         false
+   Interaction  m_Instigator                         object BP_DunePlayerCharacter_C_2147336381 (BP_DunePlayerCharacter_C)
+
+== controller BP_DunePlayerController_C_2147340488 (BP_DunePlayerController_C): functions with Seat / Vehicle / Interact in the name
+   DunePlayerController fn ServerToggleVehicleSeatExitLocationCheck     0x00220CC0 (bInDoCheck, bInCanceled)
+   DunePlayerController fn ServerSwitchToVehicleSeatAtIndex             0x00220CC0 (TargetSeatIndex)
+   DunePlayerController fn ServerStoreBackupVehicle                     0x00220CC0 (Vehicle)
+   DunePlayerController fn ServerStopVehicleRepair                      0x00220CC0 (Vehicle, ModuleType)
+   DunePlayerController fn ServerStartVehicleRepair                     0x00220CC0 (Vehicle, ModuleType)
+   DunePlayerController fn ServerRestoreRecoveredVehicle                0x00A20CC0 (VehicleId, TargetLocation, Rotation)
+   DunePlayerController fn ServerRestoreBackupVehicle                   0x00A20CC0 (TargetLocation, Rotation)
+   DunePlayerController fn ServerResetVehicleLocation                   0x80220CC0 (Vehicle)
+   DunePlayerController fn ServerRelocateVehicle                        0x00A20CC0 (VehicleId, TargetLocation, Rotation)
+   DunePlayerController fn ServerRefuelVehicle                          0x04220CC0 (Vehicle)
+   DunePlayerController fn ServerOnLeaveVehicleBehindDialogClosed       0x00280CC0 (bWasConfirmed)
+   DunePlayerController fn ServerExitVehicleSeat                        0x00220CC0 ()
+   DunePlayerController fn ServerCancelVehicleDisassembly               0x00220CC0 (Vehicle, ModuleType)
+   DunePlayerController fn ServerCancelVehicleBackupToolAction          0x00220CC0 ()
+   DunePlayerController fn ServerApplyVehicleCustomization              0x00220CC0 (Vehicle, Customization, bIsVariant, ModuleType)
+   PlayerController fn ServerCheckClientPossessionReliable          0x80220CC0 ()
+   PlayerController fn ServerCheckClientPossession                  0x80220C40 ()
+   PlayerController fn ServerAcknowledgePossession                  0x80220CC0 (P)
+   Controller   fn UnPossess                                    0x04020401 ()
+   Controller   fn ReceiveUnPossess                             0x08080800 (UnpossessedPawn)
+   Controller   fn ReceivePossess                               0x08080800 (PossessedPawn)
+   Controller   fn Possess                                      0x04020405 (InPawn)
+=> 5 classes, 4 live objects
+-- done in 52.0 ms

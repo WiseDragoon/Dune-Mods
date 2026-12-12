@@ -174,5 +174,22 @@ check(own[1] == nil, 'a console on another storey does not belong to the frame')
 own = frame.assign(two2, { { x = 256, y = 590, z = 0 } }, cfg)
 check(own[1] ~= nil, 'the reach is measured to the line between the stacks, not to the frame\'s middle (a wide frame)')
 
+-- ---- the plane, and the leeway of a tall vehicle -------------------------------------------------------------------------------
+do
+    local g = { x = 0, y = 0, z = 0, fx = 0, fy = 1, half = 195, height = 272, yaw = 90 }
+    local p = gate.plane(g, { x = 50, y = -80, z = 600 }, { x = 50, y = 80, z = 600 })
+    check(p and near(p.up, 600) and near(p.across, -50) and p.dir == 1, 'the plane crossing is reported wherever on the plane, even far above the opening')
+    check(gate.cross(g, { x = 50, y = -80, z = 600 }, { x = 50, y = 80, z = 600 }) == nil, 'but through the opening only inside it')
+    check(gate.cross(g, { x = 50, y = -80, z = 300 }, { x = 50, y = 80, z = 300 }) == nil, '28 cm above the opening is no crossing without leeway')
+    local c = gate.cross(g, { x = 50, y = -80, z = 300 }, { x = 50, y = 80, z = 300 }, 50)
+    check(c and near(c.up, 272) and near(c.rawUp, 300), 'with 50 cm of leeway it is: its height is held to the opening, the real one is kept')
+    c = gate.cross(g, { x = 50, y = -80, z = -30 }, { x = 50, y = 80, z = -30 }, 50)
+    check(c and near(c.up, 0) and near(c.rawUp, -30), 'and the same below the floor')
+    check(gate.cross(g, { x = 50, y = -80, z = 400 }, { x = 50, y = 80, z = 400 }, 50) == nil, 'more than the leeway above: not a crossing')
+    check(gate.cross(g, { x = 400, y = -80, z = 100 }, { x = 400, y = 80, z = 100 }, 500) == nil, 'the leeway is vertical only: beside the opening is still outside')
+    c = gate.cross(g, { x = 50, y = -80, z = 100 }, { x = 50, y = 80, z = 100 })
+    check(c and near(c.up, 100) and near(c.rawUp, 100), 'inside the opening nothing changes')
+end
+
 print(string.format('Portals frame/gate tests: %d checks passed', passed))
 return passed

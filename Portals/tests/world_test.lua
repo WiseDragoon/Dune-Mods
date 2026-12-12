@@ -117,7 +117,9 @@ local function totem(id, produced, consumed)
     return t
 end
 local vehiclesInWorld = {}
+local arrivalComps = {} -- the arrival points of this map (TravelDestinationComponents), when a test puts some
 function FindAllOf(cls)
+    if cls == 'TravelDestinationComponent' then return arrivalComps end
     if cls == 'DuneVehicle' then return vehiclesInWorld end
     if cls == 'BP_SpiceSiloContainer_C' then return consolesInWorld end
     if cls == 'BP_BasicTable_Placeable_C' then return pieces end
@@ -158,10 +160,14 @@ local C = dofile('Portals/Scripts/consoles.lua')
 -- the fuel: Spice Residue by console (a hundred each unless a test says otherwise), and what the mod took
 local W = dofile('Portals/Scripts/world.lua')
 local fuelIn, fuelDefault, taken = {}, 100, {}
+local mapsFile = os.tmpname() -- what this map publishes for the others (section 11)
+os.remove(mapsFile)
+local departs, departResult = {}, { true } -- the trips to another map the teleport watcher started (section 11)
 local function fuelOf(actor) local v = fuelIn[actor] if v == nil then v = fuelDefault end return v end
 W.fuelOf = function(p) return fuelOf(p.actor) end
 local said = {}
-C.start({ log = log, file = file, world = W, say = function(t) said[#said + 1] = t return true end, take = function(p, n)
+C.start({ log = log, file = file, mapsFile = mapsFile, world = W, say = function(t) said[#said + 1] = t return true end,
+    depart = function(c) departs[#departs + 1] = c return table.unpack(departResult) end, take = function(p, n)
     taken[#taken + 1] = { portal = p, n = n }
     fuelIn[p.actor] = fuelOf(p.actor) - n
     return n
@@ -395,7 +401,8 @@ local function classOf(names)
     return at(1)
 end
 -- a vehicle: the middle of its body (center), its pivot 20 cm ahead and 50 under that middle, half-size 150 by 60, a driver in it
-local function vehicleOf(names, x, y, z)
+local refuseBox = false -- when set, a container's teleport is refused
+local function vehicleOf(names, x, y, z, flier)
     local v = object({ center = { x = x, y = y, z = z }, offset = { x = 20, y = 0, z = -50 }, yaw = 10, moves = {}, vel = { X = 0, Y = 0, Z = 0 }, pushes = {}, extent = { X = 150, Y = 60, Z = 50 } })
     v.driver = object({ collision = true, during = {} })
     v.driver.GetActorEnableCollision = function(self) return self.collision end
@@ -413,6 +420,7 @@ local function vehicleOf(names, x, y, z)
     v.K2_TeleportTo = function(self, at, rot)
         self.driver.during[#self.driver.during + 1] = self.driver.collision
         if refuse > 0 then refuse = refuse - 1 return false end
+        if refuseBox and names[1] == 'BP_ContainerVehicle_C' then return false end
         self.center = { x = at.X - self.offset.x, y = at.Y - self.offset.y, z = at.Z - self.offset.z }
         self.yaw = rot.Yaw
         self.moves[#self.moves + 1] = { at = at, rot = rot }
@@ -423,6 +431,11 @@ local function vehicleOf(names, x, y, z)
         self.vel = { X = self.vel.X + impulse.X / 20, Y = self.vel.Y + impulse.Y / 20, Z = self.vel.Z + impulse.Z / 20 }
         self.pushes[#self.pushes + 1] = impulse
     end
+    if flier then -- a flying vehicle keeps its own control rotator
+        v.ctl = { Pitch = 3, Yaw = 40, Roll = 0 }
+        v.GetControlRotator = function(self) return self.ctl end
+        v.SetControlRotator = function(self, r) self.ctl = { Pitch = r.Pitch, Yaw = r.Yaw, Roll = r.Roll } end
+    end
     v.pivotAfter = function(self, cx, cy, cz, turn) -- where the pivot goes for a middle at cx, cy, cz and a vehicle turned by `turn` degrees
         local a = math.rad(turn)
         return cx + self.offset.x * math.cos(a) - self.offset.y * math.sin(a), cy + self.offset.x * math.sin(a) + self.offset.y * math.cos(a), cz + self.offset.z
@@ -430,9 +443,13 @@ local function vehicleOf(names, x, y, z)
     vehiclesInWorld[#vehiclesInWorld + 1] = v
     return v
 end
+local function follow(v) -- what hangs from a vehicle hangs there again wherever the test puts it
+    for _, f in ipairs(v.followers or {}) do f.actor.center = { x = v.center.x + f.dx, y = v.center.y + f.dy, z = v.center.z + f.dz } end
+end
 local function drive(v, x, y, z, dt)
     seconds = seconds + (dt or 0.05)
     v.center = { x = x, y = y, z = z }
+    follow(v)
     loops[2].fn()
 end
 -- sets a vehicle down somewhere without it driving there: the player's pawn is something else for a poll, so the next poll starts a new track
@@ -442,6 +459,7 @@ local function place(v, x, y)
     current = nothing
     loops[2].fn()
     v.center = { x = x, y = y, z = 100 }
+    follow(v)
     current = v
     loops[2].fn()
 end
@@ -556,7 +574,42 @@ check(#carrier.moves == 1 and near(carrier.center.y, out) and near(carrier.cente
 local total = 0
 for i = nT + 1, #taken do total = total + taken[i].n end
 check(total == 90, 'a Carrier with a container pays 50 + 40')
-check(logged('90 Spice Residue for the trip') and logged('carrying BP_ContainerVehicle_C: now at'), 'the log says the load and where it is now')
+check(logged('90 Spice Residue for the trip') and logged('carrying BP_ContainerVehicle_C:'), 'the log says the load')
+
+-- the load is teleported with the Carrier, where it hung: 300 cm ahead and 200 under it, the offset turned with the Carrier (a half turn here)
+do
+    box.m_HarnessParent = carrier
+    box.followers = nil
+    carrier.followers = { { actor = box, dx = 300, dy = 0, dz = -200 } }
+    box.yaw = 30
+    nT = #taken
+    local nBox = #box.moves
+    place(carrier, 8768, 1300)
+    drive(carrier, 8768, 80, 100) drive(carrier, 8768, -40, 100)
+    check(#box.moves == nBox + 1, 'the load is teleported when the Carrier is')
+    local pivot = carrier:K2_GetActorLocation()
+    local at = box:K2_GetActorLocation()
+    check(near(at.X, pivot.X - 300) and near(at.Y, pivot.Y) and near(at.Z, pivot.Z - 200), 'to where it hung: the Carrier\'s new pivot plus the offset it had, turned a half round')
+    check(near(box.yaw, 30 + 180) and box.moves[#box.moves].rot.Pitch == 1, 'turned with it, the pitch kept')
+    check(logged('carrying BP_ContainerVehicle_C: teleported with it, to'), 'the log says so')
+    loops[2].fn() seconds = seconds + 0.1 loops[2].fn()
+    check(logged('carrying BP_ContainerVehicle_C 0.1 s after: 361 cm from the Carrier (361 cm before the move)'), 'and how far it hangs from the Carrier a tenth of a second later')
+    seconds = seconds + 2 loops[2].fn()
+    check(logged('the Carrier 2 s after the move: being harnessed') and logged('its cable component lists') and logged('carrying BP_ContainerVehicle_C 2 s after: being harnessed'), 'two seconds later the log says the harness state of the Carrier and of the load')
+    -- a load that the game refuses to move is left to its cable, and the Carrier still goes
+    fuelIn[left], fuelIn[right] = nil, nil -- 90 a trip: the network is filled again
+    pass()
+    refuseBox = true
+    local nCar = #carrier.moves
+    place(carrier, 8256, 1300)
+    drive(carrier, 8256, 80, 100) drive(carrier, 8256, -40, 100)
+    check(#carrier.moves == nCar + 1 and logged('carrying BP_ContainerVehicle_C: could not be teleported (refused)'), 'a load that is refused: the Carrier goes, the log says the cable pulls it')
+    refuseBox = false
+    carrier.followers = nil
+    box.m_HarnessParent = nil
+    fuelIn[left], fuelIn[right] = nil, nil
+    pass()
+end
 
 -- a Carrier with a load that has no price takes nobody
 local drone = vehicleOf({ 'BP_HunterSeeker_C', 'DuneVehicle' }, 8256, -300, -100)
@@ -565,6 +618,32 @@ box.m_HarnessParent = nil
 nMoves, nT = #carrier.moves, #taken
 through(carrier, 8256, -2000, 40)
 check(#carrier.moves == nMoves and #taken == nT and logged('Left: BP_HunterSeeker_C cannot be carried through a portal, nobody moved'), 'a load with no price: the Carrier is not moved')
+vehiclesInWorld[#vehiclesInWorld] = nil
+
+-- a tall vehicle: its middle may be a little above the opening (its body reaches into it): the bike's half-height is 50, the opening 272 high
+local nMoves2 = #bike.moves
+place(bike, 8256, -300)
+drive(bike, 8256, -80, 300) drive(bike, 8256, 40, 300)
+check(#bike.moves == nMoves2 + 1 and near(bike.center.z, 272 + 15), 'a bike whose middle passes 28 cm above the opening (50 cm of leeway) is taken, and comes out at the top of the opening')
+nMoves2 = #bike.moves
+place(bike, 8256, -300)
+drive(bike, 8256, -80, 400) drive(bike, 8256, 40, 400)
+check(#bike.moves == nMoves2, 'a middle 128 cm above the opening is not taken')
+check(logged('Left: the middle of the vehicle passed the plane') and logged('400 cm up (it is 272 high, and 50 cm of leeway for this vehicle): not taken; shield green'),
+    'but the log says where it went through, so a miss can be understood')
+
+-- a flying vehicle's own control rotator is turned with the view (probe 15): a half turn from the front of Right to the front of Left
+local scout = vehicleOf({ 'BP_LightOrnithopter_Choam_C', 'BP_OrnithopterBase_C', 'DuneOrnithopter', 'DuneVehicle' }, 8768, 600, 100, true)
+scout.vel = { X = 0, Y = -2000, Z = 0 }
+local yawBefore = controlYaw
+place(scout, 8768, 600)
+drive(scout, 8768, 80, 100) drive(scout, 8768, -40, 100)
+check(#scout.moves == 1 and near(controlYaw, yawBefore + 180), 'the player\'s view turns with the scout (a half turn)')
+check(near(scout.ctl.Yaw, 40 + 180) and scout.ctl.Pitch == 3, 'and so does its own control rotator, the pitch kept')
+check(bike.ctl == nil, 'a vehicle without one is not touched')
+loops[2].fn() seconds = seconds + 0.1 loops[2].fn()
+check(logged(string.format('view 0.1 s after the move: control rotation yaw %.0f, the vehicle\'s control rotator yaw 220, the vehicle\'s yaw 190', controlYaw)),
+    'the log says the view a tenth of a second later')
 vehiclesInWorld[#vehiclesInWorld] = nil
 
 -- a vehicle the portals do not move (a drone's pilot, a harvester): nothing happens, said once
@@ -583,6 +662,165 @@ current = other
 loops[2].fn() loops[2].fn()
 check(#pawn.moves == pm and #bike.moves == bm, 'a pawn that is neither a character nor a vehicle is left alone')
 current = pawn
+
+-- ---- 12. a big frame: 6 tiles wide, 3 pillars high (a Carrier Ornithopter's portal) ----------------------------------------------------
+do
+    local firstPiece = #pieces + 1
+    for _, z in ipairs({ 0, 384, 768 }) do piece('WC_PortalPillar', 20000, 0, z) piece('WC_PortalPillar', 20000 + 3072, 0, z) end
+    local low = {}
+    for k = 0, 5 do low[#low + 1] = piece('WC_PortalArc', 20000 + 256 + 512 * k, 0, 1152, 0) end
+    local big = console(20000 + 1536, 300, 0, 0, 'Zeta')
+    pass()
+    check(logged('Zeta: portal frame of 6 tiles, 1152 cm high'), 'a frame 6 tiles wide and 3 pillars high is a portal (it was limited to 4 tiles)')
+    check(head(big):find('Zeta\nTo: ', 1, true) ~= nil, 'and its console shows where it goes')
+    -- stacks of 7 pillars with the arcs on the 6th: one stack each (a column was cut at 4 pillars), so the frame is there
+    for z = 1152, 1152 + 3 * 384, 384 do piece('WC_PortalPillar', 20000, 0, z) piece('WC_PortalPillar', 20000 + 3072, 0, z) end
+    for k = 0, 5 do piece('WC_PortalArc', 20000 + 256 + 512 * k, 0, 6 * 384, 0) end
+    for _, a in ipairs(low) do for i = #pieces, 1, -1 do if pieces[i] == a then table.remove(pieces, i) end end end
+    pass()
+    local zeta
+    for _, q in ipairs(C.last) do if q.name == 'Zeta' then zeta = q end end
+    check(zeta and zeta.frame and zeta.frame.tiles == 6 and zeta.frame.height == 2304, 'arcs on the 6th pillar of two 7-pillar stacks: a frame 2304 cm high')
+    for i = #pieces, firstPiece, -1 do pieces[i] = nil end
+    for i = #consolesInWorld, 1, -1 do if consolesInWorld[i] == big then table.remove(consolesInWorld, i) end end
+    pass()
+end
+
+-- ---- 11. other maps ------------------------------------------------------------------------------------------------------------------
+do
+    local maps = dofile('Portals/Scripts/maps.lua')
+    for i = #pieces, 1, -1 do pieces[i] = nil end
+    for i = #consolesInWorld, 1, -1 do consolesInWorld[i] = nil end
+    for i = #totems, 1, -1 do totems[i] = nil end
+    totem(77, 11900, 8101)
+    for _, x in ipairs({ 40000, 44000 }) do
+        piece('WC_PortalPillar', x, 0, 0) piece('WC_PortalPillar', x + 512, 0, 0) piece('WC_PortalArc', x + 256, 0, 384, 0)
+    end
+    local zulu, yankee = console(40256, 300, 0, 0, 'Zulu'), console(44256, 300, 0, 0, 'Yankee')
+    fuelIn[zulu], fuelIn[yankee] = 100, 100
+    -- the world the player is in, by its name, and its arrival points
+    pc.GetWorld = function() return world end
+    world.GetFullName = function() return 'World /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1' end
+    local function arrival(name, x, y, z)
+        local owner = object({ K2_GetActorLocation = function() return { X = x, Y = y, Z = z } end })
+        return object({ m_TravelDestinationName = text(name), GetOwner = function() return owner end })
+    end
+    arrivalComps[1], arrivalComps[2] = arrival('Overland_to_Survival1_E1', 1000, 2000, 3000), arrival('Overland_to_Survival1_N1', -5000, 90000, 3500)
+    local realTime = os.time
+    local clock = realTime() + 100 -- past the quiet time the world change of an earlier section started
+    os.time = function() return clock end
+    local function published() local f = io.open(mapsFile) if not f then return nil end local t = f:read('a') f:close() return t end
+    pass() pass() pass() pass()
+    check(published() == nil, 'a map whose list has not stayed the same for five passes publishes nothing (a half-loaded map must not replace the real list)')
+    pass()
+    local section = published() and maps.parse(published()).Survival_1
+    check(section and #section.portals == 2 and #section.arrivals == 2, 'five passes later the map has published its two portals and its two arrival points')
+    local names = {}
+    for _, p in ipairs(section and section.portals or {}) do names[#names + 1] = p.name end
+    table.sort(names)
+    check(table.concat(names, ',') == 'Yankee,Zulu', 'with their names')
+    local pz
+    for _, p in ipairs(section and section.portals or {}) do if p.name == 'Zulu' then pz = p end end
+    check(pz and pz.built and pz.powered and near(pz.gate.x, 40256) and near(pz.gate.y, 0) and near(pz.gate.half, 195.5, 1) and near(pz.gate.fy, 1) and pz.x == 40256,
+        'a portal is published with its gate (the middle of its opening, the way it faces) and its state')
+    check(logged('Hagga Basin: 2 portals published for the other maps'), 'and the log says so')
+    local text1 = published()
+    pass() pass() pass() pass() pass() pass()
+    check(published() == text1, 'nothing changed: the file is not written again')
+    -- a change is published after five quiet passes, but not during a map change
+    zulu.m_PlaceableDisplayCustomName = text('Zulu2')
+    pass() pass() pass() pass()
+    check(published() == text1, 'a renamed console: not yet published after four passes')
+    pass()
+    check(published() ~= text1 and published():find('Zulu2', 1, true), 'after five it is')
+    local text2 = published()
+    for _, h in ipairs(loadMapHooks) do h() end -- the next map is loading: for ten seconds nothing is published
+    zulu.m_PlaceableDisplayCustomName = text('Zulu3')
+    for _ = 1, 8 do pass() end
+    check(published() == text2, 'ten seconds after a map change nothing is published')
+    clock = clock + 11
+    for _ = 1, 5 do pass() end
+    check(published() ~= text2 and published():find('Zulu3', 1, true), 'afterwards it is')
+    zulu.m_PlaceableDisplayCustomName = text('Zulu')
+    for _ = 1, 5 do pass() end
+    -- a map with no arrival points (the Overland, a world still loading) publishes nothing
+    local survival = world.GetFullName
+    local aKeep = {}
+    for i = #arrivalComps, 1, -1 do aKeep[#aKeep + 1] = table.remove(arrivalComps, i) end
+    world.GetFullName = function() return 'World /Game/Dune/Maps/Overmap/Overland_1.Overland_1' end
+    local before = published()
+    zulu.m_PlaceableDisplayCustomName = text('Zulu9')
+    for _ = 1, 6 do pass() end
+    check(published() == before, 'a map with no arrival points publishes nothing')
+    world.GetFullName = survival
+    for _, a in ipairs(aKeep) do arrivalComps[#arrivalComps + 1] = a end
+    zulu.m_PlaceableDisplayCustomName = text('Zulu')
+    for _ = 1, 6 do pass() end
+
+    -- the portals of another map, as that map last published them
+    local other = maps.publish(published(), 'PolarCap_1', {
+        { id = '7 7 7', name = 'Ice base', x = 130000, y = -190000, z = 5000, built = true, powered = true,
+            gate = { x = 130000, y = -190000, z = 5000, fx = 0, fy = 1, half = 195, height = 272, yaw = 90 } },
+    }, { { name = 'Overland_to_PolarCap_N1', x = 136413, y = -192898, z = 5576 } })
+    local f = io.open(mapsFile, 'w') f:write(other) f:close()
+    pass()
+    local remote
+    for _, p in ipairs(C.last) do if p.remote then remote = p end end
+    check(#C.last == 3 and remote and remote.id == 'PolarCap_1:7 7 7' and remote.label == 'Polar Sink', 'the console list has the other map\'s portal, with its map')
+    check(head(zulu) == 'Zulu\nTo: Yankee' and head(yankee) == 'Yankee\nTo: Zulu', 'with nothing picked a console keeps a destination on its own map (the other map\'s portal sorts first by title)')
+
+    -- a console the game has not loaded is not seen: while the player is far from it, it stays in the published list
+    pawn.pos = { X = 0, Y = 0, Z = 0 } -- 400 m from Zulu
+    for i = #consolesInWorld, 1, -1 do if consolesInWorld[i] == zulu then table.remove(consolesInWorld, i) end end
+    local text0 = published()
+    for _ = 1, 7 do pass() end
+    local kept = maps.parse(published()).Survival_1
+    check(kept and #kept.portals == 2, 'a console that is not seen while the player is 400 m away stays in the published list')
+    check(published() == text0, 'and the file is left alone')
+    consolesInWorld[#consolesInWorld + 1] = zulu
+    -- a demolished console is gone from it when the player is near
+    pawn.pos = { X = 44000, Y = 0, Z = 0 }
+    for i = #consolesInWorld, 1, -1 do if consolesInWorld[i] == yankee then table.remove(consolesInWorld, i) end end
+    for _ = 1, 7 do pass() end
+    kept = maps.parse(published()).Survival_1
+    check(kept and #kept.portals == 1 and kept.portals[1].name == 'Zulu', 'a console that is missing while the player stands 40 m from its place was demolished: it is dropped from the list')
+    check(maps.parse(published()).PolarCap_1 and #maps.parse(published()).PolarCap_1.portals == 1, 'the other map\'s section is kept')
+    pass()
+    check(head(zulu) == 'Zulu\nTo: Polar Sink: Ice base', 'with no other portal on its map a console goes to the other map\'s')
+    check(spawned[#spawned].mid.colours[#spawned[#spawned].mid.colours].v.G == 1.0, 'with power at both ends and the fuel here the shield is green')
+
+    -- walking in: the trip to another map is the game's, started by interworld (here a stub)
+    local movesBefore, takenBefore = #pawn.moves, #taken
+    seconds = seconds + 10
+    walk(40256, -80, 90) walk(40256, 40, 90)
+    check(#departs == 1 and departs[1].trip.to.id == remote.id and departs[1].trip.to.remote and departs[1].trip.from.name == 'Zulu' and departs[1].cost == 10 and #departs[1].take == 1
+        and departs[1].take[1].portal.actor == zulu and departs[1].take[1].amount == 10 and departs[1].info.kind == 'player', 'a step through it starts a trip to the other map: the price, the fuel to take, who goes')
+    check(#pawn.moves == movesBefore and #taken == takenBefore, 'nobody is moved here and no fuel is taken now (the game\'s dialog comes first)')
+    walk(40256, -80, 90, 0.05) walk(40256, 40, 90, 0.05)
+    check(#departs == 1, 'stepping back and forth at once asks nothing again')
+    -- refused: a sentence, nobody moved
+    walk(40256, 600, 90, 5) walk(40256, 700, 90, 5)
+    departResult = { false, 'the game is waiting for your answer' }
+    said = {}
+    walk(40256, 60, 90, 2) walk(40256, -40, 90)
+    check(#departs == 2 and #pawn.moves == movesBefore and said[#said] == 'Zulu: the game is waiting for your answer' and logged('Zulu: the game is waiting for your answer, nobody moved'),
+        'when interworld refuses, the player is told why and nobody moves')
+    departResult = { true }
+    -- the other end has no power (as last published): red, said, nothing started
+    local dead = maps.parse(other)
+    dead.PolarCap_1.portals[1].powered = false
+    local g = io.open(mapsFile, 'w') g:write(maps.serialize(dead)) g:close()
+    pass()
+    check(spawned[#spawned].mid.colours[#spawned[#spawned].mid.colours].v.r == 1.0, 'the other end has no power as last published: red')
+    walk(40256, 600, 90, 5) walk(40256, 700, 90, 5)
+    said = {}
+    walk(40256, 60, 90, 2) walk(40256, -40, 90)
+    check(#departs == 2 and said[#said] == 'Zulu: Polar Sink: Ice base has no power', 'and walking in says so, without starting a trip')
+    -- the other map's portals are never counted as fuel here
+    check(logged('Zulu: portal frame') ~= nil, 'the local frame is still reported')
+    os.time = realTime
+    os.remove(mapsFile)
+end
 
 os.remove(file)
 print(string.format('Portals world tests: %d checks passed%s', passed, failed > 0 and (', ' .. failed .. ' FAILED') or ''))

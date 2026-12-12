@@ -1,0 +1,16 @@
+PhysicsConstraintComponent: 0 in the world, 0 on vehicles
+CableComponent: 0 in the world, 0 on vehicles
+PhysicsHandleComponent: 0 in the world, 0 on vehicles
+BP_LightOrnithopter_Choam_C_2147479218: harnessed id 0, root parent none
+BP_LightOrnithopter_Choam_C_2147479124: harnessed id 0, root parent none
+BP_MediumOrnithopter_CHOAM_C_2147479214: harnessed id 0, root parent none
+BP_TransportOrnithopter_CHOAM_C_2147479210: harnessed id 0, root parent none
+   cable component: child BP_MediumOrnithopter_CHOAM_C_2147479214, retries 0.0 of 3.0, active false
+BP_ContainerVehicle_C_2147479206: harnessed id 0, root parent none
+BP_WaterContainerVehicle_C_2147479025: harnessed id 0, root parent none
+BP_SandCrawler_CHOAM_C_2147479222: harnessed id 0, root parent none
+BP_Sandbike_CHOAM_C_2147479235: harnessed id 0, root parent none
+BP_Buggy_CHOAM_C_2147479226: harnessed id 0, root parent none
+BP_TreadWheel_C_2147479201: harnessed id 0, root parent none
+=> done
+-- done in 2.0 ms

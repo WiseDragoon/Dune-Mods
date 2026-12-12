@@ -1,0 +1,42 @@
+== BP_LightOrnithopter_Choam_C_2147479218 at 130117, 50004, 9589 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0, angular damping 0, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_LightOrnithopter_Choam_C_2147479124 at 129579, 46837, 9576 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0, angular damping 0, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_MediumOrnithopter_CHOAM_C_2147479214 at 120459, 53220, 7428 velocity 8, -13, 220
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0, angular damping 0, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_TransportOrnithopter_CHOAM_C_2147479210 at 127325, 48311, 9636 velocity -0, -0, -0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0, angular damping 0, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_ContainerVehicle_C_2147479206 at 124837, 48190, 9432 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0.1, angular damping 2, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_WaterContainerVehicle_C_2147479025 at 124686, 47096, 9432 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0.1, angular damping 2, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_SandCrawler_CHOAM_C_2147479222 at 129739, 50817, 7226 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 3, profile VehicleImmediatePhysicsCollision, linear damping 0.5, angular damping 2, mass 1e+04, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_Sandbike_CHOAM_C_2147479235 at 128548, 58098, 5259 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0.18, angular damping 1.5, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_Buggy_CHOAM_C_2147479226 at 129915, 52776, 7222 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0.28, angular damping 2.5, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+== BP_TreadWheel_C_2147479201 at 125602, 51582, 7081 velocity 0, 0, 0
+   actor: collision enabled true, tick true, replicates movement nil, hidden nil, awake false, keep awake 0
+   root Chassis: simulating nil, gravity false, collision 1, profile VehicleTrigger, linear damping 0.175, angular damping 1.5, mass 1, awake nil, mobility 2
+   root attach parent: none, children: nil
+=> done
+-- done in 4.0 ms

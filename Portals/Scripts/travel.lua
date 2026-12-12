@@ -13,6 +13,7 @@ T.DELAY = 1.5      -- ...and after this many seconds
 T.SAY = 3         -- seconds: a red shield says why it does not work at most this often
 T.JUMP = 5000      -- cm: a step longer than this is a fast travel or a respawn, not a walk through a gate
 T.MARGIN = 60      -- cm: a vehicle comes out this much further than its own size (its largest half-extent), so it stands clear of the plane
+T.NEAR = 2500      -- cm: a pass this far outside an opening is logged as a near miss
 T.SPEED = 100      -- cm/s: a vehicle slower than this keeps no speed to turn
 
 -- How far from the destination's plane a traveller of this size comes out: a player on foot `T.OUT`, a vehicle its largest half-extent plus a margin
@@ -40,8 +41,9 @@ end
 --   state     { id, untilTime }: the portal the traveller last came out of (a plain table the caller keeps; it is set by T.arrived)
 --   now       seconds (real time)
 --   out       how far from the destination's plane it comes out (T.out; default T.OUT)
+--   slack     cm of leeway above and below the opening for the middle of a big vehicle (gate.lua G.cross; default 0)
 -- Returns { from, to, cross, arrival = { x, y, z, turn } }; `turn` is what to add to the traveller's facing.
-function T.step(portals, prev, cur, state, now, out)
+function T.step(portals, prev, cur, state, now, out, slack)
     if (cur.x - prev.x) ^ 2 + (cur.y - prev.y) ^ 2 + (cur.z - prev.z) ^ 2 > T.JUMP ^ 2 then return nil end
     -- the portal it came out of takes it again once it has been clear of its plane (seen at the last poll, before this step: a step
     -- that crosses the plane ends beside it) and the delay is over
@@ -52,7 +54,7 @@ function T.step(portals, prev, cur, state, now, out)
     end
     for _, p in ipairs(portals) do
         if p.gate and p.colour == 'green' and G.armed(state, p.id, p.gate, cur, now, T.CLEAR) then
-            local cross = G.cross(p.gate, prev, cur)
+            local cross = G.cross(p.gate, prev, cur, slack)
             if cross then
                 local to, state = N.destination(portals, p)
                 if to and state == 'ok' and to.gate then
@@ -65,12 +67,30 @@ end
 
 -- A red shield the step `prev` -> `cur` went into (a portal that does not work, but whose shield is there to be walked into), or nil. `said` is a
 -- table the caller keeps (portal id -> the time it may say why again).
-function T.refused(portals, prev, cur, said, now)
+function T.refused(portals, prev, cur, said, now, slack)
     if (cur.x - prev.x) ^ 2 + (cur.y - prev.y) ^ 2 + (cur.z - prev.z) ^ 2 > T.JUMP ^ 2 then return nil end
     for _, p in ipairs(portals) do
-        if p.gate and p.colour == 'red' and (said[p.id] or 0) <= now and G.cross(p.gate, prev, cur) then
+        if p.gate and p.colour == 'red' and (said[p.id] or 0) <= now and G.cross(p.gate, prev, cur, slack) then
             said[p.id] = now + T.SAY
             return p
+        end
+    end
+end
+
+-- A pass through the plane of a working portal (a green or red shield) that was outside its opening, but not far outside (T.NEAR cm), or nil: returns
+-- the portal and G.plane's result. For the log: it shows where a vehicle that was not taken went through. `said` is the caller's table (portal id
+-- -> the time it may say again).
+function T.missed(portals, prev, cur, said, now, slack)
+    if (cur.x - prev.x) ^ 2 + (cur.y - prev.y) ^ 2 + (cur.z - prev.z) ^ 2 > T.JUMP ^ 2 then return nil end
+    for _, p in ipairs(portals) do
+        local key = p.id .. '#miss'
+        if p.gate and (p.colour == 'green' or p.colour == 'red') and (said[key] or 0) <= now then
+            local c = G.plane(p.gate, prev, cur)
+            if c and not G.cross(p.gate, prev, cur, slack) and math.abs(c.across) <= p.gate.half + T.NEAR
+                and c.up >= -T.NEAR and c.up <= p.gate.height + T.NEAR then
+                said[key] = now + T.SAY
+                return p, c
+            end
         end
     end
 end

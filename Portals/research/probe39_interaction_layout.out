@@ -1,0 +1,33 @@
+object EnterVehicleInteraction_2147321680 at 0x1ca1cfa80, target BP_LightOrnithopter_Choam_C_2147338821 at 0x1d5a0d560
+# EnterVehicleInteraction
+# Interaction
+   m_DisplayName                        offset 0x070 size 24 TextProperty
+   m_InputContext                       offset 0x088 size 8 StructProperty
+   m_ExecutionMode                      offset 0x090 size 1 EnumProperty
+   m_TraceType                          offset 0x091 size 1 EnumProperty
+   m_CooldownTime                       offset 0x094 size 4 FloatProperty
+   m_bMulticast                         offset 0x098 size 1 BoolProperty
+   m_bSendStartRequestToServer          offset 0x099 size 1 BoolProperty
+   m_bSendConfirmationToClient          offset 0x09a size 1 BoolProperty
+   m_bCallOnInteractOnComplete          offset 0x09b size 1 BoolProperty
+   m_bCanEverShowFeedback               offset 0x09c size 1 BoolProperty
+   m_bSupportsIgw                       offset 0x09d size 1 BoolProperty
+   m_bBlockByLifespan                   offset 0x09e size 1 BoolProperty
+   m_bBlockWhenFullscreenGUI            offset 0x09f size 1 BoolProperty
+   m_bAllowPrimaryInteraction           offset 0x0a0 size 1 BoolProperty
+   m_bShowInInteractionWheel            offset 0x0a1 size 1 BoolProperty
+   m_bIsInventoryAction                 offset 0x0a2 size 1 BoolProperty
+   m_bAllowDuringGameplayAction         offset 0x0a3 size 1 BoolProperty
+   m_InteractionWheelIcon               offset 0x0a8 size 48 SoftObjectProperty
+   m_AdditionalInteractionWidgetClass   offset 0x0d8 size 48 SoftClassProperty
+   m_DisallowIGWInteractionMessage      offset 0x108 size 24 TextProperty
+   m_Instigator                         offset 0x120 size 8 ObjectProperty
+   m_Target                             offset 0x128 size 16 InterfaceProperty
+   m_CachedInteractionData              offset 0x138 size 112 StructProperty
+   m_Payload                            offset 0x1f0 size 16 ArrayProperty
+# Object
+m_Target raw: object 0x1a406f460, interface pointer 0x1a406f7d0, difference 880; target actor address 0x1d5a0d560
+m_CachedInteractionData (112 bytes) first bytes: 00000000000000000000000000000000000000000000000000000000000000000000000000000000d02eea0700000000c02eea07000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+m_Payload raw: 00000000000000000000000000000000
+=> done
+-- done in 2.0 ms

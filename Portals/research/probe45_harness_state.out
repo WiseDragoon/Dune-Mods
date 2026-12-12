@@ -1,0 +1,15 @@
+pawn: BP_TransportOrnithopter_CHOAM_C_2147208082
+BP_LightOrnithopter_Choam_C_2147208914       at  130167   50105   9582, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_LightOrnithopter_Choam_C_2147208828       at  129768   46797   9584, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_TransportOrnithopter_CHOAM_C_2147208082   at  125214   51539  20680, speed  451 cm/s, seated 1: being harnessed false, harness parent none, attached to none
+    cable child: BP_LightOrnithopter_Choam_C_2147208828
+    m_HarnessedVehicleId: UScriptStruct: 0000000370C46A18
+BP_MediumOrnithopter_CHOAM_C_2147208078      at  125164   51209   9692, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_ContainerVehicle_C_2147208910             at  124739   47964   9432, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_WaterContainerVehicle_C_2147208729        at  124133   46851   9432, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_SandCrawler_CHOAM_C_2147208918            at  129596   50780   7226, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_Sandbike_CHOAM_C_2147208927               at  125950   53317   7066, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_Buggy_CHOAM_C_2147198010                  at  130076   52602   7222, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+BP_TreadWheel_C_2147208905                   at  125560   51396   7081, speed    0 cm/s, seated 0: being harnessed false, harness parent none, attached to none
+=> done
+-- done in 3.0 ms

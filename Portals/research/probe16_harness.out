@@ -1,0 +1,56 @@
+== B) vehicles in the world
+-- BP_MediumOrnithopter_CHOAM_C_2147479154 at 124895 50401 9740  attach parent: none
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   awake: false, keep awake flags: 0, physics sleeping: true
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=0
+-- BP_TransportOrnithopter_CHOAM_C_2147479150 at 132381 52164 18295  attach parent: none
+   HarnessDecal                             <object DecalComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147479150.HarnessDecal>
+   BP_HarnessCableComponent                 <object BP_HarnessCableComponent_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147479150.BP_HarnessCableComponent>
+   HarnessVisMaterial                       <object MaterialInstanceDynamic /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147479150.HarnessDecal.MaterialInstanceDynamic_2147448889>
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   awake: true, keep awake flags: 21, physics sleeping: false
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=0
+-- BP_ContainerVehicle_C_2147479146 at 124837 48190 9432  attach parent: none
+   Harness Cable                            (not a plain value)
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   awake: false, keep awake flags: 0, physics sleeping: true
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=0
+-- BP_WaterContainerVehicle_C_2147478965 at 124686 47096 9432  attach parent: none
+   Harness Cable                            (not a plain value)
+   OnBeginAttachHarness                     <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnBeginAttachHarness>
+   OnEndAttachHarness                       <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnEndAttachHarness>
+   OnModuleAttached                         <object MulticastInlineDelegateProperty /Script/DuneSandbox.DuneVehicle:OnModuleAttached>
+   m_CollisionDamageScaleToHitCharacter     1.0
+   m_HarnessParent                          (not a plain value)
+   m_HarnessedVehicleId                     <object ScriptStruct /Script/CoreUObject.PersistenceActorId>
+   awake: false, keep awake flags: 0, physics sleeping: true
+   IsBeingHarnessed: false
+   m_HarnessParent: none
+   root attach parent: none
+   m_HarnessedVehicleId: UID=0
+=> done
+-- done in 11.0 ms

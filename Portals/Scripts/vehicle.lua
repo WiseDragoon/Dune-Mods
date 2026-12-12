@@ -40,8 +40,8 @@ end
 local withChildArg -- which form of GetActorBounds the game took (nil until one did): the call is made at every poll
 local function number(t, k) local v = t and call(function() return t[k] end) return type(v) == 'number' and v or nil end
 
--- A vehicle's body: the middle of its colliding parts (cx, cy, cz), its pivot's offset from that middle (ox, oy, oz), and its largest horizontal
--- half-extent (radius). `source` is 'bounds' or 'fallback' (the bounds could not be read: the pivot is the middle and the radius V.FALLBACK).
+-- A vehicle's body: the middle of its colliding parts (cx, cy, cz), its pivot's offset from that middle (ox, oy, oz), its largest horizontal
+-- half-extent (radius) and its half-height (ez). `source` is 'bounds' or 'fallback' (the bounds could not be read: the pivot is the middle and the radius V.FALLBACK).
 -- Nil when the vehicle's place cannot be read.
 function V.body(pawn)
     local l = call(function() return pawn:K2_GetActorLocation() end)
@@ -54,13 +54,13 @@ function V.body(pawn)
             return true
         end)
         local cx, cy, cz = number(origin, 'X'), number(origin, 'Y'), number(origin, 'Z')
-        local ex, ey = number(extent, 'X'), number(extent, 'Y')
-        if ok and cx and cy and cz and ex and ey then
+        local ex, ey, ez = number(extent, 'X'), number(extent, 'Y'), number(extent, 'Z')
+        if ok and cx and cy and cz and ex and ey and ez then
             withChildArg = withChild
-            return { cx = cx, cy = cy, cz = cz, ox = px - cx, oy = py - cy, oz = pz - cz, radius = math.max(ex, ey), source = 'bounds' }
+            return { cx = cx, cy = cy, cz = cz, ox = px - cx, oy = py - cy, oz = pz - cz, radius = math.max(ex, ey), ez = ez, source = 'bounds' }
         end
     end
-    return { cx = px, cy = py, cz = pz, ox = 0, oy = 0, oz = 0, radius = V.FALLBACK, source = 'fallback' }
+    return { cx = px, cy = py, cz = pz, ox = 0, oy = 0, oz = 0, radius = V.FALLBACK, ez = 0, source = 'fallback' }
 end
 
 -- The vehicles a Carrier holds: every vehicle whose harness parent is `pawn` ({ actor, names } each). The harness is a real attachment, so
@@ -77,6 +77,54 @@ function V.loads(pawn)
         end
     end
     return list
+end
+
+-- Where an actor's pivot is and how it is turned: { x, y, z, pitch, yaw, roll }, or nil.
+function V.pose(actor)
+    local l = call(function() return actor:K2_GetActorLocation() end)
+    local r = call(function() return actor:K2_GetActorRotation() end)
+    local x, y, z = number(l, 'X'), number(l, 'Y'), number(l, 'Z')
+    local pitch, yaw, roll = number(r, 'Pitch'), number(r, 'Yaw'), number(r, 'Roll')
+    if x and y and z and pitch and yaw and roll then return { x = x, y = y, z = z, pitch = pitch, yaw = yaw, roll = roll } end
+end
+
+-- What the game says about a vehicle's harness, as a sentence for the log: whether it is harnessed, to which vehicle, and what it is attached to.
+function V.harness(actor)
+    local function name(o) return valid(o) and call(function() return o:GetFName():ToString() end) or 'none' end
+    local being = valid(actor) and call(function() return actor:IsBeingHarnessed() end)
+    local parent = valid(actor) and call(function() return actor.m_HarnessParent end)
+    local attach = valid(actor) and call(function() return actor:GetAttachParentActor() end)
+    return string.format('being harnessed %s, harness parent %s, attached to %s', tostring(being), name(parent), name(attach))
+end
+
+-- The vehicle the Carrier's own cable component still lists as its child (name, or 'none'), or 'no cable component'. After a Carrier trip this was the stale field:
+-- the load's own flags said it was free while the cable still named it (2026-12-11, probe 17).
+function V.cableChild(carrier)
+    if not valid(carrier) then return 'no cable component' end
+    local cable = call(function() return carrier.BP_HarnessCableComponent end)
+    if not valid(cable) then return 'no cable component' end
+    local child = call(function() return cable.AttachedChildVehicle end)
+    return valid(child) and call(function() return child:GetFName():ToString() end) or 'none'
+end
+
+V.ABILITIES = '/Script/DuneSandbox.Default__VehicleAbilitiesUtil'
+
+-- The Carrier's harness key, the way the game's own input presses it (probe 44, 2026-12-12): SetWantsHarnessing(carrier, true) is the key going down,
+-- (carrier, false) the key coming up, and the game grabs the vehicle under the Carrier when the key comes up (probe 50: UpdateHarness ->
+-- TryAttachHarnessCables -> OnBeginAttachHarness; probe 52: a press, a second, a release, and the Scout was held 0.7 s later). A press alone does nothing.
+-- True when the game took the call.
+function V.harnessKey(carrier, down)
+    local lib = call(function() return StaticFindObject(V.ABILITIES) end)
+    if not (valid(lib) and valid(carrier)) then return false end
+    return call(function() lib:SetWantsHarnessing(carrier, down == true) return true end) == true
+end
+
+-- True when `load` hangs from `carrier` now by the game's own flags: it is harnessed and its harness parent is the carrier.
+function V.holds(carrier, load)
+    if not (valid(carrier) and valid(load)) then return false end
+    if call(function() return load:IsBeingHarnessed() end) ~= true then return false end
+    local parent = call(function() return load.m_HarnessParent end)
+    return valid(parent) and call(function() return parent:GetAddress() end) == call(function() return carrier:GetAddress() end)
 end
 
 -- { x, y, z } cm/s, or nil.
@@ -98,6 +146,20 @@ function V.carry(pawn, at, rot)
     local moved = call(function() return pawn:K2_TeleportTo(at, rot) end)
     for _, c in ipairs(seated) do call(function() c:SetActorEnableCollision(true) end) end
     return moved == true
+end
+
+-- A flying vehicle (an Ornithopter) keeps its own control rotator, apart from the player controller's: it flies toward it, so a view turned only on the
+-- controller turns back (probe 15, 2026-12-11: DuneFlyingVehicle:GetControlRotator / SetControlRotator). The rotator { Pitch, Yaw, Roll } or nil
+-- (a vehicle with no such function, a bike).
+function V.view(pawn)
+    local r = call(function() return pawn:GetControlRotator() end)
+    local pitch, yaw, roll = number(r, 'Pitch'), number(r, 'Yaw'), number(r, 'Roll')
+    if pitch and yaw and roll then return { Pitch = pitch, Yaw = yaw, Roll = roll } end
+end
+
+-- Gives a flying vehicle a control rotator. True when the game took the call.
+function V.setView(pawn, r)
+    return call(function() pawn:SetControlRotator({ Pitch = r.Pitch, Yaw = r.Yaw, Roll = r.Roll }) return true end) == true
 end
 
 -- Changes the vehicle's velocity by dv ({ x, y, z } cm/s). True when the game took the call.

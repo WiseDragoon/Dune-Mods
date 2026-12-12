@@ -12,6 +12,7 @@
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local N = dofile(ROOT .. '/Scripts/network.lua')
+local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
 local frame = dofile(ROOT .. '/Scripts/frame.lua')
 local placed = dofile(ROOT .. '/Scripts/placed.lua')
 local opening = dofile(ROOT .. '/Scripts/opening.lua')
@@ -26,8 +27,8 @@ W.CFG = {
     arcRise = 0,          -- the arc's origin is the middle of its top face, at the stack's top (WiseCore arc piece)
     tol = 15,             -- cm a piece may be off its spot (the built pieces were 0.0 cm off)
     yawTol = 6,           -- degrees
-    maxSpan = 4,          -- tiles between the two stacks, at most
-    maxPillars = 4,       -- pillars in a stack, at most
+    maxSpan = 16,         -- tiles between the two stacks, at most (only a bound on the search: a Carrier Ornithopter needs a frame of 6 tiles or more)
+    maxPillars = 10,      -- pillars in a stack, at most (the most spots.lua lets you build; a taller column would be cut into two stacks)
     pillarWidth = 121,    -- the sheath's width (the column is 118 x 115)
     arcThickness = 112,   -- what the arc takes from the opening's height: 118 thick, 5.5 cm over the pillars' top
     consoleReach = 800,   -- the console stands at most this far (cm) from the line between the stacks...
@@ -64,8 +65,9 @@ local function circuits()
 end
 
 -- Updates every console record (see the head of the file); `told` is the caller's table of what was logged for each console,
--- log(text) writes a line. Returns nothing: the records are changed.
-function W.update(list, told, log)
+-- log(text) writes a line. `remote` (optional) lists the portals of the other maps (maps.lua), which a console may go to: they only count
+-- as destinations for the shields. Returns nothing: the records are changed.
+function W.update(list, told, log, remote)
     local pillars, arcs = placed.list()
     local frames = frame.find(pillars, arcs, W.CFG)
     local owner = frame.assign(frames, list, W.CFG)
@@ -96,10 +98,16 @@ function W.update(list, told, log)
         end
     end
     -- the shield, now that every console's state is known (the colour depends on the destination's)
+    local all = list
+    if remote and #remote > 0 then
+        all = {}
+        for _, p in ipairs(list) do all[#all + 1] = p end
+        for _, p in ipairs(remote) do all[#all + 1] = p end
+    end
     local keep = {}
     for _, p in ipairs(list) do
         keep[p.key] = true
-        p.colour, p.reason = N.status(list, p, N.COST.player)
+        p.colour, p.reason = N.status(all, p, N.cost('player', settings.fuelMultiplier()))
         if p.gate and p.built and p.colour ~= 'off' then
             local ok, why = shield.show(p.actor, p.key, p.gate, p.colour)
             if not ok then p.colour, p.shieldWhy = 'off', why end

@@ -1,0 +1,39 @@
+world: World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1
+
+== TravelRequestVolume: 43
+   BP_TravelRequestByDestination_C_3 at 47137 118790 15272 | destination PolarCap_W1_to_TheFacility | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_0 at 222848 -31496 11610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_1 at 222858 -79486 11610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_10 at -74470 -222974 11610 | destination PolarCap_to_Overland_N2 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_11 at -122470 -222974 11610 | destination PolarCap_to_Overland_N2 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_12 at -170470 -222974 11610 | destination PolarCap_to_Overland_N2 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_14 at -218470 -222974 11610 | destination PolarCap_to_Overland_N2 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_16 at -223078 -175486 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_17 at -223078 -127486 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_18 at -223078 -79486 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_19 at -223078 -31486 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_2 at 222858 -127486 11610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_20 at -223078 16514 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_21 at -223078 64514 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_22 at -223078 112514 11610 | destination PolarCap_to_Overland_W1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_3 at 222858 -175486 11610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_4 at 213530 -222974 11610 | destination PolarCap_to_Overland_N1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_44 at 222848 -31496 59610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_45 at 222858 -79486 59610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_46 at 222858 -127486 59610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_47 at 222858 -175486 59610 | destination PolarCap_to_Overland_E1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_48 at 213530 -222974 59610 | destination PolarCap_to_Overland_N1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_49 at 165530 -222974 59610 | destination PolarCap_to_Overland_N1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_5 at 165530 -222974 11610 | destination PolarCap_to_Overland_N1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   BP_TravelRequestVolume_C_50 at 117530 -222974 59610 | destination PolarCap_to_Overland_N1 | reason "TravelDestinationVolume" | dialog type 0 | select dimension false | return to previous false
+   ...
+
+== TravelRequestVolumeOvermap: 0
+
+== TravelRequestVolumeConditional: 0
+
+== TravelRequestInteractable: 0
+
+== TravelRequestComponent: 0
+=> 25 instances read
+-- done in 3.0 ms

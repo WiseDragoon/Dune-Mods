@@ -76,7 +76,7 @@ do -- apply: writes the file, then leaves it alone
 end
 -- every mod's copy is the canonical one
 local canon = io.open('shared/settings_upgrade.lua'):read('a')
-for _, mod in ipairs({ 'StorageSorter', 'MorePlots', 'GameTweaks' }) do
+for _, mod in ipairs({ 'StorageSorter', 'MorePlots', 'GameTweaks', 'Portals' }) do
     local f = io.open(mod .. '/Scripts/settings_upgrade.lua')
     check(mod .. ' ships the canonical copy', f and f:read('a') == canon)
 end

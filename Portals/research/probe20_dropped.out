@@ -1,0 +1,359 @@
+== BP_TransportOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147378274
+class chain:
+  BP_TransportOrnithopter_CHOAM_C > BP_OrnithopterBase_C > DuneOrnithopter > DuneFlyingVehicle > DuneVehicle > Pawn > Actor > Object
+actor:
+  location 127642.7, 50803.1, 12845.0, rotation pitch 0.02, yaw -109.88, roll -0.23, scale 1.0, 1.0, 1.0, velocity -5.7, 4.0, 1.6
+  owner BP_DunePlayerController_C_2147395667, instigator BP_TransportOrnithopter_CHOAM_C_2147378274, attach parent none, level PersistentLevel
+  collision enabled true, tick true, hidden nil, life span 0, IsBeingHarnessed false, net mode nil, local role 3, remote role 2
+  root Chassis (BoxComponent): collision 1, profile VehicleTrigger, mobility 2, mass 1, linear damping 0, angular damping 0
+  root bounds: origin ?, extent ?, radius TrivialObject: 000000035F5668A8
+components (0):
+properties of BP_TransportOrnithopter_CHOAM_C:
+  HarnessDecal                                 ObjectProperty     -> HarnessDecal
+  ImmediatePhysicsBodyCollision                ObjectProperty     -> ImmediatePhysicsBodyCollision
+  ImmediatePhysicsRightCollision               ObjectProperty     -> ImmediatePhysicsRightCollision
+  ImmediatePhysicsLeftCollision                ObjectProperty     -> ImmediatePhysicsLeftCollision
+  PassengerSeat4                               ObjectProperty     -> PassengerSeat4
+  PassengerSeat3                               ObjectProperty     -> PassengerSeat3
+  PassengerSeat2                               ObjectProperty     -> PassengerSeat2
+  PassengerSeat                                ObjectProperty     -> PassengerSeat
+  BP_HarnessCableComponent                     ObjectProperty     -> BP_HarnessCableComponent
+  CopilotSeat                                  ObjectProperty     -> CopilotSeat
+  HarnessVisMaterial                           ObjectProperty     -> MaterialInstanceDynamic_2147352755
+  CurrentSize                                  DoubleProperty     0
+  CurrentScale                                 DoubleProperty     0
+  As Dune HUD                                  ObjectProperty     -> BP_DuneHUD_C_2147395648
+  (2 properties not read: arrays, maps, other structs, delegates)
+properties of BP_OrnithopterBase_C:
+  DeformationEffect                            ObjectProperty     -> DeformationEffect
+  BP_VehicleLightComponent                     ObjectProperty     -> BP_VehicleLightComponent
+  IFFMarker                                    ObjectProperty     -> IFFMarker
+  SpotLight_FrontR                             ObjectProperty     -> SpotLight_FrontR
+  Scannable                                    ObjectProperty     -> Scannable
+  SpotLight_FrontL                             ObjectProperty     -> SpotLight_FrontL
+  PilotSeat                                    ObjectProperty     -> PilotSeat
+  (3 properties not read: arrays, maps, other structs, delegates)
+properties of DuneOrnithopter:
+  m_VehicleQuicksandComponent                  ObjectProperty     -> VehicleQuicksandComponent
+  m_OrnithopterWingOscillationRtpcName         StrProperty        ThopterProtoWingFreq
+  m_OrnithopterPitchRtpcName                   StrProperty        ThopterProtoPitch
+  m_OrnithopterYawRtpcName                     StrProperty        ThopterProtoYaw
+  m_OrnithopterRollRtpcName                    StrProperty        ThopterProtoRoll
+  m_LandingGearCollisionTag                    NameProperty       LandingGearCollisionTag
+  (3 properties not read: arrays, maps, other structs, delegates)
+properties of DuneFlyingVehicle:
+  m_InputControlRotatorMinPitch                FloatProperty      -60
+  m_InputControlRotatorMaxPitch                FloatProperty      60
+  m_InputControlRotatorMaxDeltaYaw             FloatProperty      170
+  (0 properties not read: arrays, maps, other structs, delegates)
+properties of DuneVehicle:
+  m_DebugXYZAxisOverrideValues                 StructProperty     0.0, 0.0, 0.0
+  m_VehicleTemplateName                        NameProperty       T0
+  m_VehiclePersistenceComponent                ObjectProperty     -> PersistenceComponent
+  m_DamageableActorComponent                   ObjectProperty     -> DamageableActorComponent
+  m_EncounterActorComponent                    ObjectProperty     -> EncounterActorComponent
+  m_AbilitySystemComponent                     ObjectProperty     -> AbilityComponent
+  m_VehicleInteractionComponent                ObjectProperty     -> VehicleInteractionComponent
+  m_VehicleCollisionDamageConfigName           NameProperty       NoCollisionDamage
+  m_CollisionDamageScaleToHitVehicle           FloatProperty      1
+  m_CollisionDamageScaleToHitCharacter         FloatProperty      1
+  m_CollisionDamageScaleFromHitLandscape       FloatProperty      1
+  m_CollisionDamageScaleFromHitBuilding        FloatProperty      1
+  m_CollisionDamageScaleToHitBuilding          FloatProperty      1
+  m_bVehicleHasDriverAndConsideredMoving       BoolProperty       false
+  m_HarnessParent                              ObjectProperty     none
+  m_HarnessedVehicleId                         StructProperty     UID=0
+  m_VehicleCollisionCameraShakeMinImpactScale  FloatProperty      0.1
+  m_VehicleCollisionCameraShakeMaxImpactScale  FloatProperty      2
+  m_DuneInputSystem                            ObjectProperty     -> DunePlayerInputSubsystem_2147482328
+  m_TimeForFullSteeringChange                  FloatProperty      0
+  m_MaxSteeringChangePerPhysxFrame             FloatProperty      2
+  m_TerminalVelocitySpeed                      FloatProperty      250
+  m_LastDamageDealer                           ObjectProperty     none
+  m_HighSpeedSweepTestEnabled                  BoolProperty       true
+  m_HighSpeedSweepTestThreshold                FloatProperty      700
+  m_MaxSuspensionSurfaceAngle                  FloatProperty      75
+  m_InteriaTensorScale                         StructProperty     1.0, 1.0, 1.0
+  m_PerAxisAngularDamping                      StructProperty     0.0, 0.0, 0.0
+  m_SandwormThreatSourceComponent              ObjectProperty     -> SandwormThreatSource
+  m_SignificanceSettings                       ObjectProperty     -> SignificanceSettingsTransportOrnithopter
+  m_PreviousShelterState                       EnumProperty       0
+  m_CustomBoundRadius                          FloatProperty      1850
+  m_TargetLockStatus                           EnumProperty       0
+  m_bIsDeprecated                              BoolProperty       false
+  m_DamageVisualizationComponent               ObjectProperty     -> m_DamageVisualizationComponent
+  m_VehicleCollision                           ObjectProperty     -> Chassis
+  m_Mesh                                       ObjectProperty     -> Mesh
+  m_SpringArm                                  ObjectProperty     -> SpringArm
+  m_InitialSpringarmLocation                   StructProperty     65.0, 0.0, 550.0
+  m_InitialSpringarmRotation                   StructProperty     pitch 0.00, yaw 0.00, roll 0.00
+  m_bInitialUsePawnControlRotation             BoolProperty       false
+  m_Camera                                     ObjectProperty     -> Camera
+  m_DriverSeatComponent                        ObjectProperty     -> PilotSeat
+  m_ToggleHeadlightsInteraction                ObjectProperty     -> ToggleHeadlightsInteraction
+  m_VehicleInventoryComponent                  ObjectProperty     -> Inventory
+  m_AbilityInventoryComponent                  ObjectProperty     -> Abilities
+  m_SecurityZoneUserBaseComponent              ObjectProperty     -> SecurityZoneUserBaseComponent
+  m_VehicleSpeedRtpcName                       StrProperty        Vehicle_Speed
+  m_VehicleTurnRateRtpcName                    StrProperty        Vehicle_TurnRate
+  m_VehicleOnGroundRtpcName                    StrProperty        Vehicle_OnGround
+  m_VehicleCollisionSpeedRtpcName              StrProperty        Vehicle_CollisionSpeed
+  m_ShieldVFXComponent                         ObjectProperty     none
+  m_ShieldHitFX                                ObjectProperty     none
+  m_DestructionFX                              ObjectProperty     none
+  m_PostDestructionLifeSpan                    FloatProperty      1
+  m_HandledVehicleCollisionAudioCooldown       FloatProperty      2
+  m_VehicleMovementSpeedThreshold              FloatProperty      50
+  m_OdometerSpeedLimit                         FloatProperty      175
+  m_bDebugCollisionsShowImpacts                BoolProperty       false
+  m_DebugCollisionsShowDuration                FloatProperty      6
+  m_AbandonedDurabilityDecayType               EnumProperty       1
+  m_LowHealthThreshold                         FloatProperty      0.5
+  m_CriticalLowHealthThreshold                 FloatProperty      0.25
+  m_LowShieldThreshold                         FloatProperty      0.2
+  m_LastKnownDriverCharacter                   ObjectProperty     -> BP_DunePlayerCharacter_C_2147386106
+  m_VehicleTriggerShape                        ObjectProperty     -> TriggerShape
+  m_RefuelRate                                 FloatProperty      400
+  m_InitialFuel                                FloatProperty      0
+  m_InitialHealth                              FloatProperty      0
+  m_ServerExpectedInputIndex                   UInt64Property     1837
+  m_LastAdjustedInputIndex                     UInt64Property     0
+  m_LastClientResetTime                        FloatProperty      0
+  m_MaxPositionErrorToleranceSquared           FloatProperty      5000
+  m_MaxRotationErrorTolerance                  FloatProperty      15
+  m_MaxPositionBadErrorToleranceSquared        FloatProperty      1e+06
+  m_MaxRotationBadErrorTolerance               FloatProperty      90
+  m_NetUpdateFrequencyWhenPossessed            FloatProperty      30
+  m_NetUpdateFrequencyWhenNotPossessed         FloatProperty      10
+  m_bIsPossessed                               BoolProperty       true
+  m_CachedNumAugments                          ByteProperty       0
+  m_bIsImmediatePhysicsEnable                  BoolProperty       true
+  m_bIsImmediatePhysicsAwake                   BoolProperty       true
+  m_bHasShield                                 BoolProperty       false
+  m_InventorySize                              IntProperty        0
+  m_InventoryVolume                            IntProperty        0
+  m_VehicleDisplayCustomName                   StrProperty        ##TranspOrnithopter
+  m_LastEditedByPlayerId                       StructProperty     UID=0
+  m_bInventoryEnabled                          BoolProperty       false
+  m_bInventoryBroken                           BoolProperty       false
+  m_CachedWaterCapacity                        IntProperty        0
+  m_CachedWaterStored                          IntProperty        0
+  m_CachedColdProtection                       FloatProperty      0
+  m_ObjectReferencer                           ObjectProperty     -> m_ObjectReferencer
+  m_bIsInAssemblyState                         BoolProperty       false
+  m_AimAssistAreaProfileName                   NameProperty       VehiclesNull
+  m_AimAssistProfileName                       NameProperty       Default
+  m_VehicleModel                               EnumProperty       9
+  m_SpawnerName                                StrProperty        
+  m_TravelState                                EnumProperty       0
+  m_SandwormInvulnerabilityEndTime             Int64Property      0
+  m_ShelterPercentage                          FloatProperty      0
+  m_ShelterState                               EnumProperty       0
+  m_VehicleShelterThreshold                    FloatProperty      0.75
+  m_ElodBasedServerTickingMaxDistance          FloatProperty      30000
+  m_KeepImmediatePhysicsAwake                  EnumProperty       21
+  s_RecentlyDrivenTime                         FloatProperty      15
+  s_CombatRatingScalar                         FloatProperty      16
+  s_MinTimeBetweenHitSFX                       FloatProperty      0.5
+  m_bHeadlightsOn                              BoolProperty       false
+  m_CustomizationId                            NameProperty       Atre_TransportOrnithopter
+  m_ActorAccessLevel                           EnumProperty       3
+  m_Spawner                                    ObjectProperty     none
+  m_PlayerBackingUpVehicle                     ObjectProperty     none
+  m_bIsInSafezone                              BoolProperty       true
+  m_bShouldDrawVehicleId                       BoolProperty       false
+  (62 properties not read: arrays, maps, other structs, delegates)
+properties of Pawn:
+  bUseControllerRotationPitch                  BoolProperty       false
+  bUseControllerRotationYaw                    BoolProperty       false
+  bUseControllerRotationRoll                   BoolProperty       false
+  bCanAffectNavigationGeneration               BoolProperty       false
+  bIsLocalViewTarget                           BoolProperty       true
+  BaseEyeHeight                                FloatProperty      64
+  AutoPossessPlayer                            ByteProperty       0
+  AutoPossessAI                                EnumProperty       0
+  RemoteViewPitch                              ByteProperty       0
+  PlayerState                                  ObjectProperty     -> DunePlayerState_2147395666
+  LastHitBy                                    ObjectProperty     none
+  Controller                                   ObjectProperty     -> BP_DunePlayerController_C_2147395667
+  PreviousController                           ObjectProperty     -> BP_DunePlayerController_C_2147395667
+  ControlInputVector                           StructProperty     0.0, 0.0, 0.0
+  LastControlInputVector                       StructProperty     0.0, 0.0, 0.0
+  (4 properties not read: arrays, maps, other structs, delegates)
+harness cable component: child BP_MediumOrnithopter_CHOAM_C_2147370581, owner BP_TransportOrnithopter_CHOAM_C_2147378274, retries 0 of 3, active false
+== BP_MediumOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_MediumOrnithopter_CHOAM_C_2147370581
+class chain:
+  BP_MediumOrnithopter_CHOAM_C > BP_OrnithopterBase_C > DuneOrnithopter > DuneFlyingVehicle > DuneVehicle > Pawn > Actor > Object
+actor:
+  location 125138.6, 50068.2, 9692.0, rotation pitch 0.00, yaw -97.80, roll -0.00, scale 1.0, 1.0, 1.0, velocity 0.0, -0.0, -0.0
+  owner none, instigator BP_MediumOrnithopter_CHOAM_C_2147370581, attach parent none, level PersistentLevel
+  collision enabled true, tick true, hidden nil, life span 0, IsBeingHarnessed false, net mode nil, local role 3, remote role 1
+  root Chassis (BoxComponent): collision 1, profile VehicleTrigger, mobility 2, mass 1, linear damping 0, angular damping 0
+  root bounds: origin ?, extent ?, radius TrivialObject: 000000035F566A88
+components (0):
+properties of BP_MediumOrnithopter_CHOAM_C:
+  ImmediatePhysicsChassisCollision             ObjectProperty     -> ImmediatePhysicsChassisCollision
+  PassengerSeat1                               ObjectProperty     -> PassengerSeat1
+  PassengerSeat                                ObjectProperty     -> PassengerSeat
+  ImmediatePhysicsWingletsCollision            ObjectProperty     -> ImmediatePhysicsWingletsCollision
+  ImmediatePhysicsBodyCollision                ObjectProperty     -> ImmediatePhysicsBodyCollision
+  CopilotSeat                                  ObjectProperty     -> CopilotSeat
+  (0 properties not read: arrays, maps, other structs, delegates)
+properties of BP_OrnithopterBase_C:
+  DeformationEffect                            ObjectProperty     -> DeformationEffect
+  BP_VehicleLightComponent                     ObjectProperty     -> BP_VehicleLightComponent
+  IFFMarker                                    ObjectProperty     -> IFFMarker
+  SpotLight_FrontR                             ObjectProperty     -> SpotLight_FrontR
+  Scannable                                    ObjectProperty     -> Scannable
+  SpotLight_FrontL                             ObjectProperty     -> SpotLight_FrontL
+  PilotSeat                                    ObjectProperty     -> PilotSeat
+  (3 properties not read: arrays, maps, other structs, delegates)
+properties of DuneOrnithopter:
+  m_VehicleQuicksandComponent                  ObjectProperty     -> VehicleQuicksandComponent
+  m_OrnithopterWingOscillationRtpcName         StrProperty        ThopterProtoWingFreq
+  m_OrnithopterPitchRtpcName                   StrProperty        ThopterProtoPitch
+  m_OrnithopterYawRtpcName                     StrProperty        ThopterProtoYaw
+  m_OrnithopterRollRtpcName                    StrProperty        ThopterProtoRoll
+  m_LandingGearCollisionTag                    NameProperty       LandingGearCollisionTag
+  (3 properties not read: arrays, maps, other structs, delegates)
+properties of DuneFlyingVehicle:
+  m_InputControlRotatorMinPitch                FloatProperty      -60
+  m_InputControlRotatorMaxPitch                FloatProperty      60
+  m_InputControlRotatorMaxDeltaYaw             FloatProperty      170
+  (0 properties not read: arrays, maps, other structs, delegates)
+properties of DuneVehicle:
+  m_DebugXYZAxisOverrideValues                 StructProperty     0.0, 0.0, 0.0
+  m_VehicleTemplateName                        NameProperty       T0
+  m_VehiclePersistenceComponent                ObjectProperty     -> PersistenceComponent
+  m_DamageableActorComponent                   ObjectProperty     -> DamageableActorComponent
+  m_EncounterActorComponent                    ObjectProperty     -> EncounterActorComponent
+  m_AbilitySystemComponent                     ObjectProperty     -> AbilityComponent
+  m_VehicleInteractionComponent                ObjectProperty     -> VehicleInteractionComponent
+  m_VehicleCollisionDamageConfigName           NameProperty       NoCollisionDamage
+  m_CollisionDamageScaleToHitVehicle           FloatProperty      1
+  m_CollisionDamageScaleToHitCharacter         FloatProperty      1
+  m_CollisionDamageScaleFromHitLandscape       FloatProperty      1
+  m_CollisionDamageScaleFromHitBuilding        FloatProperty      1
+  m_CollisionDamageScaleToHitBuilding          FloatProperty      1
+  m_bVehicleHasDriverAndConsideredMoving       BoolProperty       false
+  m_HarnessParent                              ObjectProperty     none
+  m_HarnessedVehicleId                         StructProperty     UID=0
+  m_VehicleCollisionCameraShakeMinImpactScale  FloatProperty      0.1
+  m_VehicleCollisionCameraShakeMaxImpactScale  FloatProperty      2
+  m_DuneInputSystem                            ObjectProperty     -> DunePlayerInputSubsystem_2147482328
+  m_TimeForFullSteeringChange                  FloatProperty      0
+  m_MaxSteeringChangePerPhysxFrame             FloatProperty      2
+  m_TerminalVelocitySpeed                      FloatProperty      250
+  m_LastDamageDealer                           ObjectProperty     none
+  m_HighSpeedSweepTestEnabled                  BoolProperty       true
+  m_HighSpeedSweepTestThreshold                FloatProperty      700
+  m_MaxSuspensionSurfaceAngle                  FloatProperty      75
+  m_InteriaTensorScale                         StructProperty     1.0, 1.0, 1.0
+  m_PerAxisAngularDamping                      StructProperty     0.0, 0.0, 0.0
+  m_SandwormThreatSourceComponent              ObjectProperty     -> SandwormThreatSource
+  m_SignificanceSettings                       ObjectProperty     -> SignificanceSettingsMediumOrnithopter
+  m_PreviousShelterState                       EnumProperty       0
+  m_CustomBoundRadius                          FloatProperty      1000
+  m_TargetLockStatus                           EnumProperty       0
+  m_bIsDeprecated                              BoolProperty       false
+  m_DamageVisualizationComponent               ObjectProperty     -> m_DamageVisualizationComponent
+  m_VehicleCollision                           ObjectProperty     -> Chassis
+  m_Mesh                                       ObjectProperty     -> Mesh
+  m_SpringArm                                  ObjectProperty     -> SpringArm
+  m_InitialSpringarmLocation                   StructProperty     -75.0, 0.0, 350.0
+  m_InitialSpringarmRotation                   StructProperty     pitch 0.00, yaw 0.00, roll 0.00
+  m_bInitialUsePawnControlRotation             BoolProperty       false
+  m_Camera                                     ObjectProperty     -> Camera
+  m_DriverSeatComponent                        ObjectProperty     -> PilotSeat
+  m_ToggleHeadlightsInteraction                ObjectProperty     -> ToggleHeadlightsInteraction
+  m_VehicleInventoryComponent                  ObjectProperty     -> Inventory
+  m_AbilityInventoryComponent                  ObjectProperty     -> Abilities
+  m_SecurityZoneUserBaseComponent              ObjectProperty     -> SecurityZoneUserBaseComponent
+  m_VehicleSpeedRtpcName                       StrProperty        Vehicle_Speed
+  m_VehicleTurnRateRtpcName                    StrProperty        Vehicle_TurnRate
+  m_VehicleOnGroundRtpcName                    StrProperty        Vehicle_OnGround
+  m_VehicleCollisionSpeedRtpcName              StrProperty        Vehicle_CollisionSpeed
+  m_ShieldVFXComponent                         ObjectProperty     none
+  m_ShieldHitFX                                ObjectProperty     none
+  m_DestructionFX                              ObjectProperty     -> NS_VFX_Veh_ExplosionMain
+  m_PostDestructionLifeSpan                    FloatProperty      0.6
+  m_HandledVehicleCollisionAudioCooldown       FloatProperty      2
+  m_VehicleMovementSpeedThreshold              FloatProperty      50
+  m_OdometerSpeedLimit                         FloatProperty      175
+  m_bDebugCollisionsShowImpacts                BoolProperty       false
+  m_DebugCollisionsShowDuration                FloatProperty      6
+  m_AbandonedDurabilityDecayType               EnumProperty       1
+  m_LowHealthThreshold                         FloatProperty      0.5
+  m_CriticalLowHealthThreshold                 FloatProperty      0.25
+  m_LowShieldThreshold                         FloatProperty      0.2
+  m_LastKnownDriverCharacter                   ObjectProperty     -> BP_DunePlayerCharacter_C_2147386106
+  m_VehicleTriggerShape                        ObjectProperty     -> TriggerShape
+  m_RefuelRate                                 FloatProperty      300
+  m_InitialFuel                                FloatProperty      0
+  m_InitialHealth                              FloatProperty      0
+  m_ServerExpectedInputIndex                   UInt64Property     1
+  m_LastAdjustedInputIndex                     UInt64Property     0
+  m_LastClientResetTime                        FloatProperty      0
+  m_MaxPositionErrorToleranceSquared           FloatProperty      5000
+  m_MaxRotationErrorTolerance                  FloatProperty      15
+  m_MaxPositionBadErrorToleranceSquared        FloatProperty      1e+06
+  m_MaxRotationBadErrorTolerance               FloatProperty      90
+  m_NetUpdateFrequencyWhenPossessed            FloatProperty      30
+  m_NetUpdateFrequencyWhenNotPossessed         FloatProperty      10
+  m_bIsPossessed                               BoolProperty       false
+  m_CachedNumAugments                          ByteProperty       0
+  m_bIsImmediatePhysicsEnable                  BoolProperty       true
+  m_bIsImmediatePhysicsAwake                   BoolProperty       false
+  m_bHasShield                                 BoolProperty       false
+  m_InventorySize                              IntProperty        0
+  m_InventoryVolume                            IntProperty        0
+  m_VehicleDisplayCustomName                   StrProperty        ##MediumOrnithopter
+  m_LastEditedByPlayerId                       StructProperty     UID=0
+  m_bInventoryEnabled                          BoolProperty       false
+  m_bInventoryBroken                           BoolProperty       false
+  m_CachedWaterCapacity                        IntProperty        0
+  m_CachedWaterStored                          IntProperty        0
+  m_CachedColdProtection                       FloatProperty      0
+  m_ObjectReferencer                           ObjectProperty     -> m_ObjectReferencer
+  m_bIsInAssemblyState                         BoolProperty       false
+  m_AimAssistAreaProfileName                   NameProperty       Ornithopter_Light_Atreides
+  m_AimAssistProfileName                       NameProperty       Default
+  m_VehicleModel                               EnumProperty       8
+  m_SpawnerName                                StrProperty        
+  m_TravelState                                EnumProperty       0
+  m_SandwormInvulnerabilityEndTime             Int64Property      0
+  m_ShelterPercentage                          FloatProperty      1
+  m_ShelterState                               EnumProperty       2
+  m_VehicleShelterThreshold                    FloatProperty      0.75
+  m_ElodBasedServerTickingMaxDistance          FloatProperty      30000
+  m_KeepImmediatePhysicsAwake                  EnumProperty       0
+  s_RecentlyDrivenTime                         FloatProperty      15
+  s_CombatRatingScalar                         FloatProperty      16
+  s_MinTimeBetweenHitSFX                       FloatProperty      0.5
+  m_bHeadlightsOn                              BoolProperty       false
+  m_CustomizationId                            NameProperty       Atreides_Medium_Ornithopter
+  m_ActorAccessLevel                           EnumProperty       3
+  m_Spawner                                    ObjectProperty     none
+  m_PlayerBackingUpVehicle                     ObjectProperty     none
+  m_bIsInSafezone                              BoolProperty       true
+  m_bShouldDrawVehicleId                       BoolProperty       false
+  (62 properties not read: arrays, maps, other structs, delegates)
+properties of Pawn:
+  bUseControllerRotationPitch                  BoolProperty       false
+  bUseControllerRotationYaw                    BoolProperty       false
+  bUseControllerRotationRoll                   BoolProperty       false
+  bCanAffectNavigationGeneration               BoolProperty       false
+  bIsLocalViewTarget                           BoolProperty       false
+  BaseEyeHeight                                FloatProperty      64
+  AutoPossessPlayer                            ByteProperty       0
+  AutoPossessAI                                EnumProperty       0
+  RemoteViewPitch                              ByteProperty       0
+  PlayerState                                  ObjectProperty     none
+  LastHitBy                                    ObjectProperty     none
+  Controller                                   ObjectProperty     none
+  PreviousController                           ObjectProperty     none
+  ControlInputVector                           StructProperty     0.0, 0.0, 0.0
+  LastControlInputVector                       StructProperty     0.0, 0.0, 0.0
+  (4 properties not read: arrays, maps, other structs, delegates)
+=> 2 vehicles read
+-- done in 36.0 ms

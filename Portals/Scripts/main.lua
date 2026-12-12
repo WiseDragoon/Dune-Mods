@@ -26,6 +26,16 @@
 -- error, but UE4SS's own methods dereference it and crash the game, and pcall cannot catch that).
 local TAG = '[Portals] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+-- DEBUG build only: Scripts/trail.lua (source: tools/trail.lua; the release zip never has it) writes every call this mod makes into the game to
+-- trail_a.txt / trail_b.txt in this folder, so the last line after a crash names the call. It must run before anything else registers a callback.
+do
+    local f = io.open(ROOT .. '/Scripts/trail.lua', 'r')
+    if f then
+        f:close()
+        local ok, err = pcall(function() dofile(ROOT .. '/Scripts/trail.lua')({ dir = ROOT }) end)
+        print(ok and (TAG .. 'DEBUG build: every call into the game is written to ' .. ROOT .. '/trail_a.txt and trail_b.txt\n') or (TAG .. 'DEBUG build: trail.lua failed: ' .. tostring(err) .. '\n'))
+    end
+end
 local spots = dofile(ROOT .. '/Scripts/spots.lua')
 local grid = dofile(ROOT .. '/Scripts/building_grid.lua')
 local placed = dofile(ROOT .. '/Scripts/placed.lua')
@@ -677,6 +687,27 @@ local function onPlaced(_, param)
     -- shut again at once: the next pass opens it once the preview has settled on its next spot (an open gate has no overlap check)
     setGate(false)
 end
+
+-- ---- settings (Scripts/settings.lua; mod.ini, edited in the launcher's gear or in Mod Settings) ----------------------------------------
+-- A launcher's update keeps the user's mod.ini, so a new version's settings would show in no menu. The package ships its own as mod.ini.default;
+-- mod.ini is rebuilt from it with the user's values, before anything reads it.
+do
+    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    if added and #added > 0 then
+        log('settings added to mod.ini by this version: ' .. table.concat(added, ', '))
+    elseif not added and not why:find('^no ') then
+        log('mod.ini could not be updated with this version\'s settings: ' .. why)
+    end
+end
+local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
+local function settingsText()
+    local s = settings.all(true)
+    return string.format('mod.ini holds a console power draw of %d (the game uses the value WiseCore read when it started; a change applies at the next start) and a fuel price of %g times the standard', s.consolePower, s.fuelMultiplier)
+end
+log('settings: ' .. settingsText())
+-- Mod Settings (NckDotCom's menu), when installed: it writes mod.ini, then asks to apply. The fuel multiplier is read from the file again every few seconds anyway.
+pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'Portals', root = ROOT, log = log,
+    onApply = function() log('settings read: ' .. settingsText()) return true end }) end)
 
 -- ---- start ------------------------------------------------------------------------------------------------------
 for _, piece in pairs(PIECES) do pcall(function() ModRef:SetSharedVariable(piece.gate, 0) end) end -- shut at start, whatever an earlier run left

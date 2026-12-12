@@ -1,0 +1,15 @@
+== 1 live EnterVehicleInteraction objects
+[1] EnterVehicleInteraction_2147321680: target BP_LightOrnithopter_Choam_C_2147338821 (BP_LightOrnithopter_Choam_C) at -47733, -53902, 8216; instigator BP_DunePlayerCharacter_C_2147336381; in progress false; seated characters of the target: 0
+
+== the player's interaction component
+PlayerInteractionComponent (owner BP_DunePlayerCharacter_C_2147336381): in progress ?; best 2; client 4; wheel 3
+
+== vehicles and the interaction classes their prompt lists
+BP_LightOrnithopter_Choam_C_2147338821 (BP_LightOrnithopter_Choam_C) at -47733, -53902, 8216; seated 0; prompt: 
+BP_MediumOrnithopter_CHOAM_C_2147344070 (BP_MediumOrnithopter_CHOAM_C) at -45277, -54025, 8327; seated 0; prompt: 
+BP_TransportOrnithopter_CHOAM_C_2147344062 (BP_TransportOrnithopter_CHOAM_C) at -47484, -59115, 8277; seated 0; prompt: 
+BP_WaterContainerVehicle_C_2147344066 (BP_WaterContainerVehicle_C) at -45695, -57977, 7871; seated 0; prompt: 
+BP_Sandbike_CHOAM_C_2147344146 (BP_Sandbike_CHOAM_C) at -49516, -51627, 5888; seated 0; prompt: 
+BP_Buggy_CHOAM_C_2147344112 (BP_Buggy_CHOAM_C) at -51681, -51018, 6237; seated 0; prompt: 
+=> done
+-- done in 1.0 ms

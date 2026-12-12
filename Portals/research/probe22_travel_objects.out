@@ -1,0 +1,80 @@
+cheat manager on the controller: none
+DuneCheatManager       0
+OvermapCheatManager    0
+CheatManager           0
+DuneS2sController      1  first: DuneS2sController
+TravelVolume           0
+BP_TravelVolume_C      0
+DuneTravelVolume       0
+TravelVolumeActor      0
+JourneySubsystem       1  first: JourneySubsystem_2147482386
+DuneTravelApi          0
+OvermapPawn            0
+DuneGameInstance       1  first: BP_DuneGameInstance_C_2147482445
+== DuneS2sController DuneS2sController
+     m_SandStormManager                           -> SandStormManager  (DuneS2sController)
+     m_LandsraadManager                           -> LandsraadManager (Singleplayer)  (DuneS2sController)
+     m_ServerMapMarkerComponent                   -> ServerMapMarkerComponent  (DuneS2sController)
+     m_CommuninetS2sComponent                     -> CommuninetS2SComponent  (DuneS2sController)
+     m_ChatS2SComponent                           -> ChatS2SComponent  (DuneS2sController)
+     m_BuildingS2SComponent                       -> BuildingS2SComponent  (DuneS2sController)
+     m_ContractsS2sCoordinatorComponent           -> ContractsS2sCoordinatorComponent  (DuneS2sController)
+     m_JourneyStoryInstancesS2sCoordinatorComponent -> JourneyStoryInstancesS2sCoordinatorComponent  (DuneS2sController)
+     m_ExchangeS2sCoordinatorComponent            -> ExchangeS2sCoordinatorComponent  (DuneS2sController)
+     m_TravelDestinationS2SComponent              -> TravelDestinationS2SComponent  (DuneS2sController)
+     m_SpawnLocationSubsystemS2SComponent         -> SpawnLocationSubsystemS2SComponent  (DuneS2sController)
+     m_ActorTrackingSystemS2SComponent            -> ActorTrackingSystemS2SComponent  (DuneS2sController)
+     m_DuneWorldPartitioner                       -> DuneWorldPartitioner_0  (DuneS2sController)
+     m_ControllersInTransfer                      -> none  (DuneS2sController)
+     S2sControllerTick                            -> S2sControllerTickFunction  (S2sController)
+     S2sControllerPostUpdateWorkTick              -> S2sControllerPostUpdateWorkTickFunction  (S2sController)
+     ServerDebugLevel                             0  (S2sController)
+     ActorFindSystem                              -> AFS  (S2sController)
+     LoadedLevels                                 -> LevelArrayRepl  (S2sController)
+     ServerID                                     -> ServerID  (S2sController)
+     WorldOffset                                  -> IntVector  (S2sController)
+     WorldCompositionShift                        -> IntVector  (S2sController)
+     MapName                                      -> SoftObjectPath  (S2sController)
+     PartitionDefinition                          -> PartitionDefinitionRepl  (S2sController)
+     FarmSessionID                                -> Guid  (S2sController)
+     MaxNetCullDistanceSquared                    2500000000.0  (S2sController)
+     MainController                               -> DuneS2sController  (S2sController)
+     IGWSubsystem                                 -> DuneIgwSubsystem_2147480396  (S2sController)
+     LocalAddress                                 -> PeerServerData  (S2sController)
+     PeerServers                                  -> ServerDataArray  (S2sController)
+     SortedServerList                             -> none  (S2sController)
+     ServerIndices                                -> ServerIndices  (S2sController)
+     ServerMapData                                -> DuneServerMapData_2147479782  (S2sController)
+     m_ServerState                                4  (S2sController)
+     m_FarmSize                                   1  (S2sController)
+     m_ElectionData                               -> ElectionData  (S2sController)
+     bFarmConnectionReady                         true  (S2sController)
+     UniqueNetIdMap                               -> UniqueNetIdGUIDs  (S2sController)
+     PlayerControllerMap                          -> none  (S2sController)
+     FarmTime                                     -> FarmTime  (S2sController)
+== DuneGameInstance BP_DuneGameInstance_C_2147482445
+     UberGraphFrame                               -> PointerToUberGraphFrame  (BP_DuneGameInstance_C)
+     m_RequestCloseMetaDialog                     -> m_RequestCloseMetaDialog  (DuneGameInstance)
+     m_LoadingScreenManager                       -> LoadingScreenManager_2147482374  (DuneGameInstance)
+     m_LoadingScreenMainWidgetClass               -> W_LoadingScreenMain_C  (DuneGameInstance)
+     m_LoadingScreenLoginWidgetClass              -> W_LoadingScreenLogin_C  (DuneGameInstance)
+     m_LoadingScreenChallengeWidgetClass          -> W_LoadingScreenChallengeRoom_C  (DuneGameInstance)
+     m_LoadingScreenBlackWidgetClass              -> W_LoadingScreenBlack_C  (DuneGameInstance)
+     m_MetaDialogsQueue                           -> none  (DuneGameInstance)
+     m_FarmListRequest                            -> ServerListRequest_2147482354  (DuneGameInstance)
+     m_FarmListUpdateRate                         5.0  (DuneGameInstance)
+     m_HUDVisibilityState                         0  (DuneGameInstance)
+     m_TravelFailureLocTexts                      -> none  (DuneGameInstance)
+     m_NetworkFailureLocTexts                     -> none  (DuneGameInstance)
+     m_bShouldDisplayLoadingScreen                true  (DuneGameInstance)
+     m_bShouldShowIntroMovie                      true  (DuneGameInstance)
+     m_ServiceMessageNotificationListWidget       -> W_ServiceMessageNotificationList_C_2147469904  (DuneGameInstance)
+     LocalPlayers                                 -> none  (GameInstance)
+     OnlineSession                                -> OnlineSession_2147482409  (GameInstance)
+     ReferencedObjects                            -> none  (GameInstance)
+     OnPawnControllerChangedDelegates             -> OnPawnControllerChangedDelegates  (GameInstance)
+     OnInputDeviceConnectionChange                -> OnInputDeviceConnectionChange  (GameInstance)
+     OnUserInputDevicePairingChange               -> OnUserInputDevicePairingChange  (GameInstance)
+Default__DuneTravelApi exists
+=> done
+-- done in 8.0 ms
