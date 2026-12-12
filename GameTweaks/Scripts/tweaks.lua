@@ -8,6 +8,19 @@ T.VEHICLES_DEFAULT = 20
 -- Learning schematics anywhere: on unless the user turns it off (mod.ini's SchematicsAnywhere).
 T.SCHEMATICS_DEFAULT = true
 
+-- The Stilltent's water gather rate (mod.ini's StilltentWaterMultiplier): how many times the game's own rate, a whole number.
+-- A tent gains water in steps: AMOUNT units (of 200: a unit is 0.005 of its bar) every SECONDS, both fields of the tent's row
+-- in the placeable table, CDT_PlaceableData: m_WaterGenerationAmountPerUpdate (1) and m_WaterGenerationRateInSecs (5.0 in a
+-- Stilltent, 3.75 in a Double-sealed one). The game copies the row's numbers into the tent when it makes the tent. The mod
+-- multiplies the AMOUNT and leaves the interval as the game has it: the rate is then exactly the multiplier times the game's own,
+-- whatever the interval is. (The interval is no lever: the game updates water once a second, so a row's interval is rounded up
+-- to whole seconds, with 1 as the least; 3.75 s is 4 s in game, and 0.75 s gave one step a second. The amount was seen to work:
+-- 3 gave 3 units a second.) All read and seen live 2026-12-12. (The game's own cheat function SetPlaceableWaterGenerationRate
+-- is no way either: it acts on whatever the player's camera points at.)
+T.TENT_RATE_DEFAULT, T.TENT_RATE_MIN, T.TENT_RATE_MAX = 1, 1, 5 -- 1: the game's own rate, nothing is written
+T.TENT_ROWS = { 'Stilltent_Placeable', 'Stilltent_Placeable_Unique_01' } -- the rows of the Stilltent and the Double-sealed Stilltent
+T.TENT_FIELD = 'm_WaterGenerationAmountPerUpdate'
+
 -- A whole number from mod.ini's text, rounded and kept within lo..hi; anything that is not a number is the default.
 local function whole(text, default, lo, hi)
     local n = tonumber(text)
@@ -57,9 +70,20 @@ function T.settings(values)
         fastLevels = dungeonNumber(values, 'DungeonFastLevels'),
         stepMinutes = dungeonNumber(values, 'DungeonStepMinutes'),
         minLevels = dungeonNumber(values, 'DungeonMinLevels'),
+        tentWater = whole(values.StilltentWaterMultiplier, T.TENT_RATE_DEFAULT, T.TENT_RATE_MIN, T.TENT_RATE_MAX),
     }
     s.minLevels = math.min(s.minLevels, s.fastLevels) -- the floor is never above the best
     return s
+end
+
+-- The amount per update to put in a tent's row for a multiplier of the game's own rate: the row's own amount (what it held
+-- before this mod wrote it) times the multiplier. With a multiplier of 1 that is the row's own amount, untouched (what puts a
+-- row back). nil for an own amount that is not a whole positive number (a field the game changed under us: nothing to scale),
+-- or a multiplier that is not a whole number from 1 up.
+function T.tentAmount(own, multiplier)
+    if type(own) ~= 'number' or not (own >= 1 and own < math.huge) or own ~= math.floor(own) then return nil end
+    if type(multiplier) ~= 'number' or multiplier ~= math.floor(multiplier) or multiplier < T.TENT_RATE_MIN or multiplier > T.TENT_RATE_MAX then return nil end
+    return math.tointeger(own * multiplier)
 end
 
 -- The vehicle limit to write, and the warning to write with it (nil: leave the warning alone). `own` holds the game's

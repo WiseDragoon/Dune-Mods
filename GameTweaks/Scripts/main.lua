@@ -1,6 +1,6 @@
 -- Game Tweaks (single-player): small changes to the game's own rules, each a setting. So far: the vehicle limit, learning
--- schematics anywhere, and dungeon difficulty unlocks by clear time. Each is a pass of its own below; one that is not ready,
--- or throws, does not stop the others.
+-- schematics anywhere, dungeon difficulty unlocks by clear time, and the Stilltent's water gather rate. Each is a pass of its
+-- own below; one that is not ready, or throws, does not stop the others.
 --
 -- The vehicle limit (read in the exe, and the variables' values read live through the DevBridge, 2026-12-07; the write
 -- seen live the same day: "vehicle limit set: 20 (warning at 18)" in UE4SS.log, logged only once the values read back, and
@@ -473,12 +473,109 @@ local function applyDungeons()
     return dungeonReport(problem)
 end
 
+-- ---- the Stilltent's water gather rate ----------------------------------------------------------------------------
+-- A tent gains water in steps: AMOUNT units (of 200: a unit is 0.005 of its bar) every SECONDS. Both are fields of the tent's
+-- row in the game's placeable table, CDT_PlaceableData: m_WaterGenerationAmountPerUpdate (1) and m_WaterGenerationRateInSecs
+-- (5.0 in Stilltent_Placeable, 3.75 in Stilltent_Placeable_Unique_01, the Double-sealed Stilltent). All read live 2026-12-12.
+-- The mod multiplies the AMOUNT and leaves the interval alone, so the rate is exactly the setting times the game's own.
+-- Seen live the same day:
+--   - the Double-sealed row at amount 3: its bar rose 0.015 a second, 3 units a second;
+--   - a tent has the row's numbers from the moment the game makes it, when it is placed and when the world loads: with the
+--     setting changed while playing, a tent placed again had the new rate, a tent left standing kept the old one, and after
+--     the world was loaded again both had the new rate. The table is not freed by that load (nothing set our rows back);
+--   - the interval is no lever: the game updates water once a second, so it rounds an interval up to whole seconds with 1 as
+--     the least (rows at 1.0 s and 0.75 s both gave one unit a second, and the 3.75 s of the Double-sealed row is 4 s in game).
+-- Nothing else is needed: no hook, no call into a tent, no other mod. (Not the game's own cheat function
+-- SetPlaceableWaterGenerationRate: it acts on whatever the player's camera points at, within 5000 units, so it only hit a tent
+-- when the camera happened to; and not the game's tables of water per storm level, which change nothing about this rate.)
+-- The field is written like WiseCore writes the fields of the rows it adds (row[field] = value, a row found by its plain-string
+-- name), each pass: the pass reads it first, so a table the game frees and loads again (back to the game's own amount) is
+-- written again, and an amount someone else put there is taken as the game's own.
+local PLACEABLES = '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData'
+local tentTable                -- the table, kept while it is valid
+local tentRows = {}            -- by row: { own = the game's own amount, wrote = what this mod last wrote (nil: nothing) }
+local tentNotes = {}           -- by row: what its writes tell (writeNotes)
+local tentReport = reporter()
+
+-- The placeable table, found by listing the data tables: a lookup by path that misses is slow, and until the game has loaded
+-- the table it would miss every pass. nil while it is not there.
+local function placeableTable()
+    if valid(tentTable) then return tentTable end
+    for _, t in ipairs(FindAllOf('DataTable') or {}) do
+        if valid(t) and (call(function() return t:GetFullName() end) or ''):match('^%S+ (.+)$') == PLACEABLES then
+            tentTable = t
+            return t
+        end
+    end
+end
+
+local function unitsText(n) return string.format('%g unit%s per update', n, n == 1 and '' or 's') end
+
+-- Brings each tent row's amount to the game's own times the setting, and back to the game's own for 1. True when every row is
+-- on target.
+local function applyTentWater()
+    -- the setting is 1 and nothing was ever written: the game's own rate, and the table is not even looked at
+    if cfg.tentWater <= 1 and next(tentRows) == nil then return tentReport() end
+    local tbl = placeableTable()
+    if not tbl then return tentReport('stilltent water gather rate: the game\'s placeable table is not loaded yet; trying again') end
+    local problem
+    for _, name in ipairs(T.TENT_ROWS) do
+        local row = call(function() return tbl:FindRow(name) end)
+        local now = row and prop(row, T.TENT_FIELD)
+        if type(now) ~= 'number' then
+            problem = problem or string.format('stilltent water gather rate: no %s field in the %s row yet; trying again', T.TENT_FIELD, name)
+        else
+            local state = tentRows[name]
+            if state and now ~= state.own and now ~= state.wrote then
+                -- neither ours nor what it had: the game (or another mod) set a new amount
+                log(string.format('stilltent water gather rate: the game changed %s: %s -> %s', name, unitsText(state.own), unitsText(now)))
+                state = nil
+            end
+            if not state then
+                state = { own = now }
+                tentRows[name] = state
+                if not T.tentAmount(now, 1) then
+                    problem = problem or string.format('stilltent water gather rate: %s reads %s: left alone', name, unitsText(now))
+                else
+                    log(string.format('the game\'s own water gathering of %s: %s', name, unitsText(now)))
+                end
+            end
+            local want = T.tentAmount(state.own, cfg.tentWater)
+            if want and now ~= want then
+                local wrote = call(function() row[T.TENT_FIELD] = want return true end)
+                local after = wrote and prop(row, T.TENT_FIELD)
+                if after ~= want then
+                    problem = problem or string.format('stilltent water gather rate: could not set %s to %s (the game kept %s); trying again',
+                        name, unitsText(want), type(after) == 'number' and unitsText(after) or 'nothing readable')
+                else
+                    state.wrote = want ~= state.own and want or nil
+                    tentNotes[name] = tentNotes[name] or writeNotes()
+                    local note, times = tentNotes[name](tostring(want))
+                    if note == 'set' then
+                        if state.wrote then
+                            log(string.format('stilltent water gather rate: %s now gains %s (the game\'s own: %s, x%g); tents made from now on have it',
+                                name, unitsText(want), unitsText(state.own), cfg.tentWater))
+                        else
+                            log(string.format('stilltent water gather rate: %s is back to the game\'s own %s', name, unitsText(want)))
+                        end
+                    elseif note == 'back' then
+                        log(string.format('the water gathering of %s was set back (it read %s; %d time%s): %s again', name, unitsText(now),
+                            times, times == 1 and '' or 's', unitsText(want)))
+                    end
+                end
+            end
+        end
+    end
+    return tentReport(problem)
+end
+
 -- ---- the passes ---------------------------------------------------------------------------------------------------
 -- Every pass runs, whatever the other did. True when all are on target, else false and the first reason.
 local passes = {
     { name = 'vehicle limit', run = applyVehicles },
     { name = 'schematics', run = applySchematics },
     { name = 'dungeon unlocks', run = applyDungeons },
+    { name = 'stilltent water', run = applyTentWater },
 }
 local failures = {} -- by pass: the last error and how many there were
 local function applyAll()
@@ -527,8 +624,8 @@ local function settingsText()
         dungeons = string.format('on (%d levels up to %d min, one less per %d min, at least %d; all dungeons %s)', cfg.fastLevels,
             cfg.fastMinutes, cfg.stepMinutes, cfg.minLevels, cfg.globalDungeons and 'on' or 'off')
     end
-    return string.format('vehicle limit %d, learn schematics anywhere %s, dungeon unlocks %s', cfg.vehicles,
-        cfg.schematics and 'on' or 'off', dungeons)
+    return string.format('vehicle limit %d, learn schematics anywhere %s, dungeon unlocks %s, stilltent water gather rate x%g', cfg.vehicles,
+        cfg.schematics and 'on' or 'off', dungeons, cfg.tentWater)
 end
 -- mod.ini changed (Mod Settings wrote it): read it again and apply it.
 local function applySettings()

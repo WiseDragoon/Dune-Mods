@@ -214,4 +214,36 @@ check(back.DA_Dgn_C == nil and back.DA_Dgn_D == nil and back.DA_Dgn_E == nil and
 os.remove(rfile)
 check(select(2, Records.save('/nonexistent-dir/x.txt', { A = 1 })) ~= nil and Records.save('/nonexistent-dir/x.txt', { A = 1 }) == nil, 'a file that can\'t be written says so')
 
+-- ---- the Stilltent's water gather rate: a whole multiplier of 1 to 5 (the game's own rate: 1) -------------------------------------
+check(T.settings().tentWater == 1 and T.settings({}).tentWater == 1, 'no setting: the game\'s own rate')
+check(T.settings({ StilltentWaterMultiplier = '2' }).tentWater == 2 and T.settings({ StilltentWaterMultiplier = '5' }).tentWater == 5, 'a whole number')
+check(T.settings({ StilltentWaterMultiplier = '2.4' }).tentWater == 2 and T.settings({ StilltentWaterMultiplier = '2.5' }).tentWater == 3, 'a number with decimals is rounded')
+check(T.settings({ StilltentWaterMultiplier = '0.5' }).tentWater == 1 and T.settings({ StilltentWaterMultiplier = '-3' }).tentWater == 1, 'never under the game\'s own rate')
+check(T.settings({ StilltentWaterMultiplier = '9' }).tentWater == 5 and T.settings({ StilltentWaterMultiplier = '1e9' }).tentWater == 5, 'never over 5')
+check(T.settings({ StilltentWaterMultiplier = 'fast' }).tentWater == 1 and T.settings({ StilltentWaterMultiplier = 'nan' }).tentWater == 1
+    and T.settings({ StilltentWaterMultiplier = 'inf' }).tentWater == 1, 'a word that is not a number: the default')
+check(math.type(T.settings({ StilltentWaterMultiplier = '3' }).tentWater) == 'integer', 'and it is a whole number')
+-- the amount per update to put in a tent's row: the row's own amount times the multiplier (the interval is left alone)
+check(T.tentAmount(1, 1) == 1 and T.tentAmount(1, 2) == 2 and T.tentAmount(1, 5) == 5, 'an own amount of 1: the multiplier')
+check(T.tentAmount(3, 4) == 12 and T.tentAmount(3, 1) == 3, 'another own amount: the product, and x1 is its own')
+check(math.type(T.tentAmount(1.0, 5)) == 'integer' and T.tentAmount(1.0, 5) == 5, 'an amount read as a float is still a whole number back')
+check(T.tentAmount(1, 0) == nil and T.tentAmount(1, 6) == nil and T.tentAmount(1, 1.5) == nil and T.tentAmount(1, 0.5) == nil and T.tentAmount(1, nil) == nil
+    and T.tentAmount(1, 0 / 0) == nil and T.tentAmount(1, '2') == nil and T.tentAmount(1, math.huge) == nil, 'a multiplier that is not a whole number from 1 to 5: nothing')
+check(T.tentAmount(0, 2) == nil and T.tentAmount(-1, 2) == nil and T.tentAmount(1.5, 2) == nil and T.tentAmount(0 / 0, 2) == nil and T.tentAmount(math.huge, 2) == nil
+    and T.tentAmount(nil, 2) == nil and T.tentAmount('1', 2) == nil, 'an amount that is not a whole positive number: nothing to scale')
+check(#T.TENT_ROWS == 2 and T.TENT_ROWS[1] == 'Stilltent_Placeable' and T.TENT_ROWS[2] == 'Stilltent_Placeable_Unique_01'
+    and T.TENT_FIELD == 'm_WaterGenerationAmountPerUpdate', 'the rows and the field')
+-- the shipped mod.ini says what the rules say
+do
+    local at = assert(ini:find('\nStilltentWaterMultiplier=', 1, true), 'StilltentWaterMultiplier is in mod.ini')
+    local before = ini:sub(1, at)
+    local head = before:sub(before:match('.*()\n; @label'))
+    check(head:match('; @type (%a+)') == 'integer', 'the multiplier is a whole number')
+    check(tonumber(head:match('; @step (%S+)')) == 1, 'in steps of 1')
+    check(tonumber(head:match('; @min (%S+)')) == T.TENT_RATE_MIN and tonumber(head:match('; @max (%S+)')) == T.TENT_RATE_MAX, 'mod.ini\'s range is the rules\'')
+    check(tonumber(head:match('; @default (%S+)')) == T.TENT_RATE_DEFAULT and tonumber(ini:match('\nStilltentWaterMultiplier=(%S+)')) == T.TENT_RATE_DEFAULT,
+        'mod.ini\'s default and shipped value are the rules\' default')
+    check(head:match('; @apply live'), 'it applies live')
+end
+
 print(passed .. ' checks passed')
