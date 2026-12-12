@@ -1,6 +1,6 @@
 // The native helper for Lua mods (NativeRead, NativeWrite, NativeCall, NativeName, NativeSize, NativeRealloc, NativeBridgeVersion), carried by
-// WiseCore so that every mod that needs it uses this one copy. The same code as the Storage Sorter's bridge (StorageSorter/native/bridge.cpp),
-// where it was written and proven live. Lua cannot read an inventory's items (the game keeps them in native data without reflected fields) or
+// WiseCore so that every mod that needs it uses this one copy. Written in the Storage Sorter and proven live there; DragBuild, which does not
+// require WiseCore, builds its own copy (DragBuild/native/bridge.cpp: a change to one belongs in the other). Lua cannot read an inventory's items (the game keeps them in native data without reflected fields) or
 // call a function with a raw parameter block; these do, under structured exception handling (a bad address or a failing call answers nil to Lua
 // instead of crashing the game; after the first faulting NativeCall every call is refused until the game restarts).
 //   NativeBridgeVersion()                       -> 4
@@ -35,9 +35,8 @@ namespace bridge
     bool Faulted = false;      // set by the first faulting NativeCall; game thread only
     constexpr int64_t MaxRead = 1 << 20;
     // The mods whose Lua gets the helper: one DLL serves any number of mods (each mod's Lua state gets its own registration). A mod that carries
-    // its own copy of the bridge (DragBuild) is not listed. The Storage Sorter and DevBridge are listed although the Storage Sorter's own DLL
-    // still serves them until its next release drops it: a second registration of the same name into a Lua state just replaces the first
-    // (UE4SS's Lua::register_function is lua_pushcclosure + lua_setglobal, LuaMadeSimple.cpp), and both are this same code.
+    // its own copy of the bridge (DragBuild) is not listed. The Storage Sorter has no DLL of its own any more (2026-12-12): it and DevBridge
+    // get the helper from here.
     const wchar_t* AllowedMods[] = { L"Portals", L"StorageSorter", L"DevBridge" };
 
     inline std::wstring Folder()
