@@ -1,4 +1,4 @@
-# WiseCore (1.0.2)
+# WiseCore (1.1.0)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -39,13 +39,20 @@ return {
 }
 ```
 
-`placementGate = true` (unreleased): the piece's row keeps the game's strict placement check. While the piece's own mod holds the gate
+`placementGate = true` (since 1.1.0): the piece's row keeps the game's strict placement check. While the piece's own mod holds the gate
 open, that check is swapped for "inside your base" only, so the piece can go on top of other pieces, through walls and in
 mid-air (the technique of the No Placement Block mod, applied to this piece only). The mod opens and closes the gate with a UE4SS
 shared variable, `ModRef:SetSharedVariable('WiseCore.PlacementGate.<row>', 1)` to open and `0` to close (nothing set means closed);
 WiseCore applies it within a frame, and runs nothing at all when no piece has a gate. With the gate open the game says yes to
 anything, so the mod must close it whenever its preview is not on a spot it accepts: the game's own refusal ("not enough support")
 then does the rest.
+
+`setting('Name', default, min, max)` (since 1.1.0): the one function a piece file may call. It is the whole number under that name in the
+`[<mod id>]` section of the mod's own `mod.ini` (the file the launcher's gear and the mod's settings menus edit), kept between min
+and max, and the default when the file, the section or the key is missing or is not a number. So a number in a piece can be a
+setting of its mod: `values = { m_PowerConsumption = setting('ConsolePower', 500, 0, 1000) }`. Piece files are read once, when the
+game starts, so a changed setting applies at the next start. A WiseCore older than this one has no `setting`, and skips a piece file
+that calls it.
 
 Since 0.2.0: `iconFrom = 'GameRow'` uses a game piece's icon instead of a PNG (the Training Dummy), and `tables = { {
 path = '/Game/...DT.DT', from = 'GameRow', values = { ... } } }` adds the piece's row to other tables the game reads by
@@ -78,7 +85,7 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   `research/exe-functions.md` (re-check them after a game patch: `python3 research/re/anchors.py`). Every read is
   guarded, every call runs under SEH, and after a fault no further call is made until the game restarts. Log:
   `dlls/core.log`.
-- `native/bridge.hpp`, the same DLL's **native helper for Lua mods**: `NativeBridgeVersion` (4), `NativeRead`, `NativeWrite`,
+- `native/bridge.hpp` (since 1.1.0), the same DLL's **native helper for Lua mods**: `NativeBridgeVersion` (4), `NativeRead`, `NativeWrite`,
   `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`. Lua cannot read an inventory's items (the game keeps them in native
   data) or call a function with a raw parameter block; these can, with the same guards (a bad address or a failing call answers
   nil, and after a fault no call is made until the game restarts). They are registered only into the Lua states of the mods listed

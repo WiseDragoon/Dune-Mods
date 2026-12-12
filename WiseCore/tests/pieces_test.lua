@@ -88,6 +88,45 @@ check(list == nil and err:find('syntax', 1, true), 'a syntax error is reported')
 files['/x/WiseCore/pieces.lua'] = 'return 5'
 check(select(2, P.loadFile('/x/WiseCore/pieces.lua', read)):find('list of pieces', 1, true), 'a file returning no list')
 
+-- settings in a piece file: [<mod id>] of <mod>/mod.ini, whole numbers kept in range, the default otherwise
+files['/L/Mods/Gate/WiseCore/pieces.lua'] = [[return { { row = 'WC_Gate', base = 'SpiceSilo_Placeable', name = 'Gate', section = 'Storage',
+    values = { m_PowerConsumption = setting('ConsolePower', 500, 0, 1000) } } }]]
+local function power(ini)
+    files['/L/Mods/Gate/mod.ini'] = ini
+    local l, e = P.loadFile('/L/Mods/Gate/WiseCore/pieces.lua', read, 'Gate')
+    return l and l[1].values.m_PowerConsumption, e
+end
+check(power(nil) == 500, 'no mod.ini: the default')
+check(power('[Gate]\nOther=3\n') == 500, 'no such key: the default')
+check(power('[Gate]\nConsolePower=250\n') == 250, 'a value')
+check(power('[Gate]\nConsolePower=0\n') == 0, 'zero is a value, not a missing one')
+check(power('[Gate]\nConsolePower=9000\n') == 1000 and power('[Gate]\nConsolePower=-5\n') == 0, 'kept between min and max')
+check(power('[Gate]\nConsolePower=333.7\n') == 333, 'a whole number')
+check(power('[Gate]\nConsolePower=lots\n') == 500 and power('[Gate]\nConsolePower=\n') == 500, 'not a number: the default')
+check(power('[Other]\nConsolePower=250\n[Gate]\n') == 500, 'another mod\'s section is not read')
+check(power('; ConsolePower=250\n[Gate]\n; ConsolePower=250\nConsolePower = 120 \n') == 120, 'comments skipped, spaces around = allowed')
+check(power('[Gate]\r\nConsolePower=77\r\n') == 77, 'Windows line ends')
+local noMod = P.loadFile('/L/Mods/Gate/WiseCore/pieces.lua', read)
+check(noMod and noMod[1].values.m_PowerConsumption == 500, 'loadFile without a mod id: every setting is its default')
+files['/L/Mods/Bad/WiseCore/pieces.lua'] = [[return { { row = 'WC_Bad', base = 'X', name = 'X', section = 'Storage', values = { m_A = setting('A', 1.5, 0, 9) } } }]]
+check(select(2, P.loadFile('/L/Mods/Bad/WiseCore/pieces.lua', read, 'Bad')):find('error', 1, true), 'a setting call with a fractional default is an error, reported')
+
+do -- Portals' own file: the console's power comes from its mod.ini (the shipped one: the default)
+    local pf = io.open('Portals/WiseCore/pieces.lua')
+    if pf then
+        local text = pf:read('a')
+        pf:close()
+        local function consolePower(ini)
+            local l = assert(P.loadFile('/M/Portals/WiseCore/pieces.lua', function(path)
+                return ({ ['/M/Portals/WiseCore/pieces.lua'] = text, ['/M/Portals/mod.ini'] = ini })[path]
+            end, 'Portals'))
+            for _, piece in ipairs(l) do if piece.row == 'WC_PortalConsole' then return piece.values.m_PowerConsumption end end
+        end
+        check(consolePower(nil) == 500 and consolePower('[Portals]\nConsolePower=120\n') == 120, 'the Portal Console\'s power follows [Portals] ConsolePower')
+        check(consolePower('[Portals]\nConsolePower=0\n') == 0 and consolePower('[Portals]\nConsolePower=7000\n') == 1000, 'it can be 0, and is at most 1000')
+    end
+end
+
 -- the shipped piece files are all valid (every <Mod>/WiseCore/pieces.lua in the repository)
 local shipped = {}
 for line in io.popen('ls -d */WiseCore/pieces.lua 2>/dev/null'):lines() do shipped[#shipped + 1] = line:match('^([^/]+)/') end

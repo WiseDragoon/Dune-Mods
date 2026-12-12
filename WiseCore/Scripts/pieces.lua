@@ -1,6 +1,12 @@
 -- WiseCore: the piece files. Every enabled mod may ship <Mod>/WiseCore/pieces.lua, a Lua file that returns a list of
--- pieces (plain data: it runs with no globals at all). This file finds them, loads them and checks them. Nothing here
--- touches the game, so it is tested offline (tests/pieces_test.lua).
+-- pieces (plain data: it runs with no globals at all, except `setting`, below). This file finds them, loads them and checks them.
+-- Nothing here touches the game, so it is tested offline (tests/pieces_test.lua).
+--
+-- setting('Name', default, min, max): the one function a piece file may call, so that a number in a piece can be a setting of
+-- its mod. It is the whole number under that name in the [<mod id>] section of <mod>/mod.ini (the file the launcher's gear and
+-- the mod's settings menus edit), kept between min and max; the default when the file, the section or the key is missing or
+-- is not a number. A piece file is read once, when the game starts, so a changed setting applies at the next start.
+-- Example (Portals): values = { m_PowerConsumption = setting('ConsolePower', 500, 0, 1000) }
 --
 -- A piece (fields marked * are required):
 --   row*       the piece's row name: WC_ and letters, digits, underscores, not ending in _<digits>. It is written into
@@ -128,11 +134,36 @@ function P.enabledMods(modsDir, read)
     return list, text ~= nil
 end
 
--- Loads <mod>/WiseCore/pieces.lua with no globals. Returns the list, or nil and why.
-function P.loadFile(path, read)
+-- The `setting` function of a piece file: reads [section] of the mod.ini text (nil text: no file, so every default).
+function P.settings(iniText, section)
+    local values, at = {}, nil
+    for line in (iniText or ''):gmatch('[^\r\n]+') do
+        line = line:match('^%s*(.-)%s*$')
+        local name = line:match('^%[(.-)%]$')
+        if name then
+            at = name
+        elseif at == section and not line:match('^[;#]') then
+            local k, v = line:match('^(.-)%s*=%s*(.-)$')
+            if k then values[k] = v end
+        end
+    end
+    return function(name, default, lo, hi)
+        if type(name) ~= 'string' or math.type(default) ~= 'integer' or math.type(lo) ~= 'integer' or math.type(hi) ~= 'integer' or lo > hi then
+            error("setting('Name', default, min, max): a name and three whole numbers, min not over max", 2)
+        end
+        local v = tonumber(values[name])
+        if not v or v ~= v or v == math.huge or v == -math.huge then return default end
+        return math.floor(math.max(lo, math.min(hi, v)))
+    end
+end
+
+-- Loads <mod>/WiseCore/pieces.lua with no globals but `setting` (the mod's id is its section of <mod>/mod.ini; without one every
+-- setting gives its default). Returns the list, or nil and why.
+function P.loadFile(path, read, mod)
     local text = read(path)
     if not text then return nil end
-    local chunk, err = load(text, '@' .. path, 't', {})
+    local ini = mod and read((path:gsub('/WiseCore/pieces%.lua$', '/mod.ini')))
+    local chunk, err = load(text, '@' .. path, 't', { setting = P.settings(ini, mod) })
     if not chunk then return nil, 'syntax: ' .. tostring(err) end
     local ok, list = pcall(chunk)
     if not ok then return nil, 'error: ' .. tostring(list) end
@@ -147,7 +178,7 @@ function P.collect(modsDir, read)
     if not listed then notes[#notes + 1] = 'no list of enabled mods found (State/active-mods.txt or Mods/mods.txt)' end
     for _, mod in ipairs(mods) do
         local dir = modsDir .. '/' .. mod
-        local list, err = P.loadFile(dir .. '/WiseCore/pieces.lua', read)
+        local list, err = P.loadFile(dir .. '/WiseCore/pieces.lua', read, mod)
         if err then notes[#notes + 1] = mod .. '/WiseCore/pieces.lua: ' .. err end
         for i, piece in ipairs(list or {}) do
             local bad = P.check(piece)
