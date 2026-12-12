@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nexus Mod Inbox
 // @namespace    wisedragoon
-// @version      0.5.2
+// @version      0.7.0
 // @description  One dashboard for the posts and bug reports on all my Dune: Awakening mods, with replies
 // @match        https://www.nexusmods.com/*
 // @run-at       document-idle
@@ -10,16 +10,19 @@
 
 // Nexus has no API for mod comments or bug reports, and Cloudflare blocks anything but a real browser, so this
 // runs in the logged-in browser and calls the same server-rendered fragments the site's own tabs load.
-// It only reads when you open the inbox / press refresh (plus one gentle refresh on page load when the data is
-// stale), one request at a time, and it only posts when you press Send.
+// It reads when you open the inbox, press Refresh, and every 5 minutes in whichever Nexus tab is open (in the
+// background too), one request at a time. It only posts when you press Send. New messages show as a number in the
+// tab title and, once the bell in the header is on, as a desktop notification.
 (() => {
   'use strict';
   if (window.top !== window) return;
 
-  const VERSION = '0.5.2'; // keep in step with @version: shown in the header so a stale copy is easy to spot
+  const VERSION = '0.7.0'; // keep in step with @version: shown in the header so a stale copy is easy to spot
   const GAME = 'duneawakening', GAME_ID = 7828;
-  const MODS = [[109, 'WiseCore'], [110, 'Storage Sorter'], [111, 'Better Building'], [112, 'Elevator'],
-    [113, 'More Plots'], [114, 'Placement Snap'], [115, 'ATM'], [116, 'Blood Tanks'], [117, 'Damage Numbers'], [126, 'Game Tweaks']];
+  // Only the list a fresh install starts with. The list in use is a setting (the gear next to "Mods" in the inbox),
+  // kept in this browser, so adding a mod does not need a new version of this script.
+  const DEFAULT_MODS = [[109, 'WiseCore'], [110, 'Storage Sorter'], [111, 'Better Building'], [112, 'Elevator'],
+    [113, 'More Plots'], [114, 'Placement Snap'], [115, 'ATM'], [116, 'Blood Tanks'], [117, 'Damage Numbers'], [126, 'Game Tweaks'], [132, 'Portals']];
   const STATUSES = [[0, 'New issue'], [2, 'Being looked at'], [7, 'Needs more info'], [1, 'Known issue'],
     [3, 'Fixed'], [4, 'Duplicate'], [5, 'Not a bug'], [6, "Won't fix"]];
   const FINAL = new Set([3, 4, 5, 6]);
@@ -27,14 +30,18 @@
 
   // ---------- state ----------
   const stored = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-  const state = Object.assign({ mods: {}, ack: {}, done: {}, pins: {}, lastRefresh: 0, lock: 0, pauseUntil: 0, me: null }, stored());
+  const state = Object.assign({ modList: DEFAULT_MODS.map(m => [...m]), mods: {}, ack: {}, done: {}, pins: {}, notify: false, notified: null, lastRefresh: 0, lock: 0, pauseUntil: 0, me: null }, stored());
+  if (!Array.isArray(state.modList) || !state.modList.every(m => Array.isArray(m) && Number.isInteger(m[0]) && typeof m[1] === 'string')) state.modList = DEFAULT_MODS.map(m => [...m]);
   if (state.baselined) { for (const m of Object.values(state.mods)) m.baselined = true; delete state.baselined; } // was one global flag
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota: next refresh rebuilds */ } };
-  const ui = { open: false, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', note: '', edit: null };
+  const ui = { open: false, manage: false, sideSig: null, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', note: '', edit: null };
   const me = () => String(window.USER_ID || state.me || '');
 
   // ---------- helpers ----------
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // The pause between two requests. A tab in the background has its timers held back (to one wake-up a minute after
+  // 5 minutes), which would stretch the ~30 pauses of one refresh to half an hour: there the requests just follow
+  // each other, one at a time.
+  const sleep = ms => document.hidden ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dom = html => new DOMParser().parseFromString(html, 'text/html');
   const plain = html => dom(String(html).replace(/<br\s*\/?>/gi, ' ')).body.textContent.replace(/\s+/g, ' ').trim();
@@ -48,9 +55,10 @@
   };
   const full = s => new Date(s * 1e3).toLocaleString();
   const modUrl = id => `https://www.nexusmods.com/${GAME}/mods/${id}`;
-  const modName = id => (MODS.find(m => m[0] === +id) || [0, '#' + id])[1];
+  const listed = id => state.modList.some(m => m[0] === +id);
+  const modName = id => (state.modList.find(m => m[0] === +id) || [0, '#' + id])[1];
   const nameHue = n => [...String(n)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  const modHue = id => (MODS.findIndex(m => m[0] === +id) * 137.5 + 20) % 360; // golden angle: neighbours stay distinct
+  const modHue = id => (state.modList.findIndex(m => m[0] === +id) * 137.5 + 20) % 360; // golden angle: neighbours stay distinct
   const statusCode = t => Number.isInteger(t.statusCode) ? t.statusCode : (STATUSES.find(s => s[1].toLowerCase() === String(t.status).toLowerCase()) || [])[0];
 
   // Comment HTML comes from other people and is mounted on nexusmods.com with the owner's session:
@@ -190,7 +198,7 @@
 
   // ---------- loading ----------
   const modState = id => (state.mods[id] ||= { threadId: null, posts: [], bugs: [], baselined: false });
-  const findThread = key => MODS.flatMap(([id]) => [...modState(id).posts, ...modState(id).bugs]).find(t => t.key === key);
+  const findThread = key => state.modList.flatMap(([id]) => [...modState(id).posts, ...modState(id).bugs]).find(t => t.key === key);
 
   async function loadPosts(id) {
     const m = modState(id);
@@ -237,9 +245,11 @@
     ui.busy = true; ui.manual = manual; ui.errors = []; state.lock = Date.now() + 3 * 60e3; save(); paint();
     let loaded = 0;
     try {
-      for (let i = 0; i < MODS.length; i++) {
-        const [id, name] = MODS[i];
-        ui.progress = `${name} (${i + 1}/${MODS.length})`; paintStatus();
+      const list = state.modList.map(m => [...m]); // the list can be edited while this runs
+      for (let i = 0; i < list.length; i++) {
+        const [id, name] = list[i];
+        if (!listed(id)) continue;
+        ui.progress = `${name} (${i + 1}/${list.length})`; paintStatus();
         try {
           await loadPosts(id); await sleep(GAP_MS); await loadBugs(id); loaded++;
           const m = modState(id); // a mod's first load counts as read, so a newly listed mod does not flood "New"
@@ -251,11 +261,11 @@
       if (loaded) state.lastRefresh = Date.now();
     } catch (e) {
       ui.errors.push(e.cloudflare ? 'Cloudflare wants a browser check: open any Nexus page, pass it, then refresh.' : e.message);
-    } finally { state.lock = 0; state.pauseUntil = ui.errors.length ? Date.now() + ERROR_PAUSE_MS : 0; ui.busy = false; ui.manual = false; ui.progress = ''; save(); paint(); }
+    } finally { state.lock = 0; state.pauseUntil = ui.errors.length ? Date.now() + ERROR_PAUSE_MS : 0; ui.busy = false; ui.manual = false; ui.progress = ''; if (loaded) announce(); for (const id of Object.keys(state.mods)) if (!listed(+id)) delete state.mods[id]; save(); paint(); }
   }
 
   // ---------- derived ----------
-  const allThreads = () => MODS.flatMap(([id]) => [...modState(id).posts, ...modState(id).bugs]).sort((a, b) => b.last - a.last);
+  const allThreads = () => state.modList.flatMap(([id]) => [...modState(id).posts, ...modState(id).bugs]).sort((a, b) => b.last - a.last);
   const lastMsg = t => t.msgs?.[t.msgs.length - 1];
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
   const bodies = t => hash((t.msgs || []).map(m => m.html).join('\u0001')); // changes when any message is edited
@@ -265,6 +275,37 @@
   const pinned = t => !!state.pins[t.key];
   const VIEWS = { needs, new: unread, bugs: t => t.kind === 'bug', all: () => true, pinned };
   const counts = list => ({ needs: list.filter(needs).length, new: list.filter(unread).length, bugs: list.filter(t => t.kind === 'bug' && !isFinal(t)).length, all: list.length, pinned: list.filter(pinned).length });
+
+  // ---------- notifications ----------
+  // The tab title carries the number of threads waiting for a reply (the number on the Mod Inbox button). A desktop
+  // notification comes once for each new message from someone else, only when this tab is not the one in front, and
+  // only after the bell in the header was pressed (that click is also what lets the browser ask for permission).
+  const canNotify = () => typeof Notification !== 'undefined';
+  const notifying = () => canNotify() && state.notify && Notification.permission === 'granted';
+  function toast(title, body, onclick) {
+    try {
+      const n = new Notification(title, { body, tag: 'wd-mod-inbox', renotify: true });
+      n.onclick = () => { n.close(); window.focus(); onclick?.(); };
+    } catch { /* a browser that only shows notifications through a service worker */ }
+  }
+  function announce() {
+    const fresh = allThreads().filter(t => unread(t) && (state.notified[t.key] || 0) < t.last);
+    for (const t of fresh) state.notified[t.key] = t.last; // counted even when notifications are off: turning them on later shows only what comes after
+    if (!fresh.length || !notifying() || document.hasFocus()) return;
+    const one = fresh.length === 1 && fresh[0], m = one && lastMsg(one);
+    toast(one ? `${modName(one.mod)}: ${one.title}` : `${fresh.length} new messages on your mods`,
+      one ? `${m.user}: ${m.txt}`.slice(0, 200) : fresh.slice(0, 4).map(t => `${modName(t.mod)}: ${t.title}`).join('\n'),
+      () => { ui.mod = 'all'; ui.view = 'new'; open(); if (one) select(one.key); });
+  }
+  async function toggleBell() {
+    if (!canNotify()) return;
+    if (Notification.permission === 'denied') { ui.errors = ['Notifications are blocked for nexusmods.com: allow them in the browser\'s site settings (the icon left of the address), then press the bell again.']; paint(); return; }
+    const wasOn = notifying();
+    if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* stays off */ } }
+    state.notify = Notification.permission === 'granted' && !wasOn;
+    save(); paint();
+    if (state.notify) toast('Notifications are on', 'You will see new messages on your mods here.', () => open());
+  }
 
   // ---------- sending ----------
   const encLen = text => encodeURIComponent(text).length;
@@ -349,6 +390,8 @@
     center: '<line x1="18" y1="10" x2="6" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="18" y1="18" x2="6" y2="18"/>',
     right: '<line x1="21" y1="10" x2="7" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="7" y2="18"/>',
     eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   };
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
@@ -404,7 +447,18 @@ header h1 small{font-weight:400;color:var(--mut);font-size:12px}
 .spin .ic{animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .side{background:var(--p1);border-right:1px solid var(--line);padding:12px 8px;overflow:auto}
-.side h2{margin:6px 10px 8px;font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--mut);font-weight:600}
+.side h2{display:flex;align-items:center;justify-content:space-between;margin:6px 10px 8px;font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--mut);font-weight:600}
+button.go{border:0;background:none}
+.side h2 .go{margin:0}
+.mrow{display:flex;align-items:center;gap:6px;padding:3px 6px}
+.mid{flex:none;width:30px;text-align:right;color:var(--mut);font-size:12px}
+.mrow input{min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--p2);color:inherit;font:inherit;font-size:13px}
+.mrow input:focus{outline:0;border-color:var(--acc)}
+.mrow .mname{flex:1}
+#addid{width:60px}
+.mrow .btn.pri{padding:6px 10px}
+.side .err{padding:2px 12px;color:var(--bad);font-size:12.5px}
+.side .err:empty{display:none}
 .modrow{display:flex;align-items:center;border-radius:9px}
 .modrow:hover{background:#1a2233}
 .modrow.on{background:#222c42}
@@ -489,7 +543,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 .tb select{height:28px;max-width:78px;padding:0 3px;border:1px solid var(--line);border-radius:7px;background:var(--p2);color:#c3cde0;font:inherit;font-size:12.5px;margin-left:2px}
 .aco{border-bottom:3px solid var(--acc);line-height:1;padding:0 2px}
 .swatches{position:absolute;left:0;bottom:34px;z-index:5;display:grid;grid-template-columns:repeat(10,20px);gap:3px;padding:9px;border:1px solid var(--line);border-radius:11px;background:#0f1522;box-shadow:0 12px 36px #000c}
-.swatches[hidden],.ask[hidden]{display:none}
+.swatches[hidden],.ask[hidden],.btn[hidden]{display:none}
 .sw{width:20px;height:20px;padding:0;border:1px solid #0007;border-radius:4px}
 .sw:hover{outline:2px solid var(--acc);outline-offset:1px}
 .ask{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -512,6 +566,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
         <h1>${icon('inbox')}Mod Inbox <small>Dune: Awakening · v${VERSION}</small></h1>
         <label class="search">${icon('search')}<input id="q" placeholder="Search posts and bugs" autocomplete="off"></label>
         <span class="spacer"></span><span class="status" id="status"></span>
+        <button class="btn icon" id="bell" data-a="bell">${icon('bell')}</button>
         <button class="btn" id="rf" data-a="refresh">${icon('refresh')}<span>Refresh</span></button>
         <button class="btn" data-a="readall" title="Mark everything as read">${icon('check')}<span>Mark all read</span></button>
         <button class="btn icon" data-a="close" title="Close (Esc)">${icon('x')}</button>
@@ -534,14 +589,46 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
       && (!q || (t.title + ' ' + (t.msgs || []).map(m => m.user + ' ' + m.txt).join(' ')).toLowerCase().includes(q)));
   }
 
+  // The list of mods is a setting: the gear next to "Mods" turns the list into an editor (id + name, add, remove).
+  function paintManage() {
+    const sig = JSON.stringify(state.modList);
+    if (sig === ui.sideSig) return; // a repaint in the background must not wipe what is being typed
+    ui.sideSig = sig;
+    $('side').innerHTML = `<h2>Mods<button class="go" data-a="manage" title="Done">${icon('check')}</button></h2>
+      ${state.modList.map(([id, n]) => `<div class="mrow"><span class="mid">${id}</span><input class="mname" data-a="rename" data-id="${id}" value="${esc(n)}" maxlength="40" aria-label="Name of mod ${id}"><button class="go" data-a="remove" data-id="${id}" title="Remove ${esc(n)} from the inbox">${icon('x')}</button></div>`).join('')}
+      <div class="mrow"><input id="addid" placeholder="Id" inputmode="numeric" maxlength="9" aria-label="Id of the mod to add"><input id="addname" class="mname" placeholder="Name" maxlength="40" aria-label="Name of the mod to add"><button class="btn pri" data-a="addmod">Add</button></div>
+      <div class="err" id="maerr"></div>
+      <div class="hint">The id is the number at the end of the mod's Nexus address (…/mods/132). The list is saved in this browser.</div>`;
+  }
+  function addMod() {
+    const id = $('addid').value.trim(), name = $('addname').value.trim(), err = m => { $('maerr').textContent = m; };
+    if (!/^\d{1,9}$/.test(id) || +id === 0) return err('Enter the id as a number, like 132.');
+    if (listed(id)) return err('That mod is already in the list.');
+    if (!name) return err('Give the mod a name.');
+    state.modList.push([+id, name]); save(); paint();
+    refreshAll(true); // reads the new mod (and the others again); does nothing if a refresh is running, the next one picks it up
+  }
+  function removeMod(id) {
+    state.modList = state.modList.filter(m => m[0] !== id); delete state.mods[id];
+    if (String(ui.mod) === String(id)) ui.mod = 'all';
+    save(); paint();
+  }
+  function renameMod(input) {
+    const m = state.modList.find(x => x[0] === +input.dataset.id), v = input.value.trim();
+    if (!m) return;
+    if (v) { m[1] = v; save(); paint(); } else input.value = m[1]; // a mod needs a name
+  }
+
   function paintSide() {
+    if (ui.manage) return paintManage();
+    ui.sideSig = null;
     const all = allThreads();
     const row = (id, label, list, hue) => {
       const c = counts(list);
       const go = hue == null ? '' : `<a class="go" href="${esc(modUrl(id))}" target="_blank" rel="noopener" title="Open ${esc(label)} on Nexus">${icon('ext')}</a>`;
       return `<div class="modrow ${String(ui.mod) === String(id) ? 'on' : ''}"><button class="mod" data-a="mod" data-id="${id}"><span class="dot" style="background:${hue == null ? '#7b88a3' : `hsl(${hue} 75% 60%)`}"></span><span class="nm">${esc(label)}</span>${c.needs ? `<span class="pill acc" title="Waiting for your reply">${c.needs}</span>` : ''}${c.new ? `<span class="pill blue" title="New since you last looked">${c.new}</span>` : ''}</button>${go}</div>`;
     };
-    $('side').innerHTML = `<h2>Mods</h2>${row('all', 'All mods', all, null)}${MODS.map(([id, n]) => row(id, n, all.filter(t => t.mod === id), modHue(id))).join('')}
+    $('side').innerHTML = `<h2>Mods<button class="go" data-a="manage" title="Add or remove mods">${icon('gear')}</button></h2>${row('all', 'All mods', all, null)}${state.modList.map(([id, n]) => row(id, n, all.filter(t => t.mod === id), modHue(id))).join('')}
       <div class="hint">Page 1 of each Posts and Bugs tab is checked: older threads are not, pinned ones included.</div>`;
   }
 
@@ -578,12 +665,22 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     s.className = 'status';
     s.textContent = ui.busy ? 'Reading ' + ui.progress : state.lastRefresh ? 'Updated ' + ago(state.lastRefresh / 1e3) : '';
     rf.classList.toggle('spin', ui.busy); rf.disabled = ui.busy;
-    rf.title = 'Refreshes by itself every 5 minutes while a Nexus tab is open';
+    rf.title = 'Refreshes by itself every 5 minutes, also while the tab is in the background, as long as a Nexus tab is open';
   }
 
+  let titleTag = '';
   function paintBadge() {
     const n = allThreads().filter(needs).length;
     const b = $('badge'); b.textContent = n || ''; b.dataset.n = n;
+    const base = document.title.startsWith(titleTag) ? document.title.slice(titleTag.length) : document.title; // the page may have set its own title since
+    titleTag = n ? `(${n}) ` : '';
+    if (document.title !== titleTag + base) document.title = titleTag + base;
+  }
+  function paintBell() {
+    const b = $('bell'), on = notifying();
+    b.hidden = !canNotify(); b.classList.toggle('on', on);
+    b.title = !canNotify() ? '' : Notification.permission === 'denied' ? 'Notifications are blocked for this site in the browser'
+      : on ? 'Desktop notifications are on: click to turn them off' : 'Click to get a desktop notification when a new message arrives';
   }
 
   const link = t => `${modUrl(t.mod)}?tab=${t.kind === 'bug' ? 'bugs' : 'posts'}${t.kind === 'post' ? '&comment_id=' + t.id : ''}`;
@@ -617,7 +714,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     if (hadFocus) { const d = $('draft'); d.focus(); d.setSelectionRange(caret, caret); }
   }
 
-  function paint() { paintStatus(); paintBadge(); paintBanner(); if (!ui.open) return; paintSide(); paintTabs(); paintRows(); paintDetail(); }
+  function paint() { paintStatus(); paintBadge(); paintBell(); paintBanner(); if (!ui.open) return; paintSide(); paintTabs(); paintRows(); paintDetail(); }
 
   // ---------- formatting (BBCode written into the draft) ----------
   function splice(ta, from, to, text, c1, c2 = c1) {
@@ -729,6 +826,10 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     else if (a === 'askno') { closeAsk(); $('draft').focus(); }
     else if (a === 'close') close();
     else if (a === 'refresh') refreshAll(true);
+    else if (a === 'bell') toggleBell();
+    else if (a === 'manage') { ui.manage = !ui.manage; paint(); }
+    else if (a === 'addmod') addMod();
+    else if (a === 'remove') removeMod(+el.dataset.id);
     else if (a === 'mod') { ui.mod = el.dataset.id; paint(); }
     else if (a === 'view') { ui.view = el.dataset.v; paint(); }
     else if (a === 'sel') select(el.dataset.k);
@@ -741,6 +842,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
   });
   root.addEventListener('change', async e => {
     const sa = e.target.dataset.a;
+    if (sa === 'rename') { renameMod(e.target); return; }
     if (sa === 'size' || sa === 'font') { const v = e.target.value; e.target.value = ''; if (v) format(sa, v); return; }
     if (sa !== 'status') return;
     const t = findThread(ui.sel);
@@ -763,6 +865,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'draft') { e.preventDefault(); doSend(); }
     else if ((e.ctrlKey || e.metaKey) && e.target.id === 'draft' && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); format(e.key.toLowerCase()); }
     else if (e.key === 'Escape' && e.target.id === 'draft' && ui.edit) cancelEdit();
+    else if ((e.target.id === 'addid' || e.target.id === 'addname') && e.key === 'Enter') { e.preventDefault(); addMod(); }
     else if (e.target.id === 'askin' && e.key === 'Enter') { e.preventDefault(); submitAsk(); }
     else if (e.target.id === 'askin' && e.key === 'Escape') { closeAsk(); $('draft').focus(); }
   });
@@ -775,16 +878,20 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
   paint();
   if (location.hash === '#wd-inbox') open();
 
-  // Auto refresh: every AUTO_MS, only in a visible tab, only one tab at a time (shared lock + last refresh in
-  // localStorage), and not for 30 minutes after an error.
+  // What is already in the inbox when this version first runs is not news.
+  if (!state.notified) { state.notified = Object.fromEntries(allThreads().map(t => [t.key, t.last])); save(); }
+
+  // Auto refresh: every AUTO_MS in any open Nexus tab, visible or not, only one tab at a time (shared lock + last
+  // refresh in localStorage), and not for 30 minutes after an error. A tab in the background waits 45 s longer, so
+  // the one in front (where the open thread should be current) goes first.
   function due() {
     const s = stored();
-    return !ui.busy && document.visibilityState === 'visible' && (s.lock || 0) < Date.now()
-      && Date.now() > (s.pauseUntil || 0) && Date.now() - Math.max(state.lastRefresh, s.lastRefresh || 0) > AUTO_MS;
+    return !ui.busy && (s.lock || 0) < Date.now() && Date.now() > (s.pauseUntil || 0)
+      && Date.now() - Math.max(state.lastRefresh, s.lastRefresh || 0) > AUTO_MS + (document.hidden ? 45e3 : 0);
   }
   const auto = () => { if (due()) refreshAll(); };
   setTimeout(auto, 3000);
-  setInterval(() => { auto(); if (ui.open && !ui.busy) paintStatus(); }, 30e3);
+  setInterval(() => { auto(); paintBadge(); if (ui.open && !ui.busy) paintStatus(); }, 30e3);
   document.addEventListener('visibilitychange', auto);
   // another tab refreshed or read something: take over its state instead of overwriting it later
   window.addEventListener('storage', e => {
