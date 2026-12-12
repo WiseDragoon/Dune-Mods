@@ -1625,6 +1625,27 @@ Details and every experiment: `DragBuild/research/feasibility.md`.
   (`SnapToGhost`'s `AttachIndex`): the out table stays on the Lua stack and the next parameter receives it ("Value must
   be UObject or nil"). Struct out parameters are fine. Workaround: a native call with a parameter block built from
   reflection (StorageSorter's bridge, `N.call`).
+- **Recolouring a prop's material (live 2026-12-10, the Pentashield arena turned red on a viewer preview):** read the
+  mesh's materials with `mesh.StaticMaterials[i].MaterialInterface`, then the material instance's tint parameters
+  with `mi.VectorParameterValues[i]` (`.ParameterInfo.Name`, `.ParameterValue.R/G/B/A`), `ScalarParameterValues`,
+  `TextureParameterValues` and the `Parent` chain (a `MaterialInstanceConstant` over a `Material`). Then, on the
+  `StaticMeshComponent`: `local mid = comp:CreateDynamicMaterialInstance(0, comp:GetMaterial(0), FName('None'))`
+  (slot index, the material to copy) and `mid:SetVectorParameterValue(FName('<parameter name>'), { r = 1.0, G = 0.03,
+  B = 0.03, A = 1.0 })`; the instance is now the slot's material. Only that component changes (the shared asset keeps
+  its colour); one instance per slot (the call takes the slot index; a mesh with several slots was not tried).
+  **The colour table must use a lowercase `r` key and upper-case `G`, `B`, `A`:** `{ R = 1, G = .., B = .., A = .. }`
+  leaves R at 0, the array form `{ 1, .., .., .. }` sets nothing (all 0), and all-lowercase sets only R (G, B, A stay 0); none
+  of them raises an error. Read it back from `mid.VectorParameterValues[1].ParameterValue.R`;
+  `mid:K2_GetVectorParameterValue(name).R` reads as nil even when it is set. The same quirk applies to every FLinearColor
+  parameter (check it before trusting a colour: `G.canBuildColor` in DragBuild and the Elevator's ghost build `{ R = v.R, ... }`, so their
+  green probably lost its R too; not checked).
+  Names have spaces (`Shield Color`), so use the exact string. `SM_Heighliner_Pentashield_Arena_01` (one slot, 6237 x
+  4643 x 30 cm, `/Game/DLC/B1C3/Environment/Architecture/Smug/Meshes/`) uses
+  `/Game/Dune/Effects/Abilities/Pentashield/Materials/MI_VFX_Pentashield_SetDressing_01` (parent
+  `M_VFX_Pentashield_SetDressing`): its only vector parameter is `Shield Color` (0.367, 0.393, 0.484, a grey-blue; the
+  scalars include Color Power 3.9, Cross Width, Flow Speed, Noise Scale, Mask Power, plus the mask texture
+  `T_VFX_ShieldFrame_Square_D`). Setting it to (1.0, 0.03, 0.03) made the whole shield, glow and swirl, glowing red
+  (the user saw it in the viewer). To find which parameters other props have, run the same read on their material.
 - **Spawned meshes in a translucent material draw magenta through Nanite:** set `bDisallowNanite` and
   `SetForceDisableNanite(true)` before `SetStaticMesh` (building meshes keep their non-Nanite geometry). The build
   preview look: a dynamic copy of `MI_Building_Materialization_Brush` with `ColorWithStability` and
@@ -1984,6 +2005,74 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
   method call, FindFirstOf results included; read the classes (not instances) of a window that is closed.
 - **os.clock is CPU time here:** a debounce counted in it lasts seconds. `GameplayStatics:GetRealTimeSeconds(pc)` is wall time (frame
   resolution).
+
+### Scaling models: even, per axis, and what cannot be done (live 2026-12-11, for ModelViewer and WiseCore pieces)
+
+- **A spawned model** (a `StaticMeshActor` after `SetMobility(2)` and `SetStaticMesh`; the viewer's previews, the gate test's frame):
+  `actor:SetActorScale3D({ X = sx, Y = sy, Z = sz })`. It scales around the actor's pivot, and each axis is the mesh's own (before the
+  actor's yaw): for the door frame (145 x 1536 x 1403 cm, bounds X -72..72, Y -768..768, Z 0..1403) X is the thin side, Y the width and
+  Z the height. Seen in game: Y x2 gave a frame twice as wide, its pillars twice as thick too. `component:K2_GetComponentScale()`
+  reads the applied scale back (0.20 0.40 0.20 for Y x2 at 20%).
+- **The size afterwards** is the mesh's box times the scale on each axis: `mesh:GetBoundingBox()` (Min/Max, cm, around the pivot) times
+  the scale, which is what `ModelViewer/Scripts/catalog.lua` does (`fit` finds the one even scale, at most 1, that brings a model within
+  the preview space, and `scaled` gives the bounds around the pivot to place it by). `Component.Bounds` reads as a `TrivialObject` and
+  `Actor:GetActorBounds` fails ("expected 4 parameters, received 3"), so compute the box from the mesh and place by the pivot.
+- **On a WiseCore piece** `model = { mesh = ..., part = 'SM_Base', location = {x,y,z}, rotation = {pitch,yaw,roll}, scale = {x,y,z} }`
+  (`WiseCore/Scripts/pieces.lua`) is applied to the part's component by `comp:SetRelativeScale3D(...)`, relative to the base, together
+  with its relative location and rotation (`looks.lua` `setModel`). In use: the Storage Sorter's loot container at 2 and the vehicle
+  crane's MotorCrane base at 0.75, both even. To stand a scaled model on the pivot, lift it by `-bounds.min.z * scale` (the container's
+  foot is at -0.3, so `location` z = 0.6 at scale 2). A non-uniform piece scale was not tried; the actor route above was.
+- **A hitbox scales with the component** (`Mesh:SetRelativeScale3D` on the dummy's body, see the training dummy section).
+- **Only a linear stretch is possible.** A scale stretches everything along the axis, so pillars cannot stay thin while a span grows. The
+  mesh would have to be edited, and a cooked game mesh cannot be: its `bAllowCPUAccess` is false (no vertices kept on the CPU), copying
+  it with `KismetProceduralMeshLibrary` is believed to crash on such meshes (not run, on purpose), the door frame has no collision to
+  trace (`CollisionTraceFlag` 2, no simple elements), and a `SplineMeshComponent` bend only keeps the outer edge of a pillar unchanged.
+  `ProceduralMeshComponent`, `KismetProceduralMeshLibrary` and `DynamicMeshComponent` exist in this build, but not `GeometryScripting`.
+  UE4SS's `DumpStaticMeshes()` (a Lua global here) was not tried. The way round, which the user chose, is to build the shape from simple
+  boxes with the model's own material (`MI_Env_Ecolab_Conan_Arch_Int_DoorFrame_MC_01_Deco` for the frame).
+- **Not tried:** a negative scale (a mirror), and a non-uniform scale on a skeletal mesh.
+
+### Walk-through gates: noticing the player pass a vertical area (live 2026-12-11)
+
+The test, for arches built in a base: a door frame (`SM_Env_Ecolab_Conan_Arch_Int_DoorFrame_MainChamber_01_Deco`, 145 x 1536 x 1403 cm,
+pivot at the bottom middle, its thin axis along the way it faces) stood at 30% size 10 m ahead of the player, and a watcher logged every
+crossing of a 280 x 320 cm rectangle in its plane and showed a Communinet message for those inside it. The user walked through both ways,
+round the pillars and up over the top, and it worked: each crossing came with the side, the height and the direction. The probe was one
+`tools/bridge.sh` chunk that starts its own loop and logs to `DevBridge/bridge/gate_log.txt` (it stops when `gate_stop.txt` appears).
+
+- **Poll the position and test the segment.** `LoopInGameThreadWithDelay(50, fn)`; keep the handle it returns (a number) and stop the
+  loop with `CancelDelayedAction(handle)`: **`fn` returning true does NOT stop it here.** The first test's watcher kept running after it
+  had "stopped", looked up its removed frame with `StaticFindObject` (a miss, 35-55 ms) every tick, and wrecked the user's fps until it
+  was cancelled by handle (see "A lost handle" below). Each tick:
+  `FindFirstOf('PlayerController')`, `IsValid()`, `pc:K2_GetPawn()`, `IsValid()`, `pawn:K2_GetActorLocation()`. While the player is mounted
+  the pawn is the vehicle, so a vehicle crossing should be seen too (not tested). Never read `pc.Character` (null then).
+- **The maths.** The gate is a floor point `base`, a horizontal unit vector `f` (the way it faces) and `r = (-f.y, f.x)`. With
+  `d = (p - base) . f` for the previous and the current position, the plane was crossed when the two signs differ, and the sign of
+  `d1 - d0` is the direction. The crossing point is `q = prev + (cur - prev) * d0 / (d0 - d1)`; it is inside the gate when
+  `|(q - base) . r| <= halfWidth` and `0 <= q.z - base.z <= height`. Testing the segment instead of "is the player inside a box" means a
+  fast mover cannot skip a thin gate between two ticks (a vehicle at 100 km/h covers 1.4 m in 50 ms).
+- **Teleports:** a jump of 50 m or more between two ticks (fast travel, respawn) is skipped, and the previous position is dropped
+  whenever the pawn is not valid.
+- **Height:** the pawn's location is the capsule's middle, 90 cm over the floor when standing (107 on slightly higher ground), so a
+  walker's "height" is about 90. A jump or a climb raises it (the log has 181 to 434 cm).
+- **Edges bounce:** a player close to the plane crosses it back and forth (six crossings in three seconds in the log). A mod needs a
+  cooldown, or must re-arm only after the player has moved some distance past the plane. Time it with
+  `GameplayStatics:GetRealTimeSeconds(pc)`, not `os.clock` (CPU time here; see "Item favorites").
+- **A lost handle (a bridge chunk that did not keep it):** `IsDelayedActionActive(h)`, `GetDelayedActionRate(h)` (the delay in ms) and
+  `GetDelayedActionTimeRemaining(h)` are read-only and cheap: scanning every handle from 1 to the newest (a throwaway
+  `LoopInGameThreadWithDelay(3600000, function() end)` gives the newest, 240415 after 55 minutes; the counter runs ~75 per second)
+  took 41 ms and listed the 12 active actions. The mods' own loops have low numbers (3 to 51); the stuck one was the only high number
+  with rate 50. Cancel it, then check its log stopped growing.
+- **The action** was the Communinet message (see "Showing text on screen"), but any Lua can run there.
+- **Nothing has to exist in the world:** the gate is only numbers, and the frame was just a marker. An engine trigger volume with
+  overlap hooks was not tried, and the cost of the loop was not measured.
+- **Shipping it safely (the rules for the mod that uses it):** one loop per mod, made once, its handle kept, cancelled on
+  `RegisterLoadMapPreHook` and made again on the post hook, with a token so a second copy cannot run beside it. The tick holds
+  numbers only: gates are plain tables (`base`, `f`, `halfWidth`, `height`), skipped cheaply when the player is far from them, with no
+  `StaticFindObject`, no spawning and no file writes inside it. Gate positions come from a slow pass every few seconds, not from
+  the tick. Each tick runs under `pcall`, and a counter switches the loop off after a few errors, logging each distinct error once.
+  Every gate has a cooldown per direction. It only sees the local player (the position is the local controller's pawn), so its actions
+  are local. Measure before shipping: the cost per tick (`tools/wps_probe.lua` or HitchMeter), a vehicle crossing, and a world change.
 
 ### Licenses: what we may touch
 
