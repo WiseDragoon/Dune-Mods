@@ -57,11 +57,13 @@ end
 check('anything else: nothing', F.fuels('MediumStorageContainer_Placeable', true) == nil)
 check('isotope generator: isotope fuel', F.fuels('IsotopeGenerator_Placeable', true)[1] == 'IsotopeFuel')
 check('industrial cooling system: processed ice', F.fuels('SuperCooler_Placeable', true)[1] == 'ProcessedIce')
+check('portal console: spice residue', F.fuels('WC_PortalConsole', true)[1] == 'SpiceResidue' and #F.fuels('WC_PortalConsole', false) == 1)
 do -- two settings: generators (turbines, windtraps, generators) and cooling systems
     local g, c, both = F.rows(true, false), F.rows(false, true), F.rows(true, true)
     check('generators: the isotope generator, no cooler', g.IsotopeGenerator_Placeable and g.WindTurbineDirectional_Placeable and not g.SuperCooler_Placeable)
+    check('generators: the portal console too; the cooling setting does not feed it', g.WC_PortalConsole and not c.WC_PortalConsole)
     check('coolers: only the cooling system', c.SuperCooler_Placeable and not c.IsotopeGenerator_Placeable and not c.Generator_Placeable)
-    check('both: all eight', (function() local n = 0 for _ in pairs(both) do n = n + 1 end return n end)() == 8)
+    check('both: all nine', (function() local n = 0 for _ in pairs(both) do n = n + 1 end return n end)() == 9)
     check('neither: none', next(F.rows(false, false)) == nil)
 end
 do -- an empty cooling system (25 volume) takes 24999 Processed Ice (0.0010000000475 each: 25000 is over)
@@ -70,6 +72,18 @@ do -- an empty cooling system (25 volume) takes 24999 Processed Ice (0.001000000
     local m = { id = 'c', row = 'SuperCooler_Placeable', slots = 5, volume = 25, items = {} }
     local moves = F.feedMoves({ m }, { { id = 's', kind = 'storage', items = { { id = 1, template = 'ProcessedIce', count = 30000 } } } }, cat, true)
     check('cooler: 24999 processed ice', #moves == 1 and moves[1].count == 24999 and moves[1].partial)
+end
+
+do -- a Portal Console (Small Storage Container, 10 slots, its Spice Residue only): filled from the base, whole stacks first
+    local cat = { SpiceResidue = { size = 0.5, stack = 2147483647 } }
+    local m = { id = 'pc', row = 'WC_PortalConsole', slots = 10, volume = 100, items = {} }
+    local moves = F.feedMoves({ m }, { { id = 's', kind = 'storage', items = { { id = 1, template = 'SpiceResidue', count = 150 } } } }, cat, true)
+    check('portal console: 150 spice residue go in whole (200 fit)', #moves == 1 and moves[1].count == 150 and moves[1].to == 'pc' and not moves[1].partial)
+    moves = F.feedMoves({ m }, { { id = 's', kind = 'storage', items = { { id = 1, template = 'SpiceResidue', count = 500 } } } }, cat, true)
+    check('portal console: to the brim, a part of the stack split off', #moves == 1 and moves[1].count == 200 and moves[1].partial)
+    local full = { id = 'pc', row = 'WC_PortalConsole', slots = 10, volume = 100, items = { { template = 'SpiceResidue', count = 200 } } }
+    check('a full portal console gets nothing', #F.feedMoves({ full }, { { id = 's', kind = 'storage', items = { { id = 1, template = 'SpiceResidue', count = 50 } } } }, cat, true) == 0)
+    check('a console is not fed other things', #F.feedMoves({ m }, { { id = 's', kind = 'storage', items = { { id = 1, template = 'IronIngot', count = 50 } } } }, catalog, true) == 0)
 end
 
 -- ---- filling to the brim, as the game counts room -------------------------------------------------------------------

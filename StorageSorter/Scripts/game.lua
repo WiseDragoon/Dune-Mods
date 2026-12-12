@@ -127,7 +127,7 @@ end
 -- Sets the module up; false and a reason if this game build is not the one it knows.
 function G.init(native)
     N = native
-    if not N.available() then return false, 'the native bridge (dlls/main.dll, version ' .. N.VERSION .. ') is not loaded' end
+    if not N.available() then return false, 'the native helper (WiseCore\'s dlls/main.dll, version ' .. N.VERSION .. ') is not loaded: is WiseCore installed and up to date?' end
     local cls = find(SCRIPT .. 'ItemInventory')
     if not cls then return false, 'no ItemInventory class' end
     cls:ForEachProperty(function(p)
@@ -1745,7 +1745,7 @@ local GROUP_TABLE = '/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT
 local SETTINGS = SCRIPT .. 'Default__UserServerCustomSettings'
 local PERMISSIONS = SCRIPT .. 'Default__BaseManagementPermissionUtils'
 
--- Tables and class defaults, which the engine never frees: found once. A miss (not loaded yet) costs tens of ms, so it
+-- Class defaults (Default__...), which the engine never frees: found once. NOT data tables: see liveTable. A miss (not loaded yet) costs tens of ms, so it
 -- is looked for again at most every 10 s.
 local permanent, missed = {}, {}
 local function fixed(path)
@@ -1754,6 +1754,25 @@ local function fixed(path)
     if missed[path] and os.clock() - missed[path] < 10 then return nil end
     o = find(path)
     if o then permanent[path] = o else missed[path] = os.clock() end
+    return o
+end
+
+-- A data table is found again each time it is used, never kept: a world load (a trip to another map) replaces the game's tables and frees the old
+-- ones (WiseCore's looks() found that out), and a lookup in a freed table crashes the game. That was the crash of 2026-12-12 06:15, a minute after
+-- a trip, on picking a piece: G.piece looked its row up in a table kept from before the trip. The callers keep what they read per row, so this
+-- runs once per new row. A new address is logged once (it proves a table was replaced). A miss is not retried for 10 s, as in fixed.
+local tableAt = {}
+local function liveTable(path)
+    if missed[path] and os.clock() - missed[path] < 10 then return nil end
+    local o = find(path)
+    if not o then missed[path] = os.clock() return nil end
+    local at = call(function() return tostring(o:GetAddress()) end)
+    if at then
+        if tableAt[path] and tableAt[path] ~= at then
+            _G.print(string.format('[StorageSorter] the game\'s table %s is another object now (%s, was %s): looked up again\n', path:match('[^/]+$') or path, at, tableAt[path]))
+        end
+        tableAt[path] = at
+    end
     return o
 end
 
@@ -1799,14 +1818,14 @@ function G.piece(row)
     if p ~= nil then return p or nil end
     local r, tables = nil, 0
     for _, path in ipairs(BUILD_TABLES) do
-        local dt = fixed(path)
+        local dt = liveTable(path)
         if dt then
             tables = tables + 1
             r = call(function() return dt:FindRow(row) end)
             if r then break end
         end
     end
-    local groups = fixed(GROUP_TABLE)
+    local groups = liveTable(GROUP_TABLE)
     if not r then
         if tables == #BUILD_TABLES then pieceCache[row] = false end -- unknown for good; else tried again later
         return nil
@@ -1975,7 +1994,7 @@ local recipeCache = {}
 function G.recipe(id, quality)
     local key = tostring(id) .. '#' .. tostring(quality)
     if recipeCache[key] ~= nil then return recipeCache[key] or nil end
-    local dt = fixed(RECIPES)
+    local dt = liveTable(RECIPES)
     if not dt then return nil end
     local row = call(function() return dt:FindRow(id) end)
     if not row then

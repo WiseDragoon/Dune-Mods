@@ -2,12 +2,11 @@
 # Builds DragBuild's native bridge (dlls/main.dll) on Linux and, with "package", the mod zip.
 #   ./build.sh            tests, then the bridge only: build/main.dll
 #   ./build.sh package    tests, the bridge, then ~/Downloads/Mods/Dune/<Name>-<version>.zip (without tests and research)
-# The bridge is StorageSorter's (StorageSorter/native/bridge.cpp), built with BRIDGE_ALLOWED_MODS = L"DragBuild": its
-# functions go into DragBuild's Lua state only. Toolchain and checks as in StorageSorter/build.sh (clang-cl,
-# llvm-dlltool-21, objdump, zip, rust-lld, the xwin splat in ../.xwin, Proton Wine for the guards' proof).
+# The bridge is DragBuild's own (native/bridge.cpp, from the Storage Sorter's, whose copy now lives in WiseCore): its
+# functions go into DragBuild's Lua state only. Toolchain: clang-cl, llvm-dlltool-21, objdump, zip, rust-lld, the xwin
+# splat in ../.xwin, Proton Wine for the guards' proof.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-ss="$here/../StorageSorter"
 XWIN="${XWIN:-$here/../.xwin}"
 UE4SS_DLL="${UE4SS_DLL:-$HOME/Downloads/Mods/Dune/Dune Launcher/Runtime/ue4ss/UE4SS.dll}"
 LLD="${LLD:-$(ls ~/.rustup/toolchains/*/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld 2>/dev/null | head -1)}"
@@ -19,10 +18,10 @@ mkdir -p "$out"
 [[ -f "$UE4SS_DLL" ]] || { echo "UE4SS.dll not found at $UE4SS_DLL (set UE4SS_DLL)"; exit 1; }
 [[ -x "$LLD" ]] || { echo "rust-lld not found (set LLD)"; exit 1; }
 
-# The Lua first: tests, syntax, and the native wrapper still StorageSorter's.
-(cd "$here/.." && lua5.4 DragBuild/tests/plan_test.lua && lua5.4 DragBuild/tests/main_test.lua)
+# The Lua first: tests, syntax, and the native wrapper (the shared copy).
+(cd "$here/.." && lua5.4 DragBuild/tests/plan_test.lua && lua5.4 DragBuild/tests/main_test.lua && lua5.4 DragBuild/tests/tables_test.lua)
 for f in "$here"/Scripts/*.lua; do luac5.4 -p "$f"; done
-cmp -s "$ss/Scripts/native.lua" "$here/Scripts/native.lua" || { echo "Scripts/native.lua differs from StorageSorter's"; exit 1; }
+cmp -s "$here/../shared/native.lua" "$here/Scripts/native.lua" || { echo "Scripts/native.lua differs from shared/"; exit 1; }
 cmp -s "$here/../shared/mod_settings_link.lua" "$here/Scripts/mod_settings_link.lua" \
   || { echo "Scripts/mod_settings_link.lua differs from shared/"; exit 1; }
 
@@ -34,9 +33,8 @@ llvm-dlltool-21 -m i386:x86-64 -d "$out/UE4SS.def" -l "$out/UE4SS.lib"
 
 CFLAGS=(--target=x86_64-pc-windows-msvc /std:c++20 /O2 /MD /EHsc /W3 -D_CRT_SECURE_NO_WARNINGS
   /imsvc "$XWIN/crt/include" /imsvc "$XWIN/sdk/include/ucrt" /imsvc "$XWIN/sdk/include/um" /imsvc "$XWIN/sdk/include/shared")
-clang-cl "${CFLAGS[@]}" '-DBRIDGE_ALLOWED_MODS=L"DragBuild"' '-DBRIDGE_MOD_NAME=L"DragBuild"' \
-  '-DBRIDGE_MOD_DESCRIPTION=L"Native helper for Drag Build: calls a game function its Lua cannot."' \
-  /c "$ss/native/bridge.cpp" /Fo:"$out/bridge.obj"
+clang-cl "${CFLAGS[@]}" \
+  /c "$here/native/bridge.cpp" /Fo:"$out/bridge.obj"
 "$LLD" -flavor link /dll /out:"$out/main.dll" "$out/bridge.obj" "$out/UE4SS.lib" \
   /libpath:"$XWIN/crt/lib/x86_64" /libpath:"$XWIN/sdk/lib/um/x86_64" /libpath:"$XWIN/sdk/lib/ucrt/x86_64" kernel32.lib
 
@@ -57,9 +55,9 @@ assert 'DevBridge'.encode('utf-16-le') not in data, 'DevBridge is in the allowli
 P
 echo "built $out/main.dll ($(objdump -p "$out/main.dll" | awk '/DLL Name: UE4SS.dll/ {on=1; next} on && /DLL Name:/ {on=0} on && $NF ~ /^\?/ {n++} END {print n}') UE4SS imports, all exported; allowlist DragBuild)"
 
-# The memory guards' offline proof (StorageSorter/native/guarded_test.cpp), under the game's Proton Wine in a
+# The memory guards' offline proof (native/guarded_test.cpp), under the game's Proton Wine in a
 # throwaway prefix: it must pass before a bridge goes to the game.
-clang-cl "${CFLAGS[@]}" /c "$ss/native/guarded_test.cpp" /Fo:"$out/guarded_test.obj"
+clang-cl "${CFLAGS[@]}" /c "$here/native/guarded_test.cpp" /Fo:"$out/guarded_test.obj"
 "$LLD" -flavor link /subsystem:console /out:"$out/guarded_test.exe" "$out/guarded_test.obj" \
   /libpath:"$XWIN/crt/lib/x86_64" /libpath:"$XWIN/sdk/lib/um/x86_64" /libpath:"$XWIN/sdk/lib/ucrt/x86_64" \
   kernel32.lib msvcrt.lib vcruntime.lib ucrt.lib
@@ -75,6 +73,6 @@ if [[ "${1:-}" == package ]]; then
   stage="$out/stage"; rm -rf "$stage"; mkdir -p "$stage/DragBuild/dlls" "$stage/DragBuild/native"
   for part in mod.json mod.ini README.md Scripts; do cp -r "$here/$part" "$stage/DragBuild/"; done
   cp "$out/main.dll" "$stage/DragBuild/dlls/main.dll"
-  cp "$ss/native/bridge.cpp" "$ss/native/guarded.hpp" "$ss/native/ue4ss_abi.hpp" "$stage/DragBuild/native/"
+  cp "$here/native/bridge.cpp" "$here/native/guarded.hpp" "$here/native/ue4ss_abi.hpp" "$stage/DragBuild/native/"
   "$here/../tools/zip_mod.sh" "$stage" DragBuild
 fi

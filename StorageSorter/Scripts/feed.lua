@@ -1,6 +1,7 @@
 -- Storage Sorter: feeding the base's machines and sending its scrap to a Trash Bin (pure Lua; tests/feed_test.lua).
 -- The user, 2026-12-06: each kind of generator gets what it burns from the base's storage whenever its own storage
 -- isn't full; deathstills get corpses; scrap goes into a Trash Bin, which recycles it when the player is close.
+-- The user, 2026-12-11: "refill generators" also fills the Portals mod's Portal Console with Spice Residue, its fuel.
 --
 -- A generator's storage is a plain 5-slot inventory (m_ContainerInventoryComponent: the Directional Wind Turbine's holds
 -- 100 volume, the Large Windtrap's 25, live 2026-12-06), so it is filled with the sorter's own moves: what fits, split
@@ -20,9 +21,12 @@ F.MACHINES = {
     SpiceGenerator_Placeable = { label = 'Spice-Powered Generator', fuels = { 'SpicedFuelCell' } },        -- Spice-infused Fuel Cell
     IsotopeGenerator_Placeable = { label = 'Isotope Generator', fuels = { 'IsotopeFuel' } },               -- 5 slots, 100 volume
     SuperCooler_Placeable = { label = 'Industrial Cooling System', fuels = { 'ProcessedIce' }, cooler = true }, -- 5 slots, 25
+    -- the Portals mod's console (a WiseCore piece on a Small Storage Container: its building type is its own row); its
+    -- storage takes only Spice Residue, the portals' fuel. A base without the mod has none, so nothing is fed.
+    WC_PortalConsole = { label = 'Portal Console', fuels = { 'SpiceResidue' } },
 }
 
--- The rows to feed: the generators' (wind turbines, windtraps, generators) and/or the cooling systems'.
+-- The rows to feed: the generators' (wind turbines, windtraps, generators, Portal Consoles) and/or the cooling systems'.
 function F.rows(generators, coolers)
     local rows = {}
     for row, m in pairs(F.MACHINES) do

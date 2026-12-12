@@ -514,5 +514,78 @@ check('craft title: the count of a recipe making several is left out', G.craftTi
     == 'Melange Spiced Liquor' and G.craftTitle('Healkit Mk6') == 'Healkit Mk6' and G.craftTitle(nil) == ''
     and G.craftTitle('Fuel Cell [x12] ') == 'Fuel Cell')
 
+-- the game's data tables are never kept: after a world load (a trip to another map) the game has other table objects and the old ones are freed, and a
+-- lookup in a freed one crashes the game (2026-12-12 06:15, a minute after a trip, on picking a piece: G.piece, then G.recipe)
+do
+    local PATHS = { structures = '/Game/Dune/Systems/Building/Data/CDT_BuildingData.CDT_BuildingData',
+        placeables = '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData',
+        groups = '/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData',
+        recipes = '/Game/Dune/Systems/Crafting/DT_ItemsCraftingRecipes.DT_ItemsCraftingRecipes' }
+    local function nm(v) return { ToString = function() return v end } end
+    local function got(v) return { get = function() return v end } end
+    local function generation(address)
+        local gen = { freed = false, lookups = 0 }
+        local function tbl(rows)
+            return { IsValid = function() return true end, GetAddress = function() return address end,
+                FindRow = function(_, name)
+                    gen.lookups = gen.lookups + 1
+                    if gen.freed then error('lookup in a freed table') end
+                    return rows(name)
+                end }
+        end
+        gen.structures = tbl(function(name)
+            if name:match('^Piece_') then
+                return { m_DisplayName = nm(name), m_BuildableGroupType = { Name = nm('Foundation') }, m_BuildableTier = { Name = nm('Tier1') } }
+            end
+        end)
+        gen.placeables = tbl(function() return nil end)
+        gen.groups = tbl(function(name)
+            if name == 'Foundation' then
+                return { m_BuildableTierData = { ForEach = function(_, f)
+                    f(got({ Name = nm('Tier1') }), got({ m_PlacementCosts = { ForEach = function(_, g) g(got({ Name = nm('Stone') }), got(10)) end } }))
+                end } }
+            end
+        end)
+        gen.recipes = tbl(function(id)
+            if id:match('^Recipe_') then
+                return { Recipe = { Outcome = { ForEach = function(_, f) f(got({ Name = nm('Item_' .. id) })) end },
+                    IngredientsPerQuality = { ForEach = function(_, f)
+                        f(1, got({ Ingredients = { ForEach = function(_, g) g(got({ Name = nm('Plastone') }), got({ Amount = 4 })) end } }))
+                    end } } }
+            end
+        end)
+        return gen
+    end
+    local live = {}
+    local gone = { IsValid = function() return false end }
+    local realFind, realPrint = StaticFindObject, _G.print
+    StaticFindObject = function(path) return live[path] or gone end
+    local said = {}
+    _G.print = function(text) said[#said + 1] = text end
+    local function load(gen) for k, path in pairs(PATHS) do live[path] = gen[k] end end
+
+    local first = generation(1001)
+    load(first)
+    local a = G.piece('Piece_A')
+    check('tables: a piece is read from the tables the game has', a and a.name == 'Piece_A' and a.base.Stone == 10)
+    local r = G.recipe('Recipe_A', 0)
+    check('tables: a recipe is read from the tables the game has', r and r.outcome == 'Item_Recipe_A' and r.base.Plastone == 4)
+    local before = first.lookups
+    check('tables: a piece and a recipe already read are not looked up again', G.piece('Piece_A') == a and G.recipe('Recipe_A', 0) == r
+        and first.lookups == before)
+
+    first.freed = true -- the world load: other tables, the old ones freed
+    load(generation(2002))
+    local b = G.piece('Piece_B')
+    check('tables: the next piece is read from the new tables, not from the freed ones', b and b.name == 'Piece_B' and b.base.Stone == 10)
+    local r2 = G.recipe('Recipe_B', 0)
+    check('tables: the next recipe is read from the new table', r2 and r2.outcome == 'Item_Recipe_B')
+    local text = table.concat(said)
+    check('tables: a table that is another object is logged', text:find('CDT_BuildingData', 1, true) and text:find('another object now', 1, true))
+    check('tables: a piece read before the world load keeps its facts', G.piece('Piece_A') == a)
+
+    StaticFindObject, _G.print = realFind, realPrint
+end
+
 print(string.format('game_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

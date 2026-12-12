@@ -1,4 +1,10 @@
-# Storage Sorter (1.7.2)
+# Storage Sorter (1.8.0)
+
+**New in 1.8.0:** three changes. First, the sorter keeps the Portal Consoles of the Portals mod full of Spice Residue, their
+fuel, under the same "Refill generators" setting as the generators ("Refill generators", below). Second, the mod no longer has
+a DLL of its own: it uses the native helper that comes with WiseCore, so it needs WiseCore 1.1.0 or newer. Third, the sorter
+looks up the game's data tables again every time it uses one, instead of keeping it: the game replaces its tables when you
+travel to another map, and using a table the game has already freed can crash it.
 
 **New in 1.7.2:** the key on the Favorite line is the game's picture of the key inside storage, refinery and fabricator
 windows too. In 1.7.1 it still showed as plain text, like "[Y]", in those windows. Nothing else changed.
@@ -90,7 +96,7 @@ Item names come first, then parts of item names ("Iron"), categories, parts of c
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (1.0.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.1.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -235,6 +241,7 @@ In every base with a Storage Sorter, each round (every 10 seconds):
   | Fuel-Powered Generator | Fuel Cell |
   | Spice-Powered Generator | Spice-infused Fuel Cell |
   | Isotope Generator | Isotope Fuel |
+  | Portal Console (from the Portals mod) | Spice Residue |
   | Industrial Cooling System | Processed Ice ("Refill cooling systems", a setting of its own) |
 
   Where a machine takes two, **Best quality first** (on) puts the better one in first, and the other only when the
@@ -339,7 +346,7 @@ size (solid, and the tool can pick it to move or dismantle it).
   named **Dump**, and the sorter's own hidden storage (other mods can put items there; 0.4.2 and earlier left them
   stuck).
 - Trash Bins are left to themselves (scrap goes into them with "Recycle scrap": above).
-- Generators, wind turbines and windtraps are only ever filled, with what they burn ("Refill generators": above).
+- Generators, wind turbines, windtraps and Portal Consoles are only ever filled, with what they burn ("Refill generators": above). The sorter never takes anything out of a Portal Console.
 - **Filled and sorted:** Chest, Small Storage Container, Storage Container, Medium Storage Container, and the six
   specialized storages of Ice and Blood (they take only what they can hold: "Where an item goes").
 - Everything else (your inventory, vehicles, generators, fabricators...) is left alone, and so is every other base:
@@ -461,7 +468,7 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 | Build with every base's storage | on | building in one base takes what it lacks from your other bases (above) |
 | Bring materials for (pieces) | 100 | how many structure pieces the brought materials pay for (placeables: one) |
 | Craft with every base's storage | on | crafting counts all your bases; an order brings what this base lacks (above) |
-| Refill generators | on | generators, wind turbines and windtraps kept full from the base's storage (above) |
+| Refill generators | on | generators, wind turbines, windtraps and Portal Consoles kept full from the base's storage (above) |
 | Best quality first | on | windtraps get the better filter first; off: the lower one first |
 | Refill cooling systems | on | Industrial Cooling Systems kept full of Processed Ice from the base's storage |
 | Refill deathstills | on | an idle deathstill gets a corpse from the base's storage, wherever you are |
@@ -476,10 +483,10 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 
 ## How it works (for modders)
 
-- `native/bridge.cpp` (`dlls/main.dll`): a small UE4SS C++ mod that gives this mod's Lua guarded memory reads and
-  writes, and engine calls with hand-built parameters. The game keeps an inventory's items in native data with no
-  reflected fields. `native/guarded.hpp` and `native/guarded_test.cpp` (run under the game's Proton Wine by
-  `build.sh`) keep a bad address from crashing the game.
+- The native helper: this mod has no DLL of its own. WiseCore's DLL (`WiseCore/native/bridge.hpp`; the mod requires
+  WiseCore) gives this mod's Lua guarded memory reads and writes, and engine calls with hand-built parameters. The game
+  keeps an inventory's items in native data with no reflected fields. `Scripts/native.lua` is the Lua side (canonical copy
+  `shared/native.lua`). The helper was written here, until 2026-12-12.
 - `Scripts/game.lua`: finds the base's storages (by totem), reads items (the slot array in memory, the item's static
   data through the game's own accessor, re-read only when an inventory's checksum changes), and moves stacks with
   the game's server-side move (the `InventoryMoveItem` console command's body) and, for merges and splits, its join
@@ -508,7 +515,7 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   building type is `WC_StorageSorter` / `WC_TrashBin` (`Scripts/game.lua`: `G.sorters`, `G.bins`, `G.isSorter`).
 - `Scripts/feed.lua`: generators, deathstills and scrap, pure Lua (`tests/feed_test.lua`): what each machine burns
   (by its row: `WindTurbineOmnidirectional_Placeable`, `WindTurbineDirectional_Placeable`, `Windtrap_Placeable`,
-  `LargeWindtrap_Placeable`, `Generator_Placeable`, `SpiceGenerator_Placeable`, `IsotopeGenerator_Placeable`;
+  `LargeWindtrap_Placeable`, `Generator_Placeable`, `SpiceGenerator_Placeable`, `IsotopeGenerator_Placeable`, and the Portals mod's `WC_PortalConsole`, which takes Spice Residue;
   `SuperCooler_Placeable` under its own setting: `feed.rows`), how much fits (the game's room check,
   in doubles on the float sizes), from which stacks, and the bin for scrap. A machine's fuel is in its
   `m_ContainerInventoryComponent` (a `FuelPoweredPlaceable`: 5 slots; 100 volume on a Directional Wind Turbine, 25 on
@@ -579,5 +586,4 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 - `research/`: the DevBridge probes used to find all this; MODDING-NOTES, "Inventories and items", has the findings.
 - `Scripts/settings_upgrade.lua` (canonical copy: `shared/settings_upgrade.lua`, tested by
   `tools/settings_upgrade_test.lua`): rebuilds `mod.ini` from `mod.ini.default` with the user's values, at start.
-- Build: `StorageSorter/build.sh` (the DLL and its guard test), `StorageSorter/build.sh package` (the mod zip in
-  ~/Downloads/Mods/Dune).
+- Build: `tools/package.sh StorageSorter` (tests, then the mod zip in ~/Downloads/Mods/Dune).
