@@ -1,7 +1,7 @@
-# Game Tweaks (0.3.0, beta)
+# Game Tweaks (0.4.0, beta)
 
-Single-player: small changes to the game's own rules, each one a setting. So far there are three: the vehicle limit,
-learning schematics anywhere, and dungeon difficulty unlocks by clear time.
+Single-player: small changes to the game's own rules, each one a setting. So far there are four: the vehicle limit,
+learning schematics anywhere, dungeon difficulty unlocks by clear time, and the Stilltent's water gather rate.
 
 ## The vehicle limit
 
@@ -137,6 +137,46 @@ load). The mod never writes the dungeon's name or changes the list's length.
 
 The evidence, tests and addresses: `research/dungeon_unlock.md`.
 
+## The Stilltent's water gather rate
+
+The Stilltent and the Double-sealed Stilltent gather water only while you are inside them. With the setting
+`StilltentWaterMultiplier`, **a whole number from 1 to 5, 1 unless changed** (1 is the game's own rate), a Stilltent gathers that
+many times faster. Example: with 2, a Stilltent that gains 1 unit of water every 5 seconds gains 2 units every 5 seconds, so a
+bar that took 1000 seconds to fill takes 500. With 5 it gains 5 units every 5 seconds, and a Double-sealed one 5 units every 4.
+
+- **The stat is two fields of the tent's row.** The game's placeable table, `CDT_PlaceableData`, has a row per placeable. The
+  rows `Stilltent_Placeable` and `Stilltent_Placeable_Unique_01` have `m_WaterGenerationAmountPerUpdate` (1 unit) and
+  `m_WaterGenerationRateInSecs` (5.0 seconds in a Stilltent, 3.75 in a Double-sealed one), read live 2026-12-12. A tent holds 200
+  units (`m_WaterCapacity`) and a unit is 0.005 of its bar. The game copies the row's numbers into a tent when it makes the tent.
+- **The mod multiplies the amount and leaves the interval alone.** The units a second are then exactly the setting times the
+  game's own, on both tents, whatever the interval is. The interval is no lever: the game updates water once a second, so it
+  rounds a row's interval up to whole seconds, with 1 second the least. Seen in game: the Double-sealed row's 3.75 seconds is 4
+  (the bar stepped every 4 seconds), and rows set to 1.0 and 0.75 seconds both gave one unit a second (28 steps in 28 seconds on
+  the Double-sealed tent). A first version of this setting divided the interval; at 5 that is 5 times the rate on a Stilltent but
+  only 4 on a Double-sealed one, and the settings in between came out uneven. The amount does not have that limit: an amount
+  of 3 was seen to make the bar rise 0.015 a second, 3 units a second.
+- **The cost of that:** the bar rises in bigger steps (with 5, five units at a time, 0.025 of the bar), at the same moments as
+  before. The total over time is what you set.
+- **No WiseCore, no native call, no hook.** The mod's 2-second pass reads the two rows and writes the amount when it is not the
+  target. A table the game frees and loads again comes back with the game's own amount: the next pass writes it again. An amount
+  someone else puts in a row is taken as the game's own and multiplied by the setting. A row or field the game does not have is
+  said once in `UE4SS.log` and left alone.
+- **When a tent has it.** A tent has the row's numbers from the moment the game makes it: when you place it, and when a world
+  loads. Seen in game 2026-12-12 (the user): the setting changed from 1 to 5 while playing, then a Stilltent picked up and placed
+  again gained water at the new rate, a Double-sealed Stilltent left standing stayed at the old rate, and after going back to the
+  main menu and into the world again both tents had the new rate. So a change reaches the tents already standing the next time the
+  world is loaded (or when you pick one up and place it again); it cannot change a standing tent while you play, because the only
+  game call that does that aims with the camera (below). The rows were not set back by that world load: the table is not freed
+  and loaded again by it.
+- **Back to 1.** Turning the setting back to 1 writes the game's own amount into the rows: tents made after that have the
+  game's own rate.
+- **Not the cheat function.** The game's `DuneCheatManager:SetPlaceableWaterGenerationRate` is no way to do this: it traces from
+  the player's camera (up to 5000 units) and changes whatever placeable it hits, so it only reached the tent when the camera was
+  pointing at it. The first version of this setting called it and did nothing in game. And the game's two tables of water per
+  storm level (`DT_DuneStilltentData`) do nothing to this rate: multiplied by 20 they changed no measurement.
+- **Seen in game 2026-12-12 (the user):** the setting works, the tents gather water at the rate it gives, and everything else
+  about the tents behaves as usual. The amount was also written by hand earlier: 3 on the Double-sealed row gave 3 units a second.
+
 ## Settings
 
 `mod.ini`, edited in the launcher, in Mod Settings or in the NBS Settings menu:
@@ -151,13 +191,14 @@ The evidence, tests and addresses: `research/dungeon_unlock.md`.
 | `DungeonStepMinutes` | 1 to 60 | 2 | After the fast time, each block of this many minutes costs one level (a block counts as soon as it starts). |
 | `DungeonMinLevels` | 1 to 100 | 5 | The fewest levels a slow clear earns (never more than the fast clear's). |
 | `GlobalDungeonUnlocks` | true / false | false | The highest unlock earned in any dungeon applies to every dungeon that has a record of a clear. |
+| `StilltentWaterMultiplier` | 1 to 5 (whole) | 1 | How many times faster a Stilltent gathers water while you are inside it. 1 is the game's own rate. A tent you place after changing it has it at once; tents already standing have it the next time your world loads. |
 
 A version that adds a setting reaches a `mod.ini` the launcher kept: the mod rebuilds it at start from the one the package
 ships (`mod.ini.default`), with your values, and says which settings it added in `UE4SS.log`.
 
 ## Status
 
-- Offline-tested: 190 checks of the rules and 212 of the mod against a fake game, a fake console and a fake world
+- Offline-tested: 208 checks of the rules and 241 of the mod against a fake game, a fake console and a fake world
   (`lua5.4 GameTweaks/tests/tweaks_test.lua` and `main_test.lua`, from the repository root). They cover, for both
   tweaks: the first write with and without a player controller, a console that refuses the write or throws, a variable
   the game does not have, something putting the game's value back, a change from Mod Settings, settings that are not
@@ -184,8 +225,8 @@ ships (`mod.ini.default`), with your values, and says which settings it added in
 
 ## Files
 
-- `Scripts/main.lua`: the settings, the console variable read and write, the world's rules, the 2-second pass of each
-  tweak, Mod Settings.
+- `Scripts/main.lua`: the settings, the console variable read and write, the world's rules, the placeable table's rows, the
+  2-second pass of each tweak, Mod Settings.
 - `Scripts/tweaks.lua`: the rules (the settings' ranges and defaults, the vehicle limit and warning to write, whether a
   rule is None, what the schematic variable is given, the dungeon levels for a clear time and the run's time from the
   engine's dates), tested offline.
@@ -196,6 +237,10 @@ ships (`mod.ini.default`), with your values, and says which settings it added in
 
 ## History
 
+- **0.4.0:** the Stilltent's water gather rate (setting `StilltentWaterMultiplier`, a whole number from 1 to 5, 1 unless
+  changed): the amount of water a Stilltent and a Double-sealed Stilltent gain at each update is multiplied, in their rows of
+  the game's placeable table. A tent you place after changing it has it at once; tents already standing have it the next
+  time the world loads, or when you pick them up and place them again. A fourth pass beside the other three.
 - **0.3.0:** dungeon difficulty unlocks by clear time (setting `DungeonUnlock`, on by default; the four numbers of the
   rule are settings too; `GlobalDungeonUnlocks`, off by default, shares the highest unlock with every dungeon that has a
   record). A third pass beside the other two.

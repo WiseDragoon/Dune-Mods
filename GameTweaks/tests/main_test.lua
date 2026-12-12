@@ -88,8 +88,9 @@ end
 local cvars, commands, refuse, library, hasPc, libraryLoaded, pc
 local world, worldLoaded, lossList, listLoaded
 local coordinators, scalers, mathLoaded -- the dungeon fakes: the player's lists of best completions, the loaded dungeons' runs (nil: none)
+local dataTables -- the game's data tables as FindAllOf('DataTable') lists them (nil: none loaded)
 local function newGame(values)
-    coordinators, scalers, mathLoaded = nil, nil, true
+    coordinators, scalers, mathLoaded, dataTables = nil, nil, true, nil
     cvars, commands, refuse, hasPc, libraryLoaded = values, {}, {}, true, true
     pc = { IsValid = function() return true end }
     library = { IsValid = function() return true end }
@@ -121,6 +122,7 @@ end
 function FindAllOf(name)
     if name == 'DungeonCoordinatorComponent' then return coordinators end
     if name == 'DungeonScalingComponent' then return scalers end
+    if name == 'DataTable' then return dataTables end
     return nil
 end
 function FindFirstOf(name)
@@ -842,7 +844,143 @@ check(upgraded2:find('VehicleLimit=33', 1, true) and upgraded2:find('DungeonUnlo
 check(cvars[LIMIT] == 33 and diffs(structs)[ELECTRIC] == 12, 'and both apply: dungeon unlocks on, shared off')
 redirect['GameTweaks/mod.ini.default'] = nil
 os.remove(defaultFile2)
+check(upgraded2:find('StilltentWaterMultiplier=1', 1, true) and logged(', StilltentWaterMultiplier'), 'the Stilltent setting comes with that update too, at 1 (the game\'s own rate)')
 noRecords()
+
+-- ---- the Stilltent's water gather rate ----------------------------------------------------------------------------
+-- The setting multiplies m_WaterGenerationAmountPerUpdate of the Stilltent rows in CDT_PlaceableData (1 unit in both rows, the
+-- interval is left alone: 5.0 s and 3.75 s). Seen live 2026-12-12: an amount of 3 gave 3 units a second on the Double-sealed tent.
+local TENT_TABLE = 'CompositeDataTable /Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData'
+local SECS, AMOUNT = 'm_WaterGenerationRateInSecs', 'm_WaterGenerationAmountPerUpdate'
+local PLAIN, DOUBLE = 'Stilltent_Placeable', 'Stilltent_Placeable_Unique_01'
+local rows, refuseWrite, findRows
+local function f32(x) return (string.unpack('<f', string.pack('<f', x))) end -- the game keeps 32-bit floats and whole numbers
+local function tentRow(seconds, amount)
+    local data = { [SECS] = seconds and f32(seconds), [AMOUNT] = amount }
+    return setmetatable({}, { __index = data, __newindex = function(_, k, v)
+        if refuseWrite then return end
+        data[k] = (k == AMOUNT) and math.tointeger(v) or f32(v)
+    end })
+end
+local function placeableTable(contents, valid)
+    local t = { IsValid = function() return valid.now end, GetFullName = function() return TENT_TABLE end }
+    function t:FindRow(name) findRows = findRows + 1 return contents[name] end -- by plain string, as WiseCore finds rows
+    return t
+end
+local alive -- the table's validity (the game frees the table and loads another)
+local function loadTable()
+    rows = { [PLAIN] = tentRow(5.0, 1), [DOUBLE] = tentRow(3.75, 1) }
+    alive = { now = true }
+    local decoy = { IsValid = function() return true end, GetFullName = function() return 'DataTable /Game/Dune/Systems/Building/Data/DT_Other.DT_Other' end }
+    dataTables = { decoy, placeableTable(rows, alive) }
+end
+local function tentGame(multiplier, withTable)
+    newGame(game())
+    rules(DEFAULT, DEFAULT)
+    setIni(20)
+    setKey('StilltentWaterMultiplier', multiplier)
+    refuseWrite, findRows = false, 0
+    if withTable then loadTable() else rows, alive = {}, { now = true } end
+end
+local function amounts() return rows[PLAIN] and rows[PLAIN][AMOUNT], rows[DOUBLE] and rows[DOUBLE][AMOUNT] end -- a row can be missing
+local function intervalsUntouched() return rows[PLAIN][SECS] == 5.0 and rows[DOUBLE][SECS] == 3.75 end
+
+-- x1 (the shipped setting): the game's own rate, the table is not even looked at
+tentGame(1, true)
+boot()
+tick(3)
+check(findRows == 0 and select(1, amounts()) == 1 and select(2, amounts()) == 1, 'x1, nothing written before: the rows are not read or written')
+check(not logged('stilltent water gather rate:') and not logged('water gathering'), 'and nothing is said')
+
+-- x5 at start, the table there: both amounts written once, the intervals left alone
+tentGame(5, true)
+boot()
+check(select(1, amounts()) == 5 and select(2, amounts()) == 5 and intervalsUntouched(), 'x5: 5 units per update on both tents, the intervals as the game has them')
+check(logged('the game\'s own water gathering of ' .. PLAIN .. ': 1 unit per update') and logged('the game\'s own water gathering of ' .. DOUBLE .. ': 1 unit per update'),
+    'the game\'s own amounts are said')
+check(logged('stilltent water gather rate: ' .. PLAIN .. ' now gains 5 units per update (the game\'s own: 1 unit per update, x5); tents made from now on have it')
+    and logged('stilltent water gather rate: ' .. DOUBLE .. ' now gains 5 units per update (the game\'s own: 1 unit per update, x5); tents made from now on have it'),
+    'what was written is said')
+local told = #logs
+tick(4)
+check(#logs == told and select(1, amounts()) == 5, 'the next passes read the rows and say and write nothing more')
+check(logged('stilltent water gather rate x5') and not logged('error in'), 'the start-up line says x5, and no pass failed')
+check(cvars[LIMIT] == 20, 'the other tweaks run as before')
+
+-- the setting changed in Mod Settings, while playing: written again from the game's own amount (not from the last one written)
+setKey('StilltentWaterMultiplier', 2)
+check(link.onApply() == true, 'Mod Settings applies it')
+check(select(1, amounts()) == 2 and select(2, amounts()) == 2, 'x2: 2 units per update (from the game\'s 1, not from 5)')
+setKey('StilltentWaterMultiplier', 1)
+link.onApply()
+check(select(1, amounts()) == 1 and select(2, amounts()) == 1 and intervalsUntouched(), 'back to 1: the game\'s own amount')
+check(logged('stilltent water gather rate: ' .. PLAIN .. ' is back to the game\'s own 1 unit per update'), 'and said')
+told = #logs
+tick(3)
+check(#logs == told and select(1, amounts()) == 1, 'and then left alone')
+setKey('StilltentWaterMultiplier', 3)
+link.onApply()
+check(select(1, amounts()) == 3 and select(2, amounts()) == 3, 'x3 after that')
+-- a setting that is not a whole number is rounded where the settings are read
+setKey('StilltentWaterMultiplier', 2.5)
+link.onApply()
+check(select(1, amounts()) == 3 and logged('stilltent water gather rate x3'), 'an old mod.ini with 2.5: x3')
+
+-- the table is not loaded yet at start (the main menu): said once, written when it appears
+tentGame(5, false)
+boot()
+tick(3)
+check(count('the game\'s placeable table is not loaded yet; trying again') == 1, 'no table: said once')
+check(cvars[LIMIT] == 20 and not logged('error in'), 'the vehicle limit still applies, no pass failed')
+loadTable()
+tick()
+check(select(1, amounts()) == 5 and select(2, amounts()) == 5, 'the table appears: both rows written')
+-- a table with other names only is not the table
+tentGame(5, false)
+dataTables = { { IsValid = function() return true end, GetFullName = function() return 'DataTable /Game/Dune/Other.Other' end } }
+boot()
+check(logged('the game\'s placeable table is not loaded yet'), 'another table is not the placeable table')
+
+-- the game frees the table and loads a fresh one (back to its own amounts): written again, and told
+tentGame(5, true)
+boot()
+alive.now = false
+loadTable()
+tick()
+check(select(1, amounts()) == 5 and select(2, amounts()) == 5, 'a fresh table: written again')
+check(logged('the water gathering of ' .. PLAIN .. ' was set back (it read 1 unit per update; 1 time): 5 units per update again'), 'and told')
+-- the game, or another mod, puts a new amount in a row: it is the game's own now (2, so x5 is 10)
+rows[PLAIN][AMOUNT] = 2
+tick()
+check(logged('the game changed ' .. PLAIN .. ': 1 unit per update -> 2 units per update') and select(1, amounts()) == 10, 'an amount that is neither ours nor the old one: taken as the game\'s own')
+
+-- one row missing: said once, the other still written
+tentGame(5, true)
+rows[DOUBLE] = nil
+boot()
+tick(2)
+check(select(1, amounts()) == 5 and count('no ' .. AMOUNT .. ' field in the ' .. DOUBLE .. ' row yet; trying again') == 1, 'a missing row: said once, the other row written')
+-- the field is not there (a patch renamed it)
+tentGame(5, true)
+rows[PLAIN] = tentRow(5.0, nil)
+boot()
+check(logged('no ' .. AMOUNT .. ' field in the ' .. PLAIN .. ' row yet') and select(2, amounts()) == 5, 'a row without the field: said, the other written')
+-- a write the game refuses: said, tried again, and fine once it takes
+tentGame(5, true)
+refuseWrite = true
+boot()
+tick(3)
+check(select(1, amounts()) == 1 and count('could not set ' .. PLAIN .. ' to 5 units per update (the game kept 1 unit per update)') == 1, 'a refused write: said once, not written')
+refuseWrite = false
+tick()
+check(select(1, amounts()) == 5 and select(2, amounts()) == 5, 'and written when it takes')
+check(not logged('the game changed'), 'a refused write is not taken as the game changing the row')
+-- an amount that is not a whole positive number is left alone
+tentGame(5, true)
+rows[PLAIN] = tentRow(5.0, 0)
+boot()
+tick(2)
+check(select(1, amounts()) == 0 and count(PLAIN .. ' reads 0 units per update: left alone') == 1 and select(2, amounts()) == 5, 'an own amount of 0: left alone, said once')
 
 check(#touches == 0, 'no null object was used:\n' .. table.concat(touches, '\n'))
 check(readFile('GameTweaks/mod.ini') == iniText, 'the repository\'s own mod.ini is as it was')
