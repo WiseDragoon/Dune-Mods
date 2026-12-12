@@ -13,7 +13,7 @@ open source, in this repository, so that we can change it as the game changes an
 - **Clean room.** No NBS code, binaries, caches or internals: not read, decompiled or imitated (see MODDING-NOTES,
   "Licenses"). We work from the game's reflection, the game's exe, the save file and Unreal Engine's public source.
   Our item files get a format of our own, not a copy of NBS's `item.ini`.
-- **Open.** C++ and Lua in this repository, built with the toolchain we already have (`StorageSorter/build.sh`,
+- **Open.** C++ and Lua in this repository, built with the toolchain we already have (`WiseCore/build.sh`,
   clang-cl + xwin).
 - **Survives game updates without us.** Engine addresses are found at start-up from things that rarely change
   (strings, reflection), never hard-coded per build, and refused cleanly when not found: our pieces then stay

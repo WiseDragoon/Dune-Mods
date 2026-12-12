@@ -41,6 +41,16 @@
 -- on a null object crash the game, and pcall cannot catch that.
 local TAG = '[PlacementSnap] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+-- DEBUG build only: Scripts/trail.lua (source: tools/trail.lua; the release zip never has it) writes every call this mod makes into the game to
+-- trail_a.txt / trail_b.txt in this folder, so the last line after a crash names the call. It must run before anything else registers a callback.
+do
+    local f = io.open(ROOT .. '/Scripts/trail.lua', 'r')
+    if f then
+        f:close()
+        local ok, err = pcall(function() dofile(ROOT .. '/Scripts/trail.lua')({ dir = ROOT, limit = 20000 }) end)
+        print(ok and (TAG .. 'DEBUG build: every call into the game is written to ' .. ROOT .. '/trail_a.txt and trail_b.txt\n') or (TAG .. 'DEBUG build: trail.lua failed: ' .. tostring(err) .. '\n'))
+    end
+end
 local snap = dofile(ROOT .. '/Scripts/snap.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 

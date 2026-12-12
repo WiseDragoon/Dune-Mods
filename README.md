@@ -20,6 +20,7 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 | [ATM](ATM) | A buildable ATM with the bankers' options: deposit, withdraw and the bank storage. Pick from nine models. | WiseCore |
 | [BloodTanks](BloodTanks) | 100,000 ml blood tanks, pooled per base, that feed the base's blood purifiers. | WiseCore |
 | [DamageNumbers](DamageNumbers) | The game's own floating damage numbers, which it ships switched off, placed right on any screen shape. Adds Training Dummies to hit. | WiseCore |
+| [Portals](Portals) | Build portals from pillars and arcs, link them with a console, and walk or drive through the pentashield to come out of another portal, in the same map or in another one (Hagga Basin, Polar Sink, Deep Desert). Every trip costs Spice Residue. | WiseCore |
 | [ModelViewer](ModelViewer) | A modding tool: shows the game's models one by one beside a console in your base. | WiseCore |
 | [SinglePlayerPause](SinglePlayerPause) | Freezes the world while the Escape menu is open; the Pause key toggles a freeze. | |
 | [HitchMeter](HitchMeter) | Diagnostics: logs every long frame, with a summary each minute. | |
@@ -39,7 +40,7 @@ installed).
 
 - **Lua mods:** `tools/package.sh <Id>...` runs the mod's tests and writes `~/Downloads/Mods/Dune/<Name>-<version>.zip`, with the LICENSE. ATM and
   BloodTanks have their own `package.sh`.
-- **Mods with a DLL** (WiseCore, StorageSorter, DragBuild, ConsoleHookDeferral): `<Mod>/build.sh` cross-compiles the
+- **Mods with a DLL** (WiseCore, DragBuild, ConsoleHookDeferral; the Storage Sorter and Portals use WiseCore's): `<Mod>/build.sh` cross-compiles the
   DLL on Linux, and `build.sh package` also writes the zip (all but ConsoleHookDeferral). The build needs clang-cl,
   llvm-dlltool, rust-lld, the MSVC CRT and Windows SDK splatted by [xwin](https://github.com/Jake-Shadle/xwin) in
   `.xwin/` (not in the repository), and the launcher's `UE4SS.dll` to link against. The memory guards' tests run
