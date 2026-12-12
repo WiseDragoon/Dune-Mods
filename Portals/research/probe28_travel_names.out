@@ -1,0 +1,33 @@
+world: World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1
+
+== TravelDestinationComponent (arrival points): 21
+   Overland_to_PolarCap_E1            owner BP_TravelDestinationWithVechileSpawner_C_11      at 185612 -100759 1233
+   Overland_to_PolarCap_E1            owner BP_TravelDestinationWithVechileSpawner_C_12      at 191012 -105675 2093
+   Overland_to_PolarCap_E1            owner BP_TravelDestinationWithVechileSpawner_C_13      at 179714 -110481 1420
+   Overland_to_PolarCap_E1            owner BP_TravelDestinationWithVechileSpawner_C_2       at 194629 -86856 4795
+   Overland_to_PolarCap_E1            owner BP_TravelDestinationWithVechileSpawner_C_8       at 196686 -93202 4105
+   Overland_to_PolarCap_N1            owner BP_TravelDestinationWithVechileSpawner_C_1       at 136413 -192898 5576
+   Overland_to_PolarCap_N1            owner BP_TravelDestinationWithVechileSpawner_C_14      at 123907 -191284 5613
+   Overland_to_PolarCap_N1            owner BP_TravelDestinationWithVechileSpawner_C_15      at 118957 -191630 5808
+   Overland_to_PolarCap_N1            owner BP_TravelDestinationWithVechileSpawner_C_4       at 131338 -192160 5557
+   Overland_to_PolarCap_N1            owner BP_TravelDestinationWithVechileSpawner_C_6       at 128908 -187367 6215
+   Overland_to_PolarCap_N2            owner BP_TravelDestinationWithVechileSpawner_C_0       at -72329 -185552 2758
+   Overland_to_PolarCap_N2            owner BP_TravelDestinationWithVechileSpawner_C_16      at -77094 -185941 2850
+   Overland_to_PolarCap_N2            owner BP_TravelDestinationWithVechileSpawner_C_17      at -82823 -183185 2854
+   Overland_to_PolarCap_N2            owner BP_TravelDestinationWithVechileSpawner_C_18      at -86193 -187887 2510
+   Overland_to_PolarCap_N2            owner BP_TravelDestinationWithVechileSpawner_C_19      at -91523 -187130 3279
+   Overland_to_PolarCap_W1            owner BP_TravelDestinationWithVechileSpawner_C_20      at -193214 -74315 1420
+   Overland_to_PolarCap_W1            owner BP_TravelDestinationWithVechileSpawner_C_21      at -195390 -47629 1354
+   Overland_to_PolarCap_W1            owner BP_TravelDestinationWithVechileSpawner_C_22      at -197790 -28887 3815
+   Overland_to_PolarCap_W1            owner BP_TravelDestinationWithVechileSpawner_C_3       at -189422 -84048 1420
+   Overland_to_PolarCap_W1            owner BP_TravelDestinationWithVechileSpawner_C_7       at -195986 -52101 1767
+   TheFacility_to_PolarCap_W1         owner BP_TravelDestination_C_4                         at 47607 118152 15260
+
+== TravelRequestVolume destination names (43 volumes)
+     1 x PolarCap_W1_to_TheFacility  [BP_TravelRequestByDestination_C]
+     8 x PolarCap_to_Overland_E1  [BP_TravelRequestByDestination_C]
+    10 x PolarCap_to_Overland_N1  [BP_TravelRequestByDestination_C]
+    10 x PolarCap_to_Overland_N2  [BP_TravelRequestByDestination_C]
+    14 x PolarCap_to_Overland_W1  [BP_TravelRequestByDestination_C]
+=> 21 arrival points, 43 volumes
+-- done in 2.0 ms

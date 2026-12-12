@@ -1,0 +1,68 @@
+== B) the player now
+control rotation: pitch 2.5 yaw -101.2 roll 0.0
+camera manager DunePlayerCameraManager_2147471576 (DunePlayerCameraManager): camera rotation pitch 2.5 yaw -101.2 roll 0.1, camera location ?
+view target: none
+pawn: BP_LightOrnithopter_Choam_C_2147479218 (BP_LightOrnithopter_Choam_C) actor rotation pitch -0.9 yaw -103.8 roll 1.8
+pawn controller: valid, pawn base aim rotation pitch 2.5 yaw -101.2 roll 0.1
+== B2) a flying vehicle keeps its own control rotator (DuneFlyingVehicle:GetControlRotator / SetControlRotator, m_InputRotation)
+GetControlRotator: pitch 2.5 yaw -101.2 roll 0.0
+m_InputRotation: <object ScriptStruct /Script/CoreUObject.Vector2D>
+m_InputDirection: <object ScriptStruct /Script/CoreUObject.Vector>
+m_FreeLook: false
+m_InputControlRotatorMaxDeltaYaw: 170.0
+== C) the pawn's matching properties and camera-like components
+  PilotSeat                                    <object DriverSeatComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_LightOrnithopter_Choam_C_2147479218.PilotSeat>  (BP_OrnithopterBase_C)
+  m_OrnithopterYawRtpcName                     (not a plain value)  (DuneOrnithopter)
+  m_InputControlRotatorMinPitch                -60.0  (DuneFlyingVehicle)
+  m_InputControlRotatorMaxPitch                60.0  (DuneFlyingVehicle)
+  m_InputControlRotatorMaxDeltaYaw             170.0  (DuneFlyingVehicle)
+  m_InputFreeLookSensitivity                   <object ScriptStruct /Script/CoreUObject.Vector2D>  (DuneFlyingVehicle)
+  m_InputDirection                             <object ScriptStruct /Script/CoreUObject.Vector>  (DuneFlyingVehicle)
+  m_InputRotation                              <object ScriptStruct /Script/CoreUObject.Vector2D>  (DuneFlyingVehicle)
+  m_FreeLook                                   false  (DuneFlyingVehicle)
+  m_VehicleModulePreviewMeshes                 <object ?>  (DuneVehicle)
+  m_VehicleCollisionCameraShakeMinImpactScale  0.10000000149012  (DuneVehicle)
+  m_VehicleCollisionCameraShakeMaxImpactScale  2.0  (DuneVehicle)
+  m_EnterVehicleCameraTransitionParams         <object ScriptStruct /Script/Engine.ViewTargetTransitionParams>  (DuneVehicle)
+  m_ExitVehicleCameraTransitionParams          <object ScriptStruct /Script/Engine.ViewTargetTransitionParams>  (DuneVehicle)
+  m_DuneInputSystem                            <object DunePlayerInputSubsystem /Engine/Transient.DuneGameEngine_2147482549:DuneLocalPlayer_2147482344.DunePlayerInputSubsystem_2147482328>  (DuneVehicle)
+  m_TimeForFullSteeringChange                  0.0  (DuneVehicle)
+  m_MaxSteeringChangePerPhysxFrame             2.0  (DuneVehicle)
+  m_TargetLockStatus                           0  (DuneVehicle)
+  m_InitialSpringarmRotation                   <object ScriptStruct /Script/CoreUObject.Rotator>  (DuneVehicle)
+  m_bInitialUsePawnControlRotation             false  (DuneVehicle)
+  m_Camera                                     <object CameraComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_LightOrnithopter_Choam_C_2147479218.Camera>  (DuneVehicle)
+  m_ExplosionCameraShake                       (not a plain value)  (DuneVehicle)
+  m_VehicleInputData                           <object ScriptStruct /Script/DuneSandbox.SimulatedProxyVehicleInput>  (DuneVehicle)
+  m_ServerExpectedInputIndex                   2099  (DuneVehicle)
+  m_LastAdjustedInputIndex                     0  (DuneVehicle)
+  m_MaxRotationErrorTolerance                  15.0  (DuneVehicle)
+  m_MaxRotationBadErrorTolerance               90.0  (DuneVehicle)
+  m_AimAssistAreaProfileName                   (not a plain value)  (DuneVehicle)
+  m_AimAssistProfileName                       (not a plain value)  (DuneVehicle)
+  bUseControllerRotationPitch                  false  (Pawn)
+  bUseControllerRotationYaw                    false  (Pawn)
+  bUseControllerRotationRoll                   false  (Pawn)
+  bIsLocalViewTarget                           true  (Pawn)
+  RemoteViewPitch                              0  (Pawn)
+  AIControllerClass                            <object Class /Script/AIModule.AIController>  (Pawn)
+  Controller                                   <object BP_DunePlayerController_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_DunePlayerController_C_2147471579>  (Pawn)
+  PreviousController                           <object BP_DunePlayerController_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_DunePlayerController_C_2147471579>  (Pawn)
+  ReceiveControllerChangedDelegate             <object MulticastSparseDelegateProperty /Script/Engine.Pawn:ReceiveControllerChangedDelegate>  (Pawn)
+  ControlInputVector                           <object ScriptStruct /Script/CoreUObject.Vector>  (Pawn)
+  LastControlInputVector                       <object ScriptStruct /Script/CoreUObject.Vector>  (Pawn)
+  OverrideInputComponentClass                  (not a plain value)  (Pawn)
+  bBlockInput                                  false  (Actor)
+  bFindCameraComponentWhenViewTarget           true  (Actor)
+  AutoReceiveInput                             0  (Actor)
+  InputPriority                                0  (Actor)
+  InputComponent                               <object EnhancedInputComponent /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_LightOrnithopter_Choam_C_2147479218.PawnInputComponent0>  (Actor)
+  ViewTargetNetCullDistanceSquared             0.0  (Actor)
+  OnBeginCursorOver                            <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnBeginCursorOver>  (Actor)
+  OnEndCursorOver                              <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnEndCursorOver>  (Actor)
+  OnInputTouchBegin                            <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnInputTouchBegin>  (Actor)
+  OnInputTouchEnd                              <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnInputTouchEnd>  (Actor)
+  OnInputTouchEnter                            <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnInputTouchEnter>  (Actor)
+  OnInputTouchLeave                            <object MulticastSparseDelegateProperty /Script/Engine.Actor:OnInputTouchLeave>  (Actor)
+=> done
+-- done in 11.0 ms

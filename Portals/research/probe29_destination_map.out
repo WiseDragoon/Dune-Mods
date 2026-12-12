@@ -1,0 +1,47 @@
+world: World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1
+subsystem TravelDestinationSubsystem_2147455412 at 0x1E1B42700
+4 properties in the class
+  m_ThisServer                       ObjectProperty       offset 0x30 size 8
+  m_OtherServers                     ArrayProperty        offset 0x38 size 16
+  m_TravelDestinationComponents      ArrayProperty        offset 0x48 size 16
+  m_RegisteredTravelDestinations     MapProperty          offset 0x58 size 80
+
+== m_OtherServers: 0 elements (max 0)
+   element property m_OtherServers (ObjectProperty), 8 bytes each
+
+== m_TravelDestinationComponents: 0 elements (max 0)
+   element property m_TravelDestinationComponents (ObjectProperty), 8 bytes each
+
+== m_RegisteredTravelDestinations (MapProperty, 80 bytes): raw c02ef3b6010000001600000018000000ffff1f00000000000000000000000000000000000000000016000000800000001500000001000000020000000000000000c7a59d010000002000000000000000
+   sparse array: data 0x1B6F32EC0, 22 slots (max 24), 22 bits (max 128)
+   property tail after 0x78: 00581f850000000080571f8500000000080000001000000014000000180000000800000018000000000000000000000000000000000000000000000000000000
+   key property m_RegisteredTravelDestinations_Key (ObjectProperty), 8 bytes
+   value property m_RegisteredTravelDestinations (NameProperty), 8 bytes
+   layout ints: +0x88=8 +0x8C=16 +0x90=20 +0x94=24 +0x98=8 +0x9C=24 +0xA0=0 +0xA4=0 +0xA8=0 +0xAC=0 +0xB0=0 +0xB4=0
+
+   decoded: 21 entries, 0 keys not matched to a live component
+   [ 0] Overland_to_PolarCap_N2        component 0x1CF015E90 (BP_TravelDestinationWithVechileSpawner_C_0)
+   [ 1] Overland_to_PolarCap_N1        component 0x1CF012770 (BP_TravelDestinationWithVechileSpawner_C_1)
+   [ 2] Overland_to_PolarCap_E1        component 0xDE707F0 (BP_TravelDestinationWithVechileSpawner_C_2)
+   [ 3] Overland_to_PolarCap_W1        component 0xDE77E10 (BP_TravelDestinationWithVechileSpawner_C_3)
+   [ 4] Overland_to_PolarCap_N1        component 0xDE7FC10 (BP_TravelDestinationWithVechileSpawner_C_6)
+   [ 5] Overland_to_PolarCap_W1        component 0xDE7E080 (BP_TravelDestinationWithVechileSpawner_C_7)
+   [ 6] Overland_to_PolarCap_E1        component 0xDE7D8A0 (BP_TravelDestinationWithVechileSpawner_C_8)
+   [ 7] Overland_to_PolarCap_N1        component 0xDE746F0 (BP_TravelDestinationWithVechileSpawner_C_4)
+   [ 8] Overland_to_PolarCap_E1        component 0x1CF010400 (BP_TravelDestinationWithVechileSpawner_C_11)
+   [ 9] Overland_to_PolarCap_E1        component 0x1CF014AE0 (BP_TravelDestinationWithVechileSpawner_C_12)
+   [10] Overland_to_PolarCap_E1        component 0x1C9510400 (BP_TravelDestinationWithVechileSpawner_C_13)
+   [11] Overland_to_PolarCap_N1        component 0x1C951D8A0 (BP_TravelDestinationWithVechileSpawner_C_14)
+   [12] Overland_to_PolarCap_N1        component 0x1C951E080 (BP_TravelDestinationWithVechileSpawner_C_15)
+   [13] Overland_to_PolarCap_N2        component 0x1C951E470 (BP_TravelDestinationWithVechileSpawner_C_16)
+   [14] Overland_to_PolarCap_N2        component 0xDE7F040 (BP_TravelDestinationWithVechileSpawner_C_17)
+   [15] Overland_to_PolarCap_N2        component 0xDE717B0 (BP_TravelDestinationWithVechileSpawner_C_18)
+   [16] Overland_to_PolarCap_N2        component 0xDE7A570 (BP_TravelDestinationWithVechileSpawner_C_19)
+   [17] Overland_to_PolarCap_W1        component 0xDE77630 (BP_TravelDestinationWithVechileSpawner_C_20)
+   [18] Overland_to_PolarCap_W1        component 0xDE75AA0 (BP_TravelDestinationWithVechileSpawner_C_21)
+   [19] Overland_to_PolarCap_W1        component 0xDE752C0 (BP_TravelDestinationWithVechileSpawner_C_22)
+   [20] TheFacility_to_PolarCap_W1     component 0xDE7D4B0 (BP_TravelDestination_C_4)
+
+   distinct registered names: Overland_to_PolarCap_E1 x5, Overland_to_PolarCap_N1 x5, Overland_to_PolarCap_N2 x5, Overland_to_PolarCap_W1 x5, TheFacility_to_PolarCap_W1 x1
+=> 21 registered entries, 5 distinct names
+-- done in 2.0 ms

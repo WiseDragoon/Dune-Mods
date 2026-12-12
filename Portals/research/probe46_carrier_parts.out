@@ -1,0 +1,25 @@
+== BP_TransportOrnithopter_CHOAM_C_2147208082 at 127179 48280 9646
+m_Camera                           CameraComponent          collision nil  at  123498   49531  13201    5269 cm from the origin
+HarnessDecal                       DecalComponent           collision nil  at  127179   48280   7334    2312 cm from the origin
+SpotLight_FrontR                   SpotLightComponent       collision nil  at  127347   46972   9844    1334 cm from the origin
+SpotLight_FrontL                   SpotLightComponent       collision nil  at  126596   47102   9844    1330 cm from the origin
+PassengerSeat                      DuneVehicleSeatComponent collision 0  at  126506   47842   9923     850 cm from the origin
+PassengerSeat2                     DuneVehicleSeatComponent collision 0  at  126568   48197   9923     677 cm from the origin
+PilotSeat                          DriverSeatComponent      collision 0  at  126941   47766   9929     633 cm from the origin
+m_DriverSeatComponent              DriverSeatComponent      collision 0  at  126941   47766   9929     633 cm from the origin
+CopilotSeat                        DuneVehicleSeatComponent collision 0  at  127235   47715   9923     632 cm from the origin
+PassengerSeat3                     DuneVehicleSeatComponent collision 0  at  127602   48017   9923     570 cm from the origin
+PassengerSeat4                     DuneVehicleSeatComponent collision 0  at  127602   48017   9923     570 cm from the origin
+ImmediatePhysicsLeftCollision      CapsuleComponent         collision 3  at  126776   48467   9986     560 cm from the origin
+ImmediatePhysicsRightCollision     CapsuleComponent         collision 3  at  127623   48320   9986     560 cm from the origin
+m_DamageVisualizationComponent     BP_DamageVisualizationComponent_C collision nil  at  127179   48280  10146     500 cm from the origin
+IFFMarker                          BP_DunePlayerIFF_WidgetComponent_C collision 0  at  127106   47830   9746     466 cm from the origin
+m_SpringArm                        DuneSpringArmComponent   collision nil  at  127143   48068  10044     452 cm from the origin
+ImmediatePhysicsBodyCollision      BoxComponent             collision 3  at  127130   47994   9986     447 cm from the origin
+m_VehicleInteractionComponent      InteractableVehicleComponent collision nil  at  127135   48024   9991     432 cm from the origin
+m_VehicleTriggerShape              BoxComponent             collision 1  at  127223   48533   9851     329 cm from the origin
+m_Mesh                             SkeletalMeshComponent    collision 3  at  127154   48132   9494     214 cm from the origin
+m_VehicleCollision                 BoxComponent             collision 1  at  127179   48280   9646       0 cm from the origin
+DeformationEffect                  ChildActorComponent      collision nil  at  127179   48280   9646       0 cm from the origin
+=> done
+-- done in 3.0 ms

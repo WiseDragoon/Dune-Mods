@@ -5,6 +5,9 @@
 -- powered (the base has the power and the console is on), built (the frame stands), fuel (Spice Residue the console's
 -- storage holds), chosen (the id of the destination picked with next / previous, or nil), reachable (false when the
 -- console's storage cannot be read now, for example it is not loaded: default true) }.
+-- A portal of ANOTHER map (maps.lua: what that map last published) is a record with remote = true, its own map key, id 'Map:place', label (the
+-- map's name in the game), place, gate, built and powered as last published, and no fuel: it can be picked as a destination, and the trip to it is the
+-- game's own map travel (interworld.lua).
 local N = {}
 
 -- What each kind of traveller costs, in Spice Residue (the user's table, 2026-12-11; the Sandcrawler's 35 added the same day).
@@ -19,7 +22,7 @@ N.COST = {
 -- variants (other factions, Mk 2 to 6) share the stem of the base Blueprint. Probe 3 (2026-12-11) listed the classes:
 -- BP_Sandbike_CHOAM_C, BP_TreadWheel_C, BP_Buggy_CHOAM_C, BP_LightOrnithopter_Choam_C (Scout), BP_MediumOrnithopter_CHOAM_C
 -- (Assault), BP_TransportOrnithopter_CHOAM_C (Carrier), BP_SandCrawler_CHOAM_C, BP_ContainerVehicle_C and
--- BP_WaterContainerVehicle_C. Nil for anything else (drones, a harvester...): the portal does not move it.
+-- BP_WaterContainerVehicle_C. Nil for any other vehicle: the portal does not move it.
 local STEMS = {
     { 'TransportOrnithopter', 'carrier' }, { 'MediumOrnithopter', 'assault' }, { 'LightOrnithopter', 'scout' },
     { 'ContainerVehicle', 'container' }, -- also matches BP_WaterContainerVehicle_C
@@ -35,9 +38,23 @@ function N.kind(classNames)
     return nil
 end
 
+-- A price after the fuel setting (settings.lua, FuelMultiplier: 0.5 to 5 times the standard price): rounded to a whole number, half up (the
+-- 1e-9 keeps 15 x 0.7 = 10.499999999999998 from rounding down), and never under 1. No multiplier, or 1: the price as it is.
+function N.scaled(amount, multiplier)
+    if not multiplier or multiplier == 1 then return amount end
+    return math.max(1, math.floor(amount * multiplier + 0.5 + 1e-9))
+end
+
+-- What one traveller of this kind costs on its own, after the fuel setting. Nil when the kind has no price.
+function N.cost(kind, multiplier)
+    local c = N.COST[kind]
+    return c and N.scaled(c, multiplier)
+end
+
 -- The price of one trip: the traveller's kind, and the kinds of what it carries (a Carrier's harnessed vehicles; the game
--- keeps them as m_HarnessParent on the carried vehicle, see research/PLAN.md). Nil when a kind has no price.
-function N.trip(kind, loads)
+-- keeps them as m_HarnessParent on the carried vehicle, see research/PLAN.md), then the fuel setting once on the whole sum. Nil when a kind
+-- has no price.
+function N.trip(kind, loads, multiplier)
     local total = N.COST[kind]
     if not total then return nil end
     for _, load in ipairs(loads or {}) do
@@ -45,12 +62,13 @@ function N.trip(kind, loads)
         if not c then return nil end
         total = total + c
     end
-    return total
+    return N.scaled(total, multiplier)
 end
 
 -- The name a portal shows: its own, or its place (the rename field takes only letters, digits, . - ' and spaces: no
 -- commas, so the coordinates are shown as "x y z in metres" rather than written as a name).
 function N.title(p)
+    if p.remote then return (p.label or p.map) .. ': ' .. ((p.name and p.name ~= '') and p.name or p.place or p.id) end
     if p.name and p.name ~= '' then return p.name end
     return p.id
 end
@@ -60,13 +78,15 @@ function N.idAt(x, y, z)
     return string.format('%d %d %d', math.floor(x / 100 + 0.5), math.floor(y / 100 + 0.5), math.floor(z / 100 + 0.5))
 end
 
--- The other portals on `from`'s map, by title (then id). `standing` leaves out the ones whose frame does not stand.
+-- The other portals one can go to from `from`: those on its map, then those of the other maps (remote), each group by title (then id). `standing` leaves out
+-- the ones whose frame does not stand.
 local function others(portals, from, standing)
     local list = {}
     for _, p in ipairs(portals) do
-        if p ~= from and p.map == from.map and (p.built or not standing) then list[#list + 1] = p end
+        if p ~= from and (p.map == from.map or p.remote) and (p.built or not standing) then list[#list + 1] = p end
     end
     table.sort(list, function(a, b)
+        if (a.remote == true) ~= (b.remote == true) then return b.remote == true end -- this map's portals first: a pick-less console keeps a destination on its own map
         local ta, tb = N.title(a):lower(), N.title(b):lower()
         if ta ~= tb then return ta < tb end
         return a.id < b.id
@@ -74,7 +94,7 @@ local function others(portals, from, standing)
     return list
 end
 
--- The portals one can pick to go to from `from`: the others on its map whose frame stands (E and F step through these).
+-- The portals one can pick to go to from `from`: the others whose frame stands, on its map or another (E and F step through these).
 function N.destinations(portals, from) return others(portals, from, true) end
 
 -- The destination a portal goes to, and how it stands: `to, state`. It never moves to another portal by itself (the user, 2026-12-11:
@@ -86,7 +106,7 @@ function N.destinations(portals, from) return others(portals, from, true) end
 function N.destination(portals, from)
     if from.chosen then
         for _, p in ipairs(portals) do
-            if p ~= from and p.id == from.chosen and p.map == from.map then return p, p.built and 'ok' or 'down' end
+            if p ~= from and p.id == from.chosen and (p.map == from.map or p.remote) then return p, p.built and 'ok' or 'down' end
         end
         return nil, 'gone'
     end

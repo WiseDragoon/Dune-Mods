@@ -13,6 +13,7 @@ local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Sc
 local travel = dofile(ROOT .. '/Scripts/travel.lua')
 local N = dofile(ROOT .. '/Scripts/network.lua')
 local vehicle = dofile(ROOT .. '/Scripts/vehicle.lua')
+local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
 
 local T = {}
 local TICK_MS = 50
@@ -31,38 +32,61 @@ local log = function(text) print('[Portals] ' .. text .. '\n') end
 
 -- Moves the pawn to the arrival (x, y, z, turn), turning it and the view; the spots further out along the front are tried when the first is
 -- refused. A vehicle (`body`: vehicle.lua) is put so that the middle of its body comes out at the arrival, a little higher (vehicle.LIFT), its
--- pivot turned with it. Returns true, which spot and where the traveller's middle is now ({ x, y, z }), or false.
+-- pivot turned with it, and a flying vehicle's own control rotator turned too. Returns true, which spot, where the traveller's middle is now ({ x, y, z }), and the pivot it
+-- was given (a vehicle), or false.
 local function move(pc, pawn, trip, body)
     local a, g = trip.arrival, trip.to.gate
     local r = call(function() return pawn:K2_GetActorRotation() end)
     local turn = a.turn % 360 -- the same turn, at most half a round either way (450 is 90, 270 is -90)
     if turn > 180 then turn = turn - 360 end
     local yaw = (call(function() return r.Yaw end) or 0) + turn
+    local view = body and vehicle.view(pawn) -- a flying vehicle's own control rotator, read before anything is turned
     local pitch, roll = 0, 0
     if body then pitch, roll = call(function() return r.Pitch end) or 0, call(function() return r.Roll end) or 0 end
     for i, extra in ipairs(EXTRA) do
         local x, y, z = a.x + g.fx * extra, a.y + g.fy * extra, a.z + (body and vehicle.LIFT or 0)
         local rot = { Pitch = pitch, Yaw = yaw, Roll = roll }
-        local ok
+        local ok, pivot
         if body then
             local px, py, pz = travel.pivot({ x = x, y = y, z = z, turn = a.turn }, body.ox, body.oy, body.oz)
-            ok = vehicle.carry(pawn, { X = px, Y = py, Z = pz }, rot)
+            pivot = { X = px, Y = py, Z = pz }
+            ok = vehicle.carry(pawn, pivot, rot)
         else
             ok = call(function() return pawn:K2_TeleportTo({ X = x, Y = y, Z = z }, rot) end) == true
         end
         if ok then
             local cr = call(function() return pc:GetControlRotation() end)
             if cr then call(function() pc:SetControlRotation({ Pitch = cr.Pitch, Yaw = cr.Yaw + turn, Roll = cr.Roll }) end) end
-            return true, i, { x = x, y = y, z = z }
+            if view then vehicle.setView(pawn, { Pitch = view.Pitch, Yaw = view.Yaw + turn, Roll = view.Roll }) end
+            return true, i, { x = x, y = y, z = z }, pivot
         end
     end
     return false
 end
 
+-- A Carrier's loads are put where they hang from it again: the game's cable would pull a load across afterwards (it was seen to fly, 2026-12-11), so each is
+-- teleported to the Carrier's new pivot plus the offset it had (turned with the Carrier), turned the same. `loads` carry the pose they had before
+-- the move (l.pose, l.away = cm from the Carrier then); `from` is the Carrier's pose before the move.
+local function bringLoads(loads, from, pivot, turn)
+    for _, l in ipairs(loads) do
+        if l.pose and from and pivot then
+            local rx, ry = travel.rotate(l.pose.x - from.x, l.pose.y - from.y, turn)
+            local at = { X = pivot.X + rx, Y = pivot.Y + ry, Z = pivot.Z + (l.pose.z - from.z) }
+            local ok = vehicle.carry(l.actor, at, { Pitch = l.pose.pitch, Yaw = l.pose.yaw + turn, Roll = l.pose.roll })
+            log(string.format('carrying %s: %s', l.names[1] or '?', ok and string.format('teleported with it, to %.0f, %.0f, %.0f', at.X, at.Y, at.Z)
+                or 'could not be teleported (refused): the game\'s cable pulls it across'))
+        else
+            log(string.format('carrying %s: its place cannot be read, it is left to the game\'s cable', l.names[1] or '?'))
+        end
+    end
+end
+
 -- What a trip costs this traveller: the number and what it carries, or nil and a sentence. A player on foot pays N.COST.player; a vehicle its
--- own price, a Carrier also the price of everything hanging from it (found now, at the crossing, not at every poll).
+-- own price, a Carrier also the price of everything hanging from it (found now, at the crossing, not at every poll); all of it after the fuel
+-- setting (settings.lua).
 local function price(pawn, info)
-    if not info.vehicle then return N.trip('player'), {} end
+    local multiplier = settings.fuelMultiplier()
+    if not info.vehicle then return N.trip('player', nil, multiplier), {} end
     local loads, kinds = {}, {}
     if info.kind == 'carrier' then loads = vehicle.loads(pawn) end
     for _, l in ipairs(loads) do
@@ -70,7 +94,7 @@ local function price(pawn, info)
         if not k then return nil, string.format('%s cannot be carried through a portal', l.names[1] or 'this vehicle') end
         kinds[#kinds + 1] = k
     end
-    return N.trip(info.kind, kinds), loads
+    return N.trip(info.kind, kinds, multiplier), loads
 end
 
 -- The fuel of one trip: counts every console of the map afresh (the shield's colour is up to a second old), and answers the list of
@@ -86,14 +110,14 @@ local function charge(o, portals, trip, cost)
     return take, N.fuel(portals, trip.from)
 end
 
--- What the player's pawn is: { vehicle = false, kind = 'player' }, or a vehicle with the kind its price is known by (nil: a drone, a harvester...
+-- What the player's pawn is: { vehicle = false, kind = 'player' }, or a vehicle with the kind its price is known by (nil: not one of the priced vehicles,
 -- the portal does not move it; said in the log once per class).
 local function classify(pawn, character, told)
     if vehicle.is(pawn) then
         local names = vehicle.names(pawn)
         local kind = N.kind(names)
         if kind then
-            log(string.format('driving %s: a portal takes it as a %s (%d Spice Residue)', names[1] or '?', kind, N.COST[kind] or 0))
+            log(string.format('driving %s: a portal takes it as a %s (%d Spice Residue)', names[1] or '?', kind, N.cost(kind, settings.fuelMultiplier()) or 0))
         elseif not told[names[1] or '?'] then
             told[names[1] or '?'] = true
             log(string.format('driving %s: a portal does not move this kind of vehicle', names[1] or '?'))
@@ -105,11 +129,13 @@ local function classify(pawn, character, told)
 end
 
 -- Starts the watcher. o.portals() -> the latest portal records (consoles.lua), o.fuelOf(portal) -> Spice Residue in its storage (or nil),
--- o.take(portal, amount) -> how many were taken and why not (all), o.say(text) shows the player a line, o.log(text).
+-- o.take(portal, amount) -> how many were taken and why not (all), o.say(text) shows the player a line, o.log(text), o.depart(trip) -> true, or false and a
+-- sentence: starts a trip to a portal of another map (interworld.lua).
 function T.start(o)
     if o and o.log then log = o.log end
     local state, prev, said, told = {}, nil, {}, {}
     local who, info, pending -- the pawn being followed (its address), what it is, and the speed still to turn after a vehicle's move
+    local later -- a Carrier's loads, looked at again two seconds after the move: the log shows whether the harness held
     LoopInGameThreadWithDelay(TICK_MS, function()
         local portals = o.portals()
         local live = false
@@ -132,7 +158,11 @@ function T.start(o)
             body = vehicle.body(pawn)
             if body then
                 cur = { x = body.cx, y = body.cy, z = body.cz }
-                if not info.sized then info.sized = true log(string.format('its body: %s, half-size %.0f cm', body.source, body.radius)) end
+                if not info.sized then
+                    info.sized = true
+                    log(string.format('its body: %s, half-size %.0f cm, half-height %.0f cm, the pivot is %.0f, %.0f, %.0f from the middle', body.source, body.radius, body.ez,
+                        body.ox, body.oy, body.oz))
+                end
             end
         else
             local l = call(function() return pawn:K2_GetActorLocation() end)
@@ -147,23 +177,62 @@ function T.start(o)
         if pending and now >= pending.at then
             local want = pending
             pending = nil
-            local v = now <= want.at + 0.5 and vehicle.velocity(pawn) -- a late poll (the game paused) leaves the speed alone
-            if v then
-                -- only the sideways speed is turned: the fall after the lift (gravity) is the game's own
-                local dv = { x = want.want.x - v.x, y = want.want.y - v.y, z = 0 }
-                local pushed = math.sqrt(dv.x ^ 2 + dv.y ^ 2) > 50 and vehicle.push(pawn, dv)
-                log(string.format('speed before the move %.0f, %.0f, %.0f; 0.1 s after %.0f, %.0f, %.0f; wanted (turned) %.0f, %.0f, %.0f%s',
-                    want.before.x, want.before.y, want.before.z, v.x, v.y, v.z, want.want.x, want.want.y, want.want.z,
-                    pushed and string.format('; pushed by %.0f, %.0f, %.0f', dv.x, dv.y, dv.z) or ''))
+            if want.want then
+                local v = now <= want.at + 0.5 and vehicle.velocity(pawn) -- a late poll (the game paused) leaves the speed alone
+                if v then
+                    -- only the sideways speed is turned: the fall after the lift (gravity) is the game's own
+                    local dv = { x = want.want.x - v.x, y = want.want.y - v.y, z = 0 }
+                    local pushed = math.sqrt(dv.x ^ 2 + dv.y ^ 2) > 50 and vehicle.push(pawn, dv)
+                    log(string.format('speed before the move %.0f, %.0f, %.0f; 0.1 s after %.0f, %.0f, %.0f; wanted (turned) %.0f, %.0f, %.0f%s',
+                        want.before.x, want.before.y, want.before.z, v.x, v.y, v.z, want.want.x, want.want.y, want.want.z,
+                        pushed and string.format('; pushed by %.0f, %.0f, %.0f', dv.x, dv.y, dv.z) or ''))
+                end
+            end
+            local here = want.loads and vehicle.pose(pawn)
+            for _, l in ipairs(want.loads or {}) do
+                local p = here and vehicle.pose(l.actor)
+                log(string.format('carrying %s 0.1 s after: %s', l.names[1] or '?', p and string.format('%.0f cm from the Carrier (%s cm before the move)',
+                    math.sqrt((p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2), l.away and string.format('%.0f', l.away) or '?') or 'its place cannot be read'))
+                log(string.format('carrying %s 0.1 s after: %s', l.names[1] or '?', vehicle.harness(l.actor)))
+            end
+            local own = vehicle.view(pawn)
+            local cr = call(function() return pc:GetControlRotation() end)
+            local ar = call(function() return pawn:K2_GetActorRotation() end)
+            if own or cr then
+                log(string.format('view 0.1 s after the move: control rotation yaw %s, the vehicle\'s control rotator yaw %s, the vehicle\'s yaw %s',
+                    cr and call(function() return string.format('%.0f', cr.Yaw) end) or '?', own and string.format('%.0f', own.Yaw) or 'none',
+                    ar and call(function() return string.format('%.0f', ar.Yaw) end) or '?'))
+            end
+        end
+        if later and now >= later.at then
+            local look = later
+            later = nil
+            if now <= look.at + 3 and valid(look.carrier) then
+                local here = vehicle.pose(look.carrier)
+                log(string.format('the Carrier 2 s after the move: %s; its cable component lists %s as its child', vehicle.harness(look.carrier), vehicle.cableChild(look.carrier)))
+                for _, l in ipairs(look.loads) do
+                    local p = valid(l.actor) and here and vehicle.pose(l.actor)
+                    log(string.format('carrying %s 2 s after: %s; %s', l.names[1] or '?', vehicle.harness(l.actor), p and string.format('%.0f cm from the Carrier',
+                        math.sqrt((p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2)) or 'its place cannot be read'))
+                end
             end
         end
         if not last then return end
-        local trip = travel.step(portals, last, cur, state, now, body and travel.out(body.radius) or nil)
+        local slack = body and body.ez or nil -- the middle of a tall vehicle may be this far outside the opening: its body reaches into it
+        local trip = travel.step(portals, last, cur, state, now, body and travel.out(body.radius) or nil, slack)
         if not trip then
+            -- driving past the opening's edge: for the log, so a vehicle that was not taken shows where it went through
+            local missed, plane = false, nil
+            if info.vehicle then missed, plane = travel.missed(portals, last, cur, said, now, slack) end
+            if missed then
+                log(string.format('%s: the middle of the vehicle passed the plane %.0f cm from the middle of the opening (it reaches %.0f each way) and %.0f cm up (it is %.0f high, '
+                    .. 'and %.0f cm of leeway for this vehicle): not taken; shield %s', N.title(missed), plane.across, missed.gate.half, plane.up, missed.gate.height, slack or 0,
+                    tostring(missed.colour)))
+            end
             -- walking or driving into a red shield: say why it does not work
-            local red = travel.refused(portals, last, cur, said, now)
+            local red = travel.refused(portals, last, cur, said, now, slack)
             if red then
-                local text = N.refusal(portals, red, price(pawn, info) or N.COST[info.kind])
+                local text = N.refusal(portals, red, price(pawn, info) or N.cost(info.kind, settings.fuelMultiplier()))
                 if text then
                     log((info.vehicle and 'drove into a red shield: ' or 'walked into a red shield: ') .. text)
                     if o.say and not o.say(text) then log('(the on-screen message could not be shown)') end
@@ -187,8 +256,25 @@ function T.start(o)
             travel.arrived(state, { to = trip.from }, now) -- said once, not at every step
             return
         end
+        if trip.to.remote then
+            -- a portal of another map: the game's own map travel (interworld.lua). Nobody is moved here; the fuel is taken when the player confirms the game's dialog
+            local started, why = false, 'trips to another map are not available'
+            if o.depart then started, why = o.depart({ trip = trip, pawn = pawn, info = info, loads = loads, body = body, cost = cost, take = take }) end
+            if not started then
+                local text = string.format('%s: %s', N.title(trip.from), tostring(why))
+                log(text .. ', nobody moved')
+                if o.say and not o.say(text) then log('(the on-screen message could not be shown)') end
+            end
+            travel.arrived(state, { to = trip.from }, now) -- not again at once, whatever the answer
+            return
+        end
         local before = info.vehicle and vehicle.velocity(pawn)
-        local ok, which, at = move(pc, pawn, trip, body)
+        local carrierPose = info.vehicle and #loads > 0 and vehicle.pose(pawn) or nil
+        for _, l in ipairs(carrierPose and loads or {}) do
+            l.pose = vehicle.pose(l.actor)
+            l.away = l.pose and math.sqrt((l.pose.x - carrierPose.x) ^ 2 + (l.pose.y - carrierPose.y) ^ 2 + (l.pose.z - carrierPose.z) ^ 2) or nil
+        end
+        local ok, which, at, pivot = move(pc, pawn, trip, body)
         if ok then
             travel.arrived(state, trip, now)
             local paid = {}
@@ -204,14 +290,14 @@ function T.start(o)
                 turn, which > 1 and (' (the exact spot was refused: spot ' .. which .. ')') or '',
                 info.vehicle and ('; ' .. (info.names[1] or '?') .. ' as a ' .. info.kind) or ''))
             log(string.format('%d Spice Residue for the trip: %s', cost, table.concat(paid, ', ')))
-            for _, l in ipairs(info.vehicle and loads or {}) do
-                local p = call(function() return l.actor:K2_GetActorLocation() end)
-                local x, y, z = p and call(function() return p.X end), p and call(function() return p.Y end), p and call(function() return p.Z end)
-                log(string.format('carrying %s: now at %s', l.names[1] or '?', type(x) == 'number' and string.format('%.0f, %.0f, %.0f', x, y, z) or 'a place that cannot be read'))
-            end
-            if before and before.x ^ 2 + before.y ^ 2 > travel.SPEED ^ 2 then
-                local wx, wy = travel.rotate(before.x, before.y, trip.arrival.turn)
-                pending = { at = now + 0.1, before = before, want = { x = wx, y = wy, z = before.z } }
+            if carrierPose then bringLoads(loads, carrierPose, pivot, trip.arrival.turn) end
+            if info.vehicle then
+                pending = { at = now + 0.1, loads = carrierPose and loads or nil }
+                later = carrierPose and { at = now + 2, loads = loads, carrier = pawn } or nil
+                if before and before.x ^ 2 + before.y ^ 2 > travel.SPEED ^ 2 then
+                    local wx, wy = travel.rotate(before.x, before.y, trip.arrival.turn)
+                    pending.before, pending.want = before, { x = wx, y = wy, z = before.z }
+                end
             end
         else
             log(string.format('%s -> %s: the way out is blocked, nobody moved', N.title(trip.from), N.title(trip.to)))

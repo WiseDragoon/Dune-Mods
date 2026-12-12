@@ -1,0 +1,3 @@
+world World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1; controller BP_DunePlayerController_C_2147451300; pawn BP_DunePlayerCharacter_C_2147447090 (BP_DunePlayerCharacter_C)
+=> RequestTravelByDestination returned for Overland_to_Survival1_E1; the game should now show its travel dialog
+-- done in 6.0 ms

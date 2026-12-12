@@ -1,0 +1,14 @@
+Carrier BP_TransportOrnithopter_CHOAM_C_2147208082 at 129842 47824 11761, marker 129842 47824 9449
+yaw -101.62465285013
+BP_LightOrnithopter_Choam_C_2147208914       marker->vehicle flat   2304 cm, height    133 cm
+BP_LightOrnithopter_Choam_C_2147171370       marker->vehicle flat   1130 cm, height    131 cm
+BP_TransportOrnithopter_CHOAM_C_2147208082   marker->vehicle flat      0 cm, height   2311 cm
+BP_MediumOrnithopter_CHOAM_C_2147208078      marker->vehicle flat   5774 cm, height    243 cm
+BP_ContainerVehicle_C_2147208910             marker->vehicle flat   5105 cm, height    -17 cm
+BP_WaterContainerVehicle_C_2147208729        marker->vehicle flat   5790 cm, height    -17 cm
+BP_SandCrawler_CHOAM_C_2147208918            marker->vehicle flat   2966 cm, height  -2223 cm
+BP_Sandbike_CHOAM_C_2147208927               marker->vehicle flat   6731 cm, height  -2383 cm
+BP_Buggy_CHOAM_C_2147198010                  marker->vehicle flat   4783 cm, height  -2228 cm
+BP_TreadWheel_C_2147208905                   marker->vehicle flat   5576 cm, height  -2368 cm
+=> done
+-- done in 1.0 ms

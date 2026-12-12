@@ -7,7 +7,7 @@
 -- the mod refuses (the menu gets the reason), and a world without Mod Settings (nothing happens). It also checks that
 -- every mod ships the canonical link unchanged.
 local MODSETTINGS = arg[1] or (os.getenv('HOME') .. '/Downloads/Mods/Dune/Dune Launcher/Mods/ModSettings')
-local MODS = { 'DamageNumbers', 'DragBuild', 'Elevator', 'GameTweaks', 'ModelViewer', 'MorePlots', 'PlacementSnap', 'StorageSorter' }
+local MODS = { 'DamageNumbers', 'DragBuild', 'Elevator', 'GameTweaks', 'ModelViewer', 'MorePlots', 'PlacementSnap', 'Portals', 'StorageSorter' }
 
 local passed, failed = 0, 0
 local function check(cond, what)

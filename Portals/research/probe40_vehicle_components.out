@@ -1,0 +1,11 @@
+== 6 InteractableVehicleComponent objects
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_Sandbike_CHOAM_C_2147344146               at 0x190774600 vtable@+880 0x6ffffa0385e8
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_Buggy_CHOAM_C_2147344112                  at 0x190774bd0 vtable@+880 0x6ffffa0385e8
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_MediumOrnithopter_CHOAM_C_2147344070      at 0x305f5f460 vtable@+880 0x6ffffa0385e8
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_WaterContainerVehicle_C_2147344066        at 0x1db1c7a50 vtable@+880 0x6ffffa0385e8
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_TransportOrnithopter_CHOAM_C_2147344062   at 0x305f5d180 vtable@+880 0x6ffffa0385e8
+VehicleInteractionComponent        class InteractableVehicleComponent   owner BP_LightOrnithopter_Choam_C_2147338821       at 0x1a406f460 vtable@+880 0x6ffffa0385e8
+property VehicleInteractionComponent: ?
+GetComponentByClass: VehicleInteractionComponent
+=> 6 components, 1 different vtable pointers at +880
+-- done in 1.0 ms

@@ -21,6 +21,18 @@ check(net.trip('carrier') == 50, 'an empty carrier')
 check(net.trip('carrier', { 'container' }) == 90, 'a carrier with a container: 50 + 40')
 check(net.trip('carrier', { 'bike' }) == 65 and net.trip('carrier', { 'sandcrawler', 'container' }) == 125, 'a carrier adds what it carries')
 check(net.trip('drone') == nil and net.trip('carrier', { 'drone' }) == nil, 'an unpriced kind has no trip')
+-- the fuel setting (FuelMultiplier, settings.lua): times the standard price, rounded once on the whole sum, never under 1
+check(net.trip('player', nil, 1) == 10 and net.trip('player', nil, nil) == 10, 'multiplier 1 or none: the standard price')
+check(net.trip('player', nil, 1.5) == 15 and net.trip('scout', nil, 1.5) == 30, 'x1.5: 10 -> 15, 20 -> 30')
+check(net.trip('player', nil, 0.5) == 5 and net.trip('carrier', nil, 0.5) == 25, 'x0.5: halved')
+check(net.trip('player', nil, 5) == 50 and net.trip('sandcrawler', nil, 5) == 175, 'x5: five times')
+check(net.trip('bike', nil, 0.5) == 8 and net.trip('bike', nil, 1.3) == 20, 'rounded half up: 7.5 -> 8, 19.5 -> 20')
+check(net.trip('bike', nil, 0.7) == 11, '15 x 0.7 is 10.5 (10.499999999999998 in floating point): 11')
+check(net.trip('carrier', { 'container' }, 1.5) == 135, 'a carrier with a container: (50 + 40) x 1.5, once')
+check(net.trip('carrier', { 'bike', 'bike' }, 1.1) == 88, 'rounded once on the sum: 80 x 1.1 = 88')
+check(net.trip('player', nil, 0.01) == 1, 'never under 1')
+check(net.trip('drone', nil, 1.5) == nil and net.trip('carrier', { 'drone' }, 1.5) == nil, 'an unpriced kind has no trip at any multiplier')
+check(net.cost('player', 2) == 20 and net.cost('player') == 10 and net.cost('drone', 2) == nil, 'the price of one kind after the setting')
 
 local function portal(id, o)
     o = o or {}
@@ -168,12 +180,51 @@ do -- the others are taken by name, not by place: a console with a name that sor
     check(#t == 2 and t[1].portal == x and t[1].amount == 5 and t[2].portal == y and t[2].amount == 3, 'after the departure console: Aardvark (place 9) before Zebra (place 1)')
 end
 
+do -- portals of other maps (maps.lua): listed after the ones of this map's by title, picked, and never charged for
+    local home = { portal('1 0 0', { name = 'Base', fuel = 30 }), portal('2 0 0', { name = 'Zebra' }) }
+    local function remote(place, name, o)
+        o = o or {}
+        return { id = 'PolarCap_1:' .. place, place = place, name = name, map = 'PolarCap_1', label = 'Polar Sink', remote = true,
+            built = o.built ~= false, powered = o.powered ~= false, fuel = 0, gate = { x = 0, y = 0, z = 0, fx = 1, fy = 0, half = 384, height = 800, yaw = 0 } }
+    end
+    local ice, cave = remote('7 7 7', 'Ice base'), remote('8 8 8', '', { built = false })
+    local net2 = { home[1], home[2], ice, cave }
+    check(net.title(ice) == 'Polar Sink: Ice base' and net.title(cave) == 'Polar Sink: 8 8 8', 'a remote portal is titled with its map: its name, else its place')
+    local list = net.destinations(net2, home[1])
+    check(#list == 2 and list[1] == home[2] and list[2] == ice, 'the standing ones of every map, this map\'s first ("Zebra" before "Polar Sink: Ice base"); the broken remote frame is left out')
+    check(net.destination(net2, home[1]) == home[2], 'with nothing picked a console goes to a portal on its own map, even when a remote one sorts earlier by title')
+    local only = { home[1], ice }
+    check(net.destination(only, home[1]) == ice, 'and to the other map\'s when that is the only other portal')
+    home[1].chosen = ice.id
+    local to, state = net.destination(net2, home[1])
+    check(to == ice and state == 'ok', 'a remote portal can be picked')
+    check(net.shield(net2, home[1], 10) == 'green', 'a green shield for a remote destination that stands and has power')
+    ice.powered = false
+    check(net.status(net2, home[1], 10) == 'red' and select(2, net.status(net2, home[1], 10)) == 'nopower', 'a remote portal with no power (as last published): red')
+    ice.powered = true
+    check(net.fuel(net2, home[1]) == 30, 'the fuel counted is this map\'s: nothing is counted at the other end')
+    local take = net.charge(net2, home[1], 20)
+    check(take and #take == 1 and take[1].portal == home[1] and take[1].amount == 20, 'the trip is paid from this map\'s consoles')
+    check(net.pick(net2, home[1], 1) == home[2].id and net.pick(net2, home[1], -1) == home[2].id, 'E and F go on from the remote portal to the next in the list (a list of two wraps round)')
+    home[1].chosen = cave.id
+    check(select(2, net.destination(net2, home[1])) == 'down' and net.shield(net2, home[1], 10) == 'red', 'a picked remote portal whose frame was down when last seen: red')
+    -- a portal on another map that is not marked remote is still not a destination (the records of this map only)
+    local stray = portal('5 5 5', { name = 'Stray', map = 'PolarCap_1' })
+    check(#net.destinations({ home[1], stray }, home[1]) == 0, 'a record of another map that is not remote is not listed')
+end
+
 -- destinations.txt: saved, read back, and followed when a console is moved
 local saved = net.serialize({ ['12 -34 5'] = '20 11 5', ['20 11 5'] = '12 -34 5', ['3 3 3'] = '' })
 local back = net.parse(saved)
 check(back['12 -34 5'] == '20 11 5' and back['20 11 5'] == '12 -34 5' and back['3 3 3'] == nil and (function() local n = 0 for _ in pairs(back) do n = n + 1 end return n end)() == 2,
     'the picks are written one per line and read back (an empty pick is not written)')
 check(next(net.parse(nil)) == nil and next(net.parse('# just a note\n\njunk without a bar\n | \n')) == nil, 'a missing file, notes and junk read as nothing')
+do -- a pick of a portal on another map ('Map:place') is saved and read back too
+    local remoteSaved = net.serialize({ ['12 -34 5'] = 'PolarCap_1:7 -7 70' })
+    check(net.parse(remoteSaved)['12 -34 5'] == 'PolarCap_1:7 -7 70', 'the pick of a remote portal survives the file')
+    local moved = { ['12 -34 5'] = 'PolarCap_1:7 -7 70' }
+    check(net.follow(moved, '12 -34 5', '13 -34 5') and moved['13 -34 5'] == 'PolarCap_1:7 -7 70', 'a moved console keeps its remote pick')
+end
 local ch = { ['12 -34 5'] = '20 11 5', ['20 11 5'] = '12 -34 5', ['7 7 7'] = '12 -34 5' }
 check(net.follow(ch, '12 -34 5', '13 -34 5') and ch['13 -34 5'] == '20 11 5' and ch['12 -34 5'] == nil and ch['20 11 5'] == '13 -34 5' and ch['7 7 7'] == '13 -34 5',
     'a moved console keeps its pick, and the picks that pointed at it follow it')

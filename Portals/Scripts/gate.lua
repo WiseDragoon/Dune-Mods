@@ -12,10 +12,10 @@ function G.side(g, p)
     return (p.x - g.x) * g.fx + (p.y - g.y) * g.fy
 end
 
--- The crossing of the segment prev -> cur through the gate's opening, or nil: { dir = +1 (from behind to the front) or
--- -1, x, y, z (where it crossed), across (cm along the gate from its middle, positive along (-fy, fx)), up (cm over
--- the floor) }. A segment that only touches the plane (a side of 0) is not a crossing.
-function G.cross(g, prev, cur)
+-- Where the segment prev -> cur crosses the gate's plane, wherever on the plane, or nil: { dir = +1 (from behind to the front) or -1, x, y, z
+-- (where it crossed), across (cm along the gate from its middle, positive along (-fy, fx)), up (cm over the floor) }. A segment that only touches
+-- the plane (a side of 0) is not a crossing.
+function G.plane(g, prev, cur)
     local d0, d1 = G.side(g, prev), G.side(g, cur)
     if (d0 > 0) == (d1 > 0) or d0 == 0 or d1 == 0 then return nil end
     local t = d0 / (d0 - d1)
@@ -23,9 +23,20 @@ function G.cross(g, prev, cur)
     local y = prev.y + (cur.y - prev.y) * t
     local z = prev.z + (cur.z - prev.z) * t
     local across = (x - g.x) * -g.fy + (y - g.y) * g.fx -- along the gate, positive along (-fy, fx)
-    local up = z - g.z
-    if math.abs(across) > g.half or up < 0 or up > g.height then return nil end
-    return { dir = d1 > d0 and 1 or -1, x = x, y = y, z = z, across = across, up = up }
+    return { dir = d1 > d0 and 1 or -1, x = x, y = y, z = z, across = across, up = z - g.z }
+end
+
+-- The crossing of the segment prev -> cur through the gate's opening, or nil: G.plane's result when it is inside the opening. `slack` (cm, default 0)
+-- lets the middle of a big vehicle be that far above or below the opening (its body reaches into it): `up` is then held to the opening's height,
+-- and `rawUp` is where it really was.
+function G.cross(g, prev, cur, slack)
+    local c = G.plane(g, prev, cur)
+    if not c then return nil end
+    slack = slack or 0
+    if math.abs(c.across) > g.half or c.up < -slack or c.up > g.height + slack then return nil end
+    c.rawUp = c.up
+    c.up = math.min(math.max(c.up, 0), g.height)
+    return c
 end
 
 -- Where something that crossed gate `from` (a G.cross result) comes out of gate `to`: always on the FRONT side of `to`, the side its console

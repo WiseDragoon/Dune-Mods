@@ -1,18 +1,20 @@
--- Portals: the build pieces (WiseCore reads this file; it runs with no globals at all: no pairs, no ipairs, no require).
+-- Portals: the build pieces (WiseCore reads this file; it runs with no globals at all: no pairs, no ipairs, no require; the one function it is
+-- given is `setting`, which reads the mod.ini setting of this mod).
 -- Portal Pillar: the stone column of the Ecolab, scaled to one storey (384 cm, like the game's own columns) and 123 cm wide. It is
 -- a placeable of its own (a table underneath: no storage, no power), not a building piece, so Portals decides where it stands:
 -- on the 5 spots of a floor tile (its 4 corners and its middle) or one storey above another pillar. `placementGate`: the game's
 -- own placement check refuses anything but a floor; Portals opens it only while the preview stands on one of those spots.
+local setting = setting or function(_, default) return default end -- a WiseCore without `setting` (it has the placement gate, not this): the default
 return {
     {
         row = 'WC_PortalPillar',
         base = 'Table',
         name = 'Portal Pillar',
-        section = 'Foundations',
+        section = 'Decorative',             -- the build-menu section "Special" (the user, 2026-12-12)
         unlock = 'BasicContainer_Patent',
         cost = { Plastone = 50, T6IrradiatedCore = 2, Silicone = 10, MelangeSpice = 4, T5DeepDesertShieldWallComponent = 5, T6RayAmplifier = 4 },
         -- Plastone 50, Irradiated Core 2, Silicon Block 10, Spice Melange 4, Thermoelectric Cooler 5, Thermo-Responsive Ray Amplifier 4 (the user, 2026-12-11)
-        iconFrom = 'Table',
+        icon = 'Icons/PortalPillar.png',   -- drawn by tools/icons.py
         placementGate = true,
         model = {
             part = 'SM_Prop_Basic_Table_01',
@@ -38,11 +40,11 @@ return {
         row = 'WC_PortalArc',
         base = 'Table',
         name = 'Portal Arc',
-        section = 'Foundations',
+        section = 'Decorative',             -- the build-menu section "Special" (the user, 2026-12-12)
         unlock = 'BasicContainer_Patent',
         cost = { Plastone = 50, T6IrradiatedCore = 2, Silicone = 10, MelangeSpice = 4, T5DeepDesertShieldWallComponent = 5, T6RayAmplifier = 4 },
         -- Plastone 50, Irradiated Core 2, Silicon Block 10, Spice Melange 4, Thermoelectric Cooler 5, Thermo-Responsive Ray Amplifier 4 (the user, 2026-12-11)
-        iconFrom = 'Table',
+        icon = 'Icons/PortalArc.png',
         placementGate = true,
         model = {
             part = 'SM_Prop_Basic_Table_01',
@@ -65,17 +67,17 @@ return {
         row = 'WC_PortalConsole',
         base = 'SpiceSilo_Placeable',
         name = 'Portal Console',
-        section = 'Foundations',
+        section = 'Decorative',             -- the build-menu section "Special" (the user, 2026-12-12)
         unlock = 'BasicContainer_Patent',
         cost = { T6RefinedResourceA = 75, Silicone = 100, T2MachineComponent = 25, CobaltBar = 50, T6Machinery = 20, OldImperialComponent1 = 100,
             FremenComponent1 = 50, T6HeavyCalliberCompressor = 20, T6HoltzmanActuator = 20, MelangeSpice = 20 },
         -- Plastanium Ingot 75, Silicon Block 100, Complex Machinery 25, Cobalt Paste 50, Advanced Machinery 20, Advanced Servoks 100, EMF Generator 50,
         -- Fluted Heavy Caliber Compressor 20, Improved Holtzman Actuator 20, Spice Melange 20 (the user, 2026-12-11)
-        iconFrom = 'SpiceSilo_Placeable',
+        icon = 'Icons/PortalConsole.png',
         model = { part = 'SM_Base', location = { 0, 0, 0.1 },
             mesh = '/Game/DLC/B1C2/Environment/Props/Ecolab/HandScannerConsole/Meshes/SM_DLC_B1C2_Env_Prop_ForgotEco_HandscannerConsole.SM_DLC_B1C2_Env_Prop_ForgotEco_HandscannerConsole' },
         hide = { 'SkeletalMeshComponent' },  -- the container's animated lid
-        values = { m_bCanConnectToPowerCircuit = true, m_PowerConsumption = 500 },
+        values = { m_bCanConnectToPowerCircuit = true, m_PowerConsumption = setting('ConsolePower', 500, 0, 1000) }, -- the mod.ini setting (Portals/mod.ini)
         tables = { {
             path = '/Game/Dune/Systems/Items/DT_ItemTableContainerItems.DT_ItemTableContainerItems',
             from = 'SandContainer_Placeable',

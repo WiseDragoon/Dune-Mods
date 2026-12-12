@@ -1,0 +1,1097 @@
+== 122 classes with travel / overmap / journey in the name
+
+# AnimNotify_SendJourneyStoryEvent (super AnimNotify)
+   prop m_JourneyEventTag                            StructProperty
+
+# BTTask_SendJourneyStoryEvent (super BTTask_BlackboardBase)
+   prop m_RoomControlComponent                       ObjectProperty
+   prop m_EventTag                                   StructProperty
+
+# BossContentAction_TriggerJourneyStoryEvent (super BossContentActionBase_OnFinish)
+
+# BossContentPhaseEvent_OnReceivingJourneyStoryEvent (super BossContentPhaseEventBase)
+   fn OnReceivedJourneyStoryEvent                      0x00440401 (InInstigator, EventTag)
+
+# BossPlaybookAction_TriggerJourneyStoryEvent (super BossPlaybookActionBase_OnFinish)
+   prop m_JourneyStoryEventTag                       StructProperty
+
+# BossPlaybookEvent_OnReceivingJourneyStoryEvent (super BossPlaybookEventBase)
+   prop EventTag                                     StructProperty
+
+# CompleteJourneyNodeEvent (super DialogueEvent)
+   prop JourneyNodeFullPath                          StrProperty
+
+# CustomJourneyDeliveryWindowData (super CustomOpenWindowData)
+   prop m_JourneyDeliveryNodeName                    StrProperty
+
+# DuneOvermapScheduler (super GameplayScheduler)
+
+# DunePlayerJourneyComponent (super ActorComponent)
+   fn TryStartPendingSpiceDream                        0x04020403 ()
+   fn TriggerStoryDialogue                             0x04020405 (Index)
+   fn TriggerNodeCosmeticsOnCinematicsOrDialogueEnd    0x00040401 (Unused)
+   fn TravelToChallengeRoom                            0x04020403 (ChallengeRoomNumber)
+   fn StartSpiceDream                                  0x04020403 (SpiceDreamIndex)
+   fn ShouldPlaySpiceExposureEvents                    0x14082401 (ReturnValue)
+   fn SfxGenericSound                                  0x04080401 (AudioEvent, bShouldFollowOwner)
+   fn SetJourneyCardTracked                            0x04020403 (FullPathName)
+   fn SetChallengeRoomWhisperIntensity                 0x04080401 (Intensity)
+   fn ServerTryEnterSandwormDeathLimbo                 0x00220CC0 ()
+   fn ServerRequestCompleteJourneyNodeByName           0x00220CC0 (FullPathName)
+   fn ServerInformOfChallengeRoomSuccessState          0x00240CC1 (ChallengeRoomNumber, bChallengeSucceeded)
+   fn RevealStoryNodeByName                            0x04020403 (Name)
+   fn OnTriggeredStoryDialogueEnded                    0x00040401 (PlayerCharacter)
+   fn OnPlayerDetectedByNPC                            0x00040401 (NpcCharacter)
+   fn OnJourneyNodeStateChangedOnClient                0x00440401 (ChangedNode, OldState, NewState)
+   fn OnJourneyNodeStateChanged                        0x00440401 (ChangedNode, OldState, NewState)
+   fn OnControllerPossessedPawnChanged                 0x00040401 (OldPawn, NewPawn)
+   fn IsPlayerEnteringChallengeRoom                    0x54420401 (OutChallengeRoomNumber, ReturnValue)
+   fn ForceStartSpiceDream                             0x04020403 (SpiceDreamIndex)
+   fn DelaySpiceDream                                  0x04020403 (DurationSeconds, bOverrideWithLowerDuration)
+   fn CompleteStoryNodeByName                          0x04020403 (Name)
+   fn ClientPlayerSpottedByNPC                         0x41040C41 (NpcCharacter)
+   fn ClientLoadChallengeRoom                          0x01040CC1 (ChallengeRoomNumber)
+   fn CheckForNearbyNpcs                               0x54C80401 (Location, Radius, ReturnValue)
+   fn CheckForNearbyHostileNpcs                        0x54C80401 (Location, Radius, ReturnValue)
+   fn CanPlayerEnterChallengeRoom                      0x54080401 (ChallengeRoomNumber, ReturnValue)
+   fn CanNodeBeCompletedFromFullname                   0x54020403 (NodeFullPathName, ReturnValue)
+   fn BP_TriggerSpiceDream                             0x08080800 (SpiceDreamIndex)
+   fn BP_OnPossessedNewPlayerCharacter                 0x08080800 (DunePlayerCharacter)
+   fn BP_OnPlayerReturningFromLimboRoom                0x08080800 (bGiftWasAccepted)
+   fn BP_OnBuildingSpawned                             0x08480800 (BuildableType)
+   fn BP_ForceStartSpiceDream                          0x08080800 (SpiceDreamIndex)
+   fn BP_CanTriggerableStoryDialogueStart              0x08080C00 (Index, ReturnValue)
+   prop m_SpiceDreamDataArray                        ArrayProperty
+   prop m_bPlayerCurrentlyInSpiceDream               BoolProperty
+   prop m_LevelsToDisplaySpottedWarning              ArrayProperty
+   prop m_TrackingJourneysMap                        MapProperty
+   prop m_TriggerableStoryDialogues                  ArrayProperty
+   prop m_DialogueActorSpawnOffset                   FloatProperty
+   prop m_DialogueActorSpawnRetryTimeInSeconds       FloatProperty
+   prop m_JourneyRevealedDelegate                    MulticastInlineDelegateProperty
+   prop m_JourneyCompletedDelegate                   MulticastInlineDelegateProperty
+   prop m_ChallengeRoomCompletedDelegate             MulticastInlineDelegateProperty
+   prop m_SpawnedTriggerableStoryDialogueActor       ObjectProperty
+
+# DuneTravelApi (super BlueprintFunctionLibrary)
+   fn RequestTravelToReturnInfo                        0x04422403 (PlayerController, TravelQueueUpdatedCallback, TravelRequestResultCallback, FallbackTravelDestinationName, Reason, TravelDialogType)
+   fn RequestTravelToHomeDimension                     0x04422403 (PlayerController, TravelQueueUpdatedCallback, TravelRequestResultCallback, Reason, TravelDialogType)
+   fn RequestTravelToFriend                            0x04422403 (PlayerController, PlayerId, TravelQueueUpdatedCallback, TravelRequestResultCallback, Reason, TravelDialogType)
+   fn RequestTravelByDestination                       0x04422403 (PlayerController, TravelDestinationName, TravelQueueUpdatedCallback, TravelRequestResultCallback, Reason, TravelDialogType, TargetDimension, bRecordReturnInfo)
+   fn CanTravelToDestination                           0x04422403 (PlayerActor, TravelDestinationName, OutDuneMapId, ReturnValue)
+
+# InteractableFxHasMatchingJourneyNodeSpawnStrategy (super InteractableFxCanSpawnStrategy)
+   prop m_bNodeCanBeCompletedAlready                 BoolProperty
+
+# InteractableFxJourneyStateBasedSpawnStrategy (super InteractableFxCanSpawnStrategy)
+   prop m_CanSpawnNodeQuery                          StructProperty
+
+# JourneyActionClaimReward (super PlayerAction)
+   prop m_JourneyCardName                            StrProperty
+
+# JourneyActionDeliverItems (super PlayerAction)
+   prop m_JourneyCardName                            StrProperty
+
+# JourneyActionRewardTravel (super PlayerAction)
+   prop m_JourneyNode                                ObjectProperty
+   prop m_DestinationName                            NameProperty
+   prop m_JourneyNodeName                            StrProperty
+
+# JourneyActionTrackCard (super PlayerAction)
+   prop m_JourneyCardName                            StrProperty
+   prop m_bSameCardShouldToggle                      BoolProperty
+   prop m_CategoryIfDisable                          EnumProperty
+
+# JourneyAlternateStepData (super Object)
+   prop m_TargetMap                                  StructProperty
+   prop m_AlternateStepName                          TextProperty
+
+# JourneyCardSlotView (super GridSlotView)
+
+# JourneyCardStateComponent (super ActorComponent)
+   fn OnRep_SavedTrackedLandsraadCardName              0x00040401 (Old)
+   fn OnRep_SavedTrackedJourneyCardName                0x00040401 (Old)
+   fn OnJourneyCardViewMissionPressedSignature__DelegateSignature 0x00130000 ()
+   fn OnJourneyCardChangedSignature__DelegateSignature 0x00130000 (NewJourneyCard)
+   prop m_SavedTrackedJourneyCardName                StrProperty
+   prop m_SavedTrackedLandsraadCardName              StrProperty
+   prop m_ClientCachedSelectedJourneyCard            ObjectProperty
+
+# JourneyCheatManager (super CheatManagerExtension)
+   fn TempBuriedTreasureGetDebugInfo                   0x00020621 ()
+   fn TempBuriedTreasureForceVisible                   0x00020621 ()
+   fn StoryUnsetActiveTask                             0x00020601 ()
+   fn StorySetSubTaskProgress                          0x00020601 (GameplayTag, NewProgress)
+   fn StorySetActiveTask                               0x00020601 (GameplayTag)
+   fn StoryIncrementSubTaskProgress                    0x00020601 (GameplayTag, ProgressIncrement)
+   fn StoryCompleteSubTask                             0x00020601 (GameplayTag)
+   fn RemovePersistedCheckpoint                        0x00020601 (CheckpointTag)
+   fn RemoveAllPersistedCheckpoints                    0x00020601 ()
+   fn PrintPersistedCheckpoints                        0x00020601 ()
+   fn PrintInstancesListPlayers                        0x00020601 ()
+   fn LoadChallengeRoom                                0x00020601 (ChallengeRoomNumber)
+   fn LandsraadContractsSetGenerateDebugContractsEnabled 0x00020601 (bEnabled)
+   fn LandsraadContractsSetDailyRewardCharges          0x00020601 (Amount)
+   fn LandsraadContractsPrintAvailable                 0x00020601 ()
+   fn LandsraadContractsGenerate                       0x00020601 ()
+   fn LandsraadContractsForceNextDailyRewardChargesInSeconds 0x00020601 (Seconds)
+   fn LandsraadContractsForceAvailableByName           0x00020601 (Name)
+   fn LandsraadContractsCompleteAll                    0x00020601 ()
+   fn LandsraadContractsAcceptByName                   0x00020601 (Name, HouseName)
+   fn LandsraadContractsAbandonSetTimeLeft             0x00020601 (Seconds)
+   fn LandsraadContractsAbandonByName                  0x00020601 (Name)
+   fn JourneyTriggerStoryDialogue                      0x00020601 (Index)
+   fn JourneyStoryStop                                 0x00020601 ()
+   fn JourneyStoryStart                                0x00020601 ()
+   fn JourneyStoryPrintInfo                            0x00020601 ()
+   fn JourneyStoryPrintDebugInfo                       0x00020601 ()
+   fn JourneyStoryKickMe                               0x00020601 ()
+   fn JourneyStoryInstanceReservationsPrint            0x00020601 ()
+   fn JourneyStoryInstanceReservationRemoveAll         0x00020601 ()
+   fn JourneyStoryInstanceReservationRemove            0x00020601 (ContentTagString)
+   fn JourneyStoryInstanceReservationAdd               0x00020601 (ContentTagString, X, Y, Z)
+   fn JourneyStoryInstanceOverviewPrint                0x00020601 ()
+   fn JourneyStoryInstanceOccupy                       0x00020601 (X, Y, Z)
+   fn JourneyStoryInstanceJoin                         0x00020601 (ContentTagString)
+   fn JourneyStoryInstanceFreeAll                      0x00020601 ()
+   fn JourneyStoryInstanceFree                         0x00020601 (X, Y, Z)
+   fn JourneyStoryIncreaseTimer                        0x00020601 (AdditionalTimeInSec)
+   fn JourneySetTaskAndChildrenToIncompleteByName      0x00020601 (Name)
+   fn JourneySetProgressionStateByPresetId             0x00020601 (JourneyProgressionStateId)
+   fn JourneySetLeafTaskToIncompleteByName             0x00020601 (Name)
+   fn JourneyRevealTaskByName                          0x00020601 (Name)
+   fn JourneyRevealTaskAndChildrenByName               0x00020601 (Name)
+   fn JourneyRevealTaskAndAncestorsByName              0x00020601 (Name)
+   fn JourneyRevealAndCompleteAllJourneys              0x00020601 ()
+   fn JourneyResetTaskAndChildrenByName                0x00020601 (Name)
+   fn JourneyResetStoryProgress                        0x00020601 ()
+   fn JourneyPrintProgressionByCategoryAndNameClient   0x00020601 (Category, Name)
+   fn JourneyPrintDebugInfoClient                      0x00020601 ()
+   fn JourneyPrintDebugInfoByNameClient                0x00020601 (Name)
+   fn JourneyPrintDebugInfoByName                      0x00020601 (Name)
+   fn JourneyPrintDebugInfo                            0x00020601 ()
+   fn JourneyCompleteTrackedNode                       0x00020601 ()
+   fn JourneyCompleteTaskByName                        0x00020601 (Name)
+   fn JourneyCompleteLandsraadTrackedNode              0x00020601 ()
+   fn ForceFadeIn                                      0x00020601 ()
+   fn FinishChallengeRoom                              0x00020601 (bSuccess)
+   fn AddPersistedCheckpoint                           0x00020601 (CheckpointTag)
+
+# JourneyContentComponent (super ActorComponent)
+   prop m_IdentifierTags                             StructProperty
+
+# JourneyContentWidget (super DuneUserWidget)
+   fn OnSelectedJourneyCardChanged                     0x00040401 (InJourneyStoryNode)
+   fn OnJourneyNodeStateChanged                        0x00440401 (ChangedNode, OldState, NewState)
+   fn HideCompletedCheckboxChanged                     0x00040401 (bIsChecked)
+   fn BP_OnAnyDataPresentChanged                       0x08080800 (bAnyDataPresent)
+   prop m_GridScrollBoxView                          ObjectProperty
+   prop m_ScrollEntryViewClass                       SoftClassProperty
+   prop m_JourneyDetailsSwitcher                     ObjectProperty
+   prop m_JourneyDetails                             ObjectProperty
+   prop m_JourneyDeckCardDetails                     ObjectProperty
+   prop m_LabeledCheckbox                            ObjectProperty
+
+# JourneyDeliveryWidget (super DuneWindowWidget)
+   fn TakeAllItemsFromDeliveryInventory                0x04080401 ()
+   fn OnItemStackSizeChanged                           0x00840401 (Index, ItemEntity, OldStackSize, NewStackSize, ItemAddReason, ItemAddDetails)
+   fn OnItemRemoved                                    0x00840401 (Index, ItemEntityId, SrcInventory, DstInventory, DstIndex, ItemAddReason, ItemAddDetails)
+   fn OnItemAdded                                      0x00840401 (Index, ItemEntityId, SrcInventory, SrcIndex, ItemAddReason, ItemAddDetails)
+   fn FinishDelivery                                   0x04080401 ()
+   fn BP_UpdateWidgetState                             0x0C080800 ()
+   prop m_BackpackView                               ObjectProperty
+   prop m_DeliveryGridView                           ObjectProperty
+   prop m_InputHandlers                              StructProperty
+   prop m_InputHandlerDualGrid                       ObjectProperty
+   prop m_JourneyDeliveryNode                        ObjectProperty
+   prop m_DeliveryInfo                               StructProperty
+   prop m_bCanDeliverItems                           BoolProperty
+
+# JourneyDetailsWidget (super DuneUserWidget)
+   fn SetRewards                                       0x08480800 (RewardData)
+   fn OnTrackedLandsraadCardChanged                    0x00040401 (TrackedJourneyCard)
+   fn OnTrackedJourneyCardChanged                      0x00040401 (TrackedJourneyCard)
+   fn OnSetJourneyCard                                 0x08480800 (InCurrentJourneyCard, VotingBlock)
+   fn OnJourneyNodeStateChanged                        0x00440401 (ChangedNode, OldState, NewState)
+   fn BP_SetAbandonCooldownTimerVisibility             0x08080800 (NewVisibility)
+   fn BP_SetAbandonCooldownTimeLeft                    0x08080800 (TimeLeft)
+   prop m_JourneyPanelTemplate                       ObjectProperty
+   prop m_CurrentJourneyCard                         ObjectProperty
+   prop m_NameText                                   ObjectProperty
+   prop m_DescriptionView                            ObjectProperty
+   prop m_ProgressView                               ObjectProperty
+   prop m_MoreInfoButton                             ObjectProperty
+   prop m_TrackButton                                ObjectProperty
+   prop m_ClaimRewardButton                          ObjectProperty
+   prop m_ClaimRewardError                           ObjectProperty
+   prop m_AcceptContractButton                       ObjectProperty
+   prop m_CancelContractButton                       ObjectProperty
+   prop m_ShareContractButton                        ObjectProperty
+   prop m_OpenDeliveryGuiButton                      ObjectProperty
+   prop m_StateIndicator                             ObjectProperty
+   prop m_JourneyTree                                ObjectProperty
+   prop m_CurrentMapInfo                             ObjectProperty
+   prop m_SelectHouseDialogContent                   SoftClassProperty
+   prop m_LandsraadContractDialogContentOutData      ObjectProperty
+
+# JourneyDunipediaGridDataObject (super JourneyGridDataObject)
+   prop SectionHeaderProgressText                    TextProperty
+   prop SectionHeaderIconTexture                     SoftObjectProperty
+
+# JourneyFxActorComponent (super ActorComponent)
+   fn SetupFxTarget                                    0x04020401 (HighlightTarget)
+   fn HandleChangedJourneyState                        0x00080401 ()
+   prop m_NodeQuery                                  StructProperty
+   prop m_VFXToSpawn                                 SoftObjectProperty
+   prop m_VfxOffset                                  StructProperty
+   prop m_SpawnedNiagaraComponent                    ObjectProperty
+
+# JourneyGridDataObject (super Object)
+   prop SectionHeaderText                            TextProperty
+   prop Stories                                      ArrayProperty
+
+# JourneyGridStoryData (super GridViewItemData)
+   prop m_StoryGuiData                               ObjectProperty
+   prop m_GridContext                                EnumProperty
+
+# JourneyGridStoryView (super GridItemView)
+   fn UpdateTrackedIndicator                           0x08020800 (bIsTracked)
+   fn OnTrackedJourneyCardChanged                      0x00040401 (JourneyStoryNode)
+   fn OnJourneyStateChanged                            0x00040401 (JourneyState)
+   fn BP_UpdateCardTexture                             0x08480800 (Texture)
+   fn BP_OnRefresh                                     0x08080800 (JourneyState)
+   prop m_JourneyNode                                ObjectProperty
+   prop m_NameView                                   ObjectProperty
+   prop m_StateIndicator                             ObjectProperty
+   prop m_RewardIndicator                            ObjectProperty
+   prop m_ItemData                                   ObjectProperty
+
+# JourneyGridWidget (super DuneUserWidget)
+   fn SetSectionHeaderText                             0x08420800 (Text)
+   fn SetSectionDunipediaHeader                        0x08420C00 (HeaderText, ProgressText, IconTexture, bIsSelected)
+   fn OnHeaderButtonPressed                            0x00080401 ()
+   fn HandleNavigation                                 0x04020401 (Nav, ReturnValue)
+   prop m_PreviousEntry                              WeakObjectProperty
+   prop m_GridView                                   ObjectProperty
+   prop m_Stories                                    ArrayProperty
+   prop m_ItemData                                   ObjectProperty
+   prop m_HeaderButton                               ObjectProperty
+
+# JourneyHudWidget (super DuneHUDWidget)
+   fn UpdateNoTrackedCardHeader                        0x00040401 (InVisibility)
+   fn UpdateDimensionName                              0x00080401 ()
+   fn OnTrackedCardChange                              0x00040401 (JourneyTreeNode)
+   fn OnJourneyStateInitialized                        0x00040401 ()
+   fn OnJourneyNodeStateChanged                        0x00440401 (ChangedNode, OldState, NewState)
+   prop m_JourneyCategory                            EnumProperty
+   prop m_TrackCardView                              ObjectProperty
+   prop m_NoTrackedCardHeader                        ObjectProperty
+   prop m_DimensionNamesAsset                        ObjectProperty
+   prop m_VisitingHeader                             ObjectProperty
+   prop m_VisitingText                               ObjectProperty
+   prop m_PreviousPlayerController                   ObjectProperty
+   prop m_CurrentJourneyNode                         StructProperty
+
+# JourneyInteractionConditionData (super ConditionData)
+   prop m_Query                                      StructProperty
+
+# JourneyItemDeliveredCondition (super ConditionData)
+   prop m_DeliveryInfo                               StructProperty
+   prop m_bAllowDeliveryThroughUI                    BoolProperty
+
+# JourneyNodeCanBeCompleted (super DialogueCondition)
+   prop JourneyNodePath                              StrProperty
+
+# JourneyNodeCompleted (super DialogueCondition)
+   prop JourneyNodePath                              StrProperty
+
+# JourneyNodeConditionData (super ConditionData)
+   prop m_JourneyStoryNodeFullPath                   StrProperty
+   prop m_JourneyNodeState                           EnumProperty
+
+# JourneyPanelTemplateWidget (super DuneUserWidget)
+   fn SetBonusRewardsVisible                           0x0C020800 (bIsVisible)
+   prop m_Scrollable                                 ObjectProperty
+
+# JourneyPanelWidget (super DuneUserWidget)
+   fn OnSelectedTabIndexChanged                        0x00040401 (TabViewWidget, TabIndex)
+   prop m_JourneyTabsControl                         ObjectProperty
+   prop m_ContentPanelSwitcher                       ObjectProperty
+   prop m_JourneyContent                             ObjectProperty
+   prop m_ContractContent                            ObjectProperty
+   prop m_TutorialRepository                         ObjectProperty
+   prop m_DunipediaContent                           ObjectProperty
+
+# JourneyQueryExpression (super JourneyQueryExpressionBase)
+   prop m_Expressions                                ArrayProperty
+
+# JourneyQueryExpressionBase (super Object)
+
+# JourneyQueryExpression_All (super JourneyQueryExpression)
+
+# JourneyQueryExpression_Any (super JourneyQueryExpression)
+
+# JourneyQueryExpression_None (super JourneyQueryExpression)
+
+# JourneyQueryNode (super JourneyQueryExpressionBase)
+   prop m_JourneyNodeCheckType                       EnumProperty
+   prop m_JourneyNodeName                            StrProperty
+
+# JourneyRewardWidget (super DuneUserWidget)
+   fn SetXPValue                                       0x0C020800 (Value)
+   fn SetTaskPointsValue                               0x0C020800 (Value)
+   fn SetSpecializationTrackXP                         0x0C020800 (SpecializationTrack, Amount)
+   fn SetItem                                          0x0C420800 (ItemInfo)
+   fn SetHouseCreditValue                              0x0C020800 (Value)
+   fn SetFactionPointsValue                            0x0C420800 (Faction, Value)
+   fn SetCurrency                                      0x0C420800 (Currency, Amount)
+
+# JourneyStarDoor (super Actor)
+   fn ResetDoor                                        0x04040401 ()
+   fn GetComponentsForState                            0x48080800 (State, ReturnValue)
+   fn ChangeStarDoorState                              0x04020401 (NewState)
+
+# JourneyStateIndicator (super InteractableWidget)
+   fn UpdateWidgetState                                0x08080C00 (InJourneyState)
+   fn UpdateProgress                                   0x08080C00 (InJourneyState)
+   fn UpdateCenter                                     0x08080C00 (InJourneyState)
+   fn SetUpLinkVisibility                              0x0C020800 (LinkVisibility)
+   fn SetJourneyState                                  0x04080401 (InJourneyState)
+   fn OnJourneyStateChanged                            0x08080800 (InJourneyState)
+   fn OnJourneyNodeStateChanged                        0x00480401 (ChangedNode, OldState, NewState)
+   prop m_JourneyGuiData                             ObjectProperty
+   prop m_bEnableProgressBar                         BoolProperty
+   prop m_ProgressBar                                ObjectProperty
+   prop m_CenterSwitcher                             ObjectProperty
+   prop m_CenterLocked                               ObjectProperty
+   prop m_CenterAvailable                            ObjectProperty
+   prop m_CenterProgress                             ObjectProperty
+   prop m_CenterComplete                             ObjectProperty
+
+# JourneyStoryBlueprintFunctionLibrary (super BlueprintFunctionLibrary)
+   fn TryTriggerJourneyStoryControlTriggerData         0x04422405 (Level, ControlTriggerData, ReturnValue)
+   fn SetJourneyStoryControlState                      0x04022405 (Level, ControlName, ControlState, bIsExactControlName)
+   fn ResetJourneyStoryControlState                    0x04022405 (Level, ControlName, bIsExactControlName)
+   fn IsPlayerInSamePartyAsRunningStory                0x04022405 (StoryManager, PlayerCharacter, ReturnValue)
+   fn IsNPE                                            0x14022401 (WorldContextObject, ReturnValue)
+   fn IsChallengeRoom                                  0x14022401 (WorldContextObject, ReturnValue)
+
+# JourneyStoryCollection (super DataAsset)
+   prop m_Stories                                    ArrayProperty
+
+# JourneyStoryControlComponentBase (super SceneComponent)
+   fn SetControlState                                  0x04420401 (NewState)
+   fn SendJourneyStoryEvent                            0x04420401 (EventTag)
+   fn Reset                                            0x04020400 ()
+   fn OnRep_ControlState                               0x00440401 (OldState)
+   fn OnJourneyStoryEventDynamicDelegate__DelegateSignature 0x00130000 (Instigator, EventTag)
+   fn OnControlStateResetRequested                     0x00440401 (Level, ControlName, bIsExactControlName)
+   fn OnControlStateChangeRequested                    0x00440401 (Level, ControlName, bIsExactControlName, ControlState)
+   fn OnControlStateChangedDynamicDelegate__DelegateSignature 0x00130000 (OldState, NewState)
+   fn GetControlState                                  0x54020401 (ReturnValue)
+   fn GetControlName                                   0x54020401 (ReturnValue)
+   fn BP_OnControlStateChanged                         0x08480800 (OldState, NewState)
+   prop OnJourneyStoryEventDynamicDelegate           MulticastInlineDelegateProperty
+   prop m_OnControlStateChangedDynamicDelegate       MulticastInlineDelegateProperty
+   prop m_JourneyStoryManager                        ObjectProperty
+   prop m_ControlName                                StructProperty
+   prop m_ControlState                               StructProperty
+   prop m_ControlDefaultState                        StructProperty
+
+# JourneyStoryControlInteraction (super ConditionalInteraction)
+   prop m_JourneyStoryControlTriggerDataList         ArrayProperty
+
+# JourneyStoryControlTriggerBox (super TriggerBox)
+   prop m_JourneyStoryControlTriggerDataList         ArrayProperty
+
+# JourneyStoryCosmeticEvent (super Object)
+   fn OnTrigger                                        0x08480800 (DunePlayerController, DunePlayerCharacter, JourneyStoryManager, EventTag)
+   fn CosmeticEventFinished                            0x04080401 ()
+   prop m_ExecutionRule                              EnumProperty
+
+# JourneyStoryData (super DataAsset)
+   fn DataValidation                                   0x00020401 ()
+   prop m_SectionHeaderText                          TextProperty
+   prop m_bShowHeaderCard                            BoolProperty
+   prop m_JourneyStoryRoot                           ObjectProperty
+
+# JourneyStoryEventComponent (super ActorComponent)
+   fn TryTrigger                                       0x04020405 (DunePlayerCharacter, ReturnValue)
+   fn CanTrigger                                       0x54020401 (DunePlayerCharacter, ReturnValue)
+   fn BP_CanTrigger                                    0x48080C00 (DunePlayerCharacter, ReturnValue)
+   prop m_UniqueTagId                                StructProperty
+   prop m_RequiredTag                                StructProperty
+   prop m_bAutoCompleteOnTrigger                     BoolProperty
+   prop m_bCompleteOnCosmeticEventFinished           BoolProperty
+   prop m_bOnlyTriggerOnce                           BoolProperty
+   prop m_CosmeticEvents                             ArrayProperty
+   prop m_JourneyStoryManager                        ObjectProperty
+
+# JourneyStoryEventInterface (super Interface)
+   fn BP_GetJourneyStoryEventComponent                 0x08020800 (ReturnValue)
+
+# JourneyStoryInstanceEntryPointComponent (super ActorComponent)
+   fn TryEnterPlayer                                   0x04020405 (PlayerController, ReturnValue)
+   prop m_ContentTag                                 StructProperty
+   prop m_bUseChallengeRoomLoadingScreenForTeleport  BoolProperty
+
+# JourneyStoryInstanceExitPointComponent (super SceneComponent)
+   fn TryExitPlayer                                    0x54420404 (ControllerPersistenceId, CharacterPersistenceId, ReturnValue)
+   prop m_ContentTag                                 StructProperty
+   prop m_bUseChallengeRoomLoadingScreenForTeleport  BoolProperty
+
+# JourneyStoryInstanceExitPointTravelComponent (super JourneyStoryInstanceExitPointComponent)
+   prop m_TravelDestinationName                      NameProperty
+
+# JourneyStoryInstancesS2sCoordinatorComponent (super ActorComponent)
+   fn ServerRemoveInstanceReservationForDebugging      0x00280CD0 (PlayerUid, ContentTag)
+   fn ServerClearInstanceReservationForDebugging       0x00280CD0 (PlayerUid)
+   fn ServerAddInstanceReservationForDebugging         0x00A80CD0 (PlayerUid, ContentTag, InstanceLocation)
+   prop m_AvailableContent                           StructProperty
+
+# JourneyStoryInstancesSubsystem (super DuneWorldSubsystem)
+   fn UnregisterLoadingZone                            0x04020401 (LoadingZone)
+   fn RegisterLoadingZone                              0x04020401 (LoadingZone)
+   prop m_Instances                                  MapProperty
+   prop m_EntryPoints                                ArrayProperty
+   prop m_ExitPoints                                 ArrayProperty
+   prop m_LoadingZones                               ArrayProperty
+   prop m_ThisServer                                 ObjectProperty
+   prop m_OtherServers                               ArrayProperty
+
+# JourneyStoryManagerBase (super Actor)
+   fn TryTriggerEvent                                  0x04420405 (DunePlayerCharacter, GameplayTag)
+   fn TryTransportPlayerToStoryLocation                0x5C020C04 (DunePlayerCharacter, ReturnValue)
+   fn TryStopStory                                     0x04020405 (ReturnValue)
+   fn TryStartStory                                    0x04020404 (ReturnValue)
+   fn TryRemovePlayerFromPendingStory                  0x04020405 (DunePlayerCharacter, ReturnValue)
+   fn TryKickPlayerFromRunningStoryById                0x04420405 (ControllerPersistenceId, CharacterPersistenceId, ReturnValue)
+   fn TryKickPlayerFromRunningStory                    0x04020405 (DunePlayerCharacter, ReturnValue)
+   fn TryAddPlayerToRunningStory                       0x04020405 (DunePlayerCharacter, ReturnValue)
+   fn TryAddPlayerToPendingStory                       0x04020405 (DunePlayerCharacter, ReturnValue)
+   fn RevealStoryNodeBySelector                        0x04480405 (DunePlayerCharacter, Selector, bRevealAncestors)
+   fn RemovePlayerFromStoryAreaById                    0x04420404 (ControllerPersistenceId, CharacterPersistenceId)
+   fn RemovePlayerFromStoryArea                        0x04020404 (DunePlayerCharacter)
+   fn QueryJourneyState                                0x54480401 (DunePlayerCharacter, RootExpression, ReturnValue)
+   fn PrintDebugOutput                                 0x44080401 (Context, String, bIsWarning)
+   fn PrintDebugInfo                                   0x0C020C00 (DunePlayerController)
+   fn PreStopStory                                     0x08080800 (StopReason)
+   fn OnStoryStopped                                   0x08080800 (StopReason)
+   fn OnStoryStarted                                   0x08080800 ()
+   fn OnRep_CurrentStoryEndTime                        0x00040401 ()
+   fn OnRemovePlayerFromStoryArea                      0x08080800 (DunePlayerCharacter)
+   fn OnRemovePlayerControllerFromStoryArea            0x08080800 (PlayerController)
+   fn OnPlayerRemovedFromParty                         0x00440401 (ControllerPersistenceId, Reason)
+   fn OnPlayerPartyDisbanded                           0x00040401 ()
+   fn OnPlayerAddedToRunningStory                      0x08080800 (DunePlayerCharacter)
+   fn OnPlayerAddedToParty                             0x00440401 (PartyId, ControllerPersistenceId)
+   fn OnJourneyStoryEventDynamicDelegate__DelegateSignature 0x00530000 (Instigator, EventTag)
+   fn ManuallyResetStory                               0x08080800 ()
+   fn IsStoryRunning                                   0x54020401 (ReturnValue)
+   fn IsPlayerPendingInStoryById                       0x54420401 (ControllerPersistenceId, CharacterPersistenceId, ReturnValue)
+   fn IsPlayerPendingInStory                           0x54020401 (DunePlayerCharacter, ReturnValue)
+   fn IsPlayerInStoryById                              0x54420401 (ControllerPersistenceId, CharacterPersistenceId, ReturnValue)
+   fn IsPlayerInStory                                  0x54020401 (DunePlayerCharacter, ReturnValue)
+   fn IsPlayerAllowedInStory                           0x08080C00 (DunePlayerCharacter, ReturnValue)
+   fn IsEventCompletedById                             0x54480401 (ControllerPersistenceId, CharacterPersistenceId, GameplayTag, ReturnValue)
+   fn IsEventCompleted                                 0x54480401 (DunePlayerCharacter, GameplayTag, ReturnValue)
+   fn IncreaseStoryTimer                               0x04020405 (AdditionalTimeInSec)
+   fn GetCheckpointActorComponent                      0x54020401 (ReturnValue)
+   fn GetAllPlayersInTheCurrentStory                   0x54020401 (ReturnValue)
+   fn CompleteStoryNodeBySelector                      0x04480405 (DunePlayerCharacter, Selector)
+   fn CompleteEvent                                    0x04480405 (DunePlayerCharacter, GameplayTag)
+   fn CanPlayerBeAddedToRunningStory                   0x48020C00 (DunePlayerCharacter, ReturnValue)
+   fn BP_PostInitializeComponents                      0x08080800 ()
+   fn BP_OnStoryStartedReplicatedToClient              0x08080800 ()
+   fn BP_OnPlayerReconnected                           0x08080800 (DunePlayerController, DunePlayerCharacter)
+   fn BP_OnCosmeticEventsFinished                      0x08480800 (DunePlayerCharacter, GameplayTag)
+   fn BP_OnCharacterSpawned                            0x08080800 (DunePlayerCharacter)
+   prop m_PendingPlayers                             ArrayProperty
+   prop m_PlayersInStoryData                         StructProperty
+   prop m_MaxStoryDurationInSeconds                  FloatProperty
+   prop m_CheckpointCheckRadius                      FloatProperty
+   prop m_StartLocationActor                         ObjectProperty
+   prop m_PlayerGroupingMode                         EnumProperty
+   prop m_CheckpointList                             ArrayProperty
+   prop m_JourneyStoryEventInterfaces                SetProperty
+   prop m_CheckpointActorComponent                   ObjectProperty
+   prop m_JourneyStoryTimeoutNotificationMessageThresholdToShowNotificationOnStoryEndInSeconds FloatProperty
+   prop m_JourneyStoryTimeoutNotificationMessageTimeToDisplayOverThresholdInSeconds FloatProperty
+   prop m_JourneyStoryTimeoutNotificationOverrideMessageTitle TextProperty
+   prop m_JourneyStoryTimeoutNotificationOverrideMessageBody TextProperty
+   prop m_OnJourneyStoryEventDynamicDelegate         MulticastInlineDelegateProperty
+   prop m_DisableAutoCheckpointAtStart               BoolProperty
+   prop m_JourneyStoryEventComponentMap              MapProperty
+   prop m_CurrentStoryEndTime                        FloatProperty
+   prop m_CachedServiceMessageNotificationData       ObjectProperty
+
+# JourneyStoryManagerInstance (super JourneyStoryManagerBase)
+   prop m_ContentTag                                 StructProperty
+   prop m_StoryAreaActorBounds                       ArrayProperty
+   prop m_OrderedAlternateExitsBasedOnEventCompletion ArrayProperty
+
+# JourneyStoryManagerLocal (super JourneyStoryManagerBase)
+   prop m_ExitLocationActor                          ObjectProperty
+   prop m_StoryAreaActorBounds                       ArrayProperty
+   prop m_AlternateExitsBasedOnEventCompletion       ArrayProperty
+
+# JourneyStoryManagerTravel (super JourneyStoryManagerBase)
+   fn OnActorEndPlay                                   0x00040401 (Actor, EndPlayReason)
+   prop m_TravelDestinationName                      NameProperty
+   prop m_TravelRequestName                          NameProperty
+   prop m_bReturnToPreviousLocation                  BoolProperty
+   prop m_StartDelayInSeconds                        FloatProperty
+
+# JourneyStoryNode (super Object)
+   fn IsVisible                                        0x54020401 (MnemonicComponent, ReturnValue)
+   fn IsRoot                                           0x54020401 (ReturnValue)
+   fn IsLeaf                                           0x54020401 (ReturnValue)
+   fn IsComplete                                       0x54020401 (MnemonicComponent, ReturnValue)
+   fn IsBranch                                         0x54020401 (ReturnValue)
+   fn GetLevel                                         0x54020400 (ReturnValue)
+   prop m_UniqueName                                 StrProperty
+   prop m_BackendUniqueId                            StrProperty
+   prop m_GUIData                                    ObjectProperty
+   prop m_bDisableCompletionToast                    BoolProperty
+   prop m_bDisableRevealToast                        BoolProperty
+   prop m_bUseLocationForMarkerTarget                BoolProperty
+   prop m_bUseCompletionConditionForMarkerTarget     BoolProperty
+   prop m_ExplorationVolumeMarkerTarget              StructProperty
+   prop m_MarkerTargetLocationAbsolute               StructProperty
+   prop m_MarkerTargetLocationMapId                  StructProperty
+   prop m_MarkerRadius                               FloatProperty
+   prop m_ExplorationVolumeMarkerReward              StructProperty
+   prop m_ItemsToAdd                                 ArrayProperty
+   prop m_bOnlyAddItemsOnComplete                    BoolProperty
+   prop m_ItemsToRemove                              ArrayProperty
+   prop m_XpRewardTag                                StructProperty
+   prop m_LandsraadTaskPoints                        IntProperty
+   prop m_LandsraadDailyBonusType                    StructProperty
+   prop m_CurrenciesToAward                          ArrayProperty
+   prop m_SpecializationXPReward                     ArrayProperty
+   prop m_SchematicsToBlock                          ArrayProperty
+   prop m_TechTreeNodesToBlock                       ArrayProperty
+   prop m_TagsToAdd                                  StructProperty
+   prop m_TagsToRemove                               StructProperty
+   prop m_LoreToUnlock                               StructProperty
+   prop m_AudioToPlayOnComplete                      SoftObjectProperty
+   prop m_AudioToPlayOnFail                          SoftObjectProperty
+   prop m_RevealCondition                            ObjectProperty
+   prop m_CompletionCondition                        ObjectProperty
+   prop m_FailCondition                              ObjectProperty
+   prop m_FailConditionGoToNode                      StrProperty
+   prop m_bChildNodesMustBeCompletedInOrder          BoolProperty
+   prop m_bChildNodesAlwaysVisible                   BoolProperty
+   prop m_bCanBeCompletedWhileHidden                 BoolProperty
+   prop m_bUpdateStateWhileNotCompletable            BoolProperty
+   prop m_bAutoTrackOnRevealed                       BoolProperty
+   prop m_bIsDebugMission                            BoolProperty
+   prop m_TargetMaps                                 ArrayProperty
+   prop m_MapMarker                                  StructProperty
+   prop m_ChildNodes                                 ArrayProperty
+   prop m_ParentNode                                 ObjectProperty
+
+# JourneyStoryObservabilityControlComponent (super JourneyStoryControlComponentBase)
+   fn SetObservability                                 0x04020405 (bNewIsObservable)
+   fn OnRep_IsObservable                               0x00040401 ()
+   fn OnObservabilityUpdatedDynamicDelegate__DelegateSignature 0x00130000 ()
+   fn IsObservable                                     0x54020401 (ReturnValue)
+   prop m_OnObservabilityUpdatedDynamicDelegate      MulticastInlineDelegateProperty
+   prop m_ObservableTag                              StructProperty
+   prop m_NotObservableTag                           StructProperty
+   prop m_bIsObservable                              BoolProperty
+
+# JourneyStoryProgressControlComponent (super JourneyStoryControlComponentBase)
+   prop m_ProgressStates                             MapProperty
+   prop m_Priority                                   IntProperty
+
+# JourneyStorySpawnableInteractableDialogueActor (super Actor)
+   prop m_DialogueInteractionComponent               ObjectProperty
+
+# JourneyStorySpawnerControlComponent (super JourneyStoryControlComponentBase)
+   prop m_SpawnTag                                   StructProperty
+   prop m_DespawnTag                                 StructProperty
+
+# JourneySubsystem (super GameInstanceSubsystem)
+   fn OnTravelRequestResult                            0x00440401 (InResult)
+   fn GetStoryManagerForPlayer                         0x54420403 (ControllerPersistenceId, CharacterPersistenceId, ReturnValue)
+   fn GetStoryManager                                  0x54020403 (StoryLevel, ReturnValue)
+   fn GetJourneyProgressionStatePresetIds              0x54020403 (ReturnValue)
+   fn GetJourneyCinematic                              0x54020403 (JourneyCinematicType, ReturnValue)
+   fn GetClosestStoryManager                           0x54C20403 (Location, ReturnValue)
+   fn GetAltarCenserActor                              0x54020403 (ChallengeRoomNumber, ReturnValue)
+   fn CanEnterChallengeRoomByState                     0x54020403 (ChallengeRoomNumber, PlayerState, ReturnValue)
+   fn CanEnterChallengeRoomByCharacter                 0x54020403 (ChallengeRoomNumber, PlayerCharacter, ReturnValue)
+   fn CanEnterChallengeRoom                            0x54020403 (ChallengeRoomNumber, MnemonicComponent, ReturnValue)
+   prop m_DefaultJourneyCinematicSettings            StructProperty
+   prop m_JourneyCinematicMap                        MapProperty
+   prop m_ChallengeRoomDataList                      ArrayProperty
+   prop m_SpiceDreamBlockingEffect                   ClassProperty
+   prop m_MapAreaNameOfRegionThatShouldUnblockWhenLeft TextProperty
+   prop m_JourneyStoryThatShouldBeUnblocked          SoftObjectProperty
+   prop m_JourneyStoriesThatShouldBeRevealed         ArrayProperty
+   prop m_JourneyStoryUnblockedGameplayTag           StructProperty
+   prop m_JourneyStoriesThatUnlocksTechTreeSuggestedCategory ArrayProperty
+   prop m_ClientCompletableJourneyStories            SetProperty
+   prop m_JourneyProgressionStatePresets             MapProperty
+   prop m_PlayerLeftCrashSiteJourney                 StrProperty
+   prop m_PlayerReachedFirstRockIslandJourney        StrProperty
+   prop m_SandwormDeathLimboSettings                 StructProperty
+   prop m_BuildMenuHighlightedJourneyStories         SetProperty
+   prop m_TravelRequestFallbackNames                 ArrayProperty
+   prop m_JourneyStoryTimeoutNotificationDefaultMessageTitle TextProperty
+   prop m_JourneyStoryTimeoutNotificationDefaultMessageBody TextProperty
+   prop m_JourneyExpiredCooldownCleanupIntervalInHours FloatProperty
+   prop m_AltarCenserMap                             MapProperty
+   prop m_JourneyCollections                         MapProperty
+   prop m_StoryManagerMap                            MapProperty
+   prop m_PlayerTravelIndexMap                       MapProperty
+   prop m_JourneyTargetLocations                     ArrayProperty
+   prop m_NodesReferencingContentViaTagQuery         ArrayProperty
+
+# JourneyTargetInteraction (super Interaction)
+
+# JourneyTrackedCardSubTaskEntry (super JourneyTreeNodeGuiData)
+   prop bIsFadingOut                                 BoolProperty
+   prop CompletionProgress                           FloatProperty
+
+# JourneyTrackedCardWidget (super DuneUserWidget)
+   fn BP_OnNewJourneySelected                          0x08020800 ()
+   prop m_ActiveSubTasks                             ArrayProperty
+   prop m_MaxSubtasksToDisplay                       IntProperty
+   prop m_MaxLockedSubtasksToDisplay                 IntProperty
+   prop m_bShowOverallProgress                       IntProperty
+   prop m_HeaderText                                 ObjectProperty
+   prop m_TaskNameView                               ObjectProperty
+   prop m_ProgressView                               ObjectProperty
+   prop m_JourneyTree                                ObjectProperty
+
+# JourneyTreeNodeGuiData (super DuneTreeEntryData)
+   fn ShouldShowHint                                   0x54020401 (MnemonicComponent, ReturnValue)
+   fn SelectBasedOnEntry                               0x04020400 (ItemData)
+   fn GetState                                         0x54020401 (MnemonicComponent, ReturnValue)
+   fn GetProgress                                      0x54020401 (MnemonicComponent, ReturnValue)
+   fn GetCompletionCount                               0x54020401 (MnemonicComponent, ReturnValue)
+   prop m_CardImage                                  SoftObjectProperty
+   prop m_bShowUpLink                                BoolProperty
+   prop m_bHideDetailsWhileLocked                    BoolProperty
+   prop m_CompletedDescription                       TextProperty
+   prop m_Hint                                       TextProperty
+   prop m_FailDescription                            TextProperty
+   prop m_HintIndicator                              SoftObjectProperty
+   prop m_HintIndicatorTint                          StructProperty
+   prop m_JourneyMapImages                           ArrayProperty
+   prop m_JourneyMapTitles                           ArrayProperty
+   prop m_JourneyMapDescriptions                     ArrayProperty
+   prop m_AlternateStepData                          ObjectProperty
+   prop m_bAllowProgressBar                          BoolProperty
+   prop m_GameplayData                               ObjectProperty
+
+# JourneyTreeNodeWidget (super DuneTreeEntryWidget)
+   fn BP_SetFailConditionText                          0x0C420800 (Text)
+   fn BP_OnTaskCompleted                               0x08020800 (SubTask)
+   fn BP_GetFadeoutTime                                0x48020800 (ReturnValue)
+   prop m_bIsLocked                                  BoolProperty
+   prop m_StatusColorLocked                          StructProperty
+   prop m_StatusColorUnlocked                        StructProperty
+   prop m_TextColorLocked                            StructProperty
+   prop m_TextColorUnlocked                          StructProperty
+   prop m_StateIndicator                             ObjectProperty
+   prop m_PartyCompletionIndicator                   ObjectProperty
+   prop m_DifferentMapIndicator                      ObjectProperty
+   prop m_RewardCompletionIndicator                  ObjectProperty
+   prop m_HintIndicator                              ObjectProperty
+   prop m_CompletionView                             ObjectProperty
+   prop m_ProgressBar                                ObjectProperty
+   prop m_IsDisplayLeaf                              BoolProperty
+
+# JourneyUtils (super BlueprintFunctionLibrary)
+   fn ToggleChallengeLoadingScreen                     0x04022401 (WorldContext, PlayerController, bShouldShow)
+   fn TeleportToWithFadeAndLoadingScreen               0x04C22405 (PlayerController, InLocation, Yaw, bUseZAxis, TeleportReason, FadeOutDuration)
+   fn TeleportToCheckpointWithFadeAndLoadingScreen     0x04022405 (PlayerController, bUseZAxis, TeleportReason, FadeOutDuration)
+   fn SetTrackedJourneyStory                           0x04022401 (WorldContext, StoryData)
+   fn RequestCompleteClientCompletableJourneyNodeByName 0x04022401 (WorldContext, PlayerController, FullPathName)
+   fn ManuallySpawnResourceNode                        0x04022405 (ResourceNodeSpawner, InstanceIndex)
+   fn JourneyRevealTaskAndAncestorsByName              0x04022405 (PlayerController, Name)
+   fn JourneyCompleteTaskByName                        0x04022405 (PlayerController, Name)
+   fn IsTrackingJourneyCard                            0x14022401 (WorldContext, ReturnValue)
+   fn IsLandsraadContractsFeatureUnlocked              0x04022401 (DunePlayerCharacter, ReturnValue)
+   fn GetVotingBlockNameForHouseName                   0x04422401 (WorldContext, HouseName, ReturnValue)
+   fn GetVotingBlockDataAsset                          0x04422401 (WorldContext, VotingBlockName, ReturnValue)
+   fn GetTrackedCard                                   0x14022401 (DunePlayerCharacter, MnemonicComponent, ReturnValue)
+   fn GetNamesOfAllStoryNodes                          0x14022401 (WorldContext, ReturnValue)
+   fn GetJourneyStoryManagerFromActorInLevel           0x14022401 (ActorInLevel, ReturnValue)
+   fn GetJourneyNodeName                               0x14022401 (WorldContext, JourneyData, ReturnValue)
+   fn GetJourneyNodeByName                             0x14022401 (WorldContext, FullPathName, ReturnValue)
+   fn GetHouseDataAsset                                0x04422401 (WorldContext, HouseName, ReturnValue)
+   fn GetControllersOfPlayerCharacters                 0x14422401 (PlayerCharacters, OutPlayerControllers)
+   fn FadeInOutCameraToBlack                           0x04422409 (WorldContextObject, bFadeToBlack, FadeSettings)
+   fn CheckMultiplePlayerTriggerCondition              0x04422401 (Players, TriggerConditionType, TriggerCondition, OutPassedPlayers)
+   fn BP_GetControlPointTableRow                       0x04422401 (WorldContext, ControlPointName, ReturnValue)
+
+# OvermapCameraMovementComponent (super PawnMovementComponent)
+   prop m_MaxSpeed                                   FloatProperty
+   prop m_Acceleration                               FloatProperty
+   prop m_Deceleration                               FloatProperty
+   prop m_TurningBoost                               FloatProperty
+
+# OvermapCameraPawn (super Pawn)
+   fn OnZoomLevelChangedDelegate__DelegateSignature    0x00130000 (NewZoomPercent)
+   fn GetCamera                                        0x48020800 (ReturnValue)
+   prop OnZoomLevelChangedDelegate                   MulticastInlineDelegateProperty
+   prop m_ZoomFovMin                                 FloatProperty
+   prop m_ZoomFovMax                                 FloatProperty
+   prop m_ZoomDistanceMin                            FloatProperty
+   prop m_ZoomDistanceMax                            FloatProperty
+   prop m_StartPercent                               FloatProperty
+   prop m_PercentChangePerZoomStep                   FloatProperty
+   prop m_MovementComponent                          ObjectProperty
+   prop m_RootSceneComponent                         ObjectProperty
+   prop m_SpringArmComponent                         ObjectProperty
+
+# OvermapCheatManager (super CheatManagerExtension)
+   fn ToggleOvermapStats                               0x00020601 ()
+   fn SetOvermapSpeedFactor                            0x00020601 (Factor)
+   fn SetOvermapPos                                    0x00020601 (X, Y)
+   fn SetOvermapGodMode                                0x00020601 (bEnabled)
+   fn SetOvermapDummies                                0x00020601 (Amount)
+   fn PrintOvermapPos                                  0x00020601 ()
+   fn OvermapTravelToDimensionByDestination            0x00020601 (TravelDestinationName, TargetDimension)
+   fn OvermapTravelToDimension                         0x00020601 (MapName, TargetDimension, X, Y, Z, Yaw)
+   fn OvermapTravelToByDestination                     0x00020601 (TravelDestinationName)
+   fn OvermapTravelTo                                  0x00020601 (MapName, X, Y, Z, Yaw)
+   fn OvermapTheresNoPlaceLikeHome                     0x00020601 ()
+   fn OvermapHoverAsTravelDialog                       0x00020601 (bHover)
+   prop m_TheresNoPlaceLikeHomeMap                   StructProperty
+   prop m_TheresNoPlaceLikeHomeLocation              StructProperty
+
+# OvermapGameMode (super DuneGameModeBase)
+   prop NumDummyActors                               IntProperty
+   prop m_DummyActors                                ArrayProperty
+   prop m_ConnectedPlayerControllers                 MapProperty
+
+# OvermapGameState (super DuneGameStateBase)
+   fn ReceiveDestroyActorInfo                          0x08420C00 (ActorGlobalID)
+   fn OnRep_ActorInfo                                  0x00420401 (OldActorInfo)
+   fn GetLocalPlayerControllerPawnID                   0x54020401 (ReturnValue)
+   fn GetLocalPlayerControllerGlobalID                 0x54020401 (ReturnValue)
+   fn GetFarmPlayerList                                0x14020401 (ReturnValue)
+   fn GetFarmPlayerInfo                                0x14C20401 (GID, OutLocation)
+   fn GetFarmPlayerCount                               0x14020401 (ReturnValue)
+   prop MapUpdateFrequency                           FloatProperty
+   prop ActorInfo                                    StructProperty
+   prop m_MarkerPawnClass                            ClassProperty
+   prop m_MarkerElevation                            FloatProperty
+   prop m_MarkerPawns                                MapProperty
+
+# OvermapHUD (super DuneHUDBase)
+   prop m_TutorialPageTexts                          ArrayProperty
+
+# OvermapHudTrackedPoiView (super DuneHUDWidget)
+   fn SetDestinationName                               0x08480800 (DestinationName)
+   fn OnTrackedPoiChanged                              0x00040401 (Poi)
+   fn ClearDestination                                 0x08080800 ()
+
+# OvermapJourneyComponent (super ActorComponent)
+   fn OnRep_JourneyNodeStates                          0x00040401 ()
+   fn OnRep_AutoTargetedMap                            0x00040401 ()
+   fn OnPoiAdded                                       0x00040401 (Poi)
+   prop m_CompletedJourneyNodes                      ArrayProperty
+   prop m_ActiveLandsraadLeafTasks                   ArrayProperty
+   prop m_JourneyTargetedMaps                        ArrayProperty
+   prop m_AutoTargetedMap                            StructProperty
+   prop m_JourneyNodeStates                          StructProperty
+
+# OvermapPawn (super OvermapPawnBase)
+   fn TravelToLocation                                 0x04C20400 (NewPosition, Velocity)
+   fn ShowVehicleDisabledDialog                        0x04420403 (DialogTitle, DialogText)
+   fn SetVehicleState                                  0x04020403 (VehicleState)
+   fn ServerTravelToLocation                           0x00A40CC1 (NewPosition, Velocity)
+   fn ServerOnAttemptingTravelWhileLanded              0x00240CC1 ()
+   fn ServerMove                                       0x00A40CC1 (NewLocation)
+   fn ReceiveOnShowMarker                              0x08080800 (bShowMarker)
+   fn OnVehicleStateChanged                            0x08020C00 (NewState)
+   fn OnRep_VehicleState                               0x00040401 (OldState)
+   fn OnAttemptingTravelWhileLanded                    0x08020800 ()
+   fn IsPassenger                                      0x54020401 (ReturnValue)
+   fn IsMoving                                         0x54020403 (ReturnValue)
+   fn HasPolarGradePSU                                 0x54020401 (ReturnValue)
+   fn GetVehicleState                                  0x54020403 (ReturnValue)
+   fn GetMapBorders                                    0x54820403 (ReturnValue)
+   fn GetBoundingRadius                                0x54020403 (ReturnValue)
+   fn ClientCorrectLocation                            0x01820CC0 (Location)
+   fn CanTravel                                        0x54020403 (ReturnValue)
+   prop CollisionComponent                           ObjectProperty
+   prop MeshComponent                                ObjectProperty
+   prop m_BoundingRadius                             FloatProperty
+   prop m_MapBorders                                 StructProperty
+   prop m_MovementDistanceTolerance                  FloatProperty
+   prop m_VehicleState                               EnumProperty
+   prop m_bHasPolarPSU                               BoolProperty
+
+# OvermapPawnBase (super Pawn)
+   prop m_MovementComponent                          ObjectProperty
+   prop m_MinimumVelocity                            FloatProperty
+   prop m_VelocitySmoothing                          FloatProperty
+   prop m_TurnDistance                               FloatProperty
+   prop m_MinimulPoiDistance                         FloatProperty
+   prop m_MaxPoiDeviation                            FloatProperty
+   prop m_TravelVelocityMin                          FloatProperty
+   prop m_TravelVelocityMax                          FloatProperty
+   prop m_Speed                                      StructProperty
+
+# OvermapPawnMovementComponent (super PawnMovementComponent)
+   fn SnapToGround                                     0x54C20401 (Location, ReturnValue)
+   fn SetTargetLocation                                0x04C20401 (NewLocation, NewVelocity)
+   fn SetRotationAcceleration                          0x04020401 (NewAcceleration)
+   fn SetElevation                                     0x04020401 (NewElevation)
+   fn ResetTravelDistance                              0x04020401 ()
+   fn OnAttemptingTravelWhileLandedDelegate__DelegateSignature 0x00130000 ()
+   fn IsMoving                                         0x54020401 (ReturnValue)
+   fn IsAnimatingLocation                              0x54020401 (ReturnValue)
+   fn IsAnimatingLanding                               0x54020401 (ReturnValue)
+   fn GetTravelDistance                                0x54020401 (ReturnValue)
+   fn GetTargetLocation                                0x54820401 (ReturnValue)
+   fn GetRotationAcceleration                          0x54020401 (ReturnValue)
+   fn GetMoveDistance                                  0x54020401 (ReturnValue)
+   fn GetElevation                                     0x54020401 (ReturnValue)
+   fn CancelAnimation                                  0x04020401 ()
+   prop OnAttemptingTravelWhileLandedDelegate        MulticastInlineDelegateProperty
+   prop m_MaxSpeed                                   FloatProperty
+   prop m_Acceleration                               FloatProperty
+   prop m_Deceleration                               FloatProperty
+   prop m_TurningBoost                               FloatProperty
+   prop m_RotationAcceleration                       FloatProperty
+   prop m_LandingTime                                FloatProperty
+   prop m_TakeoffTime                                FloatProperty
+   prop m_Elevation                                  FloatProperty
+   prop m_LandedElevation                            FloatProperty
+
+# OvermapPlayerController (super DunePlayerControllerBase)
+   fn OnZoomLevelChanged                               0x00040401 (NewZoomPercent)
+   fn OnRep_PlayerFlags                                0x00040401 ()
+   fn OnRep_LooseGameplayTags                          0x00040401 ()
+   prop m_PawnGlobalID                               StructProperty
+   prop m_PlayerControllerPersistenceId              StructProperty
+   prop m_PlayerStatePersistenceId                   StructProperty
+   prop m_TravelVelocity                             FloatProperty
+   prop m_MouseDistanceMaxSpeed                      FloatProperty
+   prop m_CameraPawnClass                            ClassProperty
+   prop m_CameraPawn                                 ObjectProperty
+   prop m_AudioListenerLocation                      StructProperty
+   prop m_AudioListenerMinElevation                  FloatProperty
+   prop m_AudioListenerMaxElevation                  FloatProperty
+   prop m_AudioListenerRotation                      StructProperty
+   prop m_CameraTrackingTimerRate                    FloatProperty
+   prop m_CameraTrackingStationaryBorders            StructProperty
+   prop m_CameraTrackingTravelingBorders             StructProperty
+   prop m_CameraTrackingTravelDistance               FloatProperty
+   prop m_CameraTrackingDampening                    FloatProperty
+   prop m_CameraRecenterSpeed                        FloatProperty
+   prop m_CameraRecenterTimerRate                    FloatProperty
+   prop m_ClickToMoveTimerRate                       FloatProperty
+   prop m_JourneyComponent                           ObjectProperty
+   prop m_PassengerFallbackMap                       StructProperty
+   prop m_PassengerFallbackLocation                  StructProperty
+   prop m_DriverGlobalId                             StructProperty
+   prop m_PlayerFlags                                StructProperty
+   prop m_LooseGameplayTags                          StructProperty
+
+# OvermapPlayerInfo (super ActorDebugInfo)
+   prop m_Flags                                      ByteProperty
+
+# OvermapPlayerPersistenceComponent (super PersistenceComponent)
+
+# OvermapPlayerState (super DunePlayerStateBase)
+
+# OvermapPlayerStatusWidget (super DuneUserWidget)
+   fn SfxStartMusic                                    0x04020401 ()
+   fn SfxStartAmbience                                 0x04020401 ()
+   fn SfxEndMusic                                      0x04020401 ()
+   fn SfxEndAmbience                                   0x04020401 ()
+   fn SetRotationIndicatorAngle                        0x08080800 (IsTracking, Angle)
+   prop m_OverlandAmbianceStartAudioEventType        StructProperty
+   prop m_OverlandAmbianceEndAudioEventType          StructProperty
+   prop m_MusicStartAudioEventType                   StructProperty
+   prop m_MusicEndAudioEventType                     StructProperty
+   prop m_StartMovingAudioEventType                  StructProperty
+   prop m_StopMovingAudioEventType                   StructProperty
+
+# OvermapPoiActor (super Actor)
+   fn OnShownOnMap                                     0x08020800 ()
+   fn OnHiddenOnMap                                    0x08020800 ()
+   fn IsVisibleOnMap                                   0x54020401 (ReturnValue)
+   prop m_PoiComponent                               ObjectProperty
+   prop m_ActorsToHide                               ArrayProperty
+
+# OvermapPoiComponent (super ActorComponent)
+   prop m_PoiName                                    NameProperty
+   prop m_MapMarkerType                              StructProperty
+   prop m_MapId                                      StructProperty
+   prop m_LocationName                               TextProperty
+   prop m_LocationDescription                        TextProperty
+   prop m_LocationIcon                               SoftObjectProperty
+   prop m_PoiCategoryTags                            StructProperty
+   prop m_bEnabled                                   BoolProperty
+
+# OvermapPoiSubsystem (super DuneWorldSubsystem)
+   prop OnPoiAddedDelegate                           MulticastInlineDelegateProperty
+   prop OnPoiRemovedDelegate                         MulticastInlineDelegateProperty
+   prop OnSelectedPoiChangedDelegate                 MulticastInlineDelegateProperty
+   prop OnTrackedPoiChangedDelegate                  MulticastInlineDelegateProperty
+   prop OnTrackedPoiCategoryChangedDelegate          MulticastInlineDelegateProperty
+   prop m_PoiList                                    ArrayProperty
+   prop m_TrackedPoiCategoryFilter                   StructProperty
+
+# OvermapSettings (super Object)
+   prop OvermapMap                                   StructProperty
+   prop m_QualitySettings                            MapProperty
+
+# OvermapStartupSubsystem (super DuneWorldSubsystem)
+
+# OvermapSubsystem (super DuneWorldSubsystem)
+   prop m_InitialQualitySettings                     StructProperty
+
+# PlayerHasTravellingVehicle (super DialogueCondition)
+
+# ScannableJourneyActorComponent (super ScannableActorComponent)
+   fn OnRep_HasBeenScanned                             0x00080401 ()
+   fn BP_OnBeenScanned                                 0x08080800 ()
+   prop m_OnBeenScannedDelegate                      MulticastInlineDelegateProperty
+   prop m_GameplayTags                               StructProperty
+   prop m_DiscoveryMethods                           SetProperty
+   prop m_bLimitDiscoveryToJourneyNodeCompletability BoolProperty
+
+# ToastNotificationDataJourneyCompletion (super ToastNotificationData)
+
+# ToastNotificationDataJourneyReveal (super ToastNotificationData)
+
+# TrackJourneyEvent (super DialogueEvent)
+   prop JourneyName                                  StrProperty
+
+# TravelDestinationComponent (super SceneComponent)
+   fn SetTravelDestinationName                         0x04020401 (Name)
+   prop m_TravelDestinationName                      NameProperty
+
+# TravelDestinationS2SComponent (super ActorComponent)
+   fn ServerReserveTravelDestinationSlot               0x00A40CC1 (DestMap, TravelLocation, ReservationDuration, ReservingPlayerID)
+   prop m_TravelDestinations                         ArrayProperty
+
+# TravelDestinationSlotComponent (super SceneComponent)
+   fn SetOccupied                                      0x04080401 (bIsOccupied)
+   fn OnVolumeEndOverlap                               0x00080401 (OverlappedComp, OtherActor, OtherComp, OtherBodyIndex)
+   fn OnVolumeBeginOverlap                             0x00480401 (OverlappedComp, OtherActor, OtherComp, OtherBodyIndex, bFromSweep, SweepResult)
+   prop BoxExtent                                    StructProperty
+   prop m_OverlapBox                                 ObjectProperty
+   prop m_OverlappingActors                          SetProperty
+
+# TravelDestinationSubsystem (super DuneWorldSubsystem)
+   prop m_ThisServer                                 ObjectProperty
+   prop m_OtherServers                               ArrayProperty
+   prop m_TravelDestinationComponents                ArrayProperty
+   prop m_RegisteredTravelDestinations               MapProperty
+
+# TravelDestinationWithVehicleSpawnBase (super Actor)
+   fn ShouldShowCollisionPreview                       0x54020401 (ReturnValue)
+   fn DrawTravelSlotsPreview                           0x44020401 (Duration, Thickness)
+   prop m_NoBuildZoneComponent                       ObjectProperty
+   prop m_BlockingVisualMeshComponent                ObjectProperty
+   prop m_TravelDestinationComponent                 ObjectProperty
+   prop m_bOverridesCustomServerSettingBehaviour     BoolProperty
+
+# TravelDimensionSelectionDialogContent (super DialogContentBase)
+   fn BP_OnSelectionChanged                            0x08020800 (bIsPvPEnabled)
+   fn BP_OnDataSet                                     0x08020800 ()
+   prop m_TravelDimensionSelectionList               ObjectProperty
+   prop m_InData                                     ObjectProperty
+   prop m_MapName                                    TextProperty
+
+# TravelDimensionSelectionDialogInOutData (super Object)
+   prop DimensionEntries                             ArrayProperty
+   prop MapId                                        StructProperty
+   prop MaxPopulation                                IntProperty
+   prop TravelVolumeActor                            ObjectProperty
+   prop SelectedDimension                            IntProperty
+
+# TravelDimensionSelectionEntryData (super DuneListViewItemData)
+   prop bIsRecommended                               BoolProperty
+   prop bIsMostRecent                                BoolProperty
+   prop MaxPopulation                                IntProperty
+   prop CurrentPopulation                            IntProperty
+   prop DimensionIndex                               IntProperty
+   prop FriendCount                                  IntProperty
+   prop GuildmateCount                               IntProperty
+   prop VehicleCount                                 IntProperty
+   prop SubfiefCount                                 IntProperty
+   prop bHasPlayerCounts                             BoolProperty
+   prop bHasPVPEnabled                               BoolProperty
+   prop bOwnsVehicles                                BoolProperty
+   prop bOwnsBase                                    BoolProperty
+
+# TravelDimensionSelectionEntryWidget (super DuneListViewItemWidget)
+   fn OnItemDataSet                                    0x08020800 (ItemData)
+
+# TravelFunctionLibrary (super BlueprintFunctionLibrary)
+   fn IsTravelDestinationDisabled                      0x04422401 (DestinationName, ReturnValue)
+   fn CheckTravelRequirements                          0x04422401 (TravelRequirements, PlayerPawn, DestinationName, OutResult, OutFailedTravelRequirement)
+   fn CheckTravelRequirement                           0x04422401 (TravelRequirement, PlayerPawn, DestinationName, ReturnValue)
+
+# TravelRequestComponent (super ActorComponent)
+   fn TryStartTravelRequest                            0x04020401 (TravelingPlayerCharacter, Reason)
+   fn IsAllowedToTravel                                0x54020405 (TravelingPlayerCharacter, ReturnValue)
+   prop DestinationName                              NameProperty
+   prop TravelRequirements                           ArrayProperty
+   prop bShouldShowTravelDialogPredictedDialog       BoolProperty
+   prop m_TravelDialogType                           EnumProperty
+
+# TravelRequestDialogContent (super DialogContentBase)
+   fn SetInviteDeadline                                0x08020800 (Deadline)
+   fn SetInviteCounts                                  0x08020800 (TotalCount, AcceptedCount, RejectedCount)
+   fn OnTimeout                                        0x04020401 ()
+   fn OnInviteProgressChanged                          0x00040401 (bIsPilot, InviteCount, AcceptedCount, RejectedCount)
+
+# TravelRequestInteractable (super Actor)
+   fn NotifyOnInteract                                 0x00040401 (DuneCharacter, Interaction)
+   prop TravelReason                                 StrProperty
+   prop m_InteractionsComponent                      ObjectProperty
+   prop m_InteractionVolume                          ObjectProperty
+   prop m_TravelRequestComponent                     ObjectProperty
+
+# TravelRequestVolume (super Actor)
+   prop DestinationName                              NameProperty
+   prop TravelRequirements                           ArrayProperty
+   prop bShouldShowTravelDialogPredictedDialog       BoolProperty
+   prop m_TravelDialogType                           EnumProperty
+   prop m_TravelReason                               StrProperty
+   prop m_bCanSelectDimensionDestination             BoolProperty
+   prop m_bRecordReturnInfo                          BoolProperty
+   prop m_bReturnToPreviousLocation                  BoolProperty
+
+# TravelRequestVolumeConditional (super TravelRequestVolumeOvermap)
+   prop m_DestinationOptions                         ArrayProperty
+
+# TravelRequestVolumeOvermap (super TravelRequestVolume)
+
+# VehicleTravelComponent (super ActorComponent)
+   fn ServerTerminateTravelInvites                     0x04220CC0 ()
+   fn ServerReplyInviteToTravel                        0x00240CC1 (PilotId, bAccepted)
+   fn ServerPrepareTravel                              0x04220CC0 ()
+   fn ServerInviteToTravel                             0x04220CC0 (DuneMapId)
+   fn OnRep_RejectedInvites                            0x00040401 ()
+   fn OnRep_NumInvitesSent                             0x00040401 ()
+   fn OnRep_IsPilot                                    0x00040401 ()
+   fn OnRep_InviteDeadline                             0x00040401 ()
+   fn OnRep_AcceptedInvites                            0x00040401 ()
+   fn OnInviteProgressChangedDelegate__DelegateSignature 0x00130000 (bIsPilot, TotalCount, AcceptedCount, RejectedCount)
+   fn OnInviteDeadlineChangedDelegate__DelegateSignature 0x00130000 (Deadline)
+   fn ClientTravelInviteEnded                          0x01040CC1 ()
+   fn ClientRequestJoinTravelDialog                    0x01040CC1 (PilotName, PilotId, DuneMapId)
+   prop m_InviteTimeout                              FloatProperty
+   prop m_bIsPilot                                   BoolProperty
+   prop m_InviteDeadline                             DoubleProperty
+   prop m_NumInvitesSent                             IntProperty
+   prop m_AcceptedInvites                            IntProperty
+   prop m_RejectedInvites                            IntProperty
+   prop m_TravelInviteStatus                         EnumProperty
+=> 122 classes listed
+-- done in 48.0 ms

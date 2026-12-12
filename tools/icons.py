@@ -2,7 +2,7 @@
 """Draws the build-menu icons of the NBS items in this repository (NBS item.ini: icon_file = Icons/<name>.png).
 
     python3 tools/icons.py            all of them
-    python3 tools/icons.py TrashBin   one (Storage Sorter, Vehicle Crane, Trash Bin, Blood Tank, ATM)
+    python3 tools/icons.py TrashBin   one (Storage Sorter, Vehicle Crane, Trash Bin, Blood Tank, ATM, Portal Pillar, Portal Arc, Portal Console, and Portals, the mod's own icon)
 
 The style of the set (the Elevator's and the Model Viewer's icons, drawn earlier): flat shapes with thick dark
 outlines in three sand tones, 512 x 512 with a transparent background; an item's thing, and a round badge saying what
@@ -307,11 +307,105 @@ def elevator_triangles(n):
     c.save(ROOT / 'Elevator' / 'Icons' / f'ElevatorPlatform{n}T.png')
 
 
+PORTAL = (0x4F, 0xAE, 0x86, 255)  # the Portals' one accent: the green of a working shield
+
+
+def portal_badge(c):
+    """The badge of the Portals pieces: a gate (two posts and a lintel) with its shield, green, between them."""
+    cx, cy = 372, 372
+    c.badge(cx, cy)
+    c.rect(cx - 30, cy - 34, cx + 30, cy + 44, PORTAL, outline=None)
+    c.line([(cx - 36, cy - 40), (cx - 36, cy + 46)], width=15)
+    c.line([(cx + 36, cy - 40), (cx + 36, cy + 46)], width=15)
+    c.line([(cx - 46, cy - 40), (cx + 46, cy - 40)], width=15)
+
+
+PORTAL_LIGHT = (0x9A, 0xDB, 0xBC, 255)  # the shield's highlight
+
+
+def portal():
+    """The Portals mod's own icon (not a build-menu icon: Portals/assets/, for its page): the whole portal seen from the front, two
+    stone pillars and the arc over them on a slab, the green shield, with rings round its middle, filling the opening between them."""
+    c = Canvas()
+    # the shield first, so that the pillars and the arc cover its edges
+    c.rect(140, 118, 372, 446, PORTAL, outline=None)
+    for rx, ry, w in ((92, 150, 14), (54, 98, 12), (20, 40, 10)):      # rings round the middle of the opening: a vortex, not a window
+        c.ellipse(256 - rx, 282 - ry, 256 + rx, 282 + ry, None, outline=PORTAL_LIGHT, width=w)
+    c.rect(140, 118, 372, 446, None, width=10)                          # its outline
+    c.rect(26, 436, 486, 488, MID, radius=10, width=14)                # the slab
+    c.rect(40, 450, 472, 462, LIGHT, outline=None)                     # its lit top edge, inside the outline
+    for x in (52, 366):                                                # the two pillars
+        c.rect(x, 118, x + 94, 440, MID, width=14)
+        c.rect(x + 56, 125, x + 87, 433, SHADE, outline=None)
+        c.line([(x, 118), (x, 440)], width=14)
+        c.line([(x + 94, 118), (x + 94, 440)], width=14)
+        c.line([(x + 32, 160), (x + 32, 400)], width=8)                # a flute
+        c.rect(x - 12, 392, x + 106, 440, LIGHT, width=14)             # the foot block
+        c.rect(x - 12, 118, x + 106, 156, LIGHT, width=14)             # the capital
+    c.rect(24, 40, 488, 126, MID, width=14)                            # the arc across the top
+    c.rect(24, 40, 488, 66, LIGHT, outline=None)
+    c.rect(24, 40, 488, 126, None, width=14)
+    for y in (88, 108):                                                # two flutes along it
+        c.line([(66, y), (446, y)], width=8)
+    c.save(ROOT / 'Portals' / 'assets' / 'Icon.png')
+
+
+def portal_pillar():
+    """The Portal Pillar: a stone column on a plinth, with a capital, and the gate badge."""
+    c = Canvas()
+    c.rect(96, 410, 284, 466, MID, radius=8, width=12)                 # the plinth
+    c.rect(130, 124, 250, 414, MID, width=14)                          # the shaft, its right side in shade
+    c.rect(206, 131, 243, 407, SHADE, outline=None)
+    c.line([(130, 124), (130, 414)], width=14)
+    c.line([(250, 124), (250, 414)], width=14)
+    for x in (172, 212):                                               # two flutes
+        c.line([(x, 160), (x, 380)], width=8)
+    c.rect(100, 64, 280, 132, LIGHT, radius=10, width=14)              # the capital
+    c.line([(112, 106), (268, 106)], width=8)
+    portal_badge(c)
+    c.save(ROOT / 'Portals' / 'Icons' / 'PortalPillar.png')
+
+
+def portal_arc():
+    """The Portal Arc: the same stone column lying across the tops of two pillars, and the gate badge."""
+    c = Canvas()
+    for x, foot in ((64, 340), (296, 300)):                            # the two pillars it rests on (the right one is partly behind the badge)
+        c.rect(x, 214, x + 80, foot, MID, width=14)
+        c.rect(x + 46, 221, x + 73, foot - 7, SHADE, outline=None)
+        c.line([(x, 214), (x, foot)], width=14)
+        c.line([(x + 80, 214), (x + 80, foot)], width=14)
+    c.poly([(40, 118), (100, 66), (470, 66), (410, 118)], LIGHT)       # the beam's top
+    c.poly([(410, 118), (470, 66), (470, 170), (410, 222)], SHADE)     # its end
+    c.rect(40, 118, 410, 222, MID, width=14)                           # its front
+    for y in (156, 186):                                               # two flutes along it
+        c.line([(78, y), (372, y)], width=8)
+    portal_badge(c)
+    c.save(ROOT / 'Portals' / 'Icons' / 'PortalArc.png')
+
+
+def portal_console():
+    """The Portal Console: the hand scanner on its stand, its palm print on the face, and the gate badge."""
+    c = Canvas()
+    c.rect(110, 438, 290, 478, MID, radius=8, width=12)                # the foot
+    c.rect(168, 300, 232, 444, SHADE, width=14)                        # the stand
+    c.poly([(300, 96), (338, 62), (338, 262), (300, 300)], SHADE)      # the head's side
+    c.poly([(100, 96), (138, 62), (338, 62), (300, 96)], LIGHT)        # its top
+    c.rect(100, 96, 300, 300, MID, radius=18, width=14)                # the head's face
+    c.rect(118, 114, 282, 282, LIGHT, radius=12, width=8)              # its glass
+    palm = (0x9C, 0x7A, 0x3E, 255)
+    c.ellipse(166, 188, 234, 262, palm, width=7)                       # the palm
+    for dx, top, h in ((-34, 150, 56), (-12, 134, 66), (12, 130, 70), (34, 146, 58)):  # four fingers
+        c.rect(200 + dx - 9, top, 200 + dx + 9, top + h, palm, radius=9, width=7)
+    c.ellipse(142, 206, 172, 244, palm, width=7)                       # the thumb
+    portal_badge(c)
+    c.save(ROOT / 'Portals' / 'Icons' / 'PortalConsole.png')
+
+
 ICONS = {'StorageSorter': storage_sorter, 'VehicleCrane': vehicle_crane, 'TrashBin': trash_bin, 'StorageTerminal': storage_terminal, 'BloodTank': blood_tank, 'ATM': atm,
          'ElevatorPlatform3x3': lambda: elevator_platform(3, 3), 'ElevatorPlatform3x4': lambda: elevator_platform(3, 4),
          'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9),
          'ElevatorPlatform1T': lambda: elevator_triangles(1), 'ElevatorPlatform2T': lambda: elevator_triangles(2),
-         'ElevatorPlatform4T': lambda: elevator_triangles(4)}
+         'ElevatorPlatform4T': lambda: elevator_triangles(4), 'Portals': portal, 'PortalPillar': portal_pillar, 'PortalArc': portal_arc, 'PortalConsole': portal_console}
 
 if __name__ == '__main__':
     names = sys.argv[1:] or list(ICONS)

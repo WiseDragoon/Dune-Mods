@@ -1,0 +1,8 @@
+world: World /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1
+player: BP_DunePlayerCharacter_C_2147460573 at 330937, 16092, 1800
+totem BP_Totem_C_2147479521        at 128643, 51092, 7738  owner 7554225059888689570
+totem BP_Totem_C_2147479270        at 250557, -183194, 9977  owner -7172321575859589813
+totem BP_Totem_C_2147478460        at -145680, -180117, 2838  owner 591742684029384900
+totem BP_Totem_C_2147471365        at 0, 0, -5000  owner 0
+=> 4 totems listed
+-- done in 1.0 ms

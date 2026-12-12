@@ -1,0 +1,26 @@
+world: World /Game/Dune/Maps/Arrakis/PolarCap_1/PolarCap_1.PolarCap_1
+== functions whose name has one of: overmap overland entermap enterworld leavemap mapedge edgeofmap travelvolume travelreason traveldialog pendingtravel travelrequest travelstate istraveling dunemapid gotomap selectmap mapselection
+DuneCheatManager                         SetIsTravelingFlagForced(InValue)
+DuneMapUtilities                         GetDuneMapIdFromPath(WorldContextObj, Path, ReturnValue)
+DuneMapUtilities                         GetDuneMapIdFromWorld(WorldContextObj, ReturnValue)
+DunePlayerControllerBase                 ClientRequestTravelDialog(DuneMapId, bHasPassengers, bStormWarning, bLeavingVehiclesBehind)
+DunePlayerControllerBase                 ServerOnRequestTravelDialogClosed(bWasConfirmed)
+DunePlayerControllerBase                 ServerOnTravelRequestDimensionSelected(TravelVolumeActor, SelectedDimension)
+JourneySubsystem                         OnTravelRequestResult(InResult)
+LandsraadContractReportDialog            TravelToOverland()
+OvermapCheatManager                      OvermapHoverAsTravelDialog(bHover)
+OvermapCheatManager                      OvermapTheresNoPlaceLikeHome()
+OvermapCheatManager                      OvermapTravelTo(MapName, X, Y, Z, Yaw)
+OvermapCheatManager                      OvermapTravelToByDestination(TravelDestinationName)
+OvermapCheatManager                      OvermapTravelToDimension(MapName, TargetDimension, X, Y, Z, Yaw)
+OvermapCheatManager                      OvermapTravelToDimensionByDestination(TravelDestinationName, TargetDimension)
+OvermapCheatManager                      PrintOvermapPos()
+OvermapCheatManager                      SetOvermapDummies(Amount)
+OvermapCheatManager                      SetOvermapGodMode(bEnabled)
+OvermapCheatManager                      SetOvermapPos(X, Y)
+OvermapCheatManager                      SetOvermapSpeedFactor(Factor)
+OvermapCheatManager                      ToggleOvermapStats()
+TravelRequestComponent                   TryStartTravelRequest(TravelingPlayerCharacter, Reason)
+VehicleTravelComponent                   ClientRequestJoinTravelDialog(PilotName, PilotId, DuneMapId)
+=> 4446 classes scanned, 22 functions
+-- done in 84.0 ms

@@ -1,0 +1,37 @@
+time 865.24
+carrier at 125153, 50064, 14433 velocity 370, 553, -37
+assault at 124895, 50401, 9740 velocity 0, -0, -134 awake false keep 0
+cable component BP_HarnessCableComponent (BP_HarnessCableComponent_C) at ?
+  UberGraphFrame                           <object ScriptStruct /Script/Engine.PointerToUberGraphFrame>  (BP_HarnessCableComponent_C)
+  OwnerVehicleActor                        <object BP_TransportOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_TransportOrnithopter_CHOAM_C_2147479150>  (BP_HarnessCableComponent_C)
+  CableAttachmentActors                    <object ?>  (BP_HarnessCableComponent_C)
+  AttachedChildVehicle                     <object BP_MediumOrnithopter_CHOAM_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_MediumOrnithopter_CHOAM_C_2147479154>  (BP_HarnessCableComponent_C)
+  ChildHarnessSockets                      <object ?>  (BP_HarnessCableComponent_C)
+  RetryInterval                            0.5  (BP_HarnessCableComponent_C)
+  RetryCount                               0  (BP_HarnessCableComponent_C)
+  MaxRetries                               3  (BP_HarnessCableComponent_C)
+  NewVar_0                                 <object ScriptStruct /Script/DuneSandbox.SocketStaticData>  (BP_HarnessCableComponent_C)
+  PrimaryComponentTick                     <object ScriptStruct /Script/Engine.ActorComponentTickFunction>  (ActorComponent)
+  ComponentTags                            <object ?>  (ActorComponent)
+  AssetUserData                            <object ?>  (ActorComponent)
+  UCSSerializationIndex                    0  (ActorComponent)
+  LayoutReplicator                         <object ScriptStruct /Script/Engine.ReplicatorProxy>  (ActorComponent)
+  ComponentNeedsLoadFor                    0  (ActorComponent)
+  bIsClientOnly                            false  (ActorComponent)
+  bNetAddressable                          true  (ActorComponent)
+  bReplicateUsingRegisteredSubObjectList   false  (ActorComponent)
+  bReplicates                              false  (ActorComponent)
+  bAutoActivate                            false  (ActorComponent)
+  bIsActive                                false  (ActorComponent)
+  bEditableWhenInherited                   true  (ActorComponent)
+  bCanEverAffectNavigation                 false  (ActorComponent)
+  bIsEditorOnly                            false  (ActorComponent)
+  bUsesFgl                                 false  (ActorComponent)
+  CreationMethod                           1  (ActorComponent)
+  OnComponentActivated                     <object MulticastSparseDelegateProperty /Script/Engine.ActorComponent:OnComponentActivated>  (ActorComponent)
+  OnComponentDeactivated                   <object MulticastSparseDelegateProperty /Script/Engine.ActorComponent:OnComponentDeactivated>  (ActorComponent)
+  NetUpdateFrequency                       0.0  (ActorComponent)
+  EntityId                                 <object ScriptStruct /Script/CoreUObject.EntityId>  (ActorComponent)
+cable class functions: ReceiveBeginPlay, OnBeginAttachHarness, OnEndAttachHarness, TryAttachHarnessCables, ExecuteUbergraph_BP_HarnessCableComponent
+=> done
+-- done in 2.0 ms

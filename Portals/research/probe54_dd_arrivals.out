@@ -1,0 +1,10 @@
+world: World /Game/Dune/Maps/Arrakis/DeepDesert_1/DeepDesert_1.DeepDesert_1
+player: BP_DunePlayerCharacter_C_2147327091 at 62915, 1078542, 15375
+Overland_to_DeepDesert1_S3         comp TravelDestinationComponent               owner BP_TravelDestinationWithVehicleSpawner_4x4_C_1 (BP_TravelDestinationWithVehicleSpawner_4x4_C) at 683470, 1053570, 18060; component world 683470, 1053570, 18060; relative 683470, 1053570, 18060
+Overland_to_DeepDesert1_S2         comp TravelDestinationComponent               owner BP_TravelDestinationWithVehicleSpawner_4x4_C_2 (BP_TravelDestinationWithVehicleSpawner_4x4_C) at 94970, 1080730, 17040; component world 94970, 1080730, 17040; relative 94970, 1080730, 17040
+Overland_to_DeepDesert1_S1         comp TravelDestinationComponent               owner BP_TravelDestinationWithVehicleSpawner_4x4_C_3 (BP_TravelDestinationWithVehicleSpawner_4x4_C) at -729860, 1081990, 16300; component world -729860, 1081990, 16300; relative -729860, 1081990, 16300
+Overland_to_DeepDesert1_S2         comp TravelDestinationComponent               owner BP_TravelDestinationWithVechileSpawner_C_0 (BP_TravelDestinationWithVehicleSpawner_C) at 62350, 1077450, 16180; component world 62350, 1077450, 16180; relative 62350, 1077450, 16180
+Overland_to_DeepDesert1_S3         comp TravelDestinationComponent               owner BP_TravelDestinationWithVechileSpawner_C_1 (BP_TravelDestinationWithVehicleSpawner_C) at 653460, 1055280, 16640; component world 653460, 1055280, 16640; relative 653460, 1055280, 16640
+Overland_to_DeepDesert1_S1         comp TravelDestinationComponent               owner BP_TravelDestinationWithVechileSpawner_C_2 (BP_TravelDestinationWithVehicleSpawner_C) at -699670, 1052580, 16400; component world -699670, 1052580, 16400; relative -699670, 1052580, 16400
+=> 6 arrival components
+-- done in 1.0 ms

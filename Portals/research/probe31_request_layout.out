@@ -1,0 +1,11 @@
+RequestTravelByDestination, parameter block 73 bytes:
+  @0   PlayerController           ObjectProperty     size 8   flags 0x18001000000280
+  @8   TravelDestinationName      NameProperty       size 8   flags 0x18001048000382
+  @16  TravelQueueUpdatedCallback DelegateProperty   size 16  flags 0x18001008000382
+  @32  TravelRequestResultCallback DelegateProperty   size 16  flags 0x18001008000382
+  @48  Reason                     StrProperty        size 16  flags 0x18000000000280
+  @64  TravelDialogType           EnumProperty       size 1   flags 0x18001040000282
+  @68  TargetDimension            IntProperty        size 4   flags 0x18001040000280
+  @72  bRecordReturnInfo          BoolProperty       size 1   flags 0x18001040000280
+=> 8 parameters
+-- done in 1.0 ms

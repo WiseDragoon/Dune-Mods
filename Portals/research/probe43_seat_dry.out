@@ -1,0 +1,8 @@
+BP_LightOrnithopter_Choam_C_2147338821         +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+BP_MediumOrnithopter_CHOAM_C_2147344070        +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+BP_TransportOrnithopter_CHOAM_C_2147344062     +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+BP_WaterContainerVehicle_C_2147344066          +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+BP_Sandbike_CHOAM_C_2147344146                 +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+BP_Buggy_CHOAM_C_2147344112                    +0 0x6ffffa037e98  +880 0x6ffffa0385e8  difference 1872  passes
+=> all pass
+-- done in 1.0 ms

@@ -83,5 +83,20 @@ check(near(px, 980, 1e-9) and near(py, 2000, 1e-9) and near(pz, 250), 'turned ro
 local big = travel.step(portals, { x = 0, y = -50, z = 90 }, { x = 0, y = 50, z = 90 }, {}, 0, travel.out(900))
 check(big and near(big.arrival.x, 4000 - 960) and near(big.arrival.y, 1000), 'a big vehicle comes out further from B\'s plane, on the front')
 
+-- ---- leeway and near misses ------------------------------------------------------------------------------------------------------
+-- A's opening is 272 cm high and 390 wide (half 195)
+local tall = travel.step(portals, { x = 0, y = -50, z = 350 }, { x = 0, y = 50, z = 350 }, {}, 0, nil, 100)
+check(tall and tall.from == A and near(tall.arrival.z, 272), 'a vehicle whose middle is 78 cm above the opening is taken with 100 cm of leeway, and comes out at the top of the opening')
+check(travel.step(portals, { x = 0, y = -50, z = 350 }, { x = 0, y = 50, z = 350 }, {}, 0) == nil, 'without leeway it is not')
+local miss = {}
+local m, plane = travel.missed(portals, { x = 0, y = -50, z = 600 }, { x = 0, y = 50, z = 600 }, miss, 0, 100)
+check(m == A and near(plane.up, 600), 'a pass 328 cm above the opening (beyond the leeway) is a near miss, with where it was')
+check(travel.missed(portals, { x = 0, y = -50, z = 600 }, { x = 0, y = 50, z = 600 }, miss, 1, 100) == nil, 'said once, then not again for a few seconds')
+check(travel.missed(portals, { x = 0, y = -50, z = 600 }, { x = 0, y = 50, z = 600 }, miss, 10, 100) == A, 'and again later')
+check(travel.missed(portals, { x = 0, y = -50, z = 350 }, { x = 0, y = 50, z = 350 }, {}, 0, 100) == nil, 'a pass that was taken (inside the leeway) is not a miss')
+check(travel.missed(portals, { x = 0, y = -50, z = 90 }, { x = 0, y = 50, z = 90 }, {}, 0, 0) == nil, 'nor one through the opening')
+check(travel.missed(portals, { x = 0, y = -50, z = 9000 }, { x = 0, y = 50, z = 9000 }, {}, 0, 0) == nil, 'nor one far above it (nothing to do with the portal)')
+check(travel.missed(portals, { x = 900, y = -50, z = 90 }, { x = 900, y = 50, z = 90 }, {}, 0, 0) == A, 'a pass beside the frame is a near miss')
+
 print(string.format('Portals travel tests: %d checks passed', passed))
 return passed
