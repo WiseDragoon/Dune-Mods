@@ -76,20 +76,20 @@ mod runs and put back when it stops. Don't run FastBuild alongside.
 The previews are the mod's own objects: never saved, gone when you leave the world. Nothing is written to the save
 except the pieces the game builds.
 
-The native part is StorageSorter's bridge (`StorageSorter/native/bridge.cpp`), built for DragBuild alone: it calls
+The native part is DragBuild's own bridge (`native/bridge.cpp`, from the Storage Sorter's, whose copy is now in WiseCore), built for DragBuild alone: it calls
 the game's `SnapToGhost`, which UE4SS 3.0.1's Lua can't call (a by-reference int before another parameter). Without
 it, an area waits for you to aim at your building before it is built, and the log says the bridge is missing.
 
 ## Building and development
 
 `DragBuild/build.sh` runs the tests, builds `dlls/main.dll` and checks it; `DragBuild/build.sh package` also writes
-`~/Downloads/Mods/Dune/DragBuild.zip`. Same toolchain as StorageSorter (its `build.sh`).
+`~/Downloads/Mods/Dune/DragBuild.zip`. Same toolchain as WiseCore (its `build.sh`).
 
 For quick changes without restarting the game, the scripts can run through DevBridge instead:
 `tools/bridge.sh -e "dofile('Z:/home/wisedragoon/Git/dune-mods/DragBuild/Scripts/main.lua')"` (it stops the copy
 it started before; reload only while not flying or dragging: `_G.DragBuildApp.busy()`). **Never while the
 installed mod is enabled:** two copies would both build every area. In DevBridge, the native functions come from
-StorageSorter's bridge.
+WiseCore's helper.
 
 ## Tests
 

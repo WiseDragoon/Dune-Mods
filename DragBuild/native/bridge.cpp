@@ -1,10 +1,11 @@
-// Storage Sorter native bridge: a small UE4SS C++ mod that gives the Storage Sorter's Lua (and DevBridge's, for
-// research) a few functions Lua cannot do itself. The game keeps an inventory's items in native data that has no
-// reflected fields, so Lua alone cannot list them (MODDING-NOTES, "Storage Sorter").
-// DragBuild builds this same file for itself (DragBuild/build.sh, with BRIDGE_ALLOWED_MODS = L"DragBuild"): it calls
-// a UFunction UE4SS's Lua can't (SnapToGhost, DragBuild/research/feasibility.md §14).
+// DragBuild's native bridge: a small UE4SS C++ mod that gives DragBuild's Lua a few functions Lua cannot do itself: it calls
+// a UFunction UE4SS's Lua can't (SnapToGhost, DragBuild/research/feasibility.md §14). The game keeps an inventory's items in
+// native data that has no reflected fields, so Lua alone cannot list them either (MODDING-NOTES, "Storage Sorter").
+// This file began as the Storage Sorter's bridge. The Storage Sorter and Portals now use the same code from WiseCore
+// (WiseCore/native/bridge.hpp: bridge::AllowedMods names the mods that get it); DragBuild does not require WiseCore, so it
+// keeps its own DLL, whose allowlist is DragBuild alone. A change to one of the two copies belongs in the other.
 //
-//   NativeBridgeVersion()                       -> 1
+//   NativeBridgeVersion()                       -> 4
 //   NativeRead(address, length)                 -> the bytes at address (a Lua string), or nil if unreadable
 //   NativeWrite(address, hex)                   -> true, or false if the memory could not be written
 //   NativeCall(object, function, patches)       -> the function's parameter block after the call (a Lua string),
@@ -28,7 +29,7 @@
 //   NativeRealloc(address, size)                -> the game's allocator (FMemory::Realloc): the block at address (0: a
 //                                                  new one) grown or shrunk to size bytes, its content kept; the new
 //                                                  address, or nil. For an engine container's own data only (a TSet
-//                                                  the game reallocates and frees itself later: StorageSorter's
+//                                                  the game reallocates and frees itself later: the Storage Sorter's
 //                                                  crafting counts). Added without a version change: Lua checks that
 //                                                  it exists.
 //
@@ -54,13 +55,13 @@ namespace
     bool Faulted = false;      // set by the first faulting NativeCall; game thread only
     constexpr int64_t MaxRead = 1 << 20;
 #ifndef BRIDGE_ALLOWED_MODS
-#define BRIDGE_ALLOWED_MODS L"StorageSorter", L"DevBridge"
+#define BRIDGE_ALLOWED_MODS L"DragBuild"
 #endif
 #ifndef BRIDGE_MOD_NAME
-#define BRIDGE_MOD_NAME L"StorageSorter"
+#define BRIDGE_MOD_NAME L"DragBuild"
 #endif
 #ifndef BRIDGE_MOD_DESCRIPTION
-#define BRIDGE_MOD_DESCRIPTION L"Native helpers for the Storage Sorter's Lua: guarded memory reads and engine calls."
+#define BRIDGE_MOD_DESCRIPTION L"Native helper for Drag Build: calls a game function its Lua cannot."
 #endif
     const wchar_t* AllowedMods[] = { BRIDGE_ALLOWED_MODS };
 
@@ -303,10 +304,10 @@ namespace
         lua.register_function("NativeRealloc", &L_Realloc);
     }
 
-    class StorageSorterBridge final : public RC::CppUserModBase
+    class DragBuildBridge final : public RC::CppUserModBase
     {
       public:
-        StorageSorterBridge()
+        DragBuildBridge()
         {
             ModName = BRIDGE_MOD_NAME;
             ModVersion = L"1";
@@ -337,5 +338,5 @@ namespace
     };
 }
 
-extern "C" __declspec(dllexport) RC::CppUserModBase* start_mod() { return new StorageSorterBridge(); }
+extern "C" __declspec(dllexport) RC::CppUserModBase* start_mod() { return new DragBuildBridge(); }
 extern "C" __declspec(dllexport) void uninstall_mod(RC::CppUserModBase* mod) { delete mod; }

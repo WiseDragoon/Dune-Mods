@@ -1,4 +1,5 @@
--- Storage Sorter: the Lua side of the native bridge (native/bridge.cpp, dlls/main.dll). The bridge registers
+-- The Lua side of the native helper (WiseCore's dlls/main.dll, source WiseCore/native/bridge.hpp; DragBuild builds its own
+-- copy, native/bridge.cpp). The helper registers
 -- NativeRead, NativeWrite, NativeCall, NativeName and NativeSize as globals before this mod's main.lua runs. This
 -- module turns them into calls by parameter name. Also loaded by research probes through DevBridge.
 --

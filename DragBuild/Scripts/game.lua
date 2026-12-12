@@ -1,7 +1,8 @@
 -- DragBuild: everything that touches the game. Facts and offsets: DragBuild/research/feasibility.md.
 -- House rules (MODDING-NOTES "UE4SS Lua traps"): valid() before any use of an object; no UObject kept across frames
--- (the player is found again by path every frame; classes, class defaults and data tables, which the engine never
--- frees, are found once); typed reflection getters only after checking a property's kind (none are used here).
+-- (the player is found again by path every frame; classes and class defaults, which the engine never frees, are found
+-- once; DATA TABLES are found again each time, G.table: a world load replaces them and a lookup in a freed one crashes
+-- the game); typed reflection getters only after checking a property's kind (none are used here).
 local G = {}
 local TAG = '[DragBuild] '
 local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$')
@@ -38,6 +39,24 @@ function G.permanent(path)
     if fixed[path] then return fixed[path] end
     local o = call(function() return StaticFindObject(path) end)
     if valid(o) then fixed[path] = o return o end
+end
+
+-- A data table, found again each time it is used (never kept): a world load (a trip to another map) replaces the game's tables and frees the old
+-- ones, and a lookup in a freed one crashes the game. That was the crash of 2026-12-12 06:15, a minute after a trip, on switching pieces: G.row looked
+-- its row up in a table kept from before the trip. G.row keeps what it reads per piece, so this runs once per new piece. A new address is logged
+-- once (it proves a table was replaced).
+local tableAt = {}
+function G.table(path)
+    local o = call(function() return StaticFindObject(path) end)
+    if not valid(o) then return nil end
+    local at = call(function() return tostring(o:GetAddress()) end)
+    if at then
+        if tableAt[path] and tableAt[path] ~= at then
+            G.log(string.format('the game\'s table %s is another object now (%s, was %s): looked up again', path:match('[^/]+$') or path, at, tableAt[path]))
+        end
+        tableAt[path] = at
+    end
+    return o
 end
 
 function G.pathOf(o)
@@ -117,7 +136,7 @@ end
 -- game charges and refuses by its own numbers anyway.
 function G.row(name)
     if rows[name] ~= nil then return rows[name] or nil end
-    local dt = G.permanent(BUILDING_DATA)
+    local dt = G.table(BUILDING_DATA)
     local r = dt and call(function() return dt:FindRow(name) end)
     if not r then
         rows[name] = false
@@ -129,7 +148,7 @@ function G.row(name)
     local ksl = G.permanent('/Script/Engine.Default__KismetSystemLibrary')
     local meshPath = ksl and call(function() return ksl:Conv_SoftObjectReferenceToString(r.m_StaticMesh):ToString() end)
     if type(meshPath) == 'string' and meshPath ~= '' then info.meshPath = meshPath end
-    local groups = G.permanent(GROUP_DATA)
+    local groups = G.table(GROUP_DATA)
     local g = groups and info.group and call(function() return groups:FindRow(info.group) end)
     if g then
         call(function()
