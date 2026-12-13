@@ -20,6 +20,7 @@
 local G = {}
 local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.' -- this file's folder
 local lists = dofile(DIR .. '/lists.lua')
+local plan = dofile(DIR .. '/plan.lua')
 
 local SCRIPT = '/Script/DuneSandbox.'
 -- Sorters and trash bins are WiseCore pieces (WiseCore/pieces.lua): actors of the Small Storage Container's class
@@ -282,26 +283,29 @@ local function findItemTables()
     return itemTables
 end
 
--- Is an item table row a schematic? Its tags say so, or its description does (a hundred schematics are named like the
--- item, "Sandbike", "Suspensor Belt", and some have no schematic tag; read live 2026-11-28).
-local function schematicRow(row)
+-- What an item table row is: a schematic (its tags say so, or its description does: a hundred schematics are named like the
+-- item, "Sandbike", "Suspensor Belt", and some have no schematic tag; read live 2026-11-28) and a quest item (tagged
+-- plan.QUEST_TAG: a Landsraad note, a contract's cargo; read live 2026-12-13). Both answers, from one pass over the tags.
+local function rowKind(row)
     local desc = call(function() return row.StaticData.ShortDesc:ToString() end) or ''
-    if desc:find('^Schematic') then return true end
-    local found = false
+    local schematic, quest = desc:find('^Schematic') ~= nil, false
     pcall(function()
         row.StaticData.ItemTags.GameplayTags:ForEach(function(_, t)
-            if t:get().TagName:ToString():find('^Items%.Schematics') then found = true end
+            local tag = t:get().TagName:ToString()
+            if tag:find('^Items%.Schematics') then schematic = true end
+            if tag == plan.QUEST_TAG then quest = true end
         end)
     end)
-    return found
+    return schematic, quest
 end
 
 -- Every item's display name in the game, from the item tables (read once, about 4000 rows): { name, ...,
--- schematic = { [name] = true } (names only schematics have) }. Also fills the template -> name cache. The planner
--- uses them so that a storage named after an item reads as that item even when nobody holds it (plan.lua).
+-- schematic = { [name] = true } (names only schematics have), quest = { [name] = true } (names only quest items have) }.
+-- Also fills the template -> name cache. The planner uses them so that a storage named after an item reads as that item
+-- even when nobody holds it (plan.lua, which also leaves out the quest names and the placeholder rows).
 function G.itemNames()
     if allNames then return allNames end
-    local list, seen, schematic, real = {}, {}, {}, {}
+    local list, seen, schematic, real, quest, usual = {}, {}, {}, {}, {}, {}
     for _, path in ipairs(findItemTables()) do
         local dt = find(path)
         if dt then
@@ -311,14 +315,17 @@ function G.itemNames()
                     if name and name ~= '' then
                         names[template] = names[template] or name
                         if not seen[name] then seen[name] = true list[#list + 1] = name end
-                        if schematicRow(row) then schematic[name] = true else real[name] = true end
+                        local isSchematic, isQuest = rowKind(row)
+                        if isSchematic then schematic[name] = true else real[name] = true end
+                        if isQuest then quest[name] = true else usual[name] = true end
                     end
                 end)
             end)
         end
     end
     for name in pairs(real) do schematic[name] = nil end
-    list.schematic = schematic
+    for name in pairs(usual) do quest[name] = nil end
+    list.schematic, list.quest = schematic, quest
     if #list > 0 then allNames = list end
     return list
 end
@@ -689,6 +696,17 @@ local function specializedRule(row)
     return rules[row]
 end
 
+-- Is the name the player's own: it matches no item a player can hold and no category (plan.isLabel)? Worked out with the
+-- item tables' names alone, remembered for the names it was worked out for.
+local ownContext, ownNames
+local function isOwnName(name)
+    if name == '' then return false end
+    local names = G.itemNames()
+    if #names == 0 then return false end -- the tables are not read yet: nothing is known about names, so no chest is set apart
+    if names ~= ownNames then ownContext, ownNames = plan.context(nil, names), names end
+    return plan.isLabel(name, ownContext)
+end
+
 -- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume,
 -- specialized (the rule, for a specialized storage) }, and how many specialized ones were left out because the game's rule
 -- for them could not be read (without it nothing is known about what they take: they are left alone).
@@ -696,6 +714,11 @@ end
 -- treat them as storage (sorting into them, gathering them into a terminal, bringing items into them or borrowing from them
 -- would change the lists). With withLists each has `list` = 'black' | 'trash'. `totem` may be a set of bases ({ [console entity id] =
 -- true }) instead of one: every storage of those, in one scan; each record then has `base`.
+-- Every record has `own` = true when the storage's name is the player's own (a label like "Misc") or a Dump (the sorter empties
+-- it and puts nothing in it): the sorter never fills a Dump or the player's own and never empties the player's own, so nothing
+-- that picks a place to put things (the Terminal's way home, building, corpses, the vehicle service's parking) may pick it,
+-- whatever it holds or has room for (the user, 2026-12-13: "chests with names that are not items or categories should be left
+-- alone"). Putting a stack back where it came from is not picking a place.
 function G.storages(totem, withLists)
     local list, unread = {}, 0
     local function inBase(owner)
@@ -733,7 +756,8 @@ function G.storages(totem, withLists)
                         list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
                             label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
                             name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
-                            volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule, list = listKind, base = owner }
+                            volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule, list = listKind, base = owner,
+                            own = (kind == 'storage' and not listKind and isOwnName(name)) or nil }
                     end
                 end
             end
@@ -1748,7 +1772,7 @@ function G.fuelOps(env)
     function ops.parkRoom()
         local best, room = nil, 0
         for _, r in ipairs(env.base or {}) do
-            if r.kind == 'storage' and not r.specialized and valid(r.inv) then
+            if r.kind == 'storage' and not r.specialized and not r.own and valid(r.inv) then
                 local free = freeSlots(r.inv)
                 if free > room then best, room = r, free end
             end

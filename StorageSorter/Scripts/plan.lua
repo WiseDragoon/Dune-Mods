@@ -34,7 +34,11 @@
 -- Ties go to the storage holding more of it. Storages fill to the brim: when the best is full, the rest goes to the
 -- next (the stack is split), down to the default ones.
 -- A named storage keeps only what its name takes; anything else in it is sorted out. A name that takes nothing in the
--- game ("Misc", "Alfred") is the player's own: that storage is never filled nor emptied.
+-- game ("Misc", "Alfred") is the player's own: that storage is never filled nor emptied, by any part of the mod (game.lua marks
+-- it `own`; the Terminal, building, corpses and Quick Deposit leave it out as a place to put things).
+-- What a name can match is what a player can hold: the item tables also hold placeholder rows ("XX_Cut", "NA_...", "<MISSING STRING
+-- TABLE ENTRY>", about 780) and quest items (tagged Items.Contract, 240: "Important Note for My Relief"), and those are no item
+-- names here (the user, 2026-12-13: "My Stuff" counted as named because "my" is in that note). See M.isJunkName, M.QUEST_TAG.
 -- Between storages, an item only moves to a storage that ranks strictly better for it, so nothing moves back and
 -- forth; among default storages, the one holding more of it is better, so piles gather. Stacks of one item in one
 -- storage are merged (the user, 2026-11-29: granite left beside granite).
@@ -247,6 +251,18 @@ end
 -- trimmed), runs = (every run of up to MAX_RUN words in any name, schematics too), longest }. The game's list is read
 -- once (game.lua), so what it tells is worked out once too.
 local MAX_RUN = 8
+
+-- A name no player can hold: a placeholder row of the item tables (read live 2026-12-13: 782 of 4741 rows, none of them
+-- carrying an item category tag). An underscore anywhere ("XX_Cut", "NA_WEAPON_..._NAME", "Literjon_03"), a first character
+-- of < or [ ("<MISSING STRING TABLE ENTRY>", "[DEPRECATED] ..."), a start of XX or NOTUSED, or "Test" as the first word.
+function M.isJunkName(name)
+    return name:find('_', 1, true) ~= nil or name:find('^[<%[]') ~= nil or name:find('^XX') ~= nil
+        or name:find('^NOTUSED') ~= nil or name:find('^Test%f[%A]') ~= nil
+end
+
+-- Quest items carry this tag (240 of the 241 rows with it have no item category tag; the 241st is a ceremonial sword).
+M.QUEST_TAG = 'Items.Contract'
+
 local function learn(K, name, schematic)
     local w = words(name)
     if #w == 0 then return end
@@ -265,8 +281,10 @@ local function knowledge(names)
     local K = learned[names]
     if not K then
         K = { full = {}, trim = {}, runs = {}, longest = 1 }
-        local schematic = names.schematic or {}
-        for _, n in ipairs(names) do learn(K, n, schematic[n]) end
+        local schematic, quest = names.schematic or {}, names.quest or {}
+        for _, n in ipairs(names) do
+            if not (M.isJunkName(n) or quest[n]) then learn(K, n, schematic[n]) end
+        end
         learned[names] = K
     end
     return K
@@ -279,7 +297,11 @@ function M.context(catalog, names)
     names = names or NO_NAMES
     local ctx = { K = knowledge(names), own = { full = {}, trim = {}, runs = {}, longest = 1 },
         schematic = names.schematic or {}, facts = {}, keywords = {}, matches = {} }
-    for _, info in pairs(catalog or {}) do learn(ctx.own, info.name, isSchematic(info, ctx.schematic)) end
+    for _, info in pairs(catalog or {}) do
+        local isQuest = false
+        for _, t in ipairs(info.tags or {}) do isQuest = isQuest or under(t, M.QUEST_TAG) end
+        if not (isQuest or M.isJunkName(info.name)) then learn(ctx.own, info.name, isSchematic(info, ctx.schematic)) end
+    end
     ctx.longest = math.max(ctx.K.longest, ctx.own.longest, CATEGORY_LONGEST)
     return ctx
 end
@@ -572,7 +594,8 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
         local refused = avoid and avoid[it.template] or {}
         local holders = {}
         for _, t in ipairs(storages) do
-            if t ~= source and (receives(t) or isDump(t)) and t.slots > 0 and t.volume > 0 and heldIn(t, it.template) > 0 then
+            if t ~= source and (isDump(t) or (receives(t) and not M.isLabel(t.name, ctx))) and t.slots > 0 and t.volume > 0
+                and heldIn(t, it.template) > 0 then
                 holders[#holders + 1] = t
             end
         end

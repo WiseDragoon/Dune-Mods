@@ -813,5 +813,17 @@ ctick(g, st, 2)
 check('refused write: said again when the window opens again', #g.warned == 2
     and g.warned[2]:find('refusal 2 this session: THE TABLE', 1, true))
 
+-- the player's own chests (`own`: named for nothing in the game) are no place to put a brought or a lent stack, even one holding it
+local mine = {
+    { id = 'mine', slots = 50, own = true, items = { it(31, 'Plastone', 9000) } },
+    { id = 'plain', slots = 20, items = {} },
+}
+d = M.destinations(mine, 'Plastone')
+check('destinations: a chest of the player\'s own is left out, holding the item or not', #d == 1 and d[1].id == 'plain')
+d = M.loanDestinations(mine, 'Plastone')
+check('loan destinations: ... and so is it for a lent stack', #d == 1 and d[1].id == 'plain')
+d = M.loanDestinations({ { id = 'mine', slots = 50, own = true, items = {} }, { id = 'plain', slots = 20, items = {} } }, 'Silicone')
+check('loan destinations: an empty chest of the player\'s own too', #d == 1 and d[1].id == 'plain')
+
 print(string.format('supply_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

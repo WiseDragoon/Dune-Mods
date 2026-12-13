@@ -139,6 +139,11 @@ w.inv.refined.refuse = true
 step(w, st, 1002)
 check('close: refused by its own storage: into another storage of the same base', count(w.inv.spice, 'Silicone') == 17973
     and count(w.inv.spice, 'Plastone') == 16296 and count(w.inv.chest, 'Silicone') == 0 and #w.inv.term.items == 0)
+local wentElsewhere = 0
+for _, line in ipairs(w.logged) do
+    if line:find('went into', 1, true) and line:find('its own storage would not take it', 1, true) then wentElsewhere = wentElsewhere + 1 end
+end
+check('close: a stack that did not go home is said in the log', wentElsewhere >= 1)
 
 -- ---- fits nowhere: stays in the terminal, said once, tried again a minute later ----------------------------------------
 w = world()
@@ -470,6 +475,16 @@ homes = T.homes('Silicone', nil, {}, { A = homeStores }, 'A')
 check('homes: a specialized storage not holding the item is left out', #homes == 1 and homes[1].key == 'chest')
 homes = T.homes('Silicone', { origin = 'bin', base = 'A' }, { bin = homeStores[2] }, { A = homeStores }, 'A')
 check('homes: ... but a recorded stack goes back to where it came from, whatever that is', #homes == 2 and homes[1].key == 'bin')
+
+-- the player's own chests (`own`: named for nothing in the game) are never a place to put a stack, even one holding the item
+local ownStores = {
+    { key = 'mine', slots = 20, own = true, items = { { id = 1, template = 'Silicone', count = 5 } } },
+    { key = 'chest', slots = 20, items = {} },
+}
+homes = T.homes('Silicone', nil, {}, { A = ownStores }, 'A')
+check('homes: a chest of the player\'s own is left out, holding the item or not', #homes == 1 and homes[1].key == 'chest')
+homes = T.homes('Silicone', { origin = 'mine', base = 'A' }, { mine = ownStores[1] }, { A = ownStores }, 'A')
+check('homes: ... but a stack goes back to its own origin, whatever it is called', #homes == 2 and homes[1].key == 'mine' and homes[2].key == 'chest')
 
 check('title: its name, then its status', T.title(T.newState(), { key = 'x', label = 'Vault' }, 0)
     == 'Vault\nEvery base\'s storage: open it to see it all')

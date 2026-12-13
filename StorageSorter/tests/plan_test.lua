@@ -496,4 +496,35 @@ check(#moves == 1 and moves[1].to == 'b-iron', 'an item that is not blacklisted 
 moves = depositB({ st('a-dump', 'Dump', { { 'Healkit', 5 } }) }, bag({ { 'Healkit', 4, 'h1' } }), 1, { black = black })
 check(#moves == 1, 'the limit applies')
 
+-- ---- a name that is no real item's is the player's own: placeholder rows and quest items count for nothing (the user, 2026-12-13) ----
+-- Live: "My Stuff" was sorted like a named chest because "my" is a word of the quest note "Important Note for My Relief", and "Misc"
+-- because of the unused row "XX_NOTUSED_Misc Clothing Component".
+check(plan.isJunkName('XX_Cut') and plan.isJunkName('NA_Sardaukar Building Set Patent Name') and plan.isJunkName('<MISSING STRING TABLE ENTRY>')
+    and plan.isJunkName('[DEPRECATED] Regis Tank Tread') and plan.isJunkName('XX Reference Item') and plan.isJunkName('NOTUSED Stillsuit Gloves')
+    and plan.isJunkName('Test Swatch') and plan.isJunkName('Literjon_03') and plan.isJunkName('EMPTY_TEXT'), 'placeholder rows are junk names')
+check(not (plan.isJunkName('Iron Ingot') or plan.isJunkName("'Thopter Pilot Set") or plan.isJunkName('Testudo Armor')
+    or plan.isJunkName('Xenon') or plan.isJunkName('Misc') or plan.isJunkName('Spice-infused Fuel Cell')), 'real names are not')
+local TABLES = { 'Wine Bottle', 'Important Note for My Relief', 'XX_NOTUSED_Misc Clothing Component', '<MISSING STRING TABLE ENTRY>',
+    'Business Contract', 'Water' }
+TABLES.quest = { ['Important Note for My Relief'] = true, ['Business Contract'] = true }
+local live = plan.context(catalog, TABLES)
+check(plan.isLabel('My Stuff', live) and plan.isLabel('my stuff', live) and plan.isLabel('My-Stuff', live) and plan.isLabel('Misc', live)
+    and plan.isLabel('Contract', live) and plan.isLabel('Missing', live), 'a quest item or a placeholder row names nothing: the chest is the player\'s own')
+check(not plan.isLabel('Bottles', live) and not plan.isLabel('Water Stuff', live), 'real names still count ("Bottles", "Water")')
+check(not plan.isLabel('My Stuff', plan.context(catalog, { 'Wine Bottle', 'Important Note for My Relief' })),
+    '(without the quest set the note names "my": the test is sound)')
+check(plan.isLabel('My Stuff', plan.context({ Note = item('Important Note for My Relief', { 'Items.Contract', 'Items.HideFromExchange' }, 1, 0.1) }, {})),
+    'a quest item held in a chest teaches no name either (its tag)')
+check(not plan.isLabel('My Stuff', plan.context({ Note = item('Important Note for My Relief', { 'Items.HideFromExchange' }, 1, 0.1) }, {})),
+    '(an item with the tag missing does: the test is sound)')
+-- such a chest is never filled nor emptied, and holds no blacklisted item for Quick Deposit
+local function runLive(list) return plan.plan(list, catalog, 20, TABLES) end
+moves = runLive({ out('a-out', { { 'Battery', 3 } }), st('b-stuff', 'My Stuff'), st('c-plain', '') })
+check(#moves == 1 and moves[1].to == 'c-plain', '"My Stuff" is not filled: a recycler\'s output goes to the plain chest')
+moves = runLive({ st('a-stuff', 'My Stuff', { { 'Battery', 1 }, { 'IronOre', 5 } }), st('b-iron', 'Iron'), st('c-plain', '') })
+check(#moves == 0, '"My Stuff" is not emptied')
+moves = plan.deposit({ st('a-stuff', 'My Stuff', { { 'Healkit', 3 } }), st('b-health', 'Healkit') }, bag({ { 'Healkit', 4, 'h1' } }),
+    { Healkit = true }, catalog, 20, TABLES, nil, { black = { Healkit = true } })
+check(#moves == 1 and moves[1].to == 'b-health', 'a blacklisted item the player\'s own chest holds is no reason to put more in it')
+
 io.stdout:write(passed .. ' checks passed\n')
