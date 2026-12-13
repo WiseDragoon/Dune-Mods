@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "version": "0.4.4",
+  "version": "0.4.5",
   "author": "Dune Launcher (Linux)",
   "game": {
     "editions": [
@@ -29,7 +29,7 @@
     },
     {
       "id": "WiseCore",
-      "minVersion": "0.2.2"
+      "minVersion": "1.1.2"
     }
   ],
   "loadAfter": [

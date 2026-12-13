@@ -5,7 +5,7 @@
 --      volume used/max (InventoryVolumeTracker +56/+60, same source). Plain memory reads through the bridge.
 --   3. The move action's fields and ItemInventory's functions, for the next steps.
 -- Leaves S.items = { { storage, slot, id } }.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if not N.available() then return 'the native bridge (version ' .. N.VERSION .. ') is not loaded' end
 local D = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/research/dump.lua')
 local SCRIPT = '/Script/DuneSandbox.'

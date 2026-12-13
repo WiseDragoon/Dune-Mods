@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: why a vehicle is still waiting after "refuelled" (no "serviced"): per base the Welding Wire and
 -- rockets in its storages, per vehicle in a base area its damaged parts and its rocket magazine.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local vehicles = dofile(ROOT .. 'vehicles.lua')
 local service = dofile(ROOT .. 'service.lua')

@@ -9,21 +9,29 @@ end
 local function readAll(path) local f = assert(io.open(path, 'rb')) local t = f:read('a') f:close() return t end
 StaticFindObject = function() return { IsValid = function() return true end } end -- a door that exists (game.lua asks for it first)
 
--- an older WiseCore: no NativeSharedFolder at all
+-- an older WiseCore: no NativeSharedFolder at all. The building grid is WiseCore's too, and nothing works without it: loading stops and says why.
 NativeSharedFolder = nil
-local old = dofile('Elevator/Scripts/game.lua')
-check(old.native.available() == false, 'older WiseCore: the helper is unavailable')
-check(old.nativeWhy and old.nativeWhy:find('NativeSharedFolder', 1, true), 'older WiseCore: the reason names what is missing: ' .. tostring(old.nativeWhy))
-local ok, reason, everywhere = old.doorCheck('anything')
-check(ok == false and everywhere == true and reason:find('native helper of WiseCore is missing', 1, true) and reason:find('NativeSharedFolder', 1, true), 'older WiseCore: doorCheck says no door can be worked, and why')
+local loaded, why = pcall(dofile, 'Elevator/Scripts/game.lua')
+check(loaded == false and why:find('building_grid.lua', 1, true) and why:find('NativeSharedFolder', 1, true) and why:find('up to date', 1, true),
+    'older WiseCore: game.lua stops, naming the file and what is missing: ' .. tostring(why))
 
--- a WiseCore whose shared folder has no native.lua (an older one, or a broken install)
+local function write(path, text) local f = assert(io.open(path, 'wb')) f:write(text) f:close() end
+
+-- a folder with an older building_grid.lua (WiseCore 1.1.1 as released has none of what the shaft reading needs from it)
 local dir = os.tmpname()
 os.remove(dir)
 os.execute('mkdir -p "' .. dir .. '"')
+write(dir .. '/building_grid.lua', 'return { STEP = 512, grid = function() end, floorAt = function() end, forget = function() end }')
 NativeSharedFolder = function() return dir end
+loaded, why = pcall(dofile, 'Elevator/Scripts/game.lua')
+check(loaded == false and why:find('too old', 1, true), 'an older building_grid.lua: game.lua stops and says it is too old: ' .. tostring(why))
+
+-- a WiseCore whose shared folder has the grid but no native.lua (a broken install): the doors cannot be worked, the rest goes on
+write(dir .. '/building_grid.lua', readAll('shared/building_grid.lua'))
 local empty = dofile('Elevator/Scripts/game.lua')
 check(empty.native.available() == false and empty.nativeWhy and empty.nativeWhy:find('native.lua', 1, true), 'a folder without native.lua: the helper is unavailable and the reason names the file')
+local ok, reason, everywhere = empty.doorCheck('anything')
+check(ok == false and everywhere == true and reason:find('native helper of WiseCore is missing', 1, true) and reason:find('native.lua', 1, true), 'without native.lua: doorCheck says no door can be worked, and why')
 
 -- the real one: the repository's shared/ folder is what WiseCore carries
 NativeSharedFolder = function() return 'shared' end
@@ -32,7 +40,6 @@ check(real.nativeWhy == nil and type(real.native.read) == 'function' and type(re
 
 -- settings.lua: the upgrade is WiseCore's; without it nothing is written and the log says why
 local settings = dofile('Elevator/Scripts/settings.lua')
-local function write(path, text) local f = assert(io.open(path, 'wb')) f:write(text) f:close() end
 local root = dir .. '/Elevator'
 os.execute('mkdir -p "' .. root .. '"')
 write(root .. '/mod.ini', '[Elevator]\nFloorGap=300\n')

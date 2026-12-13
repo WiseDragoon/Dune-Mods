@@ -1,7 +1,7 @@
 -- Research (DevBridge), 2026-12-08, WRITES (deletes QTY of TEMPLATE from one base storage stack): the mod's own G.deleteItem (Scripts/game.lua), the
 -- port of try_delete_item.lua. Header: local TEMPLATE, QTY = 'WeldingMaterial', 1
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

@@ -320,6 +320,17 @@ function FindAllOf(name)
     return list
 end
 function FindFirstOf(name) local l = FindAllOf(name) return l and l[1] or NULL end
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
+-- the prompt on screen (the game's W_InteractionFeedbackView_C): a live view whose text block shows `onScreen`
+local onScreen = ''
+local promptView = { IsValid = function() return true end, IsVisible = function() return true end,
+    m_TargetName = { IsValid = function() return true end, GetText = function() return { ToString = function() return onScreen end } end,
+        SetText = function(_, t) onScreen = t:ToString() end } }
+local findAllWithoutPrompt = FindAllOf
+function FindAllOf(class)
+    if class == 'W_InteractionFeedbackView_C' then return { promptView } end
+    return findAllWithoutPrompt(class)
+end
 function RegisterHook(path, pre, post)
     hooks[path] = hooks[path] or {}
     hooks[path][#hooks[path] + 1] = { pre = pre, post = post }
@@ -357,7 +368,7 @@ makeAtm({ hidden = true, loc = { X = 0, Y = 0, Z = -5000 } })
 local chest = makeAtm({ row = 'SpiceSilo_Placeable', entity = 11, totem = 99, loc = { X = 3000, Y = 2000, Z = 300 } })
 
 dofile(dir .. '/ATM/Scripts/main.lua')
-check(logged('[ATM] ready (1.0.0)'), 'starts ready')
+check(logged('[ATM] ready (1.0.1)'), 'starts ready')
 check(loops[1000] and loops[250], 'two loops: the ATMs every second, the conversation every 250 ms')
 check(hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'] and hooks['/Script/DuneSandbox.Interaction:OnCompleteInteraction'],
     'the prompt hooks')
@@ -421,11 +432,13 @@ local function use(line, target)
     tick()
     return shown, i
 end
+onScreen = atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() -- the player looks at the ATM
 local shown, line = use('next', atm)
 check(shown == true and line.m_DisplayName:ToString() == 'Next model', 'F shows "Next model"')
 check(viewOf(atm) == v1 and v1.meshes[1].StaticMesh.path == M.LIST[2].path and atm.SM_Base.StaticMesh == CUBE
     and near(atm.SM_Base.scale.X, M.box(M.LIST[2]).half.x / 50), 'F: the CHOAM Terminal, on the same view; the part stays the box, its size')
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'ATM\nModel 2/9: CHOAM Terminal', 'the title names the new model')
+check(onScreen == 'ATM\nModel 2/9: CHOAM Terminal', 'the title on screen changes at once, without looking away')
 now = now + 9
 loops[1000]()
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'ATM\nModel 2/9: CHOAM Terminal', 'still after 9 s')

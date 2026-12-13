@@ -1,6 +1,6 @@
 -- Research helper (loaded by probes with dofile): prints a struct's reflected fields, with their values when bytes
 -- are given. Only kind-safe getters: N.kind (GetStruct on struct properties only), GetFName, GetOffset_Internal.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local D = {}
 
 local function f3(v) return string.format('%.3f', v) end

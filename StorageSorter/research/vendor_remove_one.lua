@@ -4,7 +4,7 @@
 -- the window lists it again.   tools/bridge.sh StorageSorter/research/vendor_remove_one.lua
 local NAME = 'StaticCompactor'
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/.claude/worktrees/exciting-leakey-5a18ed/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local function ok(o) if o == nil then return false end local s, v = pcall(function() return o:IsValid() end) return s and v == true end

@@ -3,7 +3,7 @@
 -- the one call and put back at once (restored even if the call fails). On foot only (refuses when the id is not 0 or someone sits there).
 -- Header: local CLASS, VS_SET = 'Sandbike', { { uniqueId, ratio }, ... }
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local pawn = pc and pc:K2_GetPawn()
 if not (pawn and pawn:IsValid()) then return 'no pawn' end

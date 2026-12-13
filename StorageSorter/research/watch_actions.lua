@@ -8,7 +8,7 @@
 -- three storages) are snapshotted, so the checksums can be searched in the state from before the action ran; the
 -- action's own fields are read on the next game-thread tick, once the game has filled them in. The callback returns
 -- true (which unregisters it) once S.watchActions is off.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if S.watchActions then return 'already watching (' .. #(S.moves or {}) .. ' seen)' end
 S.moves, S.watchActions = {}, true
 local token = {} -- an earlier watcher's callback stays registered until its next call: it retires on seeing a new token

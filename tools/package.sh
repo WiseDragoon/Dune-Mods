@@ -9,6 +9,8 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 out="${PACKAGE_DIR:-$HOME/Downloads/Mods/Dune}"
 cd "$repo"
 lua5.4 tools/mod_settings_link_test.lua
+lua5.4 tools/prompt_title_test.lua
+lua5.4 tools/native_test.lua
 for id in "$@"; do
     [ -f "$id/mod.json" ] || { echo "no mod $id" >&2; exit 1; }
     # mods with a native part build and package themselves (their DLL is not kept in the repository)

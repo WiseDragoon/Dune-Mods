@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: does the vehicle's own entity id work with FglGetFuelContainerComponent
 -- (a parked vehicle's fuel level)? Header: local CLASS = 'Sandbike'. Prints the return value and current / capacity.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

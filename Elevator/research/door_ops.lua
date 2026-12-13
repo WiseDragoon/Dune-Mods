@@ -1,7 +1,7 @@
 -- Door write tests (research, DevBridge): press a door's Open/Close interaction the way a hand does (the recipe of Portals'
 -- Scripts/seat.lua with the door's InteractableBaseComponent as the target), set its "close automatically" setting with the
 -- game's own PlaceableAction, and record what the door does (SetIsChangingState) to a log. Every step is checked first.
-local N = dofile('Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/Portals/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local M = {}
 local S = nil -- the bridge's shared table, bound by the chunk: M.bind(S)
 function M.bind(t) S = t end

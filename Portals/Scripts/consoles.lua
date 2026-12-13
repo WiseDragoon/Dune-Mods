@@ -197,31 +197,20 @@ local function setPrompts(actor, classes)
     return true
 end
 
--- The prompt's title on screen. The game writes it into the prompt's text block once, when the player starts to look at a piece
--- (W_InteractionFeedbackView_C, native FeedbackListView: m_TargetName, a CommonTextBlock), so a title changed while it is looked at
--- showed only after a look away and back (the user, 2026-12-11). Writing the text block itself works and stays (probe, 2026-12-11: set
--- on the live view, read back every half second for 2.5 s: unchanged). Done for a text block that shows `old`, the title this console
--- had: it is the one drawing this console (another piece shows another text). The hidden copy of the view has no m_TargetName.
-local VIEW = 'W_InteractionFeedbackView_C'
-local function redraw(old, new)
-    for _, v in ipairs(call(function() return FindAllOf(VIEW) end) or {}) do
-        if valid(v) and call(function() return v:IsVisible() end) then
-            local t = call(function() return v.m_TargetName end)
-            if valid(t) and call(function() return t:GetText():ToString() end) == old then
-                call(function() t:SetText(FText(new)) end)
-            end
-        end
-    end
+-- The prompt's title (several lines allowed). WiseCore's shared prompt_title.lua (Scripts/shared, found by NativeSharedFolder) sets it
+-- when it changed and redraws the prompt at once when this console's title is on screen; the game writes it there once, when the player
+-- starts to look at a piece (the user, 2026-12-11). With an older WiseCore the title is written as before and shows after a look away
+-- and back.
+local titleLoaded, promptTitle = pcall(function() return dofile(NativeSharedFolder() .. '/prompt_title.lua') end)
+if not titleLoaded then
+    log('a new title shows only after a look away and back: WiseCore\'s prompt_title.lua is not available (' .. tostring(promptTitle) .. '), update WiseCore')
 end
-
--- The prompt's title (several lines allowed), set only when it changed, and redrawn at once if it is on screen.
 local function setHeader(actor, text)
     local comp = call(function() return actor.m_InteractionsComponent end)
     if not valid(comp) then return end
-    local cur = call(function() return comp.m_InteractableDisplayName:ToString() end)
-    if cur ~= text then
+    if titleLoaded then return promptTitle.set(comp, text) end
+    if call(function() return comp.m_InteractableDisplayName:ToString() end) ~= text then
         call(function() comp.m_InteractableDisplayName = FText(text) end)
-        if cur and cur ~= '' then redraw(cur, text) end
     end
 end
 

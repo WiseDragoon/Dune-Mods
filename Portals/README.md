@@ -1,11 +1,18 @@
-# Portals (1.0.0)
+# Portals (1.0.1)
+
+**New in 1.0.1:** nothing changes in how portals work. Portals no longer carries copies of the Lua files it shares with other of
+our mods (the building grid, the native helper's Lua side, the settings upgrade and the Mod Settings link): it reads them from
+WiseCore, so it needs WiseCore 1.1.2 or newer. The Portal Console's title is redrawn by WiseCore's shared file too, the same one
+the ATM, the Elevator, the Model Viewer and the Storage Sorter use.
 
 Portals for single-player Dune: Awakening: two pillars with arcs over them make a portal frame, and a console links portals
 together. A pentashield fills the frame, and you walk or drive through it to come out of the portal you picked, in the same map or in
 another one (Hagga Basin, Polar Sink and Deep Desert). Every trip costs Spice Residue.
 
-It needs WiseCore 1.1.0 or newer: the `placementGate` piece field lets a pillar stand on another pillar, and the native helper in
-WiseCore reads the Portal Console's storage and takes the fuel out of it. Its `mod.json` asks for WiseCore 1.1.0 or newer.
+It needs WiseCore 1.1.2 or newer: the `placementGate` piece field lets a pillar stand on another pillar, the native helper in
+WiseCore reads the Portal Console's storage and takes the fuel out of it, and since 1.0.1 the Lua files Portals shares with other
+mods (the building grid, the native helper's Lua side, the settings upgrade, the Mod Settings link and the title redraw) are
+WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of them. Its `mod.json` asks for WiseCore 1.1.2 or newer.
 
 - **Portal Pillar** (WiseCore build tab, Special section): a stone column one storey tall (3.84 m). Aim at a floor and it snaps to the
   nearest of the 4 corners and the middle of that floor tile (the 3 corners and the middle on a triangle floor); aim at a pillar and it stands on top of it. It is always upright

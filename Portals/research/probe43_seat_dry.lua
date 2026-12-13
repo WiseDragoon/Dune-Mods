@@ -2,7 +2,7 @@
 -- the vehicle's InteractableVehicleComponent, the one at +880, and their difference (seat.lua accepts the interface when it is within 0x40000000 of the component's own).
 --   tools/bridge.sh Portals/research/probe43_seat_dry.lua
 local ROOT = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/Portals'
-local N = dofile(ROOT .. '/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local function valid(o) if type(o) ~= 'userdata' then return false end local ok, v = pcall(function() return o:IsValid() end) return ok and v == true end
 local function try(f) local ok, v = pcall(f) if ok then return v end end
 local function fname(o) return valid(o) and try(function() return o:GetFName():ToString() end) or '?' end

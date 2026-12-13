@@ -2,7 +2,7 @@
 -- inventory (the ornithopters' AmmoInventory_*) with the sorter's own split-and-merge move (G.moveStack), then read both stacks back.
 -- Header: local COUNT, BACK, VEHICLE = 10, false, 'Medium'  (BACK true moves COUNT back from the vehicle to the container instead; VEHICLE: part of the vehicle's name in the inventory's path)
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

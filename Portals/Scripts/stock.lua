@@ -1,7 +1,7 @@
 -- The fuel's hands: counts the Spice Residue in a console's storage and takes it out (game thread, UE4SS Lua). The reading and the delete are the
 -- Storage Sorter's own, proven live (StorageSorter/Scripts/game.lua, MODDING-NOTES "Inventories and items" and "The vehicle service"); this is the
 -- part of it that Portals needs. It needs the native helper that WiseCore carries (NativeRead / NativeWrite / NativeCall as globals, registered into
--- Portals' Lua state: WiseCore/native/bridge.hpp; Scripts/native.lua is the Lua side, a copy of shared/native.lua). Without a WiseCore that has it
+-- Portals' Lua state: WiseCore/native/bridge.hpp; the Lua side is WiseCore's shared native.lua). Without a WiseCore that has it
 -- every read says "unavailable" and the portals stay red.
 --   - an inventory's items: a TArray<int64> of item ids by slot (0 = empty) at m_VolumeTracker - 144, read from memory;
 --   - its checksum (+0x32c) changes with every change of its content, so the items are read again only when it changed;
@@ -12,14 +12,13 @@
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local S = {}
-local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
 local SCRIPT = '/Script/DuneSandbox.'
 local CHECKSUM_AT = 0x32c
 local TEMPLATE_AT, DATABASE_AT = 96, 112
 local COUNT_AT, SELF_AT = 492, 504
 local REPAIR = 15 -- EInventoryItemAddReason used for the delete (the one the Storage Sorter's service proved)
 
-local N          -- Scripts/native.lua
+local N          -- WiseCore's shared native.lua
 local L = {}     -- ItemInventory offsets by reflection: items, entity
 local A          -- the static data accessor { lib, fn, out, ret }
 local ready, why
@@ -60,8 +59,8 @@ function S.init()
     if ready ~= nil then return ready, why end
     ready = false
     local loaded, native = true, S.native -- S.native: a stand-in for the bridge's Lua side (tests)
-    if not native then loaded, native = pcall(dofile, DIR .. '/native.lua') end
-    if not loaded then why = 'native.lua did not load' return ready, why end
+    if not native then loaded, native = pcall(function() return dofile(NativeSharedFolder() .. '/native.lua') end) end
+    if not loaded then why = 'WiseCore\'s native.lua did not load (' .. tostring(native) .. '): update WiseCore' return ready, why end
     N = native
     if not N.available() then why = "WiseCore's native helper (version " .. tostring(N.VERSION) .. ') is not loaded (update WiseCore)' return ready, why end
     local cls = find(SCRIPT .. 'ItemInventory')

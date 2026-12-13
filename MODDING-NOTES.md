@@ -405,7 +405,9 @@ not nil, so `tonumber(call(...))` raises "value expected" exactly when the call 
     views in the base UMG layer, the one with `#m_CurrentFeedbackItems > 0` and `IsVisible()` is the prompt on screen):
     `m_TargetName` is a `CommonTextBlock` holding the title. **`m_TargetName:SetText(FText(new))` redraws it at once and it stays**
     (live 2026-12-11: set on the live view, read back every half second for 2.5 s, unchanged). Change only a text block that still
-    shows the title you replaced (`GetText():ToString() == old`). Portals `consoles.lua redraw`. Prints from a delayed callback
+    shows the title you replaced (`GetText():ToString() == old`). This is `shared/prompt_title.lua` (WiseCore carries it in `Scripts/shared`;
+    a mod loads it with `dofile(NativeSharedFolder() .. '/prompt_title.lua')` and calls `.set(interactionsComponent, text)`): ATM, Model Viewer,
+    Storage Sorter, Elevator and Portals use it from their `G.setHeader`. Prints from a delayed callback
     of a DevBridge call do not reach the reply or UE4SS.log: write to a file.
   - **A prompt box must stay in its own actor's attachment tree.** Elevator 0.4.0 attached a platform's console model,
     and with it the prompt component and box, to a spawned tile (another actor). The game then offered no prompt. In
@@ -1250,7 +1252,7 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   - Give every input, with exactly its reflected size. UE4SS's Lua has no size or flag getters, but the FProperty
     members are known: ArrayDim @0x38, ElementSize @0x3C, PropertyFlags @0x40, Offset_Internal @0x4C (UE4SS.log at
     start-up). Read them with the bridge and cross-check `Offset_Internal` against `GetOffset_Internal()`.
-    `StorageSorter/Scripts/native.lua` does this. Inputs: `CPF_Parm`, not `CPF_ReturnParm`, and not `CPF_OutParm`
+    `shared/native.lua` (WiseCore carries it) does this. Inputs: `CPF_Parm`, not `CPF_ReturnParm`, and not `CPF_OutParm`
     unless `CPF_ConstParm` (const references are out parameters too).
   - Some outputs hold a pointer to themselves that the game's callers set up (see "Calling the FGL item accessors").
     Read the thunk before calling an accessor whose output has unreflected bytes.

@@ -9,7 +9,7 @@ S.craftGen = (S.craftGen or 0) + 1
 local GEN = S.craftGen
 local function off() return S.craftStop or S.craftGen ~= GEN end
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local supply = dofile(ROOT .. 'supply.lua')
 assert(game.init(N))

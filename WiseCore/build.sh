@@ -55,7 +55,7 @@ fi
 
 if [[ "${1:-}" == package || "${1:-}" == debug ]]; then
   for f in "$here"/Scripts/*.lua "$here"/debug/*.lua "$here"/../shared/*.lua; do luac5.4 -p "$f"; done
-  (cd "$here/.." && for t in WiseCore/tests/*_test.lua; do lua5.4 "$t"; done)
+  (cd "$here/.." && for t in WiseCore/tests/*_test.lua tools/prompt_title_test.lua tools/native_test.lua; do lua5.4 "$t"; done)
   stage="$out/stage"; rm -rf "$stage"; mkdir -p "$stage/WiseCore/dlls"
   for part in mod.json README.md Scripts Icons; do
     [[ -e "$here/$part" ]] && cp -r "$here/$part" "$stage/WiseCore/"

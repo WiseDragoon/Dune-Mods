@@ -1,7 +1,7 @@
 -- Portals research probe 31 (DevBridge, READ-ONLY): the parameter layout of DuneTravelApi:RequestTravelByDestination (name, kind, offset, size, flags of each parameter) and the
 -- struct/enum behind the interesting ones. Calls nothing.   tools/bridge.sh Portals/research/probe31_request_layout.lua
 local ROOT = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/Portals'
-local N = dofile(ROOT .. '/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local function valid(o) if type(o) ~= 'userdata' then return false end local ok, v = pcall(function() return o:IsValid() end) return ok and v == true end
 local function try(f) local ok, v = pcall(f) if ok then return v end end
 local fn = try(function() return StaticFindObject('/Script/DuneSandbox.DuneTravelApi:RequestTravelByDestination') end)

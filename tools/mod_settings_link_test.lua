@@ -8,7 +8,7 @@
 -- every mod ships the canonical link unchanged.
 local MODSETTINGS = arg[1] or (os.getenv('HOME') .. '/Downloads/Mods/Dune/Dune Launcher/Mods/ModSettings')
 local MODS = { 'DamageNumbers', 'DragBuild', 'Elevator', 'GameTweaks', 'ModelViewer', 'MorePlots', 'PlacementSnap', 'Portals', 'StorageSorter' }
-local READ_FROM_WISECORE = { Elevator = true } -- mods that read the link from WiseCore/Scripts/shared instead of shipping a copy
+local READ_FROM_WISECORE = { Elevator = true, ModelViewer = true, Portals = true, StorageSorter = true } -- mods that read the link from WiseCore/Scripts/shared instead of shipping a copy
 
 local passed, failed = 0, 0
 local function check(cond, what)

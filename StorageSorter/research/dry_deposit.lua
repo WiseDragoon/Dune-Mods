@@ -4,7 +4,7 @@
 -- Header: KIND = 'terminal' | 'dump' (the base of the first storage named Dump, else of the first sorter).
 local KIND = 'terminal'
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local deposit = dofile(ROOT .. 'deposit.lua')
 if not game.init(N) then return 'init failed' end

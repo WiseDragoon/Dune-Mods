@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: raw bytes of the components a vehicle entity does have (header: local CLASS, LIBS =
 -- 'Sandbike', { 'WheeledVehicleComponent', 'VehiclePowerComponent' }), as 8-byte words, marking words that look like item or entity ids (high dword 0x4dc3411b or 0x8b637f28).
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local pawn = pc and pc:K2_GetPawn()
 local veh

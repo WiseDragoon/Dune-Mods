@@ -19,7 +19,9 @@
 -- 30 ms (60 storages, 174 stacks, measured in game on the user's base 2026-11-28; 0.2.3 took 260 ms).
 local TAG = '[StorageSorter] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
-local N = dofile(ROOT .. '/Scripts/native.lua')
+-- The native helper's Lua side is WiseCore's (Scripts/shared/native.lua, found by NativeSharedFolder). Without it (an older WiseCore) the
+-- sorter says why it is not sorting.
+local nativeLoaded, N = pcall(function() return dofile(NativeSharedFolder() .. '/native.lua') end)
 local plan = dofile(ROOT .. '/Scripts/plan.lua')
 local game = dofile(ROOT .. '/Scripts/game.lua')
 local bin = dofile(ROOT .. '/Scripts/bin.lua')
@@ -91,12 +93,18 @@ end
 
 -- A launcher's update keeps the user's mod.ini, so a new version's settings never reached it (1.1.0: its four new ones
 -- showed in no menu). The package ships its own as mod.ini.default; mod.ini is rebuilt from it, with the user's values.
+-- (the upgrade itself is WiseCore's: Scripts/shared/settings_upgrade.lua, found by NativeSharedFolder)
 do
-    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
-    if added and #added > 0 then
-        print(TAG .. 'settings added to mod.ini by this version: ' .. table.concat(added, ', ') .. '\n')
-    elseif not added and not why:find('^no ') then
-        print(TAG .. 'mod.ini could not be updated with this version\'s settings: ' .. why .. '\n')
+    local loaded, upgrade = pcall(function() return dofile(NativeSharedFolder() .. '/settings_upgrade.lua') end)
+    if not loaded then
+        print(TAG .. 'mod.ini is not updated with this version\'s settings: ' .. tostring(upgrade) .. '\n')
+    else
+        local added, why = upgrade.apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+        if added and #added > 0 then
+            print(TAG .. 'settings added to mod.ini by this version: ' .. table.concat(added, ', ') .. '\n')
+        elseif not added and not why:find('^no ') then
+            print(TAG .. 'mod.ini could not be updated with this version\'s settings: ' .. why .. '\n')
+        end
     end
 end
 
@@ -1135,7 +1143,12 @@ end
 
 -- ---- start -------------------------------------------------------------------------------------------------------
 local about = manifest()
-local ready, why = game.init(N)
+local ready, why
+if nativeLoaded then
+    ready, why = game.init(N)
+else
+    ready, why = false, 'WiseCore\'s native.lua did not load (' .. tostring(N) .. '): is WiseCore installed and up to date?'
+end
 if ready then -- what the game says when a refuel call ends (the vehicle's fuel after the cell was used up)
     local hooked, hookWhy = game.hookRefuel()
     if not hooked then log('refuel: the game\'s answer to a refuel could not be hooked (' .. tostring(hookWhy) .. '): a full tank is read from the cell instead') end
@@ -1152,8 +1165,11 @@ local menu = NBS.new({
     folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
 })
 -- Mod Settings (NckDotCom's menu), when installed: same file, same apply.
-pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'StorageSorter', root = ROOT, log = log,
-    onApply = applySettings }) end)
+-- (the link is WiseCore's: Scripts/shared/mod_settings_link.lua, found by NativeSharedFolder)
+local linked, linkWhy = pcall(function()
+    dofile(NativeSharedFolder() .. '/mod_settings_link.lua').start({ id = 'StorageSorter', root = ROOT, log = log, onApply = applySettings })
+end)
+if not linked then log('Mod Settings link: ' .. tostring(linkWhy)) end
 pcall(menu.status, menu, ready and 'on' or 'error', ready and '' or why)
 
 -- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter; hold E for the next ----------

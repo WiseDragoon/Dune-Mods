@@ -184,6 +184,17 @@ function FindAllOf(class)
     return #list > 0 and list or nil
 end
 function FindFirstOf(class) return (FindAllOf(class) or {})[1] end
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
+-- the prompt on screen (the game's W_InteractionFeedbackView_C): a live view whose text block shows `onScreen`
+local onScreen = ''
+local promptView = { IsValid = function() return true end, IsVisible = function() return true end,
+    m_TargetName = { IsValid = function() return true end, GetText = function() return { ToString = function() return onScreen end } end,
+        SetText = function(_, t) onScreen = t:ToString() end } }
+local findAllWithoutPrompt = FindAllOf
+function FindAllOf(class)
+    if class == 'W_InteractionFeedbackView_C' then return { promptView } end
+    return findAllWithoutPrompt(class)
+end
 
 local spawned = 0
 local world = { addr = 0xBEEF }
@@ -274,7 +285,9 @@ check(header(box):match('^[^\n]*') == 'Model Viewer (1 / 3): Choam TABLE' and he
     'the console name is the search: words in any case and order, folder by folder, names in order')
 check(preview.StaticMeshComponent.StaticMesh.name == 'SM_Env_Prop_Choam_SideTable' and near(preview.loc.z, 500)
     and near(preview.loc.x, 1000 - (120 + math.sqrt(2) * 40)), 'the preview follows')
+onScreen = header(box) -- the player looks at the console
 use(NEXT, box)
+check(onScreen == header(box), 'the title on screen changes at once, without looking away')
 check(header(box):find('\nSM_Env_Prop_Choam_SideTable_02\n', 1, true) and header(box):match('^[^\n]*'):find('(2 / 3)', 1, true)
     and preview.StaticMeshComponent.StaticMesh.name == 'SM_Env_Prop_Choam_SideTable_02', 'E: the next model, at once')
 use(PREVIOUS, box); use(PREVIOUS, box)

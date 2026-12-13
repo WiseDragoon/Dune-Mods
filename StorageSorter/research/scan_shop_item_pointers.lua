@@ -2,7 +2,7 @@
 -- window list item (ShopItemGuiData) one level and looks for the player's entity ids and database ids in what they point at.
 --   tools/bridge.sh StorageSorter/research/scan_shop_item_pointers.lua
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/.claude/worktrees/exciting-leakey-5a18ed/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

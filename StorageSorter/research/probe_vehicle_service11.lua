@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the fuel capacity of vehicle module rows. Finds the fuel fields of
 -- BaseVehicleModuleTableRow and its component structs, then prints the sandbike's module rows that have one.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local row = StaticFindObject('/Script/DuneSandbox.BaseVehicleModuleTableRow')
 out[#out + 1] = '== BaseVehicleModuleTableRow ' .. N.size(row, 'struct') .. 'B super ' .. (row:GetSuperStruct() and row:GetSuperStruct():GetFName():ToString() or '-')

@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: which game-layer components answer for the VEHICLE's own entity id.
 -- Header: local CLASS = 'Sandbike'. Prints, per accessor library, the return value (0 = found) and the output size.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local pawn = pc and pc:K2_GetPawn()
 local veh

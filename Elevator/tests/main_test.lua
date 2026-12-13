@@ -349,6 +349,18 @@ function FindAllOf(class)
     return #list > 0 and list or nil
 end
 function FindFirstOf(class) return (FindAllOf(class) or {})[1] end
+-- the prompt on screen (the game's W_InteractionFeedbackView_C): a live view whose text block shows screen.text
+local screen = { text = '' }
+do
+    local view = { IsValid = function() return true end, IsVisible = function() return true end,
+        m_TargetName = { IsValid = function() return true end, GetText = function() return { ToString = function() return screen.text end } end,
+            SetText = function(_, t) screen.text = t:ToString() end } }
+    local findAllWithoutPrompt = FindAllOf
+    function FindAllOf(class)
+        if class == 'W_InteractionFeedbackView_C' then return { view } end
+        return findAllWithoutPrompt(class)
+    end
+end
 
 local spawned = 0
 local world = { addr = 0xBEEF }
@@ -609,8 +621,10 @@ ride(3.9)
 check(near(tile.loc.z, 7744.75 - 1.81) and logged('car: up to 1st Floor %(floor 2 of 3%)'), 'E Up rides to the 1st Floor, flush')
 check(near(at(pm).Z, 7744.75 + 1.4) and pm.parent == nil, "the platform's console rode along (moved with the car, not attached to it)")
 check(#sounds == 1, 'one sound per ride')
+screen.text = header(platform) -- the player looks at the car's console
 scan()
 check(header(platform):match('^[^\n]*') == 'Elevator (1st Floor)', "the car's title follows it")
+check(screen.text == header(platform), 'the title on screen follows at once, without looking away')
 use(UP, platform); ride(6)
 check(near(tile.loc.z, 8512.75 - 1.81) and logged('car: up to Lab'), 'E Up again: the floor named Lab')
 use(UP, platform); ride(1)

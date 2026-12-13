@@ -10,7 +10,7 @@
 -- 2 m from the target; sends nothing unless the target cell holds a piece. Reports in game and in
 -- DevBridge/bridge/exp3.txt. House rules: valid() before any use of an object; objects found again by path.
 local FILE = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/DevBridge/bridge/exp3.txt'
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local hasN = N.available()
 local TARGETS = {
     { name = 'on your new foundation', X = 247782.37, Y = -176056.73, Z = 8611.80 }, -- experiment 1's foundation

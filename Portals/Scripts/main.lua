@@ -37,7 +37,13 @@ do
     end
 end
 local spots = dofile(ROOT .. '/Scripts/spots.lua')
-local grid = dofile(ROOT .. '/Scripts/building_grid.lua')
+-- The shared Lua files (building_grid, native, settings_upgrade, mod_settings_link, prompt_title) are WiseCore's: Scripts/shared, found by
+-- NativeSharedFolder (WiseCore 1.1.2 or newer). Without them nothing here can work (the helper, the floors), so the mod says so and stops.
+local gridLoaded, grid = pcall(function() return dofile(NativeSharedFolder() .. '/building_grid.lua') end)
+if not gridLoaded then
+    print(TAG .. 'not started: WiseCore\'s shared Lua files are not available (' .. tostring(grid) .. '): is WiseCore installed and up to date?\n')
+    return
+end
 local placed = dofile(ROOT .. '/Scripts/placed.lua')
 local consoles = dofile(ROOT .. '/Scripts/consoles.lua')
 
@@ -692,7 +698,7 @@ end
 -- A launcher's update keeps the user's mod.ini, so a new version's settings would show in no menu. The package ships its own as mod.ini.default;
 -- mod.ini is rebuilt from it with the user's values, before anything reads it.
 do
-    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    local added, why = dofile(NativeSharedFolder() .. '/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
     if added and #added > 0 then
         log('settings added to mod.ini by this version: ' .. table.concat(added, ', '))
     elseif not added and not why:find('^no ') then
@@ -706,8 +712,11 @@ local function settingsText()
 end
 log('settings: ' .. settingsText())
 -- Mod Settings (NckDotCom's menu), when installed: it writes mod.ini, then asks to apply. The fuel multiplier is read from the file again every few seconds anyway.
-pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'Portals', root = ROOT, log = log,
-    onApply = function() log('settings read: ' .. settingsText()) return true end }) end)
+local linked, linkWhy = pcall(function()
+    dofile(NativeSharedFolder() .. '/mod_settings_link.lua').start({ id = 'Portals', root = ROOT, log = log,
+        onApply = function() log('settings read: ' .. settingsText()) return true end })
+end)
+if not linked then log('Mod Settings link: ' .. tostring(linkWhy)) end
 
 -- ---- start ------------------------------------------------------------------------------------------------------
 for _, piece in pairs(PIECES) do pcall(function() ModRef:SetSharedVariable(piece.gate, 0) end) end -- shut at start, whatever an earlier run left

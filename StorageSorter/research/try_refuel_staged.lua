@@ -6,7 +6,7 @@
 --   restore: cheat-moves every vehicle fuel cell in the trading inventory back into that chest
 -- Refuses to stage while the trading inventory holds anything.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

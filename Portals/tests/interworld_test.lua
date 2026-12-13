@@ -1,5 +1,6 @@
 -- Offline test for Portals/Scripts/interworld.lua against a fake game: lua5.4 Portals/tests/interworld_test.lua (from the repository root).
 -- The arrival maths, the request the mod makes of the game (its parameter block), the player's answer to the game's dialog and the arrival on the new map.
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local passed, failed = 0, 0
 local function check(cond, what) if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end end
 local function near(a, b, d) return math.abs(a - b) <= (d or 0.01) end

@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: the template id struct and the reason enum of
 -- DuneCharacter:RemoveItemAmountFromBackpackByTemplateId.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local st = StaticFindObject('/Script/DuneSandbox.ItemTemplateID')
 out[#out + 1] = 'EItemTemplateID: ' .. tostring(StaticFindObject('/Script/DuneSandbox.EItemTemplateID'))

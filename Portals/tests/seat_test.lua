@@ -1,5 +1,6 @@
 -- Offline test for Portals/Scripts/seat.lua against a fake game: lua5.4 Portals/tests/seat_test.lua (from the repository root).
 -- The checks before anything is written or called, the 16 bytes written for m_Target, and the two calls that sit the character down.
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local passed, failed = 0, 0
 local function check(cond, what) if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end end
 

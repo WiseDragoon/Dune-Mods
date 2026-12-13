@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: where a vehicle's fuel capacity is stored. The fields of
 -- VehicleModuleComponent, the data tables whose row struct is about vehicle modules, and the sandbike's modules' row indexes.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local st = StaticFindObject('/Script/DuneSandbox.VehicleModuleComponent')
 out[#out + 1] = '== VehicleModuleComponent ' .. N.size(st, 'struct') .. 'B'

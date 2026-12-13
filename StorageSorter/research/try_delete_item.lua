@@ -3,7 +3,7 @@
 --   local ROLE = true|false (flip the owner actor's Role byte around the call)   local WHERE = 'storage'|'backpack'   local GO = false|true   (false: only find the stacks)   local Q = <quantity to delete>   local TEMPLATE = 'WeldingMaterial'
 -- Uses the sorter's own Scripts (game.lua). One delete, then it reads the stack back.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

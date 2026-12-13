@@ -1,7 +1,7 @@
 -- Research (DevBridge, reads only): what the generator, scrap and deathstill rules (Scripts/feed.lua) would do in the
 -- base of the first sorter, with the mod's own game.lua; nothing moves.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local feed = dofile(ROOT .. 'feed.lua')
 assert(game.init(N))

@@ -3,6 +3,7 @@
 -- through an inventory of theirs (the trading inventory; "backpack" here).
 --   lua5.4 StorageSorter/tests/game_test.lua      (from the repo root)
 local here = arg[0]:match('^(.*)/tests/') or 'StorageSorter'
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local G = dofile(here .. '/Scripts/game.lua')
 local passed, failed = 0, 0
 local function check(name, cond)
@@ -585,6 +586,27 @@ do
     check('tables: a piece read before the world load keeps its facts', G.piece('Piece_A') == a)
 
     StaticFindObject, _G.print = realFind, realPrint
+end
+
+do -- the prompt's title: written, and redrawn at once while it is on screen (WiseCore's shared prompt_title.lua)
+    local realFindAll, realFText = FindAllOf, FText
+    local onScreen = ''
+    local view = { IsValid = function() return true end, IsVisible = function() return true end,
+        m_TargetName = { IsValid = function() return true end, GetText = function() return { ToString = function() return onScreen end } end,
+            SetText = function(_, t) onScreen = t:ToString() end } }
+    FindAllOf = function(class) if class == 'W_InteractionFeedbackView_C' then return { view } end end
+    FText = function(s) return { ToString = function() return s end } end
+    local comp = { IsValid = function() return true end, GetAddress = function() return 0x4242 end, m_InteractableDisplayName = FText('Small Storage Container') }
+    local actor = { m_InteractionsComponent = comp }
+    G.setHeader(actor, 'Storage Sorter\nSorting this base')
+    check('title: the first title replaces the game\'s text', comp.m_InteractableDisplayName:ToString() == 'Storage Sorter\nSorting this base')
+    onScreen = 'Storage Sorter\nSorting this base' -- the player looks at the sorter
+    G.setHeader(actor, 'Storage Sorter\nSorting: 3 stacks moved')
+    check('title: a changed title is on the screen at once, without looking away', onScreen == 'Storage Sorter\nSorting: 3 stacks moved')
+    onScreen = 'Small Storage Container' -- a chest of the game is on screen now
+    G.setHeader(actor, 'Storage Sorter\nSorting: 4 stacks moved')
+    check('title: a prompt of another piece is left alone', onScreen == 'Small Storage Container')
+    FindAllOf, FText = realFindAll, realFText
 end
 
 print(string.format('game_test: %d passed, %d failed', passed, failed))

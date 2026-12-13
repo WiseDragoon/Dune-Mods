@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: the live module entry struct (to find a per-module entity id for the
 -- augmented capacity), AugmentedItemStats, the VehicleModuleComponent accessor, and the fuel cheat's parameters.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local function dumpStruct(st, prefix, depth)
     st:ForEachProperty(function(q)

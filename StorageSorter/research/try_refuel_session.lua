@@ -10,7 +10,7 @@ local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
 local JOURNAL = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/StorageSorter/fuelcells.txt'
 -- the module is loaded in this call (a bridge call has no state of its own); the refuel hook is registered only for a run, whose loop
 -- keeps this copy of the module alive and hears the game's answers through it
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local refuel = dofile(ROOT .. 'refuel.lua')
 if not game.init(N) then return 'init failed' end

@@ -1,7 +1,7 @@
 -- Research (DevBridge), 2026-12-08, WRITES: puts every vehicle fuel cell found in the player's backpack or trading inventory
 -- back into the chest with path part 79350 (the test chest), and prints where all of them are after.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

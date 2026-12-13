@@ -1,5 +1,5 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the vehicle's stat replicator and interaction component.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local SCRIPT = '/Script/DuneSandbox.'
 local seen = {}
 local function dump(st, indent, depth)

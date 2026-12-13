@@ -2,7 +2,7 @@
 -- CLASS: its modules, its rocket magazine, whether the pawn redirect is ready, and (SET = { { uid, rel }, ... }) the redirect itself. Header:
 --   local CLASS, SET = 'Sandbike', { { 7, 1.0 } }     (SET = {} only reads)
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

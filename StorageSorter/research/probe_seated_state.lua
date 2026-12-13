@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: what the controller and the character look like while the player SITS in a vehicle:
 -- the controller's pawn and Character, the character's m_CurrentVehicleId / m_CurrentSeat / seat name (raw), and the vehicles' entity ids.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local out = {}
 local function nm(o) return (o and o:IsValid()) and (o:GetClass():GetFName():ToString() .. ' ' .. o:GetFullName():match('([^%.:]+)$')) or 'none' end

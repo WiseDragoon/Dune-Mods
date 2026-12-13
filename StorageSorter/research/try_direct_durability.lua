@@ -3,7 +3,7 @@
 -- Header: local CLASS, UID, RATIO, ANNOUNCE = 'Sandbike', 7, 0.5555, false. ANNOUNCE true also calls MulticastOnVehicleModuleRepaired(uid, ratio)
 -- (what the game fires when a module comes back from broken) so the animation and HUD learn about it.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local veh
 for _, v in ipairs(FindAllOf('DuneVehicle') or {}) do
     if v:IsValid() and v:GetClass():GetFName():ToString():find(CLASS or 'Sandbike', 1, true) then veh = v end

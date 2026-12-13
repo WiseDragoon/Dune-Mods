@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: the raw 96 bytes of every VehicleModuleInfo of a vehicle, as 8-byte words, to find an
 -- entity or item id stored in the record (the module-durability accessor wants an entity id). Header: local CLASS = 'Sandbike'.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local veh
 for _, v in ipairs(FindAllOf('DuneVehicle') or {}) do
     if v:IsValid() and v:GetClass():GetFName():ToString():find(CLASS or 'Sandbike', 1, true) then veh = v end

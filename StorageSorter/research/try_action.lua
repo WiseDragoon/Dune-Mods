@@ -7,7 +7,7 @@
 --             default the same>, dst = <slot>, quantity = <n>, callback = <true: ask for an answer> }
 --   move: the whole stack in slot src to the empty slot dst. split: `quantity` of it to the empty slot dst. join:
 --   `quantity` (default all) of it onto the same item in slot dst. Source and target may be different storages.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local SCRIPT = '/Script/DuneSandbox.'
 local REASON = { move = 22, split = 25, join = 24 } -- EInventoryItemAddReason::Transfer / StackSplit / StackMerge
 local a = S.act

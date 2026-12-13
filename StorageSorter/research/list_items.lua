@@ -3,7 +3,7 @@
 -- FglGetGameItemStaticDataComponent with its self pointer set (see probe_items_call.lua). Count: the unreflected
 -- int at GameItemStaticData +492 (matched the user's four stacks exactly). Leaves S.slots[storage][slot] = item
 -- ({ id, template, count, db = database id bytes }).
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if not N.available() then return 'the native bridge (version ' .. N.VERSION .. ') is not loaded' end
 local SCRIPT = '/Script/DuneSandbox.'
 local function find(path) local o = StaticFindObject(path) if valid(o) then return o end end

@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: every vehicle fuel cell in every loaded inventory, with its current and
 -- capacity amounts: inventory name, slot, item id, count, amount. Totals per inventory. For the refuel-source tests.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end
