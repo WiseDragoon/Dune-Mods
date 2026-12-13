@@ -26,6 +26,7 @@ local plan = dofile(ROOT .. '/Scripts/plan.lua')
 local game = dofile(ROOT .. '/Scripts/game.lua')
 local bin = dofile(ROOT .. '/Scripts/bin.lua')
 local feed = dofile(ROOT .. '/Scripts/feed.lua')
+local lists = dofile(ROOT .. '/Scripts/lists.lua')
 local vehicles = dofile(ROOT .. '/Scripts/vehicles.lua')
 local service = dofile(ROOT .. '/Scripts/service.lua')
 local refuel = dofile(ROOT .. '/Scripts/refuel.lua')
@@ -43,6 +44,7 @@ local looks = dofile(ROOT .. '/Scripts/looks.lua')
 local cranepreview = dofile(ROOT .. '/Scripts/cranepreview.lua')
 local LOOKS_FILE = ROOT .. '/looks.txt'                         -- each sorter's look (the launcher keeps it on updates)
 local PARK_FILE = ROOT .. '/parked.txt'                       -- favorites set aside while the game's Quick Deposit runs (a journal; the launcher keeps it too)
+local MARKERS_FILE = ROOT .. '/parkedlists.txt'                 -- markers of the Blacklist and Trash chests set aside while the game pays from the chests (a journal)
 local FAVORITES_FILE = ROOT .. '/favorites.txt'                 -- the player's favorite items, by database id (the launcher keeps it too)
 
 local STACKS_EVERY_S = 60  -- stack limits are looked up again this often (WPS Stacks' presets change them)
@@ -138,6 +140,7 @@ local function loadSettings()
     cfg.service = flag('ServiceVehicles', true)
     cfg.rockets = number('RocketsPerVehicle', 250, 0, 100000)
     cfg.quickDeposit = flag('QuickDeposit', true)
+    cfg.chestLists = flag('ChestLists', true)
     -- the favorite key is an Unreal key name (the launcher's keybind type stores T, F7, SpaceBar...); it is read once, at the start
     local key = (ini['StorageSorter.FavoriteKey'] or ''):match('^%s*(.-)%s*$')
     cfg.favoriteKey = (key ~= '' and key ~= 'None' and key:match('^[%w_]+$')) and key or 'Y'
@@ -146,7 +149,7 @@ loadSettings()
 
 local function settingsText()
     return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s, '
-        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s, quick deposit %s', cfg.enabled and 'on' or 'off',
+        .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s, quick deposit %s, Blacklist and Trash chests %s', cfg.enabled and 'on' or 'off',
         cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
         cfg.vehicles and 'unloaded after each trip' or 'left alone',
         cfg.build and string.format('with every base\'s storage (materials for %d pieces)', cfg.stock) or 'with this base\'s storage only',
@@ -155,7 +158,7 @@ local function settingsText()
         cfg.coolers and 'refilled' or 'left alone',
         cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted',
         cfg.service and (cfg.rockets > 0 and string.format('on (rockets up to %d)', cfg.rockets) or 'on (rockets left alone)') or 'off',
-        cfg.quickDeposit and 'takes what every storage holds' or 'the game\'s own')
+        cfg.quickDeposit and 'takes what every storage holds' or 'the game\'s own', cfg.chestLists and 'on' or 'off')
 end
 
 local function manifest()
@@ -204,6 +207,32 @@ local function heldCells()
     return held
 end
 
+-- The Blacklist and Trash chests' rules (Scripts/lists.lua), joined over every base the player may use: refreshed by
+-- refreshRules (every round, and for each Quick Deposit); readStorages marks the stacks they keep with it.
+local chestRules = lists.empty()
+local parkChests = {} -- the list chests as last read (key, inventory path, list, base: no objects), for the markers' parking
+
+-- A blacklisted stack in a Dump stays there, where the sorter would empty it otherwise: said once for each (the log is where it is seen
+-- that the list did its work, as nothing moves).
+local keptTold = {}
+local function noteKept(list, catalog)
+    if next(chestRules.black) == nil then return end
+    for _, s in ipairs(list) do
+        if s.kind == 'storage' and plan.isDump(s) then
+            for _, it in ipairs(s.items) do
+                if it.list == lists.BLACK then
+                    local key = s.id .. ' ' .. it.template
+                    if not keptTold[key] then
+                        keptTold[key] = true
+                        local c = catalog[it.template]
+                        log(string.format('Blacklist: %d %s in a Dump stay where they are', it.count, c and c.name or it.template))
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function readStorages(pawn, stores)
     local list, catalog, byId = {}, {}, {}
     local held = heldCells()
@@ -225,6 +254,8 @@ local function readStorages(pawn, stores)
         end
     end
     for template, entry in pairs(catalog) do if entry == false then catalog[template] = nil end end
+    lists.mark(list, chestRules)
+    noteKept(list, catalog)
     return list, catalog, byId
 end
 
@@ -645,10 +676,46 @@ local function readTarget(pawn, t, catalog)
     return copy
 end
 
--- Generators and scrap (Scripts/feed.lua): the base's generators, wind turbines and windtraps get what they burn from
--- its storage, filled to the brim; its scrap goes into one of its Trash Bins (the one nearest a Recycler), which
--- recycles it once the player is next to the Recycler. Both are moves like the sorter's (adds the targets to byId).
--- Returns the number of moves made and the first refusal's reason, or nil.
+-- What goes into a Trash Bin: the scrap while "Recycle scrap" is on, and the Trash chests' items (lists.trashSet); nil when
+-- nothing does. Kept until the rules or the setting change (the bins' loop asks every 100 ms).
+local trashCache = {}
+local function trashWanted()
+    if trashCache.rules ~= chestRules or trashCache.scrap ~= cfg.scrap then
+        trashCache = { rules = chestRules, scrap = cfg.scrap, set = lists.trashSet(chestRules, cfg.scrap and feed.SCRAP or nil) }
+    end
+    return trashCache.set
+end
+
+-- The base's Trash Bin that trash goes into: of its closed bins the one nearest a Recycler (feed.scrapBin), with its items
+-- read (and added to byId). nil when there is none to use, then also how many bins the base has.
+local function trashBin(pawn, totem, catalog, byId)
+    local bins = game.baseBins(totem)
+    if #bins == 0 then return nil, 0 end
+    for _, r in ipairs(game.recyclers()) do
+        if r.totem == totem then
+            for _, b in ipairs(bins) do
+                local d = b.x and math.sqrt((b.x - r.x) ^ 2 + (b.y - r.y) ^ 2 + (b.z - r.z) ^ 2)
+                if d and (not b.nearest or d < b.nearest) then b.nearest = d end
+            end
+        end
+    end
+    local target = feed.scrapBin(bins)
+    if target then
+        target.items = readTarget(pawn, target, catalog)
+        if target.items then
+            byId[target.id] = target
+            return target, #bins
+        end
+    end
+    return nil, #bins
+end
+
+local trashTold = {} -- base -> the Trash list was reported to have no bin to use (until it has one)
+
+-- Generators, scrap and trash (Scripts/feed.lua): the base's generators, wind turbines and windtraps get what they burn
+-- from its storage, filled to the brim; its scrap and what the Trash chests name go into one of its Trash Bins (the one
+-- nearest a Recycler), which recycles it once the player is next to the Recycler. All are moves like the sorter's (adds the
+-- targets to byId). Returns the number of moves made and the first refusal's reason, or nil.
 local function feedBase(pc, pawn, totem, list, catalog, byId)
     local moves = {}
     local avoid
@@ -663,28 +730,32 @@ local function feedBase(pc, pawn, totem, list, catalog, byId)
         end
     end
     local target
-    if cfg.scrap then
-        local bins = game.baseBins(totem)
-        if #bins > 0 then
-            for _, r in ipairs(game.recyclers()) do
-                if r.totem == totem then
-                    for _, b in ipairs(bins) do
-                        local d = b.x and math.sqrt((b.x - r.x) ^ 2 + (b.y - r.y) ^ 2 + (b.z - r.z) ^ 2)
-                        if d and (not b.nearest or d < b.nearest) then b.nearest = d end
-                    end
-                end
-            end
-            target = feed.scrapBin(bins)
-            if target then
-                target.items = readTarget(pawn, target, catalog)
-                if target.items then byId[target.id] = target else target = nil end
-            end
+    local wanted = trashWanted()
+    if wanted then
+        local bins
+        target, bins = trashBin(pawn, totem, catalog, byId)
+        if not target and not trashTold[totem] and bins == 0 and lists.holdsAny(list, chestRules.trash) then
+            trashTold[totem] = 'none'
+            log('Trash chests: this base has no Trash Bin, so what they name stays where it is')
+        elseif target or bins > 0 then
+            if trashTold[totem] == 'none' then trashTold[totem] = nil end
         end
     end
     if #targets == 0 and not target then return 0, nil end
     avoid = standingRefusals(byId)
-    for _, mv in ipairs(feed.feedMoves(targets, list, catalog, cfg.bestFirst, avoid)) do moves[#moves + 1] = mv end
-    for _, mv in ipairs(feed.scrapMoves(target, list, catalog, avoid)) do moves[#moves + 1] = mv end
+    for _, mv in ipairs(feed.feedMoves(targets, list, catalog, cfg.bestFirst, avoid, wanted)) do moves[#moves + 1] = mv end
+    local scrap = feed.scrapMoves(target, list, catalog, avoid, wanted)
+    for _, mv in ipairs(scrap) do moves[#moves + 1] = mv end
+    if target and next(chestRules.trash) then
+        -- trash that nothing could take: the bin has no room for it (or the game refused it there before)
+        local waiting = #scrap == 0 and lists.holdsAny(list, chestRules.trash)
+        if waiting and trashTold[totem] ~= 'full' then
+            trashTold[totem] = 'full'
+            log('Trash chests: the base\'s Trash Bin has no room for what they name (or the game refused it there), so it waits in the storages')
+        elseif not waiting and trashTold[totem] == 'full' then
+            trashTold[totem] = nil
+        end
+    end
     if #moves == 0 then return 0, nil end
     return runMoves(pc, pawn, moves, catalog, byId)
 end
@@ -804,6 +875,9 @@ local function feedDeathstills(pc, pawn, totem, list, byId)
 end
 
 local parkrun -- the favorites set aside for the game's Quick Deposit (Scripts/parkrun.lua), made below once the favorites are known
+local markers -- the Blacklist and Trash chests' items set aside while the game pays from the chests (the same), made below
+-- A journal of an earlier game is waiting to be returned: the favorites an earlier version set aside in the trading inventory must not be swept
+-- as a failed move's stacks.
 local function parkBusy() return parkrun ~= nil and parkrun.busy() end
 
 local unreadTold = false -- the specialized storages' rules were reported unreadable (until they are read)
@@ -828,7 +902,7 @@ local function sortBase(pc, pawn, totem)
     end
     local list, catalog, byId = readStorages(pawn, stores)
     local done, first = 0, nil
-    if cfg.generators or cfg.coolers or cfg.scrap then
+    if cfg.generators or cfg.coolers or trashWanted() then
         local n, why = feedBase(pc, pawn, totem, list, catalog, byId)
         done, first = done + n, first or why
         if n > 0 then list, catalog, byId = readStorages(pawn, stores) end
@@ -991,7 +1065,7 @@ end
 -- Every bin tick: the known bins again (a bin just closed is noticed here), and their stacks recycled if any wait.
 -- Scrap is recycled without the bin being opened and closed on it while "Recycle scrap" is on (the sorter puts it there).
 local function binsTick()
-    binState.always = cfg.scrap and feed.SCRAP or nil
+    binState.always = trashWanted()
     if #known.bins == 0 then return end
     local now = os.time()
     local pc, pawn = game.player()
@@ -1014,7 +1088,7 @@ end
 
 -- Every second: the bins and Recyclers searched for again, and each bin's status in its title.
 local function binsSecond()
-    binState.always = cfg.scrap and feed.SCRAP or nil
+    binState.always = trashWanted()
     local bins = game.bins()
     known.bins = {}
     for _, b in ipairs(bins) do
@@ -1065,6 +1139,7 @@ local sup = newSupplyState()
 -- lend the materials at once. Keys call none of these (live 2026-12-03): supply.craftTick lends ahead for them.
 do
     local function order()
+        if markers then pcall(markers.tick) end -- the Blacklist and Trash chests' items away before the game takes its materials
         local ok, err = pcall(supply.order, game, cfg, sup, log, warnOnce, os.time())
         if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
     end
@@ -1076,6 +1151,7 @@ do
                 rec = { recipe = v.RecipeId.Name:ToString(), quality = v.QualityLevel }
             end)
             supply.recipeSelected(sup, rec)
+            if markers then pcall(markers.tick) end -- (a window just drawn: its base is the one the game pays from)
             local ok, err = pcall(supply.craftBefore, game, cfg, sup, rec) -- its counts before the game draws it
             if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
         end, function() -- after the game drew it: put right if anything still differs
@@ -1128,9 +1204,45 @@ local terminalIo = {
     end,
 }
 
+-- Reads the Blacklist and Trash chests of every base the player may use again (Scripts/lists.lua) into chestRules, and says so
+-- in the log when the lists change. With "Blacklist and Trash chests" off the rules are empty, and the chests are left alone.
+local rulesText, rulesUnreadTold
+local function refreshRules(pawn)
+    local chests, unread = {}, 0
+    if cfg.chestLists then chests, unread = game.listChests(pawn) end
+    parkChests = {}
+    for _, c in ipairs(chests) do parkChests[#parkChests + 1] = { key = c.key, id = c.id, list = c.list, base = c.base } end
+    if unread > 0 then
+        -- a list chest that could not be read just now (an item of it not readable yet) must not make its kinds leave the lists for a
+        -- round: the sorter would move blacklisted items and leave trash alone. The lists as they were stay.
+        if not rulesUnreadTold then
+            rulesUnreadTold = true
+            log(string.format('Blacklist and Trash chests: %d list chest%s could not be read, so the lists stay as they were until it can', unread,
+                unread == 1 and '' or 's'))
+        end
+        return chestRules
+    end
+    rulesUnreadTold = nil
+    local old = chestRules
+    chestRules = lists.rules(chests, markers and markers.held() or nil) -- what is set aside still counts
+    local change, removed = lists.diff(old, chestRules, game.itemName)
+    local text = lists.hasAny(chestRules) and lists.summary(chestRules) or nil
+    if change or text ~= rulesText then
+        rulesText = text
+        local line = 'Blacklist and Trash chests: ' .. (text or 'no items listed') .. (change and (' (' .. change .. ')') or '')
+        local back = markers and markers.backAt
+        if removed and back and os.time() - back <= 300 then
+            line = line .. string.format('; items were put back into the list chests %d s ago: one used up by the game would show like this', os.time() - back)
+        end
+        log(line)
+    end
+    return chestRules
+end
+
 local function pass()
     local pc, pawn = game.player()
     if not pawn then return end
+    refreshRules(pawn)
     local seen = {}
     for _, sorter in ipairs(game.sorters()) do
         if sorter.totem and not seen[sorter.totem] then
@@ -1324,12 +1436,29 @@ local function toggleFavorite(id)
 end
 
 -- ---- favorites and the game's own Quick Deposit (Scripts/park.lua and Scripts/parkrun.lua) --------------------------------
--- The game's deposit cannot leave an item alone: the backpack's favorites are set aside in the trading inventory when the tap completes
+-- The game's deposit cannot leave an item alone: the backpack's favorites are set aside in the bank when the tap completes
 -- (before the game's code, which takes the items some 30 ms later) and put back by the loop at the end of this file.
-parkrun = parkrunModule.new({
+parkrun = parkrunModule.favorites({
     park = park, game = game, file = PARK_FILE, log = log, read = readFile, save = saveText,
-    keyOf = favoriteKeyOf,
+    keyOf = favoriteKeyOf, nameOf = game.itemName,
     isFavorite = function(key, template) return favorites.has(favStore, key, template) end,
+})
+
+-- The items of the Blacklist and Trash chests, set aside in the bank while a crafting window or a picked piece makes their base the one
+-- the game pays from (it pays from the base's chests: a marker could be used up), and put back after.
+markers = parkrunModule.markers({
+    park = park, game = game, file = MARKERS_FILE, log = log, read = readFile, save = saveText,
+    keyOf = favoriteKeyOf, nameOf = game.itemName,
+    chests = function() return parkChests end,
+    watch = function() return cfg.chestLists and #parkChests > 0 end,
+    enabled = function() return cfg.chestLists end,
+    use = function()
+        local bases, why = {}, {}
+        local crafting, building = game.craftBase(), game.buildingBase()
+        if crafting then bases[crafting] = true why[#why + 1] = 'crafting window of base ' .. crafting end
+        if building then bases[building] = true why[#why + 1] = 'piece picked in base ' .. building end
+        return bases, table.concat(why, ', ')
+    end,
 })
 
 -- ---- Quick Deposit on a Storage Terminal or a Dump (Scripts/deposit.lua has the rules) ---------------------------------
@@ -1337,7 +1466,7 @@ parkrun = parkrunModule.new({
 local DEPOSIT_MS = 100
 local dstate = deposit.newState()
 local depositGame = setmetatable({ read = readStorages, names = game.itemNames, refusals = standingRefusals, run = runMoves,
-    showMessage = game.showMessage,
+    showMessage = game.showMessage, listRules = refreshRules, trashBin = trashBin,
     isFavorite = function(pawn, it)
         local key, template = favoriteKeyOf(pawn, it.id)
         return key ~= nil and favorites.has(favStore, key, template)
@@ -1353,7 +1482,7 @@ local function quickDeposit(actor)
             end
             return false
         end })
-    if kind then deposit.request(dstate, kind, facts.totem) end
+    if kind then deposit.request(dstate, kind, facts.totem, facts.id) end
 end
 
 promptOn = prompt.install({
@@ -1397,6 +1526,7 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
         binState, known = bin.newState(), { bins = {}, recyclers = {} }
         dstate = deposit.newState()
         parkrun.reset() -- what was set aside is returned from the journal
+        markers.reset()
         vstate, S.due, S.started = vehicles.newState(), {}, {} -- a new world: what is parked in it is settled
         -- a session in flight is dropped; cells it had parked stay recorded in fuelcells.txt and are found again (fuelSecond)
         fuel, fuelAfter, fuelSeen, fuelTries, svcServed = nil, {}, {}, 0, {}
@@ -1423,6 +1553,17 @@ if ready then
         if not ok and not parkFailed then
             parkFailed = true
             log('favorites: returning the set aside items failed: ' .. tostring(err))
+        end
+        return false
+    end)
+    -- The Blacklist and Trash chests' items: set aside while the game could pay from their base, put back after (idle without list chests).
+    local markersFailed
+    LoopInGameThreadWithDelay(100, function()
+        if loading then return false end
+        local ok, err = pcall(markers.tick)
+        if not ok and markersFailed ~= tostring(err) then
+            markersFailed = tostring(err)
+            log('chest lists: setting items aside or putting them back failed: ' .. markersFailed)
         end
         return false
     end)
@@ -1476,7 +1617,7 @@ LoopInGameThreadWithDelay(1000, function()
         if not okV then warnOnce('vehicles error: ' .. tostring(vErr)) end
     end
     -- a round: sorting, and the generators, deathstills and scrap, each when switched on
-    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap or cfg.service or next(stranded) ~= nil
+    local active = cfg.enabled or cfg.generators or cfg.coolers or cfg.deathstills or cfg.scrap or cfg.service or cfg.chestLists or next(stranded) ~= nil
     if not (ready and active) or now < S.nextPass then return end
     S.nextPass = now + cfg.interval
     if now >= S.nextStacks then

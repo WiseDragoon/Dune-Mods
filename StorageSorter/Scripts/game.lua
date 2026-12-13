@@ -19,6 +19,7 @@
 -- last one when another loads.
 local G = {}
 local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.' -- this file's folder
+local lists = dofile(DIR .. '/lists.lua')
 
 local SCRIPT = '/Script/DuneSandbox.'
 -- Sorters and trash bins are WiseCore pieces (WiseCore/pieces.lua): actors of the Small Storage Container's class
@@ -334,6 +335,12 @@ local function displayName(template)
         end
     end
     return '' -- not cached: looked up again next time
+end
+
+-- An item's name for the log ("Healkit Mk2"), or its template when the game has none.
+function G.itemName(template)
+    local n = displayName(template)
+    return n ~= '' and n or tostring(template)
 end
 
 local function stackOf(pawn, template, id)
@@ -685,15 +692,23 @@ end
 -- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume,
 -- specialized (the rule, for a specialized storage) }, and how many specialized ones were left out because the game's rule
 -- for them could not be read (without it nothing is known about what they take: they are left alone).
-function G.storages(totem)
+-- The Blacklist and Trash chests (Scripts/lists.lua) are left out, unless withLists: nothing but the lists' own code may
+-- treat them as storage (sorting into them, gathering them into a terminal, bringing items into them or borrowing from them
+-- would change the lists). With withLists each has `list` = 'black' | 'trash'. `totem` may be a set of bases ({ [console entity id] =
+-- true }) instead of one: every storage of those, in one scan; each record then has `base`.
+function G.storages(totem, withLists)
     local list, unread = {}, 0
+    local function inBase(owner)
+        if type(totem) == 'table' then return owner ~= nil and totem[owner] == true end
+        return owner == totem
+    end
     for _, a in ipairs(FindAllOf('DunePlaceableBase') or {}) do
         if valid(a) then
             local row = call(function() return a.m_BuildingType.Name:ToString() end)
             local kind = row and ((G.STORAGE_ROWS[row] and 'storage') or (G.OUTPUT_ROWS[row] and 'output'))
             local rule = G.SPECIALIZED_ROWS[row] and specializedRule(row)
-            local here = kind and not call(function() return a.m_bIsHologram end)
-                and call(function() return a.m_TotemOwnerEntityId.m_Id end) == totem
+            local owner = kind and call(function() return a.m_TotemOwnerEntityId.m_Id end)
+            local here = kind and not call(function() return a.m_bIsHologram end) and inBase(owner)
             if here and G.SPECIALIZED_ROWS[row] and not rule then
                 unread = unread + 1
             elseif here then
@@ -713,10 +728,13 @@ function G.storages(totem)
                     -- never renamed ('##<row>'), or named just its own kind ("Medium Storage Container"): unnamed
                     local own = (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]):lower()
                     if name:sub(1, 2) == '##' or name:lower():match('^%s*(.-)%s*$') == own then name = '' end
-                    list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
-                        label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
-                        name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
-                        volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule }
+                    local listKind = kind == 'storage' and lists.kind(name) or nil
+                    if withLists or not listKind then
+                        list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
+                            label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
+                            name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
+                            volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule, list = listKind, base = owner }
+                    end
                 end
             end
         end
@@ -1222,6 +1240,13 @@ function G.recyclerAt(path) return recyclerRecord(find(path)) end
 
 -- The player's backpack (its main grid), or nil.
 function G.backpack(pawn) return owned(pawn, 'BackpackInventory.BackpackInventory_Inner') end
+
+-- The player's bank (500 slots, 30000 volume): the game neither pays building from it nor crafting (live 2026-12-13), and a
+-- Quick Deposit does not read it, so what is set aside there is out of their reach. Or nil.
+function G.bank(pawn) return owned(pawn, 'PlayerBankInventory.PlayerBankInventory_Inner') end
+
+-- An inventory by the path G.storages gave as its id, or nil.
+function G.inventoryAt(path) return find(path) end
 
 -- Whether slot `slot` of inventory inv holds nothing (false when the inventory cannot be read).
 function G.slotFree(inv, slot)
@@ -1828,7 +1853,9 @@ end
 -- m_ConnectedTotem: the backpack, hotbar, equipment, the console's own inventory and the base's chests, live
 -- 2026-12-03), handler }; nil while no piece is out, or its preview isn't inside a base the player builds from
 -- (outside a claim the game counts the backpack only, and so does this: nothing is brought there).
-function G.buildTarget()
+-- The piece the player has picked and the base its preview is in: { pc, pawn, bc (build component), bh (brush handler), row,
+-- totem (the console), id (its entity id) }, or nil.
+local function pickedPiece()
     local pc, pawn = G.player()
     if not pawn then return nil end
     local bc = call(function() return pawn.m_DuneBuildSystemComponent end)
@@ -1841,6 +1868,20 @@ function G.buildTarget()
     local totem = call(function() return bc.m_ConnectedTotem end)
     local id = valid(totem) and call(function() return totem.EntityId.m_Id end)
     if not (id and id ~= 0) then return nil end
+    return { pc = pc, pawn = pawn, bc = bc, bh = bh, row = row, totem = totem, id = id }
+end
+
+-- Only the base the player is building in (a piece picked, its preview in a base): cheaper than G.buildTarget, which also lists
+-- the inventories the game pays from. nil when none.
+function G.buildingBase()
+    local p = pickedPiece()
+    return p and p.id or nil
+end
+
+function G.buildTarget()
+    local picked = pickedPiece()
+    if not picked then return nil end
+    local pc, pawn, bc, bh, row, totem, id = picked.pc, picked.pawn, picked.bc, picked.bh, picked.row, picked.totem, picked.id
     local rh = call(function() return bc.m_AvailableResourcesHandler end)
     local sub = valid(rh) and call(function() return rh.m_SubscribedResourcesTotem end)
     if not (valid(sub) and sub:GetAddress() == totem:GetAddress()) then return nil end -- the game hasn't caught up yet
@@ -1995,19 +2036,29 @@ end
 -- The crafting window open at a station of a base: { pc, pawn, totem (the station's base), title (what it crafts),
 -- shown = { [ingredient's display name] = { need, have } } }, or nil (no window; personal crafting, which has no
 -- station; a station outside any base).
-function G.craftWindow()
-    local panel
+local function openPanel()
     for _, p in ipairs(FindAllOf('CraftingPanel') or {}) do
-        if valid(p) and call(function() return p:IsVisible() end) == true then
-            panel = p
-            break
-        end
+        if valid(p) and call(function() return p:IsVisible() end) == true then return p end
     end
+end
+
+-- The base of the open window's station (its console's entity id) and the window's panel and crafting component, or nil.
+local function openStation()
+    local panel = openPanel()
     if not panel then return nil end
     local comp = call(function() return panel.m_CraftingComponent end)
     local station = valid(comp) and call(function() return comp:GetOwner() end)
     local totem = valid(station) and call(function() return station.m_TotemOwnerEntityId.m_Id end)
     if not (totem and totem ~= 0) then return nil end
+    return totem, panel, comp
+end
+
+-- Only the base of the crafting window open at a station (cheaper than G.craftWindow), or nil.
+function G.craftBase() return (openStation()) end
+
+function G.craftWindow()
+    local totem, panel, comp = openStation()
+    if not totem then return nil end
     local rr = call(function() return panel.m_RequiredResourcesPanel end)
     if not valid(rr) then return nil end
     local shown = {}
@@ -2146,12 +2197,6 @@ function G.setCraftCounts(counts)
     local at, why = cacheAt()
     if not at then return nil, why end
     return CraftCache.apply(cacheMem, cacheName, cacheKey, at, counts)
-end
-
-local function openPanel()
-    for _, p in ipairs(FindAllOf('CraftingPanel') or {}) do
-        if valid(p) and call(function() return p:IsVisible() end) == true then return p end
-    end
 end
 
 -- Makes the open window re-read its counts: CraftingPanel:UpdateRequiredResourcesSection(true), which redraws the
@@ -2343,14 +2388,34 @@ function G.everyStorage(pawn)
     return list
 end
 
+-- The Blacklist and Trash chests of every base the player may use (Scripts/lists.lua): { { list = 'black' | 'trash', base (its
+-- console's entity id), key (its inventory's entity id), id (its inventory's path), inv, label, name, slots, items } }.
+-- The second value is how many list chests could not be read this time (an item of theirs was not readable yet): the lists must not
+-- shrink for that.
+function G.listChests(pawn)
+    local bases, chests, unread = {}, {}, 0
+    for _, b in ipairs(myBases(pawn)) do bases[b.id] = true end
+    if next(bases) == nil then return chests, unread end
+    for _, s in ipairs(G.storages(bases, true)) do
+        if s.list then
+            s.items, s.key = G.items(pawn, s.inv), G.inventoryKey(s.inv)
+            if s.items and s.key then chests[#chests + 1] = s else unread = unread + 1 end
+        end
+    end
+    return chests, unread
+end
+
 -- ---- Quick Deposit on a Terminal or a Dump (Scripts/plan.lua M.deposit; main.lua serves it) ---------------------------
 -- What a piece is, for a Quick Deposit tapped on it: { row, name (as given in Manage, '' when never renamed), totem (its
--- base's console entity id) }, or nil for a build preview, or a piece outside any base.
+-- base's console entity id), id (its inventory's path, nil when it has none) }, or nil for a build preview, or a piece
+-- outside any base.
 function G.depositFacts(actor)
     if not valid(actor) or call(function() return actor.m_bIsHologram end) then return nil end
     local totem = call(function() return actor.m_TotemOwnerEntityId.m_Id end)
     if not totem or totem == 0 then return nil end
-    return { row = rowOf(actor), name = G.customName(actor), totem = totem }
+    local comp = call(function() return actor.m_ContainerInventoryComponent end)
+    local inv = valid(comp) and call(function() return comp.m_Inventory end)
+    return { row = rowOf(actor), name = G.customName(actor), totem = totem, id = valid(inv) and pathOf(inv) or nil }
 end
 
 -- Whether the player may use the base with this console entity id (their land: the game's own check).

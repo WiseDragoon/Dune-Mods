@@ -199,6 +199,30 @@ do -- a nearly full bin: what fits, split
     check('5 volume left: 49 scrap iron (50 x 0.1000000015 is over)', #moves == 1 and moves[1].count == 49 and moves[1].partial)
 end
 check('no bin: no scrap moves', #F.scrapMoves(nil, { storage('a', { { 'ScrapIron', 1 } }) }, catalog) == 0)
+do -- a wanted set instead of the scrap: the Trash chests' items (and the scrap with them, when the caller joins them)
+    local bin = { id = 'bin', slots = 100, volume = 4000, items = items({}) }
+    catalog.Healkit = { size = 0.5, stack = 10 }
+    local from = { storage('a', { { 'Healkit', 7 }, { 'ScrapIron', 100 }, { 'IronIngot', 50 } }),
+        storage('dump', { { 'Healkit', 3 } }, 'output'), storage('bin', { { 'Healkit', 9 } }) }
+    local moves = F.scrapMoves(bin, from, catalog, nil, { Healkit = true })
+    check('wanted: only the items of the set', #moves == 2 and total(moves, 'Healkit') == 10 and total(moves, 'ScrapIron') == 0)
+    moves = F.scrapMoves(bin, from, catalog, nil, { Healkit = true, ScrapIron = true })
+    check('wanted: the set joined with scrap', total(moves, 'Healkit') == 10 and total(moves, 'ScrapIron') == 100)
+    local full = { id = 'bin', slots = 100, volume = 4000, items = items({ { 'Healkit', 9 } }) }
+    moves = F.scrapMoves(full, { from[1], from[2], full }, catalog, nil, { Healkit = true })
+    local fromBin = false
+    for _, mv in ipairs(moves) do if mv.from == 'bin' then fromBin = true end end
+    check('wanted: nothing taken from the bin itself', #moves > 0 and not fromBin)
+    moves = F.scrapMoves(bin, from, catalog, { Healkit = { bin = true } }, { Healkit = true })
+    check('wanted: a bin that refused the item gets none of it', #moves == 0)
+end
+
+do -- a fuel on a Trash chest is not fed to the machines in the round that sends it to the bin
+    local gen = machine('gen', 'Generator_Placeable', {})
+    local from = { storage('a', { { 'Oil', 100 } }) }
+    check('fuel: fed as usual', total(F.feedMoves({ gen }, from, catalog, true, {}), 'Oil') > 0)
+    check('fuel: not fed when it is to be trashed', #F.feedMoves({ gen }, from, catalog, true, {}, { Oil = true }) == 0)
+end
 
 -- ---- deathstills ---------------------------------------------------------------------------------------------------
 do

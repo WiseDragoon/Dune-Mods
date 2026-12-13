@@ -122,16 +122,18 @@ end
 -- The moves that fill the machines from the storages. machines = { { id, row, slots, volume, items } }; storages =
 -- the base's storages as plan.lua takes them ({ id, kind, items = { { id, template, count } } }); catalog[template] =
 -- { size, stack }; avoid[template][machine id] = true for a refused move (main.lua). Every machine is filled with its
--- best fuel the storages hold (bestFirst), then the next, to the brim.
-function F.feedMoves(machines, storages, catalog, bestFirst, avoid)
+-- best fuel the storages hold (bestFirst), then the next, to the brim. `except` ({ [template] = true }): items not taken from the
+-- storages, because they are sent to a Trash Bin in the same round (a fuel on a Trash chest: the trash wins).
+function F.feedMoves(machines, storages, catalog, bestFirst, avoid, except)
     local moves, pools = {}, {}
     avoid = avoid or {}
+    except = except or {}
     for _, m in ipairs(machines) do
         local items = {}
         for i, it in ipairs(m.items) do items[i] = { template = it.template, count = it.count } end
         local state = { id = m.id, slots = m.slots, volume = m.volume, items = items }
         for _, template in ipairs(F.fuels(m.row, bestFirst) or {}) do
-            if catalog[template] and not (avoid[template] and avoid[template][m.id]) then
+            if catalog[template] and not except[template] and not (avoid[template] and avoid[template][m.id]) then
                 pools[template] = pools[template] or sources(storages, template)
                 local n = room(state, template, catalog, used(state, catalog))
                 local before = #moves
@@ -162,18 +164,20 @@ function F.scrapBin(bins)
     return best
 end
 
--- The moves that send the storages' scrap into bin ({ id, slots, volume, items }), as much as fits, whole stacks where
--- they fit, else what fits of them.
-function F.scrapMoves(bin, storages, catalog, avoid)
+-- The moves that send what the storages hold of the `wanted` items ({ [template] = true }: the scrap by default, or the
+-- scrap and the Trash chests' items: lists.trashSet) into bin ({ id, slots, volume, items }), as much as fits, whole stacks
+-- where they fit, else what fits of them.
+function F.scrapMoves(bin, storages, catalog, avoid, wanted)
     local moves = {}
     if not bin then return moves end
     avoid = avoid or {}
+    wanted = wanted or F.SCRAP
     local state = { id = bin.id, slots = bin.slots, volume = bin.volume, items = {} }
     for i, it in ipairs(bin.items) do state.items[i] = { template = it.template, count = it.count } end
     for _, s in ipairs(storages) do
         if s.id ~= bin.id then
             for _, it in ipairs(s.items) do
-                if F.SCRAP[it.template] and catalog[it.template] and not (avoid[it.template] and avoid[it.template][bin.id]) then
+                if wanted[it.template] and catalog[it.template] and not (avoid[it.template] and avoid[it.template][bin.id]) then
                     local n = math.min(it.count, room(state, it.template, catalog, used(state, catalog)))
                     if n > 0 then
                         moves[#moves + 1] = { id = it.id, template = it.template, count = n, from = s.id, to = bin.id,
