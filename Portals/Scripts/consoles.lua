@@ -68,10 +68,16 @@ local function currentMap()
     return name and maps.key(name) or nil
 end
 
--- This map's arrival points (where the game's map travel puts a player: the TravelDestinationComponents), read once: they do not change.
-local arrivalCache = {}
+-- This map's arrival points that are loaded now (where the game's map travel puts a player: the TravelDestinationComponents), looked for again at every
+-- visit to a map. The game unloads them a few seconds after a map loads when the player is far from them (a taxi into the Deep Desert, 2026-12-13: none was
+-- ever loaded), so a visit may find none: that is a failure, and the list in maps.txt (or the shipped one, Scripts/arrival_points.lua) stays. A visit looks
+-- until it has read every point placed or ARRIVAL_WINDOW seconds have passed, and keeps the fullest read; a point not placed yet reads 0, 0, 0 (maps.placed).
+local ARRIVAL_WINDOW = 60
+local shipped = dofile(ROOT .. '/Scripts/arrival_points.lua')
+local visit -- { key, since, list (the fullest read), done }: the look for the arrival points in the map the player is in; a map change forgets it
 local function arrivalsHere(key)
-    if arrivalCache[key] then return arrivalCache[key] end
+    if not visit or visit.key ~= key then visit = { key = key, since = os.time() } end
+    if visit.done then return visit.list or {} end
     local list, unplaced = {}, false
     for _, comp in ipairs(call(function() return FindAllOf('TravelDestinationComponent') end) or {}) do
         if valid(comp) then
@@ -84,8 +90,16 @@ local function arrivalsHere(key)
             end
         end
     end
-    if #list > 0 and not unplaced then arrivalCache[key] = list end -- an empty list may only mean the world is not loaded yet, and a point not placed yet reads 0, 0, 0: asked again
-    return list
+    if #list > #(visit.list or {}) then visit.list = list end
+    if (#list > 0 and not unplaced) or os.time() - visit.since >= ARRIVAL_WINDOW then
+        visit.done = true
+        if visit.list then
+            log(string.format('%s: %d arrival point%s loaded; they replace the saved list', maps.label(key), #visit.list, #visit.list == 1 and '' or 's'))
+        elseif shipped[key] then
+            log(string.format('%s: no arrival point is loaded here (the game unloads them when the player is far from them); the saved list, or the shipped one, stays', maps.label(key)))
+        end
+    end
+    return visit.list or {}
 end
 
 -- Writes this map's section of maps.txt when it has changed and stayed the same for PUBLISH_AFTER passes (a map still loading shows only some of its
@@ -103,8 +117,7 @@ end
 local candidate, stable, quietUntil = nil, 0, 0
 local function publish(list, key)
     if os.time() < quietUntil then return end
-    local arrivals = arrivalsHere(key)
-    if #arrivals == 0 then return end -- not a map with arrival points (the Overland, a world still loading)
+    local arrivals = arrivalsHere(key) -- none loaded: nil below, so the section keeps the list it has (maps.publish)
     local portals = {}
     for _, p in ipairs(list) do
         if p.gate then
@@ -114,6 +127,7 @@ local function publish(list, key)
     local current = readFile(mapsFile) or ''
     -- a console the game has not loaded is not seen: it stays in the list unless the player is near enough that it would be (a demolished one is gone from it then)
     local old = maps.parse(current)[key]
+    if #portals == 0 and not old and #arrivals == 0 then return end -- nothing to say about this map (a world still loading, a map with no portal built)
     if old then
         local seen = {}
         for _, p in ipairs(portals) do seen[p.id] = true end
@@ -122,7 +136,7 @@ local function publish(list, key)
             if not seen[p.id] and not (px and (p.x - px) ^ 2 + (p.y - py) ^ 2 <= KEEP_RADIUS ^ 2) then portals[#portals + 1] = p end
         end
     end
-    local text = maps.publish(current, key, portals, arrivals)
+    local text = maps.publish(current, key, portals, #arrivals > 0 and arrivals or nil)
     if text == current then candidate, stable = nil, 0 return end
     if text ~= candidate then candidate, stable = text, 1 return end
     stable = stable + 1
@@ -250,7 +264,7 @@ function C.pass(promptOn)
     local key = currentMap()
     local remote = {}
     if key then
-        local okRemote, found = pcall(function() return maps.remote(maps.parse(readFile(mapsFile)), key) end)
+        local okRemote, found = pcall(function() return maps.remote(maps.parse(readFile(mapsFile)), key, shipped) end)
         if okRemote then remote = found end
     end
     local okWorld, errWorld = pcall(world.update, list, toldState, log, remote)
@@ -372,7 +386,7 @@ function C.start(o)
         pcall(RegisterLoadMapPreHook, function() -- the shields go with the world, and nothing is published while the next map loads
             world.forget()
             toldState = {}
-            candidate, stable, quietUntil = nil, 0, os.time() + PUBLISH_QUIET
+            candidate, stable, quietUntil, visit = nil, 0, os.time() + PUBLISH_QUIET, nil
         end)
     end
     return on
