@@ -367,4 +367,26 @@ check(floors.triOpen(places2, everywhere, SIDE) == nil, 'a floor over every plac
 check(floors.covered({ x = 250, y = 0 }, { { x = 0, y = 0, yaw = 45 } }, SIDE) and not floors.covered({ x = 280, y = 0 }, { { x = 0, y = 0, yaw = 0 } }, SIDE),
     'a tile covers 256 cm each way along its own axes')
 
+-- the shaft reach, in tiles: a cell is 512 cm; the old 800 cm Shaft radius (from a 1x1 car's middle) was one cell and 32 cm beside its edge
+check(floors.shaftReach(1, 512) == 544 and floors.shaftReach(2, 512) == 1056, 'the reach: tiles, 512 cm each, and 32 cm of slack')
+check(floors.shaftReach(1, 512) == 800 - 256, 'one tile is what the old default of 800 cm gave beside a car\'s edge')
+check(floors.shaftTiles(800, 512) == 1 and floors.shaftTiles(1500, 512) == 2 and floors.shaftTiles(3000, 512) == 5 and floors.shaftTiles(5000, 512) == 9,
+    'an old Shaft radius in cm becomes tiles: 800 -> 1, 1500 -> 2, 3000 -> 5, 5000 -> 9')
+check(floors.shaftTiles(100, 512) == 1 and floors.shaftTiles(0, 512) == 1, 'and never below 1')
+
+-- a column is a square along the building grid, not a circle: stops with the grid yaw 45 (a console at the origin, the grid turned)
+do
+    local R1 = floors.shaftReach(1, 512)
+    local origin = { x = 0, y = 0, z = 0, grid = 45 }
+    local diagonal = stop(700, 0, 400)    -- 495 along each grid axis: inside the square although 700 cm away
+    local corner = stop(500, 500, 800)    -- (707, 0) in the grid frame: 707 along the grid's X: outside
+    local list2 = floors.column({ origin, diagonal, corner }, origin, R1, 200)
+    check(#list2 == 2 and list2[2].z == 400, 'a stop 495 cm along both axes of a grid turned 45 degrees counts (a square, not a circle)')
+    local flat = { x = 0, y = 0, z = 0 }
+    list2 = floors.column({ flat, stop(500, 500, 400), stop(600, 0, 800) }, flat, R1, 200)
+    check(#list2 == 2 and list2[2].z == 400, 'on the world\'s axes: 500 by 500 is inside (a circle of 544 would not hold it), 600 is not')
+    list2 = floors.column({ flat, stop(99999, -99999, 400) }, flat, math.huge, 200)
+    check(#list2 == 2, 'math.huge: every stop')
+end
+
 return passed .. ' checks passed'

@@ -28,11 +28,24 @@ function M.nearest(stops, p, maxDist)
     return best
 end
 
--- The floors around center, bottom to top: { z = lowest stop's z, stops = {...} } each.
+-- How far beside a car's edge, or from a console's spot in its column, a call console, door or hatch may stand and still belong to
+-- the shaft: `tiles` building cells and a little slack. (The old Shaft radius setting, 800 cm from a 1x1 car's middle, was one cell
+-- and this slack beside its edge.)
+M.SHAFT_SLACK = 32
+function M.shaftReach(tiles, step) return tiles * step + M.SHAFT_SLACK end
+
+-- The ShaftTiles an old Shaft radius setting (cm from a 1x1 car's middle) comes to: the whole cells its reach beside the car's edge
+-- holds, at least 1 (800 -> 1, 1500 -> 2, 3000 -> 5).
+function M.shaftTiles(radiusCm, step) return math.max(1, math.floor((radiusCm - step / 2) / step + 0.5)) end
+
+-- The floors around center, bottom to top: { z = lowest stop's z, stops = {...} } each. A stop is around center when it is within
+-- `radius` sideways, measured as a square along center's building grid (center.grid, its yaw; the world has no circles): both
+-- its distances along the grid's two axes are within radius. math.huge: every stop.
 function M.column(stops, center, radius, gap)
     local near = {}
     for _, s in ipairs(stops) do
-        if side2(s, center) <= radius * radius then near[#near + 1] = s end
+        local u, v = unturn(s.x - center.x, s.y - center.y, center.grid or 0)
+        if math.max(math.abs(u), math.abs(v)) <= radius then near[#near + 1] = s end
     end
     table.sort(near, function(a, b) return a.z < b.z end)
     local list = {}

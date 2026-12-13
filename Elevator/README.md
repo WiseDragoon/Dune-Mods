@@ -1,4 +1,4 @@
-# Elevator (1.2.0)
+# Elevator (1.3.0)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -13,6 +13,8 @@ game's own interaction prompts and keys.
     above are listed without a number; Up and Down reach them.
   - As the car comes to a stop, it plays the sound of a CHOAM Facility door opening: half before it stops, half
     after.
+  - **Doors and hatches in the shaft** (see [Shaft doors](#shaft-doors)): the doors and hatches of the shaft on the
+    floor where the car stops open as it arrives and stay open until it leaves, then they close.
   - The car stays where you left it: when the world loads, it comes back at the floor where it last stopped.
   - Vehicles ride the car too (sandbikes, buggies, ornithopters...): parked on it, or with you in them. They stay
     exactly on the car at any speed, instead of hanging in the air or bouncing, and pass the pentashields across the
@@ -60,7 +62,7 @@ The keys are the game's own: E is its Interact, and F is its tap and hold action
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
 console.
 
-Needs **WiseCore** (1.0.0 or newer; the pieces are WiseCore pieces). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.1.1 or newer; the pieces are WiseCore pieces, and since 1.3.0 the Elevator also reads WiseCore's shared Lua files and uses its native helper). It no longer needs NBS Core. **Updating from
 0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
 build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
 its tiles back.
@@ -156,11 +158,65 @@ says "not on a triangle floor".
    above, leave that column open, so the car can pass.
 2. Place the **Elevator Platform** on the bottom floor, inside the column, where its console should be.
 3. Place an **Elevator Call Console** on each floor next to the opening, including the bottom one. It must stand
-   within 5.44 m of the car's sides (the Shaft radius setting, less half a tile).
+   no more than one tile from the car's edge (the Shaft reach setting).
 4. Step on the car, look at its console, and press E.
 
 The car does not check the shaft for obstacles: if the column above is not open, the car passes through the floor and
 you hit it. Openings are fall hazards when the car is elsewhere. Railings or the Observer Railing Gate help.
+
+## Shaft doors
+
+Doors in the walls of the shaft and hatches over it work with the car, on the floors where it stops:
+
+- When the car leaves a floor, the doors and hatches of the shaft on that floor close. When it is about to stop at a
+  floor (2.5 seconds before), the doors and hatches of the shaft on that floor open. They stay open while the car is
+  parked there.
+- **The mod only works doors while a car is moving.** A parked car touches no door, so a door you close or open by hand
+  stays as you left it, whatever the car does. Nothing is locked: you can open, close or build at any door at any time.
+- A door belongs to a stop when it stands on that floor (within 30 cm of the car's walk surface) and no more than the
+  Shaft reach (1 tile by default) from the car's edge, measured from the car's real outline: a square, a rectangle or a
+  car of triangles are all measured the same way. A hatch belongs to it when it is inside the car's outline. If two cars
+  would both claim a door, the nearer one has it. Doors of other floors and of other shafts are never touched. There is
+  no limit on how far from you a door may be.
+- The mod opens and closes them like a hand does (the same press as holding E at the door), so the game's own sounds,
+  animation and rules apply: a door with someone standing in its doorway does not close until they step out (the mod
+  asks again every half second until the car has stopped).
+- The mod reads each door's state from the game (the same state the game saves in the world), so it presses a door only
+  when it is not already as wanted, and it knows when the door has followed. It was checked on the 32 kinds of door and
+  hatch that can be built so far (wide, tall and small doors, hatches, outpost, shelter and Level 2 doors, garage doors,
+  and the Twitch, Sardaukar, Smuggler, Water Shippers and Desert Mechanic ones). A door laid out differently (a kind the
+  game adds later) is skipped with a log line saying why.
+- While a car holds a door open, that door's own **close automatically** setting is switched off, because the game would
+  close it after about 10 seconds. The setting goes back when the car leaves that floor. A door whose setting you had
+  switched off yourself is never touched that way. The doors the mod switched off are listed in `doors.txt` in the mod's
+  folder, so the setting is restored by the next car that leaves that floor even if the game was quit meanwhile.
+  The game takes that setting only when your character is within about 10 metres of the door (opening and closing reach
+  much farther). So for a door more than 9 metres from you the mod moves your character next to it for that one call and
+  puts it straight back at the same spot, facing the same way, in the same instant: nothing is drawn in between. This
+  is done only in a short moment after the car has stopped (0.6 seconds after it, when the floor key is normally
+  up and you have landed), never at the start of a ride and never while any car moves: moving the character then made
+  riders fall or jump. In practice you are hardly ever moved: the doors of the floor being left get their setting
+  back at the very start of the ride, while you stand next to them on the car, and the doors of the floor being
+  reached are next to you when the car stops, so both are sent from where you stand. Only a door more than about 9
+  metres from you at that moment (a big car, or you standing away from the car) needs the move.
+  Opening and closing are pressed during the ride
+  (the doors of the floor being left shut at the start, the doors of the floor being reached open 2.5 seconds before
+  the stop) and reach far, so they move nobody. The settings are sent in that moment after the stop: the doors of the
+  floor being reached get theirs switched off (they are open by
+  then, and the game would shut them about 10 seconds after they opened). If a car leaves again before that moment
+  ends, nothing is sent while it moves: the next stop does what is left. While you drive a vehicle the character is
+  never moved, and a door farther than 10 metres then keeps its setting: the game shuts it after about 10 seconds, and
+  the log says so once.
+- Prudence doors are Pentashield doors, not hinged doors: they have no open or closed state, so the mod leaves them alone.
+- It needs WiseCore 1.1.1 or newer for its native helper (and a game restart after updating WiseCore). Without
+  it, the log says so once and the doors stay as the game has them; everything else works as before. The Elevator no
+  longer ships its own copies of the files several of our mods share (`native.lua`, `settings_upgrade.lua`,
+  `mod_settings_link.lua`): it reads them from `WiseCore/Scripts/shared/` (WiseCore's `NativeSharedFolder()` gives the folder). With
+  an older WiseCore that does not carry them, the log names what is missing: the doors stay off, mod.ini is not
+  updated with new settings, and the Mod Settings entry is missing, until WiseCore is updated. The **Open shaft
+  doors** setting turns the feature off, and gives back the setting of every door the mod had switched off.
+- The log (`UE4SS.log`) lists each stop's doors, how far each is from the car, and when each one is open or closed. A
+  door the mod cannot work (or whose state it cannot read) is skipped with one line saying why.
 
 ## Saves
 
@@ -188,11 +244,12 @@ menu apply at once.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Shaft radius | 800 cm | Call consoles this close (sideways) to a 1×1 car's middle belong to its shaft: on any car, up to this less 256 cm beside its sides. Teleporting consoles this close to each other form one column. |
+| Shaft reach | 1 tile | How many floor tiles beside a car's edge a call console, door or hatch may stand and still belong to that car's shaft (measured from the car's real outline, so it is the same for any size or shape). Teleporting consoles (no car) within this many tiles of each other, along the building's rows, form one column. It replaces the old Shaft radius setting in cm: a value you had set is converted to whole tiles the first time this version starts (800 cm gives 1 tile, 1500 cm gives 2). |
 | Minimum floor height | 200 cm | Consoles closer than this in height count as the same floor. Keep it under your floor-to-floor height: a wall is 3.84 m, a half wall 1.92 m. |
 | Car speed | 250 cm/s | About 1.5 s per wall height (3.84 m), with a smooth start and stop. Every ride takes at least 1 s. |
 | Corner spot inset | 110 cm | How far in from both sides of its tile a console snapped to a corner stands. 110 clears the corner columns of most sets (up to 80 cm into the tile); Observer columns reach 112–220 cm and need about 160. On a triangle, a corner spot is as far from its corner as on a square tile (the inset times 1.41), but never nearer the triangle's middle than 74 cm. Live in NBS Settings: consoles move at once. |
 | Fade | on | Fades the screen while teleporting. |
+| Open shaft doors | on | Opens the doors and hatches of the shaft when a car stops at their floor and closes them when it leaves (see [Shaft doors](#shaft-doors)). |
 
 If the gear still shows **Up** and **Down** keys, it is showing 0.1's settings: the launcher keeps a `mod.ini` that
 was saved from its gear when it updates a mod. Replace that file with this version's `mod.ini`.
@@ -221,7 +278,12 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   - A prompt line can only show the game's E and F keys (a line given any other input is not drawn), so the floor
     list is in the title box, which takes several lines. The number keys are UE4SS key binds that act only while
     the game is asking for a car console's prompt. While they do, the mod adds the game's own
-    `RadialShortcutsBlacklist` input context, which switches off the hotbar's keys, and removes it after.
+    `RadialShortcutsBlacklist` input context, which switches off the hotbar's keys, and removes it after. Two things can end the lock while you still look at the console, so both are covered: after the character was moved for a
+    door setting the game stops reporting the console (then the crosshair is checked with a line trace from the
+    camera, and the lock stays while it is on the console; this is only started within 5 seconds of such a move,
+    because the game also stops reporting the console when the inventory or the map opens, and then the hotbar must
+    work), and the game drops the input context (it is asked for every tenth of a second and set again; the log says
+    so once). The log says "the game had dropped the lock" or "the game stopped polling the console" when that happened.
 - **Cars** (`Scripts/main.lua`, `Scripts/game.lua`): once a second, one `FindAllOf` of the pieces' class.
   - Where a car goes (`floors.fit`, `floors.consoleRule`): when a car bigger than 1×1 appears, the mod reads the
     building pieces around its platform once (`game.shaftPieces`, about 19 ms on the user's base). Every building's
@@ -402,6 +464,22 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.3.0**: shaft doors and hatches, and the Elevator reads WiseCore's shared files (the user, 2026-12-13: "working great
+  now" for the doors, after four test builds).
+  - **Doors and hatches in the shaft** open when a car stops at their floor and close when it leaves (see
+    [Shaft doors](#shaft-doors)): pressed like a hand does, only while a car moves, the door's own "close automatically"
+    setting held off while the car holds it open (a short, rare hop of the character next to a far door for that call),
+    and the **Open shaft doors** setting (on by default). Checked on the 32 kinds of door and hatch of the game.
+  - **The hotbar stays off while you look at the console** through the moment of such a hop and after it (the number
+    keys no longer use a hotbar item).
+  - **Shaft radius (cm) became Shaft reach (tiles)**: the distance is counted in floor tiles beside the car's real
+    outline, the same for every car shape. Your old value is converted once when the new version starts, and the new
+    setting is added to your `mod.ini`.
+  - **WiseCore 1.1.1 or newer is needed.** The Elevator no longer ships its own copies of `native.lua`,
+    `settings_upgrade.lua` and `mod_settings_link.lua`: it reads them from WiseCore's `Scripts/shared` folder (found with
+    WiseCore's `NativeSharedFolder()`), and the native helper it uses is WiseCore's.
+  - A decal of the base piece that would not hide (seen once in game: the scan stopped with "bad argument #2 to 'for
+    iterator'") no longer stops the scan; it is tried again at the next one.
 - **1.2.0**: the build preview of every platform shows its car (the user, 2026-12-09: "the preview showing where the
   car will be, following the same rules that are applied once the console is placed").
   - A green, see-through ghost of the car's tiles, where the car will stand, for all nine platforms. The scan that

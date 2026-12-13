@@ -62,6 +62,10 @@ local CELL_HALF = 256 -- half a building-grid cell
 local BUILDING_RANGE = 20000
 local FADE_OUT_MS, HOLD_MS, FADE_IN_S = 250, 150, 0.4
 local LOOK_S = 0.3    -- the player looks at a console while the game polled its prompt this recently (10+ times a second)
+local ASSIST_S = 5    -- after the game's last poll of a console, the crosshair is checked this long for the same console (see assistLook)
+local AIM_CM = 1000   -- how far that check looks (it only continues a look the game itself reported)
+local HOP_S = 5       -- ... and it can only begin this long after the character was moved for a door setting (the user's report)
+local lastHop, hopLogged = -math.huge, true -- when the character was last moved for a door setting (a line is logged about the look after it)
 local FLOOR_KEYS = { 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE' } -- UE4SS Key names
 local ARRIVAL_SOUND = '/Game/Dune/Audio/Events/AAA_NEW/BuildingCrafting/BAC_Building/BAC_Building_Doors/AD_BAC_Choam_Door_Tier2_Open.AD_BAC_Choam_Door_Tier2_Open'
 
@@ -71,6 +75,7 @@ local game = dofile(ROOT .. '/Scripts/game.lua')
 local prompts = dofile(ROOT .. '/Scripts/prompts.lua')
 local styles = dofile(ROOT .. '/Scripts/styles.lua')
 local parked = dofile(ROOT .. '/Scripts/parked.lua')
+local doors = dofile(ROOT .. '/Scripts/doors.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local preview = dofile(ROOT .. '/Scripts/preview.lua')
 local ghosts = dofile(ROOT .. '/Scripts/ghost.lua')
@@ -115,20 +120,22 @@ local function flag(key, default)
 end
 
 -- Every setting is read where it is used, so the NBS Settings menu can change them while the game runs.
-local SHAFT, GAP, SPEED, FADE
+local TILES, GAP, SPEED, FADE, DOORS
 local function loadSettings()
     ini = readIni(ROOT .. '/mod.ini')
-    SHAFT = number('Elevator.ShaftRadius', 800, 100, 5000)
+    TILES = number('Elevator.ShaftTiles', 1, 1, 9)
     GAP = number('Elevator.FloorGap', 200, 50, 2000)
     SPEED = number('Elevator.Speed', 250, 50, 2000)
     FADE = flag('Elevator.Fade', true)
+    DOORS = flag('Elevator.Doors', true)
     floors.CORNER_IN = number('Elevator.CornerInset', 110, 30, 200) -- every corner spot is worked out from it
 end
+dofile(ROOT .. '/Scripts/settings.lua').start(ROOT, function(cm) return floors.shaftTiles(cm, game.STEP) end, log) -- an update's new settings, and the old Shaft radius in tiles
 loadSettings()
 
 local function settingsText()
-    return string.format('shaft %d cm, floor gap %d cm, car speed %d cm/s, corner inset %d cm, fade %s', SHAFT, GAP,
-        SPEED, floors.CORNER_IN, tostring(FADE))
+    return string.format('shaft reach %d tile%s, floor gap %d cm, car speed %d cm/s, corner inset %d cm, fade %s, doors %s', TILES,
+        TILES == 1 and '' or 's', GAP, SPEED, floors.CORNER_IN, tostring(FADE), DOORS and 'on' or 'off')
 end
 
 -- The mod's version and author, from mod.json.
@@ -155,6 +162,7 @@ local stopped = parked.load(PARKED_FILE)
 -- consoles = call consoles as stops: { key, x, y (snapped spot), z (piece pivot), yaw, custom (Manage name or '') },
 --            refreshed each scan
 local state = { world = nil, cars = {}, tiles = {}, frames = {}, consoles = {}, epoch = 0 } -- epoch: counts the cars built, moved and gone
+local shaftDoors = {} -- the shaft's doors and hatches (filled in below, after carNear)
 
 -- What the build preview reads of the building around a spot (the floors above, the shaft's pieces): it asks at every new spot,
 -- and a read costs 11 to 39 ms (game.floorsAbove 11 to 39, shaftPieces about 19; measured 2026-12-09 on the user's base). One
@@ -198,6 +206,7 @@ end
 local function reset(world)
     state.world, state.cars, state.frames, state.consoles = world, {}, {}, {}
     state.epoch = state.epoch + 1
+    shaftDoors.reset()
     previewRead.drop()
     ghost.forget()
     game.forgetGrids()
@@ -220,9 +229,8 @@ local function frameFor(piece, ignore)
     return f or nil
 end
 
--- How far beside a car (any size) its call consoles may stand: the Shaft radius setting is from a 1x1 car's middle.
--- (Up to 0.11, from any car's middle: SHAFT, plus 512 cm for a 2x2.)
-local function reach() return math.max(0, SHAFT - CELL_HALF) end
+-- How far beside a car's edge (any size or shape) its call consoles, doors and hatches may stand: the Shaft reach setting, in tiles.
+local function reach() return floors.shaftReach(TILES, game.STEP) end
 local function beside(car, p)
     if car.tris then return floors.trisDistance(car.tris, p, game.STEP) end
     return floors.rectDistance(p, car, car.yaw, car.hx, car.hy)
@@ -240,6 +248,124 @@ local function carNear(s)
         if d <= reach() and d < bestD then best, bestD = car, d end
     end
     return best
+end
+
+-- ---- the shaft's doors and hatches (doors.lua; Elevator/research/DOORS_DESIGN.md) ------------------------------------------
+-- A car that leaves a floor shuts that floor's doors and hatches in its shaft (within the shaft reach of its edge; hatches inside it),
+-- and a car about to stop at a floor opens that floor's, by the game's own hand press (game.lua), which needs WiseCore's native helper
+-- (without it one line is logged and the doors stay as the game has them). Doors are worked ONLY around a ride: moveCar's ride is the
+-- window for the presses (asked again every half second in it), and a short tail after the stop sends the doors' "close automatically"
+-- settings. A parked car touches no door. Each entry point is guarded: an error in here must never stop a car.
+-- The game takes that setting only with the character within about 10 m of the door, so game.lua moves the character next to a farther
+-- door for the call and back (G.hop). That is safe only with the character standing on something at rest and no key held: at the start
+-- of a ride (key still down, car about to move) and during it, it left riders falling, jumping, or with the hotbar slot of the floor key
+-- equipped (the user's reports 2026-12-13). So only the tail hops, in its first pass, 0.6 s after the stop (the key is normally up by
+-- then: a timing bet). The tail changes settings of doors of a PARKED car, nothing else (no press): the settings cannot be sent in the ride.
+do
+    local DOORS_FILE = ROOT .. '/doors.txt' -- the doors whose "close automatically" the mod switched off (they get it back when their car leaves)
+    local STEP_EVERY = 0.5  -- s between two passes over the doors of a ride
+    local TAIL_AFTER = 0.6  -- s after the car stops: the floor key is up and the rider has landed
+    local TAIL_PASSES = 6   -- passes of the tail, STEP_EVERY apart: the game takes a setting within about 1.5 s of the call
+    shaftDoors.LEAD = 2.5   -- s: the doors are asked this long before the car stops, so they are open when it does
+    local broken, lastError, lastStep = nil, nil, 0
+    local tailRun = 0 -- the tail being run (a new ride or a new world ends it: the next tail does what is left)
+    local D = doors.new({
+        check = game.doorCheck, state = game.doorState, press = game.doorPress, locate = game.doorAt,
+        autoClose = function(path, value, hop)
+            local sent, hopped, note = game.doorAutoClose(path, value, hop == true)
+            if hopped then lastHop, hopLogged = os.clock(), false end
+            return sent, hopped, note
+        end,
+        store = function(list) return doors.save(DOORS_FILE, list) end,
+        fault = function(why)
+            if not broken then
+                broken = why
+                log('doors: ' .. why .. ' (the shaft doors stay as the game has them)')
+            end
+        end,
+        log = function(text) log('doors: ' .. text) end,
+    })
+    D.load(doors.load(DOORS_FILE))
+
+    local function guarded(name, f, ...)
+        local ok, err = pcall(f, ...)
+        if not ok and err ~= lastError then
+            lastError = err
+            log('doors error (' .. name .. '): ' .. tostring(err))
+        end
+    end
+    local function step()
+        lastStep = os.clock()
+        if not broken then D.step() end
+    end
+    local function short(class) return (class:gsub('^BP_', ''):gsub('_C$', '')) end
+    local function anyMoving()
+        for _, c in pairs(state.cars) do if c.moving then return true end end
+        return false
+    end
+    -- The doors of car's stop at height z, wished open or closed, and a first pass over them.
+    local function wish(car, z, want)
+        if broken or not DOORS then return end
+        local cars = {}
+        for _, c in pairs(state.cars) do cars[#cars + 1] = c end
+        local list = doors.pick(game.doors(z, doors.Z_TOL), car, z, { cars = cars, beside = beside, reach = reach() })
+        if #list == 0 then return end
+        local parts = {}
+        for _, d in ipairs(list) do parts[#parts + 1] = string.format('%s %.0f cm', short(d.class), beside(car, d)) end
+        log(string.format('doors: %s %d at height %.0f (%s from the car)', want == 'open' and 'opening' or 'closing', #list, z, table.concat(parts, ', ')))
+        D.wish(list, want, car)
+        step()
+    end
+
+    -- The car leaves height z: its doors there are shut. A ride that starts ends the tail of the one before.
+    function shaftDoors.leave(car, z)
+        tailRun = tailRun + 1
+        guarded('leave', wish, car, z, 'closed')
+        -- The settings of the doors being left that the mod had switched off go back now, from where the character stands (on the car, next
+        -- to them: within the game's 10 m, so no hop): nobody is moved, and the later tail finds nothing to send for them.
+        guarded('leaveSettle', D.settle, false, car)
+    end
+    -- The car stops at z (in shaftDoors.LEAD seconds): its doors there open.
+    function shaftDoors.arrive(car, z) guarded('arrive', wish, car, z, 'open') end
+    -- Every frame of a ride: the doors still to press are asked again, twice a second.
+    function shaftDoors.tick()
+        if D.pending() == 0 or os.clock() - lastStep < STEP_EVERY then return end
+        guarded('step', step)
+    end
+
+    -- The tail: 0.6 s after the stop, then every half second, the settings still to send (the first pass may move the character next to a
+    -- far door). It ends when nothing is left, when a car moves again, after TAIL_PASSES passes (one line for each setting that did not
+    -- change), or with the world.
+    local function tail()
+        local run, pass = tailRun, 0
+        local function go()
+            if run ~= tailRun or broken or not DOORS or anyMoving() then return end
+            pass = pass + 1
+            guarded('tail', D.settle, pass == 1)
+            if D.settlePending() == 0 then return end
+            if pass >= TAIL_PASSES then return guarded('giveUp', D.giveUp) end
+            ExecuteInGameThreadWithDelay(math.floor(STEP_EVERY * 1000), go)
+        end
+        ExecuteInGameThreadWithDelay(math.floor(TAIL_AFTER * 1000), go)
+    end
+
+    -- The ride is over (the car stopped, or its platform went): a last pass, its presses end, and the tail starts.
+    function shaftDoors.finish(car)
+        guarded('finish', function()
+            if D.pending() > 0 then step() end
+            D.release(car)
+            if not DOORS then D.letGo(false) return end -- switched off during the ride: from where the character stands (no hop: the car has just stopped)
+            if D.settlePending() > 0 then tail() end
+            ExecuteInGameThreadWithDelay(12000, function() if DOORS then guarded('audit', D.audit) end end)
+        end)
+    end
+    function shaftDoors.reset() tailRun = tailRun + 1 D.reset() end
+    -- A setting changed: with the doors switched off, every door whose setting the mod switched off gets it back (a car that moves keeps
+    -- the character still: it waits for the car to stop, finish does it).
+    function shaftDoors.settings()
+        if DOORS or anyMoving() then return end
+        guarded('letGo', D.letGo, true)
+    end
 end
 
 -- ---- floors and names ------------------------------------------------------------------------------------------
@@ -531,16 +657,18 @@ local function moveCar(car, toZ, what)
     local fromZ = car.z
     if car.moving or math.abs(toZ - fromZ) < 1 then return end
     car.moving, car.restore = true, nil
+    shaftDoors.leave(car, fromZ)
     local duration = math.max(1.0, math.abs(toZ - fromZ) / SPEED)
     -- The arrival sound is centred on the stop: half of it plays before the car stops, half after.
     local soundAt = math.max(0, duration - (game.soundLength(ARRIVAL_SOUND) or 0) / 2)
+    local openAt = math.max(0, duration - shaftDoors.LEAD) -- the doors open this far into the ride, to be open on arrival
     local riders = ridersOn(car)
     local shields = #riders > 0 and game.shieldsAcross({ x = car.x, y = car.y, yaw = car.yaw, hx = car.hx, hy = car.hy }) or {}
     for _, r in ipairs(riders) do game.vehicleIgnores(r.path, shields, true) end
     local pc = game.player()
     local pcPath = pc and game.pathOf(pc)
     local started = os.clock()
-    local done, sounded, handle = false, false, nil
+    local done, sounded, opened, handle = false, false, false, nil
     handle = LoopInGameThreadWithDelay(1, function()
         if done then return end
         local elapsed = os.clock() - started
@@ -561,9 +689,15 @@ local function moveCar(car, toZ, what)
                 sounded = true
                 game.playSound(ARRIVAL_SOUND, car.tiles[1]) -- it follows the car
             end
+            if not opened and elapsed >= openAt then
+                opened = true
+                shaftDoors.arrive(car, toZ)
+            end
         end
+        shaftDoors.tick()
         if first == nil or t >= 1 then
             done, car.moving = true, false
+            shaftDoors.finish(car)
             pcall(CancelDelayedAction, handle)
             for _, r in ipairs(riders) do game.vehicleIgnores(r.path, shields, false) end
             if first then
@@ -604,8 +738,9 @@ local function callCar(car, stop)
     sendCar(car, levels, floors.levelAt(levels, stop.z), 'car called to %s (floor %d of %d)')
 end
 
--- The car console the player looks at: { key = its platform's address, at = os.clock() of the last prompt poll }.
-local looking = { key = nil, at = -math.huge }
+-- The car console the player looks at: { key = its platform's address, at = os.clock() of the last prompt poll or of our own check
+-- that the crosshair is still on it, real = os.clock() of the last poll by the GAME, assist = our own check is holding the look }.
+local looking = { key = nil, at = -math.huge, real = -math.huge, assist = false }
 
 local function lookedAt()
     if os.clock() - looking.at > LOOK_S then return nil end
@@ -632,7 +767,7 @@ local function teleportFrom(origin, dir)
         return log('this world is hosted by another player: the elevator only works in your own world')
     end
     local consoles = state.consoles
-    local dest, to, count, from = floors.target(consoles, origin, dir, SHAFT, GAP)
+    local dest, to, count, from = floors.target(consoles, origin, dir, reach(), GAP)
     if dest == nil then
         return log(string.format('no floor %s floor %d of %d', dir > 0 and 'above' or 'below', from or 0, count or 0))
     end
@@ -693,7 +828,7 @@ end
 -- The game polls the prompt of the piece the player looks at: remember a car's console.
 local function onLook(actor)
     local key = actor:GetAddress()
-    if state.cars[key] then looking.key, looking.at = key, os.clock() end
+    if state.cars[key] then looking.key, looking.at, looking.real, looking.assist = key, os.clock(), os.clock(), false end
 end
 
 -- A car console's title: where the car is, then its floors, the top one first like the building, numbered for the
@@ -720,7 +855,8 @@ local function snapConsole(piece)
     local car = carNear(piece)
     local own = frameFor(piece)
     local f = car and not car.tris and car.frame or own -- (a triangle car has no square grid of its own)
-    local stop = { key = piece.key, x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw, custom = game.customName(piece.actor) }
+    local stop = { key = piece.key, x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw, custom = game.customName(piece.actor),
+        grid = f and f.yaw or 0 } -- grid: the building grid's yaw, for the column's square
     local model = game.model(piece.actor)
     if model then game.fitConsole(piece.actor, model, 'call') end
     -- on a triangle floor, by no car or a triangle car: the triangle's own 3 corner spots; anywhere else its cell's 8 (a car's
@@ -756,7 +892,7 @@ local function dress(platforms, consoles)
                 title = stop.custom ~= '' and stop.custom or levelName(levels[i], i, homeIndex(levels))
                 game.setPrompts(prompt, { lines.call, lines.manage })
             else
-                local _, i = floors.floors(state.consoles, stop, SHAFT, GAP)
+                local _, i = floors.floors(state.consoles, stop, reach(), GAP)
                 title = stop.custom ~= '' and stop.custom or floors.floorName(i or 1, nil)
                 game.setPrompts(prompt, { lines.up, lines.down, lines.manage })
             end
@@ -835,6 +971,8 @@ local function scan()
     for _, car in pairs(state.cars) do
         if car.restore and not car.moving then restore(car) end
     end
+    for _, car in pairs(state.cars) do
+    end
     dress(platforms, consoles)
 end
 
@@ -854,12 +992,57 @@ end
 -- While the player looks at a car's console, the hotbar's keys 1-8 are off, so a floor key does not also use a
 -- hotbar slot. Checked 10 times a second; `muted` is true only while this mod switched them off.
 local muted = false
-LoopInGameThreadWithDelay(100, function()
+
+-- The user's report (2026-12-13): after the character was moved for a door setting (G.hop), a floor key used the hotbar slot of its number
+-- instead, until they looked away from the console and back. Two ways the lock can be lost while the player still looks at the console are
+-- covered here, whichever one it was:
+--  1. The game stopped polling the console's prompt (so `looking` ran out): only within HOP_S after a hop (the game also stops polling
+--     when the inventory or the map opens, and then the hotbar must work), and ASSIST_S after the game's last poll, the crosshair is
+--     checked (a line trace from the camera, G.aimedAt); while it stays on the console the game last reported the look goes on (the
+--     lock stays, the floor key works). It ends when the crosshair leaves the console; the game's own polls take over when they resume.
+--  2. The game dropped the input context this mod added (the loop thought the lock was on): it is asked for every 100 ms and set again.
+local lookError
+local droppedAt = -math.huge
+game.onHopDrift = function(text) log('hop check: ' .. text) end
+local function assistLook()
+    local age = os.clock() - looking.real
+    if age <= LOOK_S then looking.assist = false return end
+    if not looking.key or not state.cars[looking.key]
+        or not (looking.assist or (age <= ASSIST_S and os.clock() - lastHop <= HOP_S)) then looking.assist = false return end
+    local seen, name = game.aimedAt(AIM_CM)
+    if seen == looking.key then
+        looking.at, looking.assist = os.clock(), true
+        if age > 1 and os.clock() - lastHop < 30 and not hopLogged then
+            hopLogged = true
+            log('hotbar: the game stopped polling the console after the character was moved; the crosshair is still on it, so the hotbar stays off')
+        end
+        return
+    end
+    looking.assist = false
+    if age > 0.5 and os.clock() - lastHop < 30 and not hopLogged then
+        hopLogged = true
+        log('hotbar: the game stopped polling the console after the character was moved; the crosshair is on '
+            .. tostring(name and name:match('^%S+ (.+)$') or 'nothing') .. ', not on it')
+    end
+end
+
+local function holdMute()
     local want = lookedAt() ~= nil
-    if want == muted then return end
-    local ok, err = pcall(function()
-        if want then muted = game.muteShortcuts(true) else game.muteShortcuts(false) muted = false end
-    end)
+    if want == muted then
+        if want and game.shortcutsMuted() == false then -- the game dropped our context: set it again
+            muted = game.muteShortcuts(true)
+            if os.clock() - droppedAt > 5 then log('hotbar: the game had dropped the lock on the floor keys; set again') end
+            droppedAt = os.clock()
+        end
+        return
+    end
+    if want then muted = game.muteShortcuts(true) else game.muteShortcuts(false) muted = false end
+end
+
+LoopInGameThreadWithDelay(100, function()
+    local okLook, errLook = pcall(assistLook)
+    if not okLook and errLook ~= lookError then lookError = errLook log('hotbar look check error: ' .. tostring(errLook)) end
+    local ok, err = pcall(holdMute)
     if not ok then muted = false log('hotbar switch error: ' .. tostring(err)) end
 end)
 
@@ -923,6 +1106,7 @@ local about = manifest()
 -- mod.ini changed (the NBS Settings menu or Mod Settings wrote it): read it again and apply it.
 local function applySettings()
     loadSettings()
+    shaftDoors.settings()
     for _, car in pairs(state.cars) do remount(car) end -- call consoles snap again by themselves
     log('settings applied: ' .. settingsText())
     return true
@@ -932,8 +1116,11 @@ local menu = NBS.new({
     folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
 })
 -- Mod Settings (NckDotCom's menu), when installed: same file, same apply.
-pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'Elevator', root = ROOT, log = log,
-    onApply = applySettings }) end)
+-- (the link is WiseCore's: Scripts/shared/mod_settings_link.lua, found by NativeSharedFolder)
+local linked, linkWhy = pcall(function()
+    dofile(NativeSharedFolder() .. '/mod_settings_link.lua').start({ id = 'Elevator', root = ROOT, log = log, onApply = applySettings })
+end)
+if not linked then log('Mod Settings link: ' .. tostring(linkWhy)) end
 pcall(menu.status, menu, promptsOn and 'on' or 'part',
     promptsOn and '' or 'prompts are off: a game interaction class is missing (see the UE4SS log)')
 
