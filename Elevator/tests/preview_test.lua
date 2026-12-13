@@ -3,6 +3,7 @@
 -- of the way to its spot per frame and shows the free rotation rounded to 5 degrees; Alt+wheel turns by
 -- BuildingSettings' m_FreeRotateSpeed; a new item gets a new brush with the offset at 0. The building's grid is at
 -- yaw 170. Run from the repository root: lua5.4 Elevator/tests/preview_test.lua
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local floors = dofile('Elevator/Scripts/floors.lua')
 local game = dofile('Elevator/Scripts/game.lua')
 local passed = 0

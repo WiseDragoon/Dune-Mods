@@ -1,0 +1,51 @@
+-- Tests for how the Elevator uses WiseCore's shared Lua files (found by NativeSharedFolder, a function WiseCore's DLL registers into the mod's
+-- Lua state): game.lua's native helper, settings.lua's upgrade, and what happens with an older WiseCore (no NativeSharedFolder), or one
+-- whose folder lacks a file. Run from the repository root: lua5.4 Elevator/tests/wisecore_test.lua
+local passed = 0
+local function check(cond, what)
+    if not cond then error('FAILED: ' .. what, 2) end
+    passed = passed + 1
+end
+local function readAll(path) local f = assert(io.open(path, 'rb')) local t = f:read('a') f:close() return t end
+StaticFindObject = function() return { IsValid = function() return true end } end -- a door that exists (game.lua asks for it first)
+
+-- an older WiseCore: no NativeSharedFolder at all
+NativeSharedFolder = nil
+local old = dofile('Elevator/Scripts/game.lua')
+check(old.native.available() == false, 'older WiseCore: the helper is unavailable')
+check(old.nativeWhy and old.nativeWhy:find('NativeSharedFolder', 1, true), 'older WiseCore: the reason names what is missing: ' .. tostring(old.nativeWhy))
+local ok, reason, everywhere = old.doorCheck('anything')
+check(ok == false and everywhere == true and reason:find('native helper of WiseCore is missing', 1, true) and reason:find('NativeSharedFolder', 1, true), 'older WiseCore: doorCheck says no door can be worked, and why')
+
+-- a WiseCore whose shared folder has no native.lua (an older one, or a broken install)
+local dir = os.tmpname()
+os.remove(dir)
+os.execute('mkdir -p "' .. dir .. '"')
+NativeSharedFolder = function() return dir end
+local empty = dofile('Elevator/Scripts/game.lua')
+check(empty.native.available() == false and empty.nativeWhy and empty.nativeWhy:find('native.lua', 1, true), 'a folder without native.lua: the helper is unavailable and the reason names the file')
+
+-- the real one: the repository's shared/ folder is what WiseCore carries
+NativeSharedFolder = function() return 'shared' end
+local real = dofile('Elevator/Scripts/game.lua')
+check(real.nativeWhy == nil and type(real.native.read) == 'function' and type(real.native.available) == 'function', 'with WiseCore\'s native.lua: its functions are there')
+
+-- settings.lua: the upgrade is WiseCore's; without it nothing is written and the log says why
+local settings = dofile('Elevator/Scripts/settings.lua')
+local function write(path, text) local f = assert(io.open(path, 'wb')) f:write(text) f:close() end
+local root = dir .. '/Elevator'
+os.execute('mkdir -p "' .. root .. '"')
+write(root .. '/mod.ini', '[Elevator]\nFloorGap=300\n')
+write(root .. '/mod.ini.default', '[Elevator]\nFloorGap=300\nDoors=true\n')
+NativeSharedFolder = nil
+local logs = {}
+settings.start(root, function(cm) return 1 end, function(t) logs[#logs + 1] = t end)
+check(#logs == 1 and logs[1]:find('mod.ini is not updated', 1, true) and logs[1]:find('NativeSharedFolder', 1, true), 'settings without WiseCore\'s upgrade: one line says so')
+check(readAll(root .. '/mod.ini') == '[Elevator]\nFloorGap=300\n', 'settings without WiseCore\'s upgrade: mod.ini is left alone')
+NativeSharedFolder = function() return 'shared' end
+logs = {}
+settings.start(root, function(cm) return 1 end, function(t) logs[#logs + 1] = t end)
+check(readAll(root .. '/mod.ini'):find('Doors=true', 1, true) ~= nil, 'with WiseCore\'s upgrade: the new setting is added')
+
+os.execute('rm -rf "' .. dir .. '"')
+print(string.format('wisecore_test: %d checks passed', passed))

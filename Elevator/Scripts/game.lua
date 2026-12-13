@@ -166,14 +166,19 @@ function G.fitConsole(actor, model, kind)
     return true
 end
 
--- Decals the base piece painted on its own model (a crate's labels) would float around the console: hidden.
+-- Decals the base piece painted on its own model (a crate's labels) would float around the console: hidden. The scan runs this for every
+-- piece, and a decal that is still visible is hidden again by the next one. The hiding is done after the loop and in a protected call: the one
+-- scan error seen (2026-12-13, the first scan after a car was placed) was this loop dying, "bad argument #2 to 'for iterator' (number expected,
+-- got UObject)", with the game call made inside it; the cause was not found, so no game call is made in the loop any more.
 function G.hideDecals(actor)
+    local shown = {}
     for _, c in ipairs(components(actor, '/Script/Engine.StaticMeshComponent')) do
         if call(function() return c:GetClass():GetFName():ToString() end) == 'StaticMeshDecalsComponent'
             and call(function() return c:IsVisible() end) then
-            c:SetVisibility(false, true)
+            shown[#shown + 1] = c
         end
     end
+    for i = 1, #shown do call(function() shown[i]:SetVisibility(false, true) end) end
 end
 
 -- ---- prompts: the piece's InteractableBaseComponent (the game's "E Use / F Manage" box) --------------------------
@@ -703,6 +708,16 @@ end
 -- frame; removed, it comes back (tested in game, 2026-11-27). Returns true when this call switched them off (false
 -- when the game had already done it, so it is left to the game, or when it failed).
 local MUTE = 'RadialShortcutsBlacklist'
+-- True when the hotbar's input context is on, false when it is off, nil when that cannot be asked.
+function G.shortcutsMuted()
+    local utils = G.find('/Script/DuneSandbox.Default__InputSystemUtils')
+    local pc = utils and FindFirstOf('PlayerController')
+    if not valid(pc) then return nil end
+    local has = call(function() return utils:HasInputContext(pc, { Name = FName(MUTE) }) end)
+    if type(has) == 'boolean' then return has end
+    return nil
+end
+
 function G.muteShortcuts(on)
     local utils = G.find('/Script/DuneSandbox.Default__InputSystemUtils')
     local pc = utils and FindFirstOf('PlayerController')
@@ -714,6 +729,31 @@ function G.muteShortcuts(on)
     end
     if call(function() return utils:HasInputContext(pc, context) end) ~= false then return false end
     return call(function() utils:AddInputContext(pc, context, {}) return true end) == true
+end
+
+-- The actor the crosshair is on: a line trace from the camera along the view, up to `reach` cm, the player's own pawn ignored (the same
+-- trace the build preview uses). Returns its address and its full name, or nil (nothing hit, or the camera cannot be read). The game
+-- stops polling the prompt of a console after the player is teleported until they look away and back; main.lua uses this to know the
+-- player still looks at it (the hotbar lock) when the game's own polls are gone.
+function G.aimedAt(reach)
+    local pc, pawn = G.player()
+    local kismet = pc and StaticFindObject(KISMET)
+    if not valid(kismet) then return nil end
+    local cam = call(function() return pc.PlayerCameraManager end)
+    if not valid(cam) then return nil end
+    local from, turn = call(function() return cam:GetCameraLocation() end), call(function() return cam:GetCameraRotation() end)
+    local x, y, z = call(function() return from.X end), call(function() return from.Y end), call(function() return from.Z end)
+    local pitch, yaw = call(function() return turn.Pitch end), call(function() return turn.Yaw end)
+    if type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number' or type(pitch) ~= 'number' or type(yaw) ~= 'number' then return nil end
+    local p, w = math.rad(pitch), math.rad(yaw)
+    local to = { X = x + math.cos(p) * math.cos(w) * reach, Y = y + math.cos(p) * math.sin(w) * reach, Z = z + math.sin(p) * reach }
+    local hit = {}
+    local struck = call(function()
+        return kismet:LineTraceSingle(pawn, { X = x, Y = y, Z = z }, to, 0, false, {}, 0, hit, true, NO_COLOUR, NO_COLOUR, 0)
+    end)
+    local actor = struck == true and call(function() return hit.HitObjectHandle.Actor:Get() end)
+    if not valid(actor) then return nil end
+    return call(function() return actor:GetAddress() end), call(function() return actor:GetFullName() end)
 end
 
 -- How long a game sound event plays, in seconds (the game's answer: its longest variant), or nil.
@@ -766,6 +806,284 @@ function G.teleport(p, turn, console)
         end
     end
     return false, 'every spot is blocked'
+end
+
+-- ---- doors and hatches (Elevator/research/DOORS_DESIGN.md) ---------------------------------------------------------------
+-- A hand's Open or Close on a door is a NEW OpenDoorInteraction / CloseDoorInteraction object (outer: the player's character) with
+-- m_Instigator set to the character and m_Target (an interface, 16 bytes at 0x128) pointing at the door's InteractableBaseComponent:
+-- its address and the interface inside it, at +880. Then OnStartInteraction() and OnCompleteInteraction(), as Portals' seat.lua does
+-- for a vehicle seat (found live 2026-12-13: wide doors and hatches obeyed from 2.5 to 10.4 m; the call is idempotent, a close is refused
+-- with something in the doorway). The target is written natively (WiseCore's helper), and only when the layout is the measured one.
+-- A door's own "close automatically" setting is a player action, PlaceableActionUpdateShouldDoorClose, sent as the game's own UI does.
+-- A door's real pose is read from its mesh bones: GetState() says 0 for every door, whatever it does.
+local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
+-- The native helper's Lua side comes from WiseCore (Scripts/shared/native.lua, found by NativeSharedFolder). Without it (an older WiseCore, or
+-- no restart after updating it) the doors stay as the game has them: `available` answers false and doorCheck says why.
+local loaded, native = pcall(function() return dofile(NativeSharedFolder() .. '/native.lua') end)
+local nativeWhy
+if not loaded then
+    nativeWhy = tostring(native)
+    native = { available = function() return false end }
+end
+G.native = native -- (tests replace its functions)
+G.nativeWhy = nativeWhy
+local SCRIPT = '/Script/DuneSandbox.'
+local TARGET_OFFSET, INTERFACE_OFFSET, IMAGE_WINDOW = 0x128, 880, 0x40000000
+local DOOR_COMPONENT = 'InteractableBaseComponent'
+
+-- The doors and hatches (PlaceableDoorBase) within `tol` cm of height z: { path, x, y, z, class, hatch } each. The hidden copies
+-- the build menu keeps at 0, 0, -5000 are never near a floor.
+function G.doors(z, tol)
+    local list = {}
+    for _, d in ipairs(FindAllOf('PlaceableDoorBase') or {}) do
+        if valid(d) and d:GetFName():ToString():sub(1, 9) ~= 'Default__' and not destroyed(d)
+            and call(function() return d.m_bIsHologram end) ~= true and call(function() return d.bHidden end) ~= true then
+            local l = call(function() return d:K2_GetActorLocation() end)
+            if l and math.abs(l.Z - z) <= tol then
+                local class = call(function() return d:GetClass():GetFName():ToString() end) or ''
+                list[#list + 1] = { path = G.pathOf(d), x = l.X, y = l.Y, z = l.Z, class = class, hatch = class:find('Hatch', 1, true) ~= nil }
+            end
+        end
+    end
+    return list
+end
+
+-- The path of the door standing at x, y, z (as doors.txt keeps it, to the cm), or nil.
+function G.doorAt(x, y, z)
+    for _, d in ipairs(G.doors(z, 50)) do
+        if math.abs(d.x - x) <= 50 and math.abs(d.y - y) <= 50 then return d.path end
+    end
+    return nil
+end
+
+-- The player's character: the controller's Character, which is empty while the controller drives a vehicle; then the character seated
+-- in the vehicle it controls (a vehicle's GetSeatedCharacters, as carryVehicle reads it; one the controller's own: FindFirstOf would
+-- find any character of the world). Whether the game takes a press from a seated character is not known: the press is tried, and
+-- doors.lua logs the outcome.
+local function character()
+    local pc = FindFirstOf('PlayerController')
+    local c = valid(pc) and call(function() return pc.Character end)
+    if valid(c) then return c end
+    local pawn = valid(pc) and call(function() return pc:K2_GetPawn() end)
+    if not valid(pawn) then return nil end
+    local seated = {}
+    for _, s in ipairs(call(function() return pawn:GetSeatedCharacters() end) or {}) do
+        if not valid(s) then s = call(function() return s:get() end) end
+        if valid(s) then seated[#seated + 1] = s end
+    end
+    for _, s in ipairs(seated) do -- the one this controller owns (if the game still says so while it sits)
+        local owner = call(function() return s:GetController() end)
+        if valid(owner) and owner:GetAddress() == pc:GetAddress() then return s end
+    end
+    if #seated == 1 then return seated[1] end -- alone in it: it is the player's
+    return nil
+end
+
+-- Is m_Target where it was measured in this interaction class? Read from the game's own reflection, once per class.
+local layoutOk = {}
+local function interactionClass(kind)
+    local cls = call(function() return StaticFindObject(SCRIPT .. kind .. 'DoorInteraction') end)
+    if not valid(cls) then return nil, 'the game has no ' .. kind .. 'DoorInteraction' end
+    if layoutOk[kind] == nil then
+        local found
+        local super = call(function() return cls:GetSuperStruct() end)
+        if valid(super) then
+            pcall(function() super:ForEachProperty(function(p) if p:GetFName():ToString() == 'm_Target' then found = p:GetOffset_Internal() end end) end)
+        end
+        layoutOk[kind] = found == TARGET_OFFSET
+    end
+    if not layoutOk[kind] then return nil, kind .. 'DoorInteraction has another layout than measured (a game update?)' end
+    return cls
+end
+
+-- The address of the door's interaction component, when it is the measured one: exactly an InteractableBaseComponent whose interface
+-- vtable (at +880) is in the same image as its own. nil, why otherwise.
+local function componentAddress(door)
+    local comp = call(function() return door.m_InteractionsComponent end)
+    if not valid(comp) then return nil, 'the door has no interaction component' end
+    if call(function() return comp:GetClass():GetFName():ToString() end) ~= DOOR_COMPONENT then return nil, 'its interaction component is not the one measured' end
+    local at = comp:GetAddress()
+    local own, face = native.read(at, 8), native.read(at + INTERFACE_OFFSET, 8)
+    if not (own and face) then return nil, 'its interaction component cannot be read' end
+    local a, b = native.u64(own, 0), native.u64(face, 0)
+    if a < 0x10000 or b < 0x10000 or math.abs(a - b) > IMAGE_WINDOW then return nil, 'its interaction component has another layout than measured (a game update?)' end
+    return at
+end
+
+-- Can this door be worked? true; nil when it is gone; false and why when not (third result true: for every door, the helper is missing).
+-- Nothing is changed.
+function G.doorCheck(path)
+    local door = G.find(path)
+    if not door then return nil end
+    if not native.available() then
+        return false, G.nativeWhy and ('the native helper of WiseCore is missing: ' .. G.nativeWhy)
+            or 'the native helper of WiseCore is missing (an old WiseCore, or the game was not restarted after updating it)', true
+    end
+    local at, why = componentAddress(door)
+    if not at then return false, why end
+    for _, kind in ipairs({ 'Open', 'Close' }) do
+        local cls, why2 = interactionClass(kind)
+        if not cls then return false, why2 end
+    end
+    return true
+end
+
+-- A hand's Open or Close (kind) on the door. true when the game took it, false (and why) when the game refused it (something in the way), nil
+-- when the door is gone, 'later' (and why) when it could not be asked at all (no character, an object that would not build...): not a refusal.
+-- A press on a door already in that state does nothing, and the game returns true.
+function G.doorPress(path, kind)
+    local door = G.find(path)
+    if not door then return nil end
+    local at, why = componentAddress(door)
+    if not at then return 'later', why end
+    local who = character()
+    if not who then return 'later', 'the player\'s character is not there' end
+    local cls, why2 = interactionClass(kind)
+    if not cls then return 'later', why2 end
+    local inst = call(function() return StaticConstructObject(cls, who) end)
+    if not valid(inst) then return 'later', 'the interaction could not be built' end
+    if not pcall(function() inst.m_Instigator = who end) then return 'later', 'the interaction\'s instigator could not be set' end
+    if not native.write(inst:GetAddress() + TARGET_OFFSET, native.pack(at, 8) .. native.pack(at + INTERFACE_OFFSET, 8)) then return 'later', 'the interaction\'s target could not be written' end
+    local instigator = call(function() return inst:GetInstigator() end)
+    local target = call(function() return inst:GetTargetActor() end)
+    if not (valid(instigator) and instigator:GetAddress() == who:GetAddress()) then return 'later', 'the interaction does not have the character as instigator' end
+    if not (valid(target) and target:GetAddress() == door:GetAddress()) then return 'later', 'the interaction does not resolve to the door' end
+    if not pcall(function() inst:OnStartInteraction() end) then return 'later', 'the game refused to start the interaction' end
+    local done = call(function() return inst:OnCompleteInteraction() end)
+    if done == false then return false, 'the game refused it (something in the doorway?)' end
+    return true
+end
+
+-- The game takes a door's "close automatically" setting only when the player's character is within about 10 m of the door, checked at
+-- the moment of the call (measured 2026-12-13 on 40 doors of 32 kinds: 10.0 m took it, 10.2 m did not; the call returns true either
+-- way; opening and closing are not limited). So from farther, `send` runs with the character moved next to the door and put straight
+-- back, inside this one call: no frame is drawn in between, and the game accepted it with the character 45.8 m away (afterwards the
+-- same spot, the same facing, walking). A character not on foot (a driver: the pawn is the vehicle) is not moved.
+-- NEVER while the character stands on something that moves: a rider of a descending car hovers a few cm over its floor, the game checks
+-- for a floor at the spot the character is put back to, finds none and leaves it falling (the user's report 2026-12-13). The caller
+-- decides (`allowed` false: sent from where the character is).
+-- Returns what `send` returns, then true when the character was moved, then a note when its movement mode changed (walking to anything
+-- else). Raises an error when the character could not be put back (it never stays unreported next to a door).
+local SETTING_REACH = 900 -- cm: from nearer than this the character stays where it is
+local HOP_SPOTS = { { 300, 0 }, { -300, 0 }, { 0, 300 }, { 0, -300 }, { 600, 0 }, { -600, 0 }, { 0, 600 }, { 0, -600 }, { 0, 0 } } -- cm from the door, the first free one
+function G.hop(pc, door, send, allowed)
+    if allowed == false then return send() end
+    local pawn = valid(pc) and call(function() return pc:K2_GetPawn() end)
+    local cap = valid(pawn) and call(function() return pawn.CapsuleComponent end)
+    local here = valid(cap) and call(function() return pawn:K2_GetActorLocation() end)
+    local at = call(function() return door:K2_GetActorLocation() end)
+    local rot = here and call(function() return pawn:K2_GetActorRotation() end)
+    local half = rot and call(function() return cap:GetScaledCapsuleHalfHeight() end)
+    if not (at and half) then return send() end
+    local back = { X = here.X, Y = here.Y, Z = here.Z } -- plain copies, taken before the character moves
+    local facing = { Pitch = rot.Pitch, Yaw = rot.Yaw, Roll = rot.Roll }
+    if math.sqrt((here.X - at.X) ^ 2 + (here.Y - at.Y) ^ 2 + (here.Z - at.Z) ^ 2) <= SETTING_REACH then return send() end
+    local modeBefore = call(function() return pawn.CharacterMovement.MovementMode end)
+    local moved = false
+    for _, o in ipairs(HOP_SPOTS) do
+        if call(function() return pawn:K2_TeleportTo({ X = at.X + o[1], Y = at.Y + o[2], Z = at.Z + half }, facing) end) == true then
+            moved = true
+            break
+        end
+    end
+    if not moved then return send() end -- nothing free next to the door: sent from here (the game may ignore it)
+    local ok, sent = pcall(send)
+    -- Back to the exact spot: K2_SetActorLocation as a teleport, no sweep, puts it where it was (K2_TeleportTo may nudge a character that
+    -- touches the floor out of overlap, a few cm up). Checked by reading the location; K2_TeleportTo is the fallback.
+    local function atHome()
+        local l = call(function() return pawn:K2_GetActorLocation() end)
+        return l ~= nil and math.abs(l.X - back.X) < 1 and math.abs(l.Y - back.Y) < 1 and math.abs(l.Z - back.Z) < 1
+    end
+    call(function() return pawn:K2_SetActorLocation(back, false, {}, true) end)
+    local home = atHome()
+    for _ = 1, 5 do
+        if home then break end
+        call(function() return pawn:K2_TeleportTo(back, facing) end)
+        home = atHome()
+    end
+    if not home then error('the player\'s character could not be put back after sending a door setting') end
+    if not ok then error(sent) end
+    local mode1 = call(function() return pawn.CharacterMovement.MovementMode end)
+    local note = nil
+    if modeBefore ~= nil and mode1 ~= nil and modeBefore ~= mode1 then note = string.format('its movement mode went from %s to %s', tostring(modeBefore), tostring(mode1)) end
+    -- The put-back is exact when read at once, but a fall or a floor re-found starts on a later frame: look again 120 and 400 ms after and
+    -- report (G.onHopDrift, one line each) when the character is more than 1 cm higher or lower than before or its movement mode differs.
+    for _, ms in ipairs({ 120, 400 }) do
+        ExecuteInGameThreadWithDelay(ms, function()
+            if not valid(pawn) then return end
+            local l = call(function() return pawn:K2_GetActorLocation() end)
+            local m = call(function() return pawn.CharacterMovement.MovementMode end)
+            if not (l and G.onHopDrift) then return end
+            local dz = l.Z - back.Z
+            if math.abs(dz) > 1 or (modeBefore ~= nil and m ~= nil and m ~= modeBefore) then
+                G.onHopDrift(string.format('%d ms after the put-back the character is %.1f cm %s than before, movement mode %s (before: %s)',
+                    ms, math.abs(dz), dz >= 0 and 'higher' or 'lower', tostring(m), tostring(modeBefore)))
+            end
+        end)
+    end
+    return sent, true, note
+end
+
+-- The door's "close automatically" setting, as the player's own settings menu sends it. true when sent, false when not, nil when the door
+-- is gone; then true when the character was moved next to the door for the call, then a note (G.hop). `hop` false: never moved.
+-- (A struct parameter: a bad call here could crash the game, so every object is checked first.)
+function G.doorAutoClose(path, value, hop)
+    local door = G.find(path)
+    if not door then return nil end
+    local handler, pc = FindFirstOf('PlayerActionSystemHandler'), FindFirstOf('PlayerController')
+    local cls = call(function() return StaticFindObject(SCRIPT .. 'PlaceableActionUpdateShouldDoorClose') end)
+    if not (valid(handler) and valid(pc) and valid(cls)) then return false end
+    local function send()
+        local act = call(function() return StaticConstructObject(cls, handler) end)
+        if not valid(act) then return false end
+        if not pcall(function()
+            act.m_Instigator = pc
+            act.m_Placeable = door
+            act.m_bShouldDoorCloseAutomatically = value
+        end) then return false end
+        return pcall(function() handler:ServerPerformAction({ m_ActionMessage = act }) end)
+    end
+    return G.hop(pc, door, send, hop)
+end
+
+-- A door's state as the game keeps and saves it (found 2026-12-13, Elevator/research/DOORS_DESIGN.md): PlaceableDoorBase.m_Replicator
+-- (FglCore's Replicator, nothing of it is reflected) holds at +96 a TArray<uint8> { data, Num, Max } whose 4 bytes are the DoorComponent
+-- struct: [1] m_DoorState (EDoorState: 0 Opened, 1 ClosedByPlayer, 2 ClosedAutomatically), [2] the "close automatically" setting, and
+-- two more settings. Every placeable door of every class read so far (wide, tall, hatch, garage, outpost, Choam, Twitch) has Num 4, Max 16.
+local REPLICATOR_ARRAY = 96
+local replicatorAt -- offset of m_Replicator in a PlaceableDoorBase, from reflection (false: not found)
+local function replicatorOffset()
+    if replicatorAt == nil then
+        replicatorAt = false
+        local cls = call(function() return StaticFindObject(SCRIPT .. 'PlaceableDoorBase') end)
+        if valid(cls) then
+            pcall(function()
+                cls:ForEachProperty(function(p)
+                    if p:GetFName():ToString() == 'm_Replicator' then replicatorAt = p:GetOffset_Internal() end
+                end)
+            end)
+        end
+    end
+    return replicatorAt or nil
+end
+
+-- { open = true when its state is Opened, auto = its "close automatically" setting } | nil when the door is gone | false, why when the
+-- bytes are not what was measured (nothing is pressed for such a door).
+function G.doorState(path)
+    local door = G.find(path)
+    if not door then return nil end
+    if not native.available() then return false, 'the native helper of WiseCore is missing' end
+    local at = replicatorOffset()
+    if not at then return false, 'the door has no replicator' end
+    local head = native.read(door:GetAddress() + at + REPLICATOR_ARRAY, 16)
+    if not head or #head < 16 then return false, 'the door\'s state cannot be read' end
+    local data, num, max = string.unpack('<I8 i4 i4', head)
+    if num ~= 4 or max < 4 then return false, 'the door\'s state is not laid out as measured' end
+    local bytes = native.read(data, 4)
+    if not bytes or #bytes < 4 then return false, 'the door\'s state cannot be read' end
+    local state, auto = bytes:byte(1), bytes:byte(2)
+    if state > 2 or auto > 1 then return false, 'the door\'s state has unknown values' end
+    return { open = state == 0, auto = auto == 1 }
 end
 
 return G

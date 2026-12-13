@@ -2,6 +2,7 @@
 -- from numbers measured in the game (2026-11-26/27): the Observer tower (building at 121929.76, 55044.95, yaw 180,
 -- floors every 768 cm), the tiles' walk surfaces, and the interaction system (per-look objects polled by
 -- CanActivateInteraction, OnCompleteInteraction on use). Run from the repository root: lua5.4 Elevator/tests/main_test.lua
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files (native.lua, settings_upgrade.lua, mod_settings_link.lua) are the repository's shared/ folder here
 local passed = 0
 local function check(cond, what)
     if not cond then error('FAILED: ' .. what, 2) end
@@ -18,6 +19,8 @@ local tilesFile = os.tmpname()
 redirect['Elevator/tiles.txt'] = tilesFile
 local parkedFile = os.tmpname() -- where each car last stopped: empty at first
 redirect['Elevator/parked.txt'] = parkedFile
+local DF = { file = os.tmpname(), doors = {}, events = {}, hops = {}, noHelper = false, WIDE = 'BP_Atreides_DoorWide_C' } -- the fake doors (below); file: doors.txt
+redirect['Elevator/doors.txt'] = DF.file
 writeFile(tilesFile, '# saved before\nharkonnen-floor 300000.00 0.00 1000.00\nno-such-style 1 2 3\n')
 
 -- ---- the NBS Settings menu's side: UE4SS shared variables --------------------------------------------------------
@@ -428,6 +431,55 @@ local CAN = '/Script/DuneSandbox.Interaction:CanActivateInteraction'
 local DONE = '/Script/DuneSandbox.Interaction:OnCompleteInteraction'
 local function use(cls, target) local self = look(cls, target); hooks[DONE](self) end
 
+-- ---- fake doors ----------------------------------------------------------------------------------------------------------------
+-- game.lua's door functions are replaced when it loads (the real ones need the game's interaction objects and the native helper): doors that
+-- animate for 3 s, can refuse a press, and show their bones as the measured wide door does.
+function DF.new(path, class, x, y, z, open)
+    local d = { path = path, class = class, x = x, y = y, z = z, open = open or false, auto = true }
+    DF.doors[path] = d
+    return d
+end
+function DF.count(pattern) local n = 0 for _, e in ipairs(DF.events) do if e:find(pattern) then n = n + 1 end end return n end
+function DF.patch(g)
+    DF.game = g
+    g.doors = function(z, tol)
+        local list = {}
+        for _, d in pairs(DF.doors) do
+            if math.abs(d.z - z) <= tol then list[#list + 1] = { path = d.path, x = d.x, y = d.y, z = d.z, class = d.class, hatch = d.class:find('Hatch') ~= nil } end
+        end
+        return list
+    end
+    g.doorAt = function(x, y, z) for _, d in pairs(DF.doors) do if math.abs(d.x - x) < 1 and math.abs(d.y - y) < 1 then return d.path end end end
+    g.doorCheck = function(path)
+        if not DF.doors[path] then return nil end
+        if DF.noHelper then return false, 'the native helper of WiseCore is missing', true end
+        return true
+    end
+    g.doorState = function(path)
+        local d = DF.doors[path]
+        if not d then return nil end
+        return { open = d.open, auto = d.auto }
+    end
+    g.doorPress = function(path, kind)
+        local d = DF.doors[path]
+        if not d then return nil end
+        DF.events[#DF.events + 1] = kind .. ' ' .. path
+        if d.refuses and kind == 'Close' then return false, 'something in the doorway' end
+        d.open = kind == 'Open'
+        return true
+    end
+    g.aimedAt = function() return DF.aim end -- the address of the actor the crosshair is on (a test sets DF.aim)
+    g.doorAutoClose = function(path, value, hop)
+        local d = DF.doors[path]
+        if not d then return nil end
+        DF.events[#DF.events + 1] = 'auto ' .. tostring(value) .. ' ' .. path
+        DF.hops[#DF.hops + 1] = { path = path, value = value, hop = hop, at = #DF.events }
+        d.auto = value
+        return true, hop == true, nil
+    end
+    return g
+end
+
 -- ---- load the mod ------------------------------------------------------------------------------------------------
 -- (the build preview's module is replaced by one that keeps what main.lua hands it: Elevator/tests/preview_test.lua runs the real one)
 -- (a global, previewOpts: the main chunk is at Lua's limit of 200 locals)
@@ -435,6 +487,8 @@ do
     local realDofile = dofile
     dofile = function(path, ...)
         if tostring(path):find('Scripts/preview.lua$') then return { install = function(o) previewOpts = o end } end
+        if tostring(path):find('Scripts/game.lua$') then return DF.patch(realDofile(path, ...)) end
+        if tostring(path):find('Scripts/doors.lua$') then DF.mod = realDofile(path, ...) return DF.mod end
         return realDofile(path, ...)
     end
     dofile('Elevator/Scripts/main.lua')
@@ -481,6 +535,17 @@ check(header(platform) == 'Elevator (Base)\n3   Lab\n2   1st Floor\n1   Base',
 check(c1.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel >= 2 and t1.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel >= 3,
     'room for every line before the wheel')
 check(c1.decals.visible == false, "the base piece's decals are hidden")
+do -- a decal that will not hide (the scan once died in this loop in game, 2026-12-13): no scan error, and the next scan hides it
+    local d = c1.decals
+    d.visible = true
+    d.SetVisibility = function() error('the game refused') end
+    scan()
+    check(not logged('scan error'), 'a decal that will not hide does not break the scan')
+    check(d.visible == true, 'it stays visible, as the game left it')
+    d.SetVisibility = nil -- the double's own again
+    scan()
+    check(d.visible == false, 'the next scan hides it')
+end
 
 -- the BeneT console's button and collision: added to the piece, hanging off its model, once
 local function added(a)
@@ -587,13 +652,250 @@ check(near(tile.loc.z, 6976.75 + 2.0 - 2.78), 'the car rides with its new tiles 
 for _ = 1, 17 do use(TILES, platform) end
 check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02', 'the 17 styles cycle')
 
+-- the shaft's doors and hatches (1.3): the car at Base, doors around its shaft on Base and on the 1st Floor. One of the 1st Floor's is
+-- a hatch inside the car's outline; one stands 1500 cm away (another shaft's, never touched); a wide door on the Lab floor too.
+-- Doors are worked ONLY while a car moves: a parked car (and a player anywhere) touches none.
+do
+    local cx, cy = cellX, cellY -- the 1x1 car's cell: its outline reaches 256 cm each way
+    local baseDoor = DF.new('BaseDoor', DF.WIDE, cx + 256 + 300, cy, 6975, true)
+    local d1 = DF.new('Door1', DF.WIDE, cx + 256 + 300, cy, 7742)
+    local hatch = DF.new('Hatch1', 'BP_Atreides_HatchDoor_C', cx + 50, cy + 50, 7742)
+    local faraway = DF.new('Faraway', DF.WIDE, cx + 256 + 1500, cy, 7742)
+    local labDoor = DF.new('LabDoor', DF.WIDE, cx + 256 + 300, cy, 8510)
+    local savedLoc = pawn.loc
+    pawn.loc = { x = 0, y = 0, z = 0 } -- the player is far away: distance never keeps a door from being worked
+    for _ = 1, 5 do scan(); ride(2) end
+    check(#DF.events == 0, 'the car parked at Base: no door is touched, however long it stands there')
+    use(UP, platform)
+    ride(0.3); scan()
+    check(DF.count('^Close BaseDoor') == 1 and baseDoor.open == false, 'the car leaves Base: its door is shut at once')
+    check(DF.count('^auto') == 0, 'no setting is sent at the start of a ride: the floor key is still down and the car is about to move')
+    ride(1.5)
+    check(DF.count('^auto') == 0, 'nor while the car moves (the ride lasts 3 s at this speed)')
+    ride(1.5)
+    check(DF.count('^auto') == 0 and DF.count('^Open Door1') == 1 and DF.count('^Open Hatch1') == 1, 'the 1st Floor doors were pressed open on the way; the car has stopped and no setting is sent yet')
+    ride(0.7); scan()
+    check(DF.count('^auto false Door1') == 1 and DF.count('^auto false Hatch1') == 1, 'in the tail, 0.6 s after the stop, their settings are switched off')
+    check(#DF.hops == 2 and DF.hops[1].hop == true and DF.hops[2].hop == true, 'the first pass of the tail may move the character next to a far door')
+    ride(4); scan()
+    check(#DF.hops == 2, 'seen off: nothing is sent again')
+    check(not logged('doors error'), 'no error from the doors')
+    check(logged('doors: closing 1 at height 6979 %(Atreides_DoorWide 300 cm from the car%)'), 'the departure from Base found its door, 300 cm from the car\'s edge, and says so')
+    check(logged('doors: opening 2 at height 7745'), 'the 1st Floor stop found its 2 doors (the door and the hatch; not the far one, not the Lab floor\'s) and says so')
+    check(d1.auto == false and d1.open, 'the door is open with its setting off')
+    check(DF.count('^Open Hatch1') == 1 and hatch.open and hatch.auto == false, 'the hatch too')
+    check(DF.count('Faraway') == 0 and DF.count('LabDoor') == 0, 'the other shaft\'s door and the Lab floor\'s are not touched')
+    check(readFile(DF.file):find(string.format('%.0f %.0f 7742', cx + 256 + 300, cy), 1, true) ~= nil, 'doors.txt lists the door whose setting is off')
+    local sent = #DF.events
+    d1.open = false -- the player shuts a door by hand while the car is parked: it stays shut
+    for _ = 1, 6 do ride(4); scan() end
+    check(#DF.events == sent, 'the car is parked on the 1st Floor: no press, no setting, whatever the doors do')
+    check(logged('Atreides_DoorWide at %d+ %d+ 7742: is shut again after the car stopped'), 'twelve seconds after the stop a read-only look says the door is shut although its setting is off')
+    for _ = 1, 3 do ride(4); scan() end
+    check(DF.count('^Open Door1') == 1 and d1.open == false, 'a door the player shut is left shut while the car is parked')
+    -- the car leaves: the presses in the ride, the settings in the tail
+    use(DOWN, platform)
+    ride(1.2)
+    check(DF.count('^Close Door1') == 0 and hatch.open == false, 'on departure the open hatch is shut, the door the player shut is not pressed')
+    check(DF.count('^auto true Door1') == 1 and DF.count('^auto true Hatch1') == 1 and d1.auto and hatch.auto, 'and their settings go back at the start of the ride')
+    check(DF.hops[#DF.hops].hop == false and DF.hops[#DF.hops - 1].hop == false, 'from where the character stands: nobody is moved')
+    ride(3.4)
+    check(DF.count('^auto true Door1') == 1 and d1.auto == true and hatch.auto == true and not readFile(DF.file):find('7742'), 'in the tail nothing more is sent and doors.txt is empty')
+    ride(6); scan()
+    check(baseDoor.open and baseDoor.auto == false and DF.count('^Open BaseDoor') == 1, 'the car arrives back at Base: its door opens, and its setting goes off')
+    -- a door that refuses to shut (a player in the doorway) does not hold the car, and is not pressed once the ride is over
+    use(UP, platform); ride(6); scan()
+    d1.refuses = true
+    d1.open = true
+    use(DOWN, platform); ride(0.9)
+    check(DF.count('^Close Door1') >= 1 and d1.open, 'a door that refuses to shut is pressed during the ride')
+    ride(6); scan()
+    local after = #DF.events
+    for _ = 1, 4 do ride(4); scan() end
+    check(#DF.events == after, 'what the doors do when nobody rides: nothing sent')
+    d1.refuses = false
+    d1.open = false
+    DF.hops = {}
+    use(UP, platform); ride(6)
+    use(DOWN, platform); ride(6)
+    -- a ride that starts before the tail of the last one: the tail does not run while the car moves; the next stop does what is left
+    d1.open, d1.auto, hatch.open, hatch.auto = false, true, false, true
+    use(UP, platform); ride(3.3)
+    local before = DF.count('^auto .* Door1') + DF.count('^auto .* Hatch1')
+    use(DOWN, platform)
+    ride(1.5)
+    check(DF.count('^auto .* Door1') + DF.count('^auto .* Hatch1') == before, 'a car that moves again before the tail: nothing is sent for the doors it opened')
+    ride(8)
+    check(DF.count('^auto .* Door1') + DF.count('^auto .* Hatch1') == before and d1.auto and hatch.auto and not d1.open and not hatch.open and not readFile(DF.file):find('7742'),
+        'the doors the tail never reached were shut again by the car, their settings untouched, and nothing is listed')
+    check(not logged('doors error'), 'and the next stop goes on without an error')
+    -- two cars: the tail of a car that stops while ANOTHER car still moves sends nothing (the rider of that car would be moved); the stop
+    -- of the other car does what is left. The second car stands far away, with its own consoles on the same two floors.
+    local X2 = 900000
+    local carB = piece('WC_Elevator_Lift1x1', 'Lift1x1_dc', X2, 0, 6976.75, 0, { USE, DOWN, MANAGE })
+    piece('WC_Elevator_CallConsole', 'Call_dc1', X2 - 512 + 100, 20, 6976.75, 0, { USE, DOWN, MANAGE })
+    piece('WC_Elevator_CallConsole', 'Call_dc2', X2 - 512 + 100, 20, 7744.75, 0, { USE, DOWN, MANAGE })
+    scan()
+    local dd, hh = d1, hatch
+    dd.open, dd.auto, hh.open, hh.auto = false, true, false, true
+    use(UP, platform); ride(1.0)
+    local before, offBefore = DF.count('^auto'), DF.count('^auto false Door1') + DF.count('^auto false Hatch1')      -- the platform stops after 3.07 s; its tail is due 0.6 s after
+    use(UP, carB)                     -- the other car starts a second after and moves until about 4.07 s
+    ride(2.9)                         -- 3.9 s: the platform stopped at 3.07, its tail was due at 3.67
+    check(dd.open and hh.open and DF.count('^auto') == before, 'the platform stopped and opened its doors, but its tail sends nothing while the other car moves')
+    ride(0.4)                         -- 4.3 s: the other car stopped at 4.07, its tail is due at 4.67
+    check(DF.count('^auto') == before, 'and nothing yet when the other car has just stopped')
+    ride(1.2)
+    check(DF.count('^auto false Door1') + DF.count('^auto false Hatch1') == offBefore + 2 and dd.auto == false and hh.auto == false and DF.hops[#DF.hops].hop == true,
+        'the stop of the other car sends what was left, with the hop allowed (nothing moves then)')
+    use(DOWN, platform); ride(4)
+    use(DOWN, carB); ride(4)
+    -- the game stops polling the console (so the game no longer reports the look) after the character was moved for a door setting: the
+    -- crosshair is checked, and while it stays on the console the lock stays and the floor key works. (Inside the doors section: the later
+    -- 'no native helper' scenario switches the doors off for the rest of the run.)
+    do
+        local key = platform:GetAddress()
+        -- the assist only begins after a hop: a ride whose tail sends a door setting with the character allowed to be moved
+        DF.doors.Door1.open, DF.doors.Door1.auto, DF.doors.Hatch1.open, DF.doors.Hatch1.auto = false, true, false, true
+        hooks[CAN](look(UP, platform)); every100ms()
+        local hopsBefore = #DF.hops
+        binds[Key.TWO]()
+        for _ = 1, 200 do
+            ride(0.1)
+            if #DF.hops > hopsBefore and DF.hops[#DF.hops].hop == true then break end
+        end
+        check(#DF.hops > hopsBefore and DF.hops[#DF.hops].hop == true, 'the ride ended with a setting sent with the hop allowed')
+        hooks[CAN](look(UP, platform))
+        every100ms()
+        DF.aim = key
+        ride(0.5); every100ms()
+        check(contexts.RadialShortcutsBlacklist == true, 'the polls stopped, the crosshair is still on the console: the lock stays')
+        ride(8); every100ms()
+        check(contexts.RadialShortcutsBlacklist == true, 'for as long as it stays there')
+        local keyed = 0
+        for _, l in ipairs(logs) do if l:find('number key', 1, true) then keyed = keyed + 1 end end
+        binds[Key.THREE](); ride(8)
+        local keyed2 = 0
+        for _, l in ipairs(logs) do if l:find('number key', 1, true) then keyed2 = keyed2 + 1 end end
+        check(keyed2 == keyed + 1, 'and the floor key works')
+        every100ms(); binds[Key.ONE](); ride(10)
+        DF.aim = nil
+        ride(0.4); every100ms()
+        check(contexts.RadialShortcutsBlacklist == nil, 'the crosshair leaves the console: the lock goes')
+        DF.aim = key
+        ride(0.5); every100ms()
+        check(contexts.RadialShortcutsBlacklist == nil, 'the crosshair on the console long after the last poll of the game does not start a look')
+        ride(6)
+        hooks[CAN](look(UP, platform)); every100ms()
+        check(contexts.RadialShortcutsBlacklist == true, 'the game polls the console: the lock is on')
+        ride(0.5); every100ms()
+        check(contexts.RadialShortcutsBlacklist == nil, 'the polls stop without a hop (the inventory opened): the crosshair is not asked, the lock goes as before')
+        DF.aim = nil
+    end
+    -- no native helper (an old WiseCore, or no restart yet): one line, the car rides on as before
+    DF.noHelper = true
+    use(UP, platform)
+    ride(5); scan(); scan()
+    check(logged('doors: the native helper of WiseCore is missing %(the shaft doors stay as the game has them%)'), 'without the helper: one line says so')
+    local count = 0
+    for _, l in ipairs(logs) do if l:find('the native helper of WiseCore is missing', 1, true) then count = count + 1 end end
+    check(count == 1 and near(tile.loc.z, 7744.75 - 2.78), 'said once, and the car still rode')
+    use(DOWN, platform); ride(6)
+    pawn.loc = savedLoc
+end
+
+-- the door setting's reach: the game takes it only from within about 10 m, so a far door gets it with the character moved next to the door
+-- for the one call and put straight back (G.hop)
+do
+    local g = DF.game
+    local function at(x) return register({ loc = { x = x, y = 0, z = 100 }, yaw = 0, world = world }, 'BP_Atreides_DoorWide_C', 'HopDoor' .. x) end
+    local saved, savedYaw = pawn.loc, pawn.yaw
+    local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end
+    local function start() pawn.loc = { x = 0, y = 0, z = 92 } pawn.yaw = 33 end
+    local seen
+    local function send() seen = { x = pawn.loc.x, y = pawn.loc.y, z = pawn.loc.z } return 'sent' end
+
+    start()
+    local far = at(8000)
+    check(g.hop(controller, far, send) == 'sent', 'a far door: the call is made and its answer comes back')
+    check(dist(seen, far.loc) <= 600 + 100, 'the character stood next to the door while it was made (' .. string.format('%.0f', dist(seen, far.loc)) .. ' cm)')
+    check(near(pawn.loc.x, 0) and near(pawn.loc.y, 0) and near(pawn.loc.z, 92) and pawn.yaw == 33, 'and is back at the same spot, facing the same way')
+
+    start(); seen = nil
+    local sent, hopped = g.hop(controller, far, send, false)
+    check(sent == 'sent' and hopped == nil and seen and near(seen.x, 0) and near(pawn.loc.x, 0), 'the caller can forbid the hop (the car is moving): the call is made from where the character is')
+    start()
+    local r, moved = g.hop(controller, far, send)
+    check(r == 'sent' and moved == true, 'a hop says it moved the character')
+    ride(0.5)
+    check(not logged('hop check:'), 'the character stayed where it was put: nothing to report')
+    start()
+    g.hop(controller, far, send)
+    pawn.loc.z = pawn.loc.z + 6 -- the game moved the character after the put-back (a floor found again)
+    ride(0.2)
+    check(logged('hop check: 120 ms after the put%-back the character is 6.0 cm higher'), 'a character that is off a moment after the put-back is reported')
+    pawn.loc = { x = 0, y = 0, z = 92 }
+    ride(0.5)
+
+    start(); seen = nil
+    local close = at(500)
+    g.hop(controller, close, send)
+    check(seen and near(seen.x, 0) and near(pawn.loc.x, 0), 'a door within 9 m: the character is not moved at all')
+
+    start()
+    local ok, err = pcall(g.hop, controller, far, function() error('the game said no') end)
+    check(not ok and tostring(err):find('the game said no', 1, true) and near(pawn.loc.x, 0) and near(pawn.loc.z, 92), 'an error in the call raises it, after the character is back')
+
+    start(); seen = nil
+    local vehicle = register({ loc = { x = 0, y = 0, z = 92 }, yaw = 0, world = world }, 'BP_Sandbike_C', 'HopVehicle')
+    local driver = register({ pawn = vehicle, world = world }, 'PlayerController', 'PC_hop')
+    g.hop(driver, far, send)
+    check(seen and near(seen.x, 0) and near(vehicle.loc.x, 0), 'a driver (the pawn is the vehicle): not moved, the call is made from where it is')
+
+    start(); seen = nil
+    pawn.K2_TeleportTo = function() return false end -- the spots next to the door are all taken
+    g.hop(controller, far, send)
+    pawn.K2_TeleportTo = nil
+    check(seen and near(seen.x, 0) and near(pawn.loc.x, 0), 'no free spot next to the door: the call is made from where the character is')
+
+    start()
+    local sets = 0
+    pawn.K2_SetActorLocation = function() sets = sets + 1 return false end -- the exact put-back does nothing: the teleport is the fallback
+    g.hop(controller, far, send)
+    pawn.K2_SetActorLocation = nil
+    check(sets == 1 and near(pawn.loc.x, 0) and near(pawn.loc.z, 92), 'an exact put-back that does not take is made good by teleporting')
+
+    start()
+    local trips = 0
+    pawn.K2_SetActorLocation = function() return false end
+    pawn.K2_TeleportTo = function(self, l) trips = trips + 1 if trips == 1 then moveTo(self, l.X, l.Y, l.Z) return true end return false end
+    local okAll, errAll = pcall(g.hop, controller, far, send)
+    pawn.K2_SetActorLocation, pawn.K2_TeleportTo = nil, nil
+    check(not okAll and tostring(errAll):find('could not be put back', 1, true) and trips == 6, 'a character that cannot be put back raises an error (after 5 tries), never silently')
+    pawn.loc = { x = 0, y = 0, z = 92 }
+
+    start()
+    local hadMovement = pawn.CharacterMovement
+    pawn.CharacterMovement = { MovementMode = 1 }
+    local trips2 = 0
+    pawn.K2_SetActorLocation = function(self, l) trips2 = trips2 + 1 moveTo(self, l.X, l.Y, l.Z) self.CharacterMovement.MovementMode = 3 return true end
+    local _, _, note = g.hop(controller, far, send)
+    pawn.K2_SetActorLocation = nil
+    pawn.CharacterMovement = hadMovement
+    check(note and note:find('from 1 to 3', 1, true), 'a movement mode that changed across the hop is reported')
+
+    pawn.loc, pawn.yaw = saved, savedYaw
+end
+
 -- number keys: while the player looks at the car's console, 1-9 pick a floor (1 the lowest), and the hotbar is off
 check(binds[Key.ONE] and binds[Key.NINE] and binds[48] == nil, 'keys 1-9 are bound, and only those')
 ride(1)
+local function keyedLogs() local n = 0 for _, l in ipairs(logs) do if l:find('number key', 1, true) then n = n + 1 end end return n end
+local keyedAtStart = keyedLogs()
 hooks[CAN](look(CALL, c1))
 binds[Key.ONE]()
 every100ms()
-check(not logged('number key') and contexts.RadialShortcutsBlacklist == nil,
+check(keyedLogs() == keyedAtStart and contexts.RadialShortcutsBlacklist == nil,
     'looking at a call console: a number key does nothing, and the hotbar stays on')
 hooks[CAN](look(UP, platform))
 every100ms()
@@ -618,6 +920,17 @@ ride(1)
 every100ms()
 check(contexts.RadialShortcutsBlacklist == true, "the game's own hotbar switch is left as the game set it")
 contexts.RadialShortcutsBlacklist = nil
+
+-- the game drops our input context (the report: after the character was moved the floor key used the hotbar): set again within a tenth of a second
+hooks[CAN](look(UP, platform))
+every100ms()
+check(contexts.RadialShortcutsBlacklist == true, 'looking at the console: the lock is on')
+contexts.RadialShortcutsBlacklist = nil
+hooks[CAN](look(UP, platform))
+every100ms()
+check(contexts.RadialShortcutsBlacklist == true and logged('the game had dropped the lock on the floor keys'), 'a lock the game dropped while the player still looks at the console is set again')
+ride(1); every100ms()
+check(contexts.RadialShortcutsBlacklist == nil, 'and goes when they look away')
 
 -- vehicles on the car ride with it. The game's vehicles (DuneVehicle actors), as measured: TeleportTo moves one (and
 -- its physics), but refuses while a seated character's collision is on, or while something wedges it.
@@ -1300,6 +1613,7 @@ check(#scanErrors == 0, 'no scan error in the whole run\n' .. table.concat(scanE
 
 os.remove(tilesFile)
 os.remove(parkedFile)
+os.remove(DF.file)
 os.remove(iniFile)
 print = io.write
 io.write(passed .. ' checks passed\n')

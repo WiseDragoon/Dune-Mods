@@ -8,6 +8,7 @@
 -- every mod ships the canonical link unchanged.
 local MODSETTINGS = arg[1] or (os.getenv('HOME') .. '/Downloads/Mods/Dune/Dune Launcher/Mods/ModSettings')
 local MODS = { 'DamageNumbers', 'DragBuild', 'Elevator', 'GameTweaks', 'ModelViewer', 'MorePlots', 'PlacementSnap', 'Portals', 'StorageSorter' }
+local READ_FROM_WISECORE = { Elevator = true } -- mods that read the link from WiseCore/Scripts/shared instead of shipping a copy
 
 local passed, failed = 0, 0
 local function check(cond, what)
@@ -34,7 +35,11 @@ end
 -- ---- the copies ---------------------------------------------------------------------------------------------------
 local canonical = assert(read('shared/mod_settings_link.lua'), 'run from the repository root')
 for _, id in ipairs(MODS) do
-    check(read(id .. '/Scripts/mod_settings_link.lua') == canonical, id .. ' ships the canonical link unchanged')
+    if READ_FROM_WISECORE[id] then
+        check(read(id .. '/Scripts/mod_settings_link.lua') == nil, id .. ' ships no copy (it reads WiseCore\'s)')
+    else
+        check(read(id .. '/Scripts/mod_settings_link.lua') == canonical, id .. ' ships the canonical link unchanged')
+    end
 end
 
 -- ---- a fake UE4SS ---------------------------------------------------------------------------------------------------
@@ -123,7 +128,7 @@ for _, id in ipairs(MODS) do
     write(root .. '/mod.json', assert(read(id .. '/mod.json')))
     local ini = assert(read(id .. '/mod.ini'))
     write(root .. '/mod.ini', ini)
-    write(root .. '/Scripts/mod_settings_link.lua', canonical)
+    if not READ_FROM_WISECORE[id] then write(root .. '/Scripts/mod_settings_link.lua', canonical) end -- (the link only needs the path of a Scripts file)
 
     local applied, answer = {}, true
     local reg, why = Link.start({ id = id, root = root, log = function(s) logs[#logs + 1] = s end,
