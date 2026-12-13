@@ -744,17 +744,43 @@ do
     check(published() ~= text2 and published():find('Zulu3', 1, true), 'afterwards it is')
     zulu.m_PlaceableDisplayCustomName = text('Zulu')
     for _ = 1, 5 do pass() end
-    -- a map with no arrival points (the Overland, a world still loading) publishes nothing
+    check(logged('Hagga Basin: 2 arrival points loaded; they replace the saved list'), 'the log says the visit read two arrival points')
+    -- a map none of whose arrival points is loaded (the Deep Desert entered by taxi, 2026-12-13): its portals are published all the same, with no arrival
+    -- points of their own (the portals use the shipped list), and after a minute of looking the log says none was loaded
     local survival = world.GetFullName
     local aKeep = {}
     for i = #arrivalComps, 1, -1 do aKeep[#aKeep + 1] = table.remove(arrivalComps, i) end
-    world.GetFullName = function() return 'World /Game/Dune/Maps/Overmap/Overland_1.Overland_1' end
+    world.GetFullName = function() return 'World /Game/Dune/Maps/Arrakis/DeepDesert_1/DeepDesert_1.DeepDesert_1' end
     local before = published()
-    zulu.m_PlaceableDisplayCustomName = text('Zulu9')
-    for _ = 1, 6 do pass() end
-    check(published() == before, 'a map with no arrival points publishes nothing')
+    for _, h in ipairs(loadMapHooks) do h() end -- the player came into the map
+    clock = clock + 11
+    for _ = 1, 7 do pass() end
+    local deep = maps.parse(published()).DeepDesert_1
+    check(deep and #deep.portals == 2 and #deep.arrivals == 0, 'a map with no arrival point loaded publishes its portals, and no arrival points')
+    check(maps.parse(published()).Survival_1 and #maps.parse(published()).Survival_1.arrivals == 2, 'the other map\'s section is not touched')
+    check(not logged('Deep Desert: no arrival point is loaded here'), 'the look goes on for a minute before it is called a failure')
+    clock = clock + 61
+    pass()
+    check(logged('Deep Desert: no arrival point is loaded here'), 'then the log says that none was loaded')
+    -- the next visit finds two: the whole list is written; the one after finds none: the written list stays
+    for _, h in ipairs(loadMapHooks) do h() end
+    clock = clock + 11
+    for _, a in ipairs(aKeep) do arrivalComps[#arrivalComps + 1] = a end
+    for _ = 1, 7 do pass() end
+    check(#maps.parse(published()).DeepDesert_1.arrivals == 2 and logged('Deep Desert: 2 arrival points loaded; they replace the saved list'), 'a visit that finds points writes them')
+    for i = #arrivalComps, 1, -1 do table.remove(arrivalComps, i) end
+    for _, h in ipairs(loadMapHooks) do h() end
+    clock = clock + 11
+    for _ = 1, 7 do pass() end
+    clock = clock + 61
+    for _ = 1, 7 do pass() end
+    check(#maps.parse(published()).DeepDesert_1.arrivals == 2, 'a later visit that finds none leaves the list')
+    -- back to Hagga Basin as the rest of the test has it
+    local f0 = io.open(mapsFile, 'w') f0:write(before) f0:close()
     world.GetFullName = survival
     for _, a in ipairs(aKeep) do arrivalComps[#arrivalComps + 1] = a end
+    for _, h in ipairs(loadMapHooks) do h() end
+    clock = clock + 11
     zulu.m_PlaceableDisplayCustomName = text('Zulu')
     for _ = 1, 6 do pass() end
 

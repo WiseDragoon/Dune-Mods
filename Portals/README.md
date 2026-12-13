@@ -1,9 +1,11 @@
-# Portals (1.0.1)
+# Portals (1.0.2)
 
-**New in 1.0.1:** nothing changes in how portals work. Portals no longer carries copies of the Lua files it shares with other of
-our mods (the building grid, the native helper's Lua side, the settings upgrade and the Mod Settings link): it reads them from
-WiseCore, so it needs WiseCore 1.1.2 or newer. The Portal Console's title is redrawn by WiseCore's shared file too, the same one
-the ATM, the Elevator, the Model Viewer and the Storage Sorter use.
+**New in 1.0.2:** a portal built in the Deep Desert is now listed in your other maps even when you appeared in the Deep Desert far from its three
+arrival points. The game unloads those points a few seconds after a map loads when you are far from them, and the mod used to read them only while they
+were loaded, so it never published a portal built there and Hagga Basin and the Polar Sink never listed it. The mod now ships the arrival points of Hagga
+Basin, the Polar Sink and the Deep Desert, looks for them again every time you load into a map, and keeps the list it read last. A portal uses that list
+first and the shipped one when there is none. Example: you appear in the Deep Desert 13 km from its nearest arrival point and build a portal. In 1.0.1 your
+other maps never listed it. In 1.0.2 they do, and a trip to it lands you at the arrival point nearest to it and then at the portal.
 
 Portals for single-player Dune: Awakening: two pillars with arcs over them make a portal frame, and a console links portals
 together. A pentashield fills the frame, and you walk or drive through it to come out of the portal you picked, in the same map or in
@@ -70,6 +72,8 @@ WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of th
 Every map keeps its own portals, and each map writes the list of its portals and its arrival points to `maps.txt` in the mod's folder while you are in it. A console lists the portals of the other maps too, after the ones of its own map in alphabetical order of their titles, with the map's name in front: for example "To: Polar Sink: Ice base". What you see is what that map showed when you last left it, because nothing can change in a map you are not in. A console with nothing picked still goes to a portal of its own map, so building a portal in another map changes nothing until you pick it.
 
 The Deep Desert works the same way as the Polar Sink: its portals are listed with "Deep Desert" in front, and the game takes you in at the Deep Desert's arrival point nearest to the portal you picked (it has three, far apart). A trip from Hagga Basin to a portal built in the Deep Desert and back worked in game.
+
+The arrival points of each map (the places where the game puts you when you travel into that map) come with the mod, so a trip never depends on having seen them. The game unloads them a few seconds after a map loads when you are far from them, which is what happens when you appear in the Deep Desert 13 km from its nearest arrival point, so the mod could not always read them. Every time you load into a map the mod looks for its arrival points. When it finds any, it writes the whole list for that map to `maps.txt`. When it finds none, it leaves the list as it was. A portal uses the list in `maps.txt` first, and the list that comes with the mod when `maps.txt` has none for that map. Example: you appear in the Deep Desert 13 km from its nearest arrival point and build a portal there. Nothing is loaded, so `maps.txt` gets the portal but no arrival points. The portal is still listed in Hagga Basin, and the trip to it uses the Deep Desert's list that comes with the mod.
 
 1. Build a portal and a console in each map, and give them names.
 2. Press E or F at the console in Hagga Basin until the title says "To: Polar Sink: Ice base".

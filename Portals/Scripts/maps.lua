@@ -97,17 +97,27 @@ function M.publish(text, key, portals, arrivals)
     return M.serialize(maps)
 end
 
+-- The arrival points of a map the portals use: the list the mod last read in the map (the section of `maps`) when it has any, else the list the mod
+-- ships for it (`shipped`, Scripts/arrival_points.lua: { key = { { name, x, y, z } ... } }), else none. The two are never mixed: a list read in game
+-- replaces the shipped one whole.
+function M.arrivalsOf(maps, key, shipped)
+    local section = maps[key]
+    if section and #section.arrivals > 0 then return section.arrivals end
+    return shipped and shipped[key] or {}
+end
+
 -- The portals of the other maps, as network.lua lists them: { id ('Map:place'), place, name, map, label, remote = true, x, y, z, gate, built,
--- powered, fuel = 0, arrivals (the map's arrival points) }. `here` is the key of the map the player is in: its own section is not listed.
-function M.remote(maps, here)
+-- powered, fuel = 0, arrivals (the map's arrival points, M.arrivalsOf) }. `here` is the key of the map the player is in: its own section is not listed.
+function M.remote(maps, here, shipped)
     local list = {}
     local keys = {}
     for k in pairs(maps) do if k ~= here then keys[#keys + 1] = k end end
     table.sort(keys)
     for _, k in ipairs(keys) do
+        local arrivals = M.arrivalsOf(maps, k, shipped)
         for _, p in ipairs(maps[k].portals) do
             list[#list + 1] = { id = k .. ':' .. p.id, place = p.id, name = p.name, map = k, label = M.label(k), remote = true, x = p.x, y = p.y, z = p.z,
-                gate = p.gate, built = p.built, powered = p.powered, fuel = 0, arrivals = maps[k].arrivals }
+                gate = p.gate, built = p.built, powered = p.powered, fuel = 0, arrivals = arrivals }
         end
     end
     return list
