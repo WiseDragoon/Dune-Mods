@@ -181,8 +181,11 @@ local fifth = 0.20000000298023
 check(P.cost({ Plastone = 18 }, fifth).Plastone == 4, 'a fifth of 18 Plastone is charged as 4 (rounded up)')
 check(P.cost({ CobaltBar = 220 }, fifth).CobaltBar == 44, 'float noise is not rounded up (220 x 0.2 = 44, the build menu\'s)')
 check(P.cost({ Stone = 1 }, fifth).Stone == 1, 'never free')
-check(P.cost({ Plastone = 18 }, nil).Plastone == 18 and P.cost({ Plastone = 18 }, 0).Plastone == 18,
-    'no multiplier read: the table\'s cost')
+check(P.cost({ Plastone = 18 }, nil).Plastone == 18 and P.cost({ Plastone = 18 }, -1).Plastone == 18,
+    'no multiplier read (or a bad one): the table\'s cost')
+check(next(P.cost({ Plastone = 18, Stone = 4 }, 0)) == nil, 'multiplier 0 (free building): nothing is charged')
+check(P.affordable(P.cost({ Plastone = 18 }, 0), {}) == nil and P.affordable(P.cost({ Plastone = 18 }, 0), { Plastone = 0 }) == nil,
+    'free building: no materials needed, so no limit even with none')
 check(P.affordable(P.cost({ Plastone = 18 }, fifth), { Plastone = 400 }) == 100,
     '400 Plastone pays for 100 foundations at a fifth of the cost (not 22)')
 

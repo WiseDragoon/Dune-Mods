@@ -124,11 +124,12 @@ local BUILDING_DATA = '/Game/Dune/Systems/Building/Data/CDT_BuildingData.CDT_Bui
 local GROUP_DATA = '/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData'
 local rows = {}
 -- The world's BuildingCostMultiplier (its SOLO/ServerCustomSettings.ini, read on the class default: 0.2 live on the
--- user's world, 2026-12-03), or nil when unreadable. The game charges a row's cost times it (P.cost).
+-- user's world, 2026-12-03; 0 on 2026-12-12: free building), or nil when unreadable. The game charges a row's cost
+-- times it (P.cost).
 function G.costMultiplier()
     local s = G.permanent('/Script/DuneSandbox.Default__UserServerCustomSettings')
     local m = s and call(function() return s.BuildingCostMultiplier end)
-    if type(m) == 'number' and m > 0 then return m end
+    if type(m) == 'number' and m >= 0 then return m end
 end
 
 -- A building row's facts, cached (the tables don't change during play): { name, group, tier, cost = { item = n } }.

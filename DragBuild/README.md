@@ -1,4 +1,4 @@
-# Better Building (1.0.0)
+# Better Building (1.0.1)
 
 Its mod id and folder are `DragBuild`.
 
@@ -29,9 +29,9 @@ Install: import `DragBuild.zip` in the launcher, enable it and launch the game. 
   - Left out, and said so at the end: cells already built, cells not fully inside your land claim, and whatever your
     materials can't pay for (the preview already stops there; at your world's building cost multiplier, as the game
     charges: 0.3.4 and earlier counted the full table cost, so in a world at 0.2 an area stopped at a fifth of what
-    your materials paid for). The game's 20 m build reach doesn't cut an area (it can be 51 m across); your claim is
+    your materials paid for; where building is free, a multiplier of 0, materials never limit an area). The game's 20 m build reach doesn't cut an area (it can be 51 m across); your claim is
     the limit.
-  - The game checks and charges every piece itself, exactly as for a click: nothing is free, and anything it refuses
+  - The game checks and charges every piece itself, exactly as for a click, at your world's building cost, and anything it refuses
     is reported with its reason ("not enough materials", "outside your claim"...).
   - Letting go anywhere works: the game only takes a piece while its own preview is snapped to a building, so the
     mod snaps it for each batch with the game's own ghost functions. If that ever fails, it says so and finishes as
@@ -98,6 +98,10 @@ fake game built from the measurements: drag, preview, refusals, flying, stopping
 
 ## Changes
 
+- **1.0.1** (2026-12-12): where your world builds for free (the building cost multiplier is 0), materials no longer
+  limit an area. Before, a multiplier of 0 was taken for an unreadable one and the table's full cost was counted, so
+  a drag stopped with "not enough materials" although the game charges nothing. The drag's line in `UE4SS.log` says
+  "cost nothing (free)" there.
 - **0.3.5** (2026-12-03): what an area can pay for counts your world's building cost multiplier (the game charges the
   build table's cost times it, rounded up: 4 Plastone a foundation at 0.2, not 18), so areas no longer stop at a fifth
   of what your materials pay for. The multiplier is read from the game itself (the table's cost if it can't be). Needs
