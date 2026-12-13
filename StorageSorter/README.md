@@ -1,4 +1,15 @@
-# Storage Sorter (1.8.3)
+# Storage Sorter (1.9.0)
+
+**New in 1.9.0: Blacklist and Trash chests.** A storage container named **Blacklist** lists items by example: the sorter never
+moves an item of a kind that is inside it out of the chests of any base, not even out of a Dump. A container named **Trash**
+(or **Trashlist**) lists items to throw away: every item of those kinds that the sorter finds in a base's chests, Dump and
+machine outputs goes into that base's Trash Bin and is recycled. Quick Deposit on a Storage Terminal or a Dump follows the
+lists too. The items inside the list chests are only examples, so while you craft or build they wait in your bank, because
+the game would otherwise use them up, and they come back to the same chest and slot a moment after you stop ("Blacklist and
+Trash chests", below). The new setting "Blacklist and Trash chests" switches it all off. Two more changes come with it. First,
+the favorites that Quick Deposit sets aside for the fraction of a second it takes now wait in your bank, not in your trading
+inventory, which holds only ten items, so more than ten favorites no longer fail. Second, a fuel that a Trash chest names is
+trashed and no longer fed to the machines in the same round. UE4SS.log says what the lists do, only when something changes.
 
 **New in 1.8.3:** the build preview of the Vehicle Service Crane shows the whole crane. Before, the game's preview drew only the base,
 so you placed the arm, the claws and the three props blind. Now they are drawn beside it as green see-through shapes that turn and move
@@ -234,14 +245,47 @@ gets a line **Favorite**; once the item is marked it reads **Unfavorite**, and p
 - **Splitting a stack:** the part that stays where it was keeps the mark, and the new part starts without one.
 - **Quick Deposit leaves favorites alone**, the game's own (look at a chest and tap F) and the Terminal's and the Dump's.
   The game's own deposit cannot be told to skip an item, so for the fraction of a second that it takes the mod sets your
-  marked backpack items aside in your trading inventory and puts them back in their own slots. Your hotbar and what you
-  wear are never touched, and never set aside. If the trading inventory is full, a message says how many favorites could
+  marked backpack items aside in your bank and puts them back in their own slots. Your hotbar and what you
+  wear are never touched, and never set aside. If the bank is full, a message says how many favorites could
   not be set aside. Should the game close in that moment, the items are put back the next time you load a world.
 - **The Recycler window and a trader's Sell window do not list favorites**, so they cannot be recycled or sold by mistake.
   The Sell window also lists what is in your hotbar and what you wear; a favorite there is not listed either.
 - Example: your backpack holds two Maula Pistols, and the chest in front of you holds a Maula Pistol. You mark one of
   your pistols. You tap F on the chest: the pistol without the mark goes into the chest, and the marked one stays in its
   slot.
+
+## Blacklist and Trash chests
+
+Two kinds of chest tell the sorter about items by example. Put one item of a kind into such a chest, and every item of that
+kind is affected, wherever it is in your bases. A kind is an exact item: a Healkit and a Healkit Mk2 are two kinds.
+
+- **Blacklist.** A storage container named exactly **Blacklist** (any capitals) lists items the sorter must leave alone.
+  An item of a listed kind is never moved out of the chests and the Dump of any base where it is. The sorter still puts
+  other things around it.
+- **Trash.** A storage container named exactly **Trash** or **Trashlist** lists items to throw away. An item of a listed
+  kind that is in a chest, in the Dump or in a machine's output of a base is sent to that base's Trash Bin (the one
+  nearest a Recycler, as for scrap) and recycled. A base with no Trash Bin, or whose bin is full, keeps those items where
+  they are, and the log says so once. An item the Recycler cannot recycle stays in the bin until you take it out.
+- **Several chests, several bases.** Chests of one kind are joined, in every base you may use, and the lists apply to every
+  base with a sorter. A kind named by both lists counts as blacklisted, because nothing is thrown away on a doubt.
+- **The items in the list chests are only examples.** The sorter never sorts them or sends them anywhere else, and never
+  puts anything else into these chests. The Storage Terminal and the bringing of materials from other bases leave them
+  alone too.
+- **Quick Deposit** (F on a Storage Terminal or a Dump) counts the list chests as holding their items. A stack of a trash
+  kind goes into the base's Trash Bin instead of where it would belong. A stack of a blacklisted kind goes where that item
+  already is, the Dump included, the chest holding most of it first. When nothing holds it, a Dump takes it into itself and
+  a Terminal puts it where the sorter would. A stack stays in your backpack when nothing can take it, and a message says so.
+- **While you craft or build, the examples wait in your bank.** The game pays building and crafting from the chests of the
+  base, so it could use up the one Healkit that marks a kind. While a crafting window of a base is open, or a piece is picked
+  for that base, the items of that base's list chests are moved to your bank, and they go back to the same chest and slot a
+  moment after you stop. The lists stay in force meanwhile. If the game closes in that moment, the items are put back the
+  next time you load a world (`parkedlists.txt` in the mod's folder is the record).
+- Example: a chest named Blacklist holds 1 Healkit and 1 Light Dart, a chest named Trash holds 1 Healkit Mk2, your Dump
+  holds 30 Healkits, 12 Healkit Mk2 and 40 Light Darts, and a chest named Consumables holds 200 Light Darts. The 30
+  Healkits and the 40 Light Darts stay where they are, because their kinds are blacklisted, and the 12 Healkit Mk2 go to the
+  Trash Bin. With 4 Healkits and 20 Light Darts in your backpack, Quick Deposit on the Dump puts the 4 Healkits into the Dump
+  and the 20 Light Darts into Consumables, the chest that holds the most of them.
+- Off with "Blacklist and Trash chests": the chests are then ordinary chests again.
 
 ## Generators, deathstills and scrap
 
@@ -474,6 +518,13 @@ Spice Sand and Spice Residue by name.
   and starts over. 0.4.1 didn't: after a reload it read items under the old numbers' names, armor as weapons and
   ammo as armor, and moved them by those names. 0.4.2 sorts them back.
 - UE4SS.log lists every move: `[StorageSorter] merged: 1428 Fuel Cell from Large Ore Refinery to "Fuel Cells"`.
+- **The Blacklist and Trash chests write a few lines too, only when something changes** (never every round): when the lists
+  change (`Blacklist and Trash chests: blacklist: 2 kinds, trash: 1 kind (blacklist +Healkit)`), when a Dump keeps a
+  blacklisted stack (`Blacklist: 30 Healkit in a Dump stay where they are`, once for each), when the items of the chests are
+  set aside and put back while you craft or build (names, how many, which base made it so, and whether any went to another
+  slot), when one could not be put back and why, and when a base has no Trash Bin, or one with no room, for what the Trash
+  chests name. If a kind leaves a list soon after its items were put back, the line says so: that is how an item used up by the
+  game would show.
 
 ## Settings
 
@@ -500,6 +551,7 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 | Refill deathstills | on | an idle deathstill gets a corpse from the base's storage, wherever you are |
 | Recycle scrap | on | the base's scrap goes into a Trash Bin, recycled when you are next to the Recycler |
 | Quick Deposit on the Terminal and Dump | on | Quick Deposit (F) there takes everything the network holds (above) |
+| Blacklist and Trash chests | on | chests named Blacklist, Trash or Trashlist list items to keep in place or to throw away (above) |
 | Favorite key | Y | the key that marks the item under the mouse as a favorite (applies after the game restarts) |
 
 ## Removing it
@@ -605,8 +657,15 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   and vendor window's lists (`m_ListView:RemoveItem` on the entries' `RepairStationListEntryData` and `ShopItemGuiData`) and
   moves the selection off a removed entry. `Scripts/park.lua` and `Scripts/parkrun.lua`
   (`tests/park_test.lua`, `tests/parkrun_test.lua`): the game's own Quick Deposit takes the backpack's items about two ticks
-  after `Interaction:OnCompleteInteraction`, so the favorites are set aside in the trading inventory in that hook's pre-hook
-  and returned by a 50 ms loop once the backpack has changed and stayed still, with a journal (`parked.txt`) for a crash.
+  after `Interaction:OnCompleteInteraction`, so the favorites are set aside in the bank (`PlayerBankInventory`, 500 slots; the
+  trading inventory had ten) in that hook's pre-hook and returned by a 50 ms loop once the backpack has changed and stayed
+  still, with a journal (`parked.txt`) for a crash. The same engine (`parkrun.markers`, journal `parkedlists.txt`) sets the list
+  chests' items aside while the game pays from their base: the bank is not among the inventories it pays building from
+  (`m_SubscribedResourcesInventories`, 92 on the user's world) or crafting from, live 2026-12-13.
+- `Scripts/lists.lua` (pure, `tests/lists_test.lua`): what a chest's name makes it, the joined lists, which stacks they keep
+  in place (`plan.plan` skips a stack marked `list`, `feed.scrapMoves` sends the trash set to the bin), and `deposit.lua` routes
+  Quick Deposit by them. `game.storages` leaves the list chests out unless asked, so nothing else treats them as storage;
+  `game.listChests` reads them.
 - Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
   and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
   building and crafting, from where, to where), `terminal_test.lua`, `deposit_test.lua` (Quick Deposit),

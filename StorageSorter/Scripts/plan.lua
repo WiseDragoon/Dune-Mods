@@ -500,8 +500,14 @@ end
 -- updated as if each move had been made, so later moves in the same plan see the room they leave.
 -- avoid (optional): { [template] = { [storage id] = true } }: storages the game refused the item into (main.lua).
 -- only (optional): the id of the one source to sweep; nothing else is moved (M.deposit).
-function M.plan(storages, catalog, limit, names, avoid, only)
+-- A stack marked `list` (Scripts/lists.lua: an item of the Blacklist or Trash chests, in a chest or Dump) is never moved or
+-- merged here, but it still takes its room: the blacklist keeps it where it is, the trash list sends it to a bin (feed.lua).
+-- opts (optional, M.deposit's): black = { [template] = true } the blacklisted items: a stack of one in the swept source goes
+-- to a storage that already holds the item (a Dump counts), most held first, never to another (it stays when they are
+-- full); where none holds it, into the storage with id opts.dump if given, else by the usual rules.
+function M.plan(storages, catalog, limit, names, avoid, only, opts)
     limit = limit or 20
+    opts = opts or {}
     local ctx = M.context(catalog, names)
     local moves = {}
     for _, s in ipairs(storages) do s.catalogOf = function(template) return catalog[template] end end
@@ -559,6 +565,39 @@ function M.plan(storages, catalog, limit, names, avoid, only)
         end
     end
 
+    -- A blacklisted stack (opts.black) to where the item already is: the storages (Dump too) holding it, the one holding most
+    -- first. Where none holds it, into the storage opts.dump. False when neither: the usual rules apply. True otherwise,
+    -- whatever was moved: what does not fit stays (a blacklisted item goes nowhere else).
+    local function toHolders(source, it, info)
+        local refused = avoid and avoid[it.template] or {}
+        local holders = {}
+        for _, t in ipairs(storages) do
+            if t ~= source and (receives(t) or isDump(t)) and t.slots > 0 and t.volume > 0 and heldIn(t, it.template) > 0 then
+                holders[#holders + 1] = t
+            end
+        end
+        if #holders == 0 and opts.dump then
+            for _, t in ipairs(storages) do
+                if t ~= source and t.id == opts.dump then holders[1] = t end
+            end
+        end
+        if #holders == 0 then return false end
+        while it.count > 0 and #moves < limit do
+            local best, bestHeld, bestTakes, bestRoom
+            for _, t in ipairs(holders) do
+                if not refused[t.id] then
+                    local held, n = heldIn(t, it.template), room(t, it.template, info)
+                    if n > 0 and (not best or held > bestHeld or (held == bestHeld and n > bestRoom)) then
+                        best, bestHeld, bestTakes, bestRoom = t, held, math.min(n, it.count), n
+                    end
+                end
+            end
+            if not best then break end
+            move(source, it, best, info, bestTakes)
+        end
+        return true
+    end
+
     -- Each item of the source to the best storage with room, the rest to the next, and so on. An output's (and Dump's)
     -- items go anywhere; a storage's only to a better storage, unless its name doesn't take them (misplaced).
     local function sweep(source, isOutput)
@@ -566,16 +605,18 @@ function M.plan(storages, catalog, limit, names, avoid, only)
         while i <= #source.items and #moves < limit do
             local it = source.items[i]
             local info = catalog[it.template]
-            if info and it.count > 0 and it.slot >= 0 then -- slot -1: placed by this plan, not in the game yet
-                local floor, overflowOk = nil, isOutput
-                if not isOutput then
-                    floor = M.rank(source, info, heldIn(source, it.template), ctx, it.template)
-                    if named(source) and floor[1] < 2 then floor, overflowOk = nil, true end
-                end
-                while it.count > 0 and #moves < limit do
-                    local to, n = destination(it.template, it.count, info, source, floor, overflowOk)
-                    if not to then break end
-                    move(source, it, to, info, n)
+            if info and it.count > 0 and it.slot >= 0 and not it.list then -- slot -1: placed by this plan, not in the game yet
+                if not (opts.black and opts.black[it.template] and toHolders(source, it, info)) then
+                    local floor, overflowOk = nil, isOutput
+                    if not isOutput then
+                        floor = M.rank(source, info, heldIn(source, it.template), ctx, it.template)
+                        if named(source) and floor[1] < 2 then floor, overflowOk = nil, true end
+                    end
+                    while it.count > 0 and #moves < limit do
+                        local to, n = destination(it.template, it.count, info, source, floor, overflowOk)
+                        if not to then break end
+                        move(source, it, to, info, n)
+                    end
                 end
             end
             if it.count == 0 then table.remove(source.items, i) else i = i + 1 end
@@ -595,7 +636,7 @@ function M.plan(storages, catalog, limit, names, avoid, only)
     for _, s in ipairs(only and {} or targets) do
         local byTemplate = {}
         for _, it in ipairs(s.items) do
-            if it.slot >= 0 and it.count > 0 and catalog[it.template] then
+            if it.slot >= 0 and it.count > 0 and catalog[it.template] and not it.list then
                 local list = byTemplate[it.template] or {}
                 byTemplate[it.template] = list
                 list[#list + 1] = it
@@ -638,8 +679,9 @@ end
 -- The backpack's stacks that the network holds the item of (the backpack's record is `source`, an output; `held` from
 -- M.heldTemplates): the moves that put them where the sorter would, at most `limit`. Only the source is swept: the
 -- storages themselves are left as they are. storages: the storages of the one base the stacks go into. catalog, names
--- and avoid as for M.plan. Stacks nothing can take (no room, or no storage for them) are not moved.
-function M.deposit(storages, source, held, catalog, limit, names, avoid)
+-- and avoid as for M.plan; opts as M.plan's (the blacklisted items, and the Dump tapped). Stacks nothing can take (no room,
+-- or no storage for them) are not moved.
+function M.deposit(storages, source, held, catalog, limit, names, avoid, opts)
     local kept = {}
     for _, it in ipairs(source.items) do
         if held[it.template] then kept[#kept + 1] = it end
@@ -648,7 +690,7 @@ function M.deposit(storages, source, held, catalog, limit, names, avoid)
     local list = {}
     for i, s in ipairs(storages) do list[i] = s end
     list[#list + 1] = source
-    return M.plan(list, catalog, limit, names, avoid, source.id)
+    return M.plan(list, catalog, limit, names, avoid, source.id, opts)
 end
 
 return M

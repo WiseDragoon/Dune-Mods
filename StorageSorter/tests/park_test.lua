@@ -74,5 +74,40 @@ check('the journal reads back', #back == 2 and back[1].key == '50487605' and bac
 check('nothing parked, no journal', P.serialize({}) == '')
 check('a damaged journal gives what can be read', #P.parse('; x\nnonsense\n77 Ammo 2\n88 Ammo\n') == 1 and #P.parse(nil) == 0)
 
+-- ---- markers: away while their base is in use, back a few ticks after it stops ------------------------------------------------------
+local function marker(id, base, key) return { id = id, key = key or tostring(id), template = 'Healkit', slot = 2, from = 'ab12', list = 'black', base = base } end
+st = P.new()
+P.open(st, { marker(1, 7) }, nil)
+P.open(st, { marker(2, 8) }, nil)
+check('more are added to the park under way', P.isOpen(st) and #st.open.parked == 2)
+local inUse = { [7] = true }
+local needed = function(p) return inUse[p.base] == true end
+for _ = 1, P.IDLE + 2 do P.due(st, needed) end
+local due = P.due(st, needed)
+check('the one of the base not in use is due, the other is not', #due == 1 and due[1].id == 2)
+inUse = {}
+for _ = 1, P.IDLE - 1 do P.due(st, needed) end
+check('the other is due only after IDLE ticks without need', #P.due(st, needed) == 2)
+inUse = { [7] = true }
+check('a base in use again: not due, the count starts over', #P.due(st, needed) == 1 and st.open.parked[1].idle == 0)
+check('nothing parked: nothing due', #P.due(P.new(), needed) == 0)
+
+st = P.new()
+P.open(st, { marker(1, 7), marker(2, 8) }, nil)
+local left2, gave2 = P.returned(st, { [1] = true }, { marker(1, 7) })
+check('one back: the other stays parked, the park stays open', #left2 == 1 and left2[1].id == 2 and gave2 == nil and P.isOpen(st))
+for _ = 1, P.GIVE_UP do left2, gave2 = P.returned(st, {}, { st.open and st.open.parked[1] or marker(2, 8) }) end
+check('tried again and again, one that cannot go back is given up alone, and the park is over', gave2 and #gave2 == 1 and gave2[1].id == 2 and not P.isOpen(st))
+st = P.new()
+P.open(st, { marker(1, 7), marker(2, 8) }, nil)
+for _ = 1, P.GIVE_UP + 3 do P.returned(st, {}, { st.open.parked[1] }) end
+check('a record not tried is not given up', P.isOpen(st) and #st.open.parked == 1 and st.open.parked[1].id == 2)
+
+text = P.serialize({ marker(1, 7, '50487605'), { id = 3, key = '99', template = 'Ring', slot = 61 } }, P.MARKERS_HEADER)
+back = P.parse(text)
+check('the markers\' journal reads back with chest and list', #back == 2 and back[1].from == 'ab12' and back[1].list == 'black' and back[1].key == '50487605')
+check('a favorite\'s line has no chest or list', back[2].from == nil and back[2].list == nil and back[2].slot == 61)
+check('the journal of the earlier version still reads', #P.parse('; x\n77 Ammo 2\n') == 1)
+
 print(string.format('park: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

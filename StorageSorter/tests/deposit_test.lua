@@ -22,13 +22,18 @@ local function world(spec)
         for i, it in ipairs(s.items or {}) do copy.items[i] = { slot = i - 1, id = s.id .. '#' .. i, template = it[1], count = it[2] } end
         w.stores[#w.stores + 1] = copy
     end
+    w.rules = spec.rules
+    if spec.bin then -- a Trash Bin of the base: not among its storages
+        w.bin = { id = 'bin', kind = 'bin', name = '', slots = spec.bin.slots or 100, volume = spec.bin.volume or 4000, items = {}, inv = 'bin' }
+        for i, it in ipairs(spec.bin.items or {}) do w.bin.items[i] = { slot = i - 1, id = 'bin#' .. i, template = it[1], count = it[2] } end
+    end
     w.bag = { id = 'bag', kind = 'output', name = '', slots = 60, volume = 0, items = {}, inv = 'bag' }
     for i, it in ipairs(spec.bag or {}) do w.bag.items[i] = { slot = i - 1, id = 'bag#' .. i, template = it[1], count = it[2] } end
     return w
 end
 
 local function game(w, calls)
-    local byInv = { bag = w.bag }
+    local byInv = { bag = w.bag, bin = w.bin }
     for _, s in ipairs(w.stores) do byInv[s.id] = s end
     local function snapshot(s) -- the planner's view: a copy of the items
         local items = {}
@@ -54,6 +59,13 @@ local function game(w, calls)
         local list, byId = {}, {}
         for _, st in ipairs(stores) do list[#list + 1] = snapshot(byInv[st.id]); byId[st.id] = st end
         return list, CATALOG, byId
+    end
+    function g.listRules() return w.rules or { black = {}, trash = {}, both = {} } end
+    function g.trashBin(_, _, _, byId)
+        if not w.bin then return nil end
+        local rec = snapshot(w.bin)
+        byId[rec.id] = rec
+        return rec
     end
     function g.isFavorite(_, it) return w.favorites ~= nil and w.favorites[it.id] == true end
     function g.names() return {} end
@@ -81,11 +93,11 @@ local function game(w, calls)
     return g
 end
 
-local function serve(w, kind, totem)
+local function serve(w, kind, totem, tapped)
     local st, calls = D.newState(), {}
     local g = game(w, calls)
     local log = function(text) w.logs[#w.logs + 1] = text end
-    check('a request is noted', D.request(st, kind, totem))
+    check('a request is noted', D.request(st, kind, totem, tapped))
     local ticks = 0
     while st.job and ticks < 100 do
         D.step(g, st, log)
@@ -217,6 +229,96 @@ spec.refuse = true
 w = world(spec)
 st = serve(w, 'terminal', 1)
 check('every move refused: the request stops, with the reason in the log', st.job == nil and w.logs[#w.logs] == 'Quick Deposit stopped: refused')
+
+-- ---- the Blacklist and Trash chests --------------------------------------------------------------------------------------------
+local function ruleSet(black, trash)
+    local r = { black = {}, trash = {}, both = {} }
+    for _, t in ipairs(black or {}) do r.black[t] = true end
+    for _, t in ipairs(trash or {}) do r.trash[t] = true end
+    return r
+end
+CATALOG.Healkit = item('Healkit', 10)
+CATALOG.Darts = item('Light Darts', 1000)
+local function lists()
+    return {
+        stores = {
+            { id = 'a-dump', base = 1, name = 'Dump', items = { { 'Healkit', 5 } } },
+            { id = 'a-cons', base = 1, name = 'Consumables', items = { { 'Darts', 3 } } },
+            { id = 'a-plain', base = 1, items = {} },
+            { id = 'a-iron', base = 1, name = 'Iron', items = { { 'Iron', 5 } } },
+        },
+        bag = { { 'Healkit', 4 }, { 'Darts', 20 }, { 'Iron', 7 }, { 'Granite', 6 } },
+        sorters = { 1 }, bin = {}, rules = ruleSet({ 'Healkit', 'Darts' }, {}),
+    }
+end
+-- blacklisted: to where the item already is, though the Healkit and Light Darts chests (names) would take them elsewhere
+w = world(lists())
+st = serve(w, 'terminal', 1)
+check('blacklisted healkits went to the Dump that holds them, darts to the chest that holds them',
+    count(w, 'a-dump', 'Healkit') == 9 and count(w, 'a-cons', 'Darts') == 23 and bagHas(w, 'Healkit') == 0 and bagHas(w, 'Darts') == 0)
+check('the other stacks went the usual way', count(w, 'a-iron', 'Iron') == 12 and bagHas(w, 'Iron') == 0)
+check('Granite, which no chest or list names, stays', bagHas(w, 'Granite') == 6 and #w.messages == 0)
+-- the list chests alone: the item is held by no storage, only named by the list
+spec = lists()
+spec.stores = { { id = 'a-health', base = 1, name = 'Healkit', items = {} }, { id = 'a-dump', base = 1, name = 'Dump', items = {} } }
+spec.bag = { { 'Healkit', 4 } }
+w = world(spec)
+serve(w, 'terminal', 1)
+check('blacklisted, held by none, Terminal: by the usual rules', count(w, 'a-health', 'Healkit') == 4 and bagHas(w, 'Healkit') == 0)
+w = world(spec)
+serve(w, 'dump', 1, 'a-dump')
+check('blacklisted, held by none, Dump tapped: into that Dump', count(w, 'a-dump', 'Healkit') == 4 and count(w, 'a-health', 'Healkit') == 0)
+-- the holders full: stays, and is told
+spec = lists()
+spec.stores = { { id = 'a-dump', base = 1, name = 'Dump', slots = 1, volume = 5, items = { { 'Healkit', 10 } } }, { id = 'a-plain', base = 1, items = {} } }
+spec.bag = { { 'Healkit', 4 } }
+w = world(spec)
+serve(w, 'terminal', 1)
+check('holders full: stays in the backpack, not in another chest', bagHas(w, 'Healkit') == 4 and count(w, 'a-plain', 'Healkit') == 0 and #w.messages == 1)
+
+-- trash: into the base's bin, not where it belongs
+spec = lists()
+spec.rules = ruleSet({}, { 'Healkit', 'Granite' })
+w = world(spec)
+st = serve(w, 'terminal', 1)
+local function inBin(template)
+    for _, it in ipairs(w.bin.items) do if it.template == template then return it.count end end
+    return 0
+end
+check('trash-listed stacks went into the bin', inBin('Healkit') == 4 and inBin('Granite') == 6 and bagHas(w, 'Healkit') == 0 and bagHas(w, 'Granite') == 0)
+check('and not into the chests that hold the item', count(w, 'a-dump', 'Healkit') == 5)
+check('one line says what the lists did to the tap', #w.logs >= 1 and w.logs[1] == 'Quick Deposit with the chest lists: 2 trash stacks for the Trash Bin, 0 blacklisted stacks for where the item already is')
+do
+    local lines = 0
+    for _, l in ipairs(w.logs) do if l:find('chest lists', 1, true) then lines = lines + 1 end end
+    check('and only one, however many ticks the deposit takes', lines == 1)
+end
+check('an item that is not on a list goes the usual way', count(w, 'a-iron', 'Iron') == 12 and #w.messages == 0)
+-- the Dump takes the trash too: it goes to the bin
+w = world(spec)
+serve(w, 'dump', 1, 'a-dump')
+check('Dump tapped: trash into the bin too', inBin('Healkit') == 4)
+-- no bin: the trash stays, and is told
+spec.bin = nil
+w = world(spec)
+st = serve(w, 'terminal', 1)
+check('no Trash Bin: the trash stays in the backpack', bagHas(w, 'Healkit') == 4 and bagHas(w, 'Granite') == 6)
+check('told, once, in words', #w.messages == 1 and w.messages[1] == 'Quick Deposit: 2 stacks of trash stayed in your backpack (this base has no Trash Bin with room for them)')
+check('the other stacks were put away all the same', count(w, 'a-iron', 'Iron') == 12)
+-- a bin with no room for the whole stack: what fits goes, the rest stays and is told
+spec = lists()
+spec.rules = ruleSet({}, { 'Healkit' })
+spec.bin = { slots = 1, volume = 3 }
+w = world(spec)
+serve(w, 'terminal', 1)
+check('a bin with room for 3: 3 go, 1 stays, and it is told', inBin('Healkit') == 3 and bagHas(w, 'Healkit') == 1 and #w.messages == 1)
+-- a favorite is never trashed
+spec = lists()
+spec.rules = ruleSet({}, { 'Healkit' })
+w = world(spec)
+w.favorites = { ['bag#1'] = true }
+serve(w, 'terminal', 1)
+check('a favorite on the Trash list stays in the backpack, untold', bagHas(w, 'Healkit') == 4 and inBin('Healkit') == 0 and #w.messages == 0)
 
 print(string.format('deposit_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

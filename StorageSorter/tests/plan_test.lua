@@ -435,4 +435,65 @@ check(#moves == 1 and moves[1].to ~= 'b-iron', 'a storage that refused the item 
 moves = deposit(bag({ { 'IronIngot', 40, 'i1' }, { 'GraniteStone', 10, 'g1' } }), 1)
 check(#moves == 1, 'at most `limit` moves')
 
+-- ---- the Blacklist and Trash chests (Scripts/lists.lua): marked stacks stay where they are ------------------------------
+local function pin(storage, template, list)
+    for _, it in ipairs(storage.items) do if it.template == template then it.list = list end end
+    return storage
+end
+-- a blacklisted stack in a Dump, and a trash-listed one in a chest, are not swept; the others are
+moves = run({ pin(st('a-dump', 'Dump', { { 'Healkit', 5, 'h1' }, { 'IronIngot', 9, 'i1' } }), 'Healkit', 'black'),
+    st('b-iron', 'Iron'), st('c-plain', ''), st('d-health', 'Healkit') })
+check(#moves == 1 and moves[1].template == 'IronIngot' and moves[1].to == 'b-iron', 'a blacklisted stack in a Dump is left; the rest is swept')
+moves = run({ pin(st('a-plain', '', { { 'Healkit', 5, 'h1' }, { 'Healkit', 1, 'h2' } }), 'Healkit', 'trash'), st('b-health', 'Healkit') })
+check(#moves == 0, 'a marked stack in a plain chest is not moved to the chest that suits it, nor merged')
+moves = run({ st('a-plain', '', { { 'Healkit', 5, 'h1' }, { 'Healkit', 1, 'h2' } }) })
+check(#moves == 1 and moves[1].to == 'a-plain', 'the same stacks unmarked are merged (the test is sound)')
+-- a marked stack still takes its room
+local full = pin(st('a-iron', 'Iron', { { 'IronIngot', 500, 'x1' } }, 1, 100000), 'IronIngot', 'black')
+moves = run({ out('o', { { 'IronIngot', 5, 'o1' } }), full })
+check(#moves == 0, 'a marked stack fills its slot: nothing is put in beside it')
+moves = run({ out('o', { { 'IronIngot', 5, 'o1' } }), st('a-iron', 'Iron', { { 'IronIngot', 500, 'x1' } }, 1, 100000) })
+check(#moves == 0, '(the same chest, unmarked, is full too: the test is sound)')
+full.items[1].count = 100
+moves = run({ out('o', { { 'IronIngot', 5, 'o1' } }), full })
+check(#moves == 1 and moves[1].to == 'a-iron', 'a marked stack with room left takes more of the item')
+
+-- Quick Deposit of a blacklisted stack: to where the item already is (a Dump counts), the most held first
+local function depositB(storages, source, limit, opts, avoidList)
+    local heldSet = plan.heldTemplates(storages)
+    for t in pairs(opts.black or {}) do heldSet[t] = true end
+    return plan.deposit(storages, source, heldSet, catalog, limit or 20, NAMES, avoidList, opts)
+end
+local black = { Healkit = true, Darts = true }
+moves = depositB({ st('a-dump', 'Dump', { { 'Healkit', 5 } }), st('b-cons', 'Consumables', { { 'Darts', 3 } }), st('c-health', 'Healkit') },
+    bag({ { 'Healkit', 4, 'h1' }, { 'Darts', 20, 'd1' } }), 20, { black = black })
+check(#moves == 2 and find(moves, 'bag', 'Healkit').to == 'a-dump' and find(moves, 'bag', 'Darts').to == 'b-cons',
+    'blacklisted healkits go to the Dump that holds them, darts to the chest that holds them (not "Healkit")')
+moves = depositB({ st('a-health', 'Healkit', { { 'Healkit', 2 } }), st('b-more', '', { { 'Healkit', 8 } }) },
+    bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black })
+check(#moves == 1 and moves[1].to == 'b-more', 'the holder with most of the item first')
+moves = depositB({ st('a-health', 'Healkit', { { 'Healkit', 2 } }), st('b-more', '', { { 'Healkit', 8 } }, 1, 100000) },
+    bag({ { 'Healkit', 10, 'h1' } }), 20, { black = black })
+check(#moves == 2 and moves[1].to == 'b-more' and moves[1].count == 2 and moves[2].to == 'a-health' and moves[2].count == 8,
+    'what does not fit the first holder goes into the next')
+-- holders all full: the stack stays, and nothing else takes it
+moves = depositB({ st('a-health', 'Healkit', { { 'Healkit', 10 } }, 1, 100000), st('b-plain', '') },
+    bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black })
+check(#moves == 0, 'holders full: the blacklisted stack stays in the backpack, it does not go to another chest')
+-- no holder: a Terminal sorts it by the usual rules, a Dump taps it into itself
+moves = depositB({ st('a-health', 'Healkit'), st('b-plain', '') }, bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black })
+check(#moves == 1 and moves[1].to == 'a-health', 'no holder, Terminal: the usual rules')
+moves = depositB({ st('a-dump', 'Dump'), st('b-health', 'Healkit') }, bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black, dump = 'a-dump' })
+check(#moves == 1 and moves[1].to == 'a-dump', 'no holder, Dump tapped: into that Dump')
+moves = depositB({ st('a-dump', 'Dump', {}, 1, 0.4), st('b-health', 'Healkit') }, bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black, dump = 'a-dump' })
+check(#moves == 0, 'no holder, Dump tapped, no room in it: stays')
+-- a refusal is respected; a stack of an item not blacklisted goes the usual way
+moves = depositB({ st('a-dump', 'Dump', { { 'Healkit', 5 } }), st('b-more', '', { { 'Healkit', 3 } }) },
+    bag({ { 'Healkit', 4, 'h1' } }), 20, { black = black }, { Healkit = { ['a-dump'] = true } })
+check(#moves == 1 and moves[1].to == 'b-more', 'a holder that refused the item is skipped')
+moves = depositB({ st('a-dump', 'Dump', { { 'Healkit', 5 } }), st('b-iron', 'Iron', { { 'IronIngot', 1 } }) }, bag({ { 'IronIngot', 4, 'i1' } }), 20, { black = black })
+check(#moves == 1 and moves[1].to == 'b-iron', 'an item that is not blacklisted goes where it belongs')
+moves = depositB({ st('a-dump', 'Dump', { { 'Healkit', 5 } }) }, bag({ { 'Healkit', 4, 'h1' } }), 1, { black = black })
+check(#moves == 1, 'the limit applies')
+
 io.stdout:write(passed .. ' checks passed\n')

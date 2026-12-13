@@ -7,6 +7,10 @@
 -- works only in a base with a sorter, like its sweeping. Only the backpack: the hotbar and what is worn are never touched
 -- (the game's own Quick Deposit leaves them alone too: the user). Favorite items (Scripts/favorites.lua) are never taken either.
 --
+-- The Blacklist and Trash chests (Scripts/lists.lua) count as storages that hold what they name: a stack of a trash-listed
+-- item goes into the base's Trash Bin instead of where it would belong, and one of a blacklisted item to where the item
+-- already is (a Dump too; with none holding it, a tapped Dump takes it, a Terminal puts it by the usual rules).
+--
 -- The game's deposit action itself can't be used for this: fired at a storage it works only within a few metres (live
 -- 2026-12-10: a chest 3.3 m away took the darts, one 22 m away nothing). Our own moves work at any distance, as the
 -- sorter's do.
@@ -15,6 +19,7 @@
 -- tick, until nothing more moves.
 local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
 local plan = dofile(DIR .. '/plan.lua')
+local feed = dofile(DIR .. '/feed.lua')
 local D = {}
 
 D.MOVES = 50 -- moves a tick at most (a move with its check takes well under 1 ms; a merge a few)
@@ -32,10 +37,11 @@ function D.kind(facts, rules)
     return nil
 end
 
--- Notes a request; false when there is none to note, or one is being served (a second tap does nothing).
-function D.request(st, kind, totem)
+-- Notes a request; false when there is none to note, or one is being served (a second tap does nothing). tapped: the id of
+-- the inventory of the piece tapped (a Dump's: where blacklisted items nobody holds go).
+function D.request(st, kind, totem, tapped)
     if st.job or not kind then return false end
-    st.job = { kind = kind, totem = totem, ticks = 0 }
+    st.job = { kind = kind, totem = totem, dump = kind == 'dump' and tapped or nil, ticks = 0 }
     return true
 end
 
@@ -49,6 +55,8 @@ end
 --   names() -> every item name in the game   refusals(byId) -> the planner's `avoid`
 --   run(pc, pawn, moves, catalog, byId) -> moves made, the first refusal's reason
 --   showMessage(text) -> sent?
+--   listRules(pawn) -> the Blacklist and Trash chests' rules, read again (lists.rules)
+--   trashBin(pawn, totem, catalog, byId) -> the base's Trash Bin to use, as a record with its items read (added to byId), or nil
 -- log(text) says what happens. Returns nothing.
 function D.step(g, st, log)
     local job = st.job
@@ -65,6 +73,9 @@ function D.step(g, st, log)
             if job.kind == 'terminal' or s.base == job.totem then network[#network + 1] = s end
         end
         job.held = plan.heldTemplates(network)
+        job.rules = g.listRules(pawn) -- what the Blacklist and Trash chests name is held by the network too
+        for template in pairs(job.rules.black) do job.held[template] = true end
+        for template in pairs(job.rules.trash) do job.held[template] = true end
     end
     local stores = g.storages(job.totem)
     stores[#stores + 1] = source
@@ -79,15 +90,42 @@ function D.step(g, st, log)
     for _, it in ipairs(bag.items) do
         if not g.isFavorite(pawn, it) then kept[#kept + 1] = it end
     end
-    bag.items = kept
-    local moves = plan.deposit(others, bag, job.held, catalog, D.MOVES, g.names(), g.refusals(byId))
+    -- the trash-listed stacks go to the base's Trash Bin, the rest is the planner's
+    local trash = {}
+    bag.items = {}
+    for _, it in ipairs(kept) do
+        if job.rules.trash[it.template] then trash[#trash + 1] = it else bag.items[#bag.items + 1] = it end
+    end
+    if job.ticks == 1 then -- one line for the tap, only when a list has a say (the moves are logged as they are made)
+        local black = 0
+        for _, it in ipairs(bag.items) do if job.rules.black[it.template] then black = black + 1 end end
+        if #trash > 0 or black > 0 then
+            log(string.format('Quick Deposit with the chest lists: %d trash stack%s for the Trash Bin, %d blacklisted stack%s for where the item already is',
+                #trash, #trash == 1 and '' or 's', black, black == 1 and '' or 's'))
+        end
+    end
+    local bin = #trash > 0 and g.trashBin(pawn, job.totem, catalog, byId) or nil
+    local avoid = g.refusals(byId)
+    local moves = bin and feed.scrapMoves(bin, { { id = bag.id, items = trash } }, catalog, avoid, job.rules.trash) or {}
+    for _, mv in ipairs(plan.deposit(others, bag, job.held, catalog, math.max(0, D.MOVES - #moves), g.names(), avoid,
+        { black = job.rules.black, dump = job.dump })) do
+        moves[#moves + 1] = mv
+    end
     if #moves == 0 then
         -- done: the stacks of the network's items still in the backpack have nowhere to go
         st.job = nil
+        local told = {}
         local left = #bag.items
         if left > 0 then
-            local text = string.format('Quick Deposit: %d stack%s stayed in your backpack (no room for %s in this base\'s storage)',
+            told[#told + 1] = string.format('Quick Deposit: %d stack%s stayed in your backpack (no room for %s in this base\'s storage)',
                 left, left == 1 and '' or 's', left == 1 and 'it' or 'them')
+        end
+        if #trash > 0 then
+            told[#told + 1] = string.format('Quick Deposit: %d stack%s of trash stayed in your backpack (this base has no Trash Bin with room for %s)',
+                #trash, #trash == 1 and '' or 's', #trash == 1 and 'it' or 'them')
+        end
+        if #told > 0 then
+            local text = table.concat(told, '\n')
             log(text)
             if not g.showMessage(text) then log('Quick Deposit: the message could not be shown') end
         end
