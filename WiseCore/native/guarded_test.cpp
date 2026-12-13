@@ -3,6 +3,7 @@
 // VirtualQuery check: it reproduces how the game died on 2026-11-28 (a fault inside the copy), now inside our own
 // loop instead of the C runtime's memcpy.
 #include "guarded.hpp"
+#include "folders.hpp"
 #include <cstdio>
 #include <cstring>
 
@@ -47,6 +48,11 @@ int main()
     check("faulting copy from a no-access page caught", !guarded::CopyUnderTry(buffer, pages + page, 8));
     check("faulting copy from address 0x50 caught", !guarded::CopyUnderTry(buffer, reinterpret_cast<void*>(0x50), 8));
     check("faulting copy into a read-only page caught", !guarded::CopyUnderTry(readonly, source, 4) && readonly[0] == 0x5a);
+
+    // NativeSharedFolder's path: the dlls folder as the game reports it (Wine path or not) -> Scripts/shared beside it
+    check("shared folder from a Wine path", folders::SharedFolderOf(L"Z:\\home\\u\\Dune Launcher\\Mods\\WiseCore\\dlls\\") == L"Z:/home/u/Dune Launcher/Mods/WiseCore/Scripts/shared");
+    check("shared folder from a path without a trailing slash", folders::SharedFolderOf(L"C:/Mods/WiseCore/dlls") == L"C:/Mods/WiseCore/Scripts/shared");
+    check("shared folder of nothing is empty", folders::SharedFolderOf(L"").empty() && folders::SharedFolderOf(L"dlls").empty() && folders::SharedFolderOf(L"/").empty());
 
     std::printf("guarded_test: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

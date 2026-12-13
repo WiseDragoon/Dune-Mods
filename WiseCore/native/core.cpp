@@ -2,7 +2,7 @@
 // Open source (MIT), part of https://github.com/WiseDragoon/Dune-Mods. Clean room: written from the game's
 // reflection, its exe (WiseCore/research/exe-functions.md) and Unreal Engine 5.2's public source. No NBS code.
 //
-// Also carries the native helper for Lua mods (bridge.hpp: NativeRead, NativeWrite, NativeCall...), for the mods in bridge::AllowedMods.
+// Also carries the native helper for Lua mods (bridge.hpp: NativeRead, NativeWrite, NativeCall...), for every mod but DragBuild.
 //
 // Lua functions, registered into the Lua states of the mods in AllowedMods before their main.lua runs:
 //   WC_Version()                                     -> the API version (integer)
