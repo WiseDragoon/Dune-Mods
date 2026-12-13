@@ -1848,11 +1848,11 @@ function G.piece(row)
     return p
 end
 
--- The world's BuildingCostMultiplier (1 when unreadable).
+-- The world's BuildingCostMultiplier (1 when unreadable; 0 is read as 0: free building, 2026-12-12).
 function G.costMultiplier()
     local s = fixed(SETTINGS)
     local m = s and call(function() return s.BuildingCostMultiplier end)
-    return type(m) == 'number' and m > 0 and m or 1
+    return type(m) == 'number' and m >= 0 and m or 1
 end
 
 -- What the game counts for building, by item: { template = amount }, from G.buildTarget's inventories. An inventory
@@ -2198,11 +2198,11 @@ function G.recipeByTitle(title)
     return found
 end
 
--- The world's CraftingCost multiplier (1 when unreadable).
+-- The world's CraftingCost multiplier (1 when unreadable; 0 is read as 0: free crafting).
 function G.craftingMultiplier()
     local s = fixed(SETTINGS)
     local m = s and call(function() return s.CraftingCost end)
-    return type(m) == 'number' and m > 0 and m or 1
+    return type(m) == 'number' and m >= 0 and m or 1
 end
 
 -- A base's storages (chests and storage containers) with their items.

@@ -1,4 +1,8 @@
-# Storage Sorter (1.8.0)
+# Storage Sorter (1.8.1)
+
+**New in 1.8.1:** where your world builds for free (the building cost multiplier is 0), the sorter no longer brings
+materials from your other bases when you pick a piece to build, because nothing is needed. The same goes for crafting
+where your world's crafting cost is 0. Before, it brought the full price anyway. Nothing else changed.
 
 **New in 1.8.0:** three changes. First, the sorter keeps the Portal Consoles of the Portals mod full of Spice Residue, their
 fuel, under the same "Refill generators" setting as the generators ("Refill generators", below). Second, the mod no longer has
@@ -118,7 +122,8 @@ Brought from your base 2.7 km away, for the Spice-Powered Generator: 8 Advanced 
 - **How much:** for structures (walls, foundations, roofs...), enough for 100 pieces (the "Bring materials for" setting),
   topped up again when fewer than half that many are left, so Better Building areas and long walls never wait. Placeables
   (fabricators, generators, refineries...) get exactly what one more needs. The amounts are the game's own: the build
-  table's cost times your world's building cost multiplier.
+  table's cost times your world's building cost multiplier. When your world builds for free (the multiplier is 0),
+  nothing is brought, because nothing is needed.
 - **From where:** every other base you may build in, the one holding the most of an item first, its biggest stacks first.
   Only chests and storage containers: never refinery outputs, vehicles or Trash Bins. Neither base needs a Storage Sorter.
 - **To where:** this base's chests and storage containers that the game builds from, onto a stack of the same item when
@@ -151,6 +156,7 @@ nothing; when you close the window, what you didn't use goes back to where it ca
   is written to `craftloans.txt` (the mod's folder) before it moves; if the game crashes or you quit with the window
   open, the next session sends those stacks home.
 - Recipes the game blocks for another reason (a unique schematic out of charges) bring nothing.
+- When your world's crafting cost is 0, crafting is free, so nothing is brought for a recipe.
 - The game itself does the crafting and checks every order against the real items: an order your bases can't pay does
   nothing, as in the game.
 - What is counted is what the game counts: this base's storage and your backpack (not your hotbar), plus your other
@@ -534,7 +540,8 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 - `Scripts/looks.lua`: its looks (tested by `tests/looks_test.lua`); `Scripts/characters.lua`: the characters (picked
   with the Model Viewer, copied here: this mod needs nothing from it); `game.lua` spawns the character.
 - `Scripts/supply.lua`: building with every base's storage, pure Lua (`tests/supply_test.lua`): the cost (the build
-  table's times the world's `BuildingCostMultiplier`, rounded up), what to bring, from which stacks, into which storage.
+  table's times the world's `BuildingCostMultiplier`, rounded up; 0 is free: an empty cost, nothing to bring), what to
+  bring, from which stacks, into which storage.
   `main.lua` runs it every 250 ms. `game.lua` reads the game's side (live 2026-12-03): the piece picked
   (`BuildingSystemBrushHandler.m_BuildableBrush.m_BuildableType`, `m_BuildingMode` 0 structures / 1 placeables), the base
   the game builds from (the build component's `m_ConnectedTotem`) and what it counts (its
