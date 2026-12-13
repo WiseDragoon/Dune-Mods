@@ -82,7 +82,8 @@ function G.rowOf(a) return call(function() return a.m_BuildingType.Name:ToString
 -- Placed pieces of a class whose building type is one of `rows` (a set: { [row] = true }), skipping the build-mode
 -- hologram, the build brush's hidden preview (owned by the PlaceableBrush, parked at 0,0,-5000), dismantled pieces
 -- awaiting garbage collection and the class default. Each: { key = address, row, x, y, z, yaw (the piece as placed),
--- actor }. `actor` is a UObject: use it in the same frame only, never keep it.
+-- moving (the game flags a piece the build tool is moving: m_bBeingMoved), actor }. `actor` is a UObject: use it in the same
+-- frame only, never keep it.
 function G.pieces(className, rows)
     local list = {}
     for _, a in ipairs(FindAllOf(className) or {}) do
@@ -92,7 +93,8 @@ function G.pieces(className, rows)
             local l = call(function() return a:K2_GetActorLocation() end)
             local r = call(function() return a:K2_GetActorRotation() end)
             if l and r then
-                list[#list + 1] = { key = a:GetAddress(), row = row, x = l.X, y = l.Y, z = l.Z, yaw = r.Yaw, actor = a }
+                list[#list + 1] = { key = a:GetAddress(), row = row, x = l.X, y = l.Y, z = l.Z, yaw = r.Yaw, actor = a,
+                    moving = call(function() return a.m_bBeingMoved end) == true }
             end
         end
     end

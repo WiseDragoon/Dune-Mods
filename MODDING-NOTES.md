@@ -1371,6 +1371,21 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     It must be the first load of that mesh in the session: an already loaded mesh can't get its geometry back.
     This is also why the NBS ATM's preview drew the terminal (it was loaded with its geometry while NBS's item
     existed) and stopped drawing after ATM 0.4.0.
+  - **Ghosts beside a preview (Elevator's car, Storage Sorter's crane; `shared/ghost.lua`):** StaticMeshActors we spawn, in a
+    copy of the brush handler's material with both colours the "can build" green, Nanite off. A building piece's mesh draws
+    that way as it is (the car's tiles); **a prop mesh draws nothing unless it was loaded with the console variable on**, so a
+    piece lists the props it draws itself in `previewMeshes` (WiseCore loads them at the main menu like `model`; WiseCores up to 1.1.2 have
+    no such field). A ghost takes a `scale` (`SetActorScale3D`: the crane's parts are at 0.75). The crane's ghosts are laid out from the
+    same list as the placed crane's components (`game.craneLayout`), on the hologram's `SM_Base` world transform
+    (`K2_GetComponentLocation/Rotation/Scale`), every frame while `m_BuildableBrush.m_PlaceableBlueprint` is the crane's row.
+    The ghosts go when the game refuses the spot: `ghost.verdict()` (the `ShowCanPlaceIndicator` hook, above) is false for 0.25 s. A
+    refused spot ("Not enough support") leaves the game's preview drawn, red, and the ghosts stayed with only the hologram's `bHidden` /
+    `IsVisible` as the guard (live 2026-12-13), so the verdict is the signal.
+  - **Moving a placed piece (the Move tool): the piece itself is the preview** (Placement Snap's finding; the Elevator's symptom 2026-12-13
+    fits: not a hologram (`m_bIsHologram` false, not hidden), so a scan of placed pieces takes it for one and acts on it where the player aims. The Elevator laid its
+    car under it with collision: the game's placement check met the tiles, raised the preview, the car followed, every scan). A mod
+    that scans pieces asks `ghost.carried()` for the addresses the build tool carries (the brush's `m_PlaceableBlueprint` and
+    `m_LinkedPlaceable`, and the handler's `m_BuildingPlayerCharacterComponent.m_PlaceableBeingMoved`) and leaves those alone.
   - **Materials after a model swap:** a preview's part gets the build material on slot 0 only; the other slots of a
     swapped model get copies of their own materials and draw opaque (the BeneT container's metal frame, the canister's
     emissive band, the hand scanner's side panels, 2026-12-02). Setting every slot to slot 0's material stays until
@@ -1385,6 +1400,11 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     ATM's terminal preview (the user, 2026-12-02). `SetVisibility(false)` on a preview part is undone by the game
     within 2 s; **`SetHiddenInGame(true, true)` stays** (WiseCore 0.1.3 hides a piece's `hide` parts that way on
     previews, and shows them again when the pool hands that preview to a game piece).
+  - **A placed piece being moved is its own preview:** the game resets its parts too, so the lid hidden with `SetVisibility(false)` when
+    it was placed showed on a moved console and call console (the user, 2026-12-13). A first fix gated on `m_bBeingMoved` did NOT
+    help in game (that flag may not be set for the Move tool: unknown); WiseCore now sets `SetHiddenInGame(true)` on the `hide` parts of
+    every placed piece when it dresses it and re-checks it on every pass (no signal needed), logging once if it ever finds one
+    un-hidden. That works in game (the user, 2026-12-13).
   - Dead ends, for the record: the swap's timing, the class template (`BP_..._C:SM_Base_GEN_VARIABLE`), the row's
     `m_StaticMesh`, the parent or the mesh's own materials, an invalid placement, `SetForceDisableNanite`, PSO
     precaching (`r.PSOPrecache.*`, a hidden actor with the pair mesh + material), `SetForceMipLevelsToBeResident`.

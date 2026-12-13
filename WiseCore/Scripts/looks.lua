@@ -9,6 +9,8 @@
 --     (tables.lua T.modelMesh): previews draw without Nanite, and a prop model without that geometry shows only
 --     its decals and lights there (MODDING-NOTES "Build previews"). Its hidden parts (the crate's animated lid) are
 --     hidden with SetHiddenInGame: the game resets a preview's visibility every frame, but not that flag.
+--   * the hidden parts of placed pieces are also hidden in game (the flag the game leaves alone), checked on every pass: a placed
+--     piece being moved with the build tool is its own preview and the game resets its parts' visibility (the lid showed).
 --   * a preview of a game piece of the same class that the pool hands out still showing one of our models gets its
 --     own model back (the part's class template), and the parts we hid shown again.
 --   * decals: the engine gives a part showing a mesh with painted labels a "<part>_MeshDecals" component (the mesh's
@@ -159,6 +161,18 @@ local function ownMaterials(actor, look)
     return changed
 end
 
+-- The hidden parts of a placed piece (the crate's animated lid) are also hidden in game, on every pass: the Move tool makes the placed
+-- piece its own preview and the game resets its parts' visibility (the user, 2026-12-13: the lid showed on a moved console and a moved
+-- call console; the build tool's signals for a move were not known, so no gate: a flag already set costs one read per part). The flag is
+-- the one the game leaves alone on previews. True when a part was set again after it was dressed (told once through L.log).
+local function hideParts(actor, look)
+    local again = false
+    for _, part in ipairs(parts(actor)) do
+        if look.hide[part.name] and setHidden(part.comp, true) then again = true end
+    end
+    return again
+end
+
 -- Dresses one placed piece; returns true when it looks right.
 function L.dress(actor, look)
     local ok = true
@@ -169,6 +183,7 @@ function L.dress(actor, look)
                 pcall(function() comp:SetVisibility(false, true) end)
                 pcall(function() comp:SetCollisionEnabled(0) end)
             end
+            setHidden(comp, true)
         elseif look.model and part.name == look.model.part then
             if meshName(comp) ~= look.model.meshName then ok = setModel(comp, look.model) and ok end
         end
@@ -250,6 +265,13 @@ function L.pass()
                             known.decals = true
                         end
                         if look.model and swatched(actor) then ownMaterials(actor, look) end
+                        if look.hide and hideParts(actor, look) and not L.told then
+                            L.told = true
+                            if L.log then
+                                L.log(string.format('%s: a hidden part (the lid) of a placed piece showed again and was hidden again (m_bBeingMoved %s): the game resets it while a piece is moved',
+                                    tostring(row), tostring(call(function() return actor.m_bBeingMoved end))))
+                            end
+                        end
                     end
                 end
             end

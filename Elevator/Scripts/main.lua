@@ -78,12 +78,12 @@ local parked = dofile(ROOT .. '/Scripts/parked.lua')
 local doors = dofile(ROOT .. '/Scripts/doors.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local preview = dofile(ROOT .. '/Scripts/preview.lua')
-local ghosts = dofile(ROOT .. '/Scripts/ghost.lua')
+local ghosts = dofile(NativeSharedFolder() .. '/ghost.lua') -- WiseCore's (Scripts/shared/ghost.lua); preview.lua has stopped the load, saying why, when it is missing
 local TILES_FILE = ROOT .. '/tiles.txt' -- written by the mod; the launcher keeps it when it updates the mod
 local PARKED_FILE = ROOT .. '/parked.txt' -- where each car last stopped: the same
 
 local function log(text) print(TAG .. text .. '\n') end
-local ghost = ghosts.new(log) -- the build preview's ghost of a car (ghost.lua)
+local ghost = ghosts.new(log) -- the build preview's ghost of a car (WiseCore's shared ghost.lua)
 
 -- ---- settings (mod.ini, edited in the launcher or the NBS Settings menu) ------------------------------------------
 local function readIni(path)
@@ -523,6 +523,7 @@ end
 -- Puts a car where its platform's plan says (planCar), tiles and console, and logs it.
 local function placeCar(car, piece)
     car.restore = nil -- a car placed again starts at its platform
+    car.hidden = nil
     local ignore = { piece.actor } -- and the car's own tiles: new ones are spawned stacked on the platform
     for _, t in ipairs(car.tiles) do
         local a = game.find(t)
@@ -584,6 +585,17 @@ local function retireCar(car)
         game.showPart(t, false)
         state.tiles[#state.tiles + 1] = t
     end
+end
+
+-- The build tool is carrying the car's platform (the Move tool: the platform itself is the preview, put where the player aims): the car stays
+-- out of the way, tiles hidden and without collision (they stood in the platform's way: the game raised it, and the car after it, every
+-- scan), and the build preview shows the ghost of the car instead. placeCar lays it out and shows it where the platform is put down.
+local function hideCar(car)
+    if car.hidden then return end
+    for _, t in ipairs(car.tiles) do game.showPart(t, false) end
+    car.hidden = true
+    state.epoch = state.epoch + 1
+    log('a platform is being moved with the build tool: its car is hidden until it is put down')
 end
 
 local function moved(a, b)
@@ -937,16 +949,24 @@ local function scan()
     local world = game.worldKey(pawn)
     if world ~= state.world then reset(world) end
     local seen, platforms, callers = {}, {}, {}
+    local carried = ghosts.carried() -- the pieces the build tool is moving: not placed yet
     for _, piece in ipairs(game.pieces(PIECE_CLASS, ROWS)) do
         local size = CARS[piece.row]
         if size then
-            seen[piece.key] = true
             local car = state.cars[piece.key]
-            if car == nil then
-                car = newCar(piece.key, pawn, piece, size)
-                state.cars[piece.key] = car
-            elseif not car.moving then
-                if moved(car.anchor, piece) then placeCar(car, piece) else mountConsole(car, piece.actor) end
+            if carried[piece.key] or piece.moving then -- the build tool's addresses, or the game's own flag on the piece
+                if car then
+                    seen[piece.key] = true
+                    if not car.moving then hideCar(car) end
+                end
+            else
+                seen[piece.key] = true
+                if car == nil then
+                    car = newCar(piece.key, pawn, piece, size)
+                    state.cars[piece.key] = car
+                elseif not car.moving then
+                    if car.hidden or moved(car.anchor, piece) then placeCar(car, piece) else mountConsole(car, piece.actor) end
+                end
             end
             platforms[#platforms + 1] = { key = piece.key, actor = piece.actor }
         else
@@ -1082,12 +1102,12 @@ preview.install({
         if not size then return nil end
         -- a platform stands at the spot already (the crosshair on a built console: its spot, from frame to frame): no plan needed
         for _, car in pairs(state.cars) do
-            local a = car.anchor
+            local a = not car.hidden and car.anchor -- a hidden car (its platform is being moved) stands nowhere
             if a and math.abs(a.x - spot.x) < 30 and math.abs(a.y - spot.y) < 30 and math.abs(a.z - spot.z) < 100 then return nil end
         end
         local plan = planCar(size, spot, gridFrame(spot, ctx, ignore), previewRead)
         for _, car in pairs(state.cars) do
-            if car.anchor and math.abs(car.anchor.z - spot.z) < 100 and math.abs(car.x - plan.x) < 30 and math.abs(car.y - plan.y) < 30 then return nil end
+            if car.anchor and not car.hidden and math.abs(car.anchor.z - spot.z) < 100 and math.abs(car.x - plan.x) < 30 and math.abs(car.y - plan.y) < 30 then return nil end
         end
         local style = styles.get(styles.find(choices, spot), size.tri and 'triangle' or 'square')
         local z = spot.z + LIFT - style.surface -- as tileZ, for a car at home

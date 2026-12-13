@@ -82,6 +82,16 @@ return {
         -- the MotorCrane's base, at 0.75 of its size, its foot on the pivot (0 to 1 cm over the floor)
         model = { part = 'SM_Base', location = { 0, 0, 1 }, scale = { 0.75, 0.75, 0.75 },
             mesh = '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/SM_Env_Prop_Neut_MotorCrane_Base_01.SM_Env_Prop_Neut_MotorCrane_Base_01' },
+        -- the meshes of the crane's arm, claws and three props, written here and nowhere else (Scripts/game.lua names each by its asset
+        -- name, with its place, and finds the path in this list): its build preview draws them as ghosts (Scripts/cranepreview.lua), and
+        -- a prop mesh draws in a preview only if WiseCore loads it at the main menu, as it does the model
+        previewMeshes = {
+            '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/SM_Env_Prop_Neut_MotorCrane_Actuator_01.SM_Env_Prop_Neut_MotorCrane_Actuator_01',
+            '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/SM_Env_Prop_Neut_MotorCrane_Claws_01.SM_Env_Prop_Neut_MotorCrane_Claws_01',
+            '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c',
+            '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d',
+            '/Game/DLC/MTX/Environment/Props/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox.SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox',
+        },
         hide = { 'SkeletalMeshComponent' },  -- the container's animated lid
         -- no storage, and out of the base's shared storage
         values = { m_InventoryMaxItemCount = 0, m_InventoryMaxItemVolume = 0, m_bCanConnectToInventoryCircuit = false },

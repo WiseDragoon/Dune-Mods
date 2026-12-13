@@ -1,7 +1,14 @@
--- The ghost of a car: its tiles in the game's translucent build material, shown while the platform's build preview is out,
--- where the scan will put them once the platform is built (preview.lua asks main.lua's planner where, and calls show and
--- hide here). StaticMeshActors we spawn, as the car's own tiles and DragBuild's area preview are: Movable, no collision (the
+-- Ghosts of a build preview: meshes in the game's translucent build material, shown beside the game's own preview while it is
+-- out. WiseCore carries this file (Scripts/shared/ghost.lua); the Elevator's car (its platform's preview shows the car's tiles
+-- where the scan will put them) and the Storage Sorter's Vehicle Service Crane (its preview shows the arm, the claws and the
+-- props) use it. StaticMeshActors we spawn, as the car's own tiles and DragBuild's area preview are: Movable, no collision (the
 -- grid's line traces, the player and the game's overlap check pass through them), never saved, gone with the world.
+-- Also here: finding the player's build preview (M.handler, M.placeable), the pieces the build tool carries (M.carried) and the
+-- game's verdict on the spot (M.verdict), which the mods that look at the build preview all need.
+--
+-- A mesh must have its non-Nanite geometry: a preview draws without Nanite. A building piece's mesh always has it (the car's
+-- tiles); a prop's has it only when it was loaded with the console variable on (WiseCore does that at the main menu for a
+-- piece's `model` and its `previewMeshes`, MODDING-NOTES "Build previews"), else it draws nothing.
 --
 -- The look is the game's own build preview (measured in game, 2026-12-09: all 30 car tile meshes, squares and triangles, trims
 -- and panels included, drew as clean translucent green; MODDING-NOTES "Build previews"): a dynamic copy of the brush
@@ -18,6 +25,7 @@
 local M = {}
 
 local KISMET_MATERIAL = '/Script/Engine.Default__KismetMaterialLibrary'
+local PLACEABLE_BRUSH = '/Script/DuneSandbox.PlaceableBrush'
 local BUILDING_SETTINGS = '/Script/DuneSandbox.Default__BuildingSettings'
 local MESH_ACTOR = '/Script/Engine.StaticMeshActor'
 local SPAWNS_PER_CALL = 12 -- new ghost actors per show: a 5x9 car (45 tiles) comes in over a few frames, without a stutter (30 took 41 ms)
@@ -59,10 +67,70 @@ local function canBuildColor()
     return { R = 0, G = 1, B = 0.455, A = 1 }
 end
 
+-- The player's build brush handler (pawn.m_DuneBuildSystemComponent.m_BrushHandler), or nil. A player lookup: about 0.3 ms.
+function M.handler()
+    local pc = call(function() return FindFirstOf('DunePlayerController') end)
+    local pawn = valid(pc) and call(function() return pc.Pawn end)
+    local comp = valid(pawn) and call(function() return pawn.m_DuneBuildSystemComponent end)
+    local h = valid(comp) and call(function() return comp.m_BrushHandler end)
+    if valid(h) then return h end
+end
+
+-- The placeable preview the handler h has out: its brush, its hologram (the piece's own class with m_bIsHologram) and the
+-- hologram's row name (WiseCore pieces share their base's class: the row tells which piece this is; nil when it cannot be
+-- read). Nil for anything else: no preview, or a building piece's.
+function M.placeable(h)
+    local brush = call(function() return h.m_BuildableBrush end)
+    if not valid(brush) then return nil end
+    local placeable = permanent(PLACEABLE_BRUSH)
+    if not placeable or call(function() return brush:IsA(placeable) end) ~= true then return nil end
+    local hologram = call(function() return brush.m_PlaceableBlueprint end)
+    if not valid(hologram) then return nil end
+    return brush, hologram, call(function() return hologram.m_BuildingType.Name:ToString() end)
+end
+
+-- The addresses of the placed pieces the player's build tool is carrying right now (a piece being moved): the brush's preview (a moved
+-- piece is its own preview, not a hologram: Placement Snap found it so), the piece the brush is linked to, and the one the build
+-- character component says it is moving (m_PlaceableBeingMoved). A mod that scans the world's pieces leaves these alone: the game puts
+-- the piece where the player aims, every frame. Empty when nothing is carried. A set { [address] = true }.
+function M.carried()
+    local set = {}
+    local h = M.handler()
+    local brush = valid(h) and call(function() return h.m_BuildableBrush end)
+    local comp = valid(h) and call(function() return h.m_BuildingPlayerCharacterComponent end)
+    local function add(o)
+        local at = valid(o) and call(function() return o:GetAddress() end)
+        if at then set[at] = true end
+    end
+    if valid(brush) then
+        add(call(function() return brush.m_PlaceableBlueprint end))
+        add(call(function() return brush.m_LinkedPlaceable end))
+    end
+    if valid(comp) then add(call(function() return comp.m_PlaceableBeingMoved end)) end
+    return set
+end
+
+-- The game's placement verdict for the preview out now, read from the build indicator's events (Placement Snap's finding, live
+-- 2026-11-28: ShowCanPlaceIndicator(CanBePlaced) is called every frame while a preview is out): true (it can be placed here), false
+-- (it cannot: "Not enough support"...), or nil when there is no fresh word (no preview out, or the indicator's Blueprint is not loaded
+-- yet: the hook is tried every 5 s, from the first call on). Fresh: set within the last 0.25 s.
+local INDICATOR = '/Game/Dune/Systems/Building/Widgets/W_CanBuildIndicator.W_CanBuildIndicator_C:'
+local verdict = { can = nil, at = -math.huge, hooked = false, nextTry = 0 }
+function M.verdict()
+    local now = os.clock()
+    if not verdict.hooked and now >= verdict.nextTry then
+        verdict.nextTry = now + 5
+        verdict.hooked = pcall(RegisterHook, INDICATOR .. 'ShowCanPlaceIndicator', function(_, can)
+            verdict.can, verdict.at = call(function() return can:get() end), os.clock()
+        end)
+    end
+    if now - verdict.at < 0.25 and type(verdict.can) == 'boolean' then return verdict.can end
+end
+
 -- A ghost maker. log(text) is told once if the build material cannot be had.
 function M.new(log)
     local self = {}
-    local pool = {}      -- { path = a StaticMeshActor's path, mesh = the mesh path it shows, nil when hidden }, in use order
+    local pool = {}      -- { path = a StaticMeshActor's path, mesh = the mesh path it shows (nil: none), visible, scale }, in use order
     local materialPath   -- our green copy of the build material (found again by path: no UObject kept)
     local shown, told = false, false
     local poolWorld -- the address of the world the pool's actors are in
@@ -151,7 +219,8 @@ function M.new(log)
         end
     end
 
-    -- Shows the tiles ({ mesh (a mesh path), x, y, z, yaw } each: the tile's pivot) and hides the ghosts left over. pawn: for
+    -- Shows the tiles ({ mesh (a mesh path), x, y, z, yaw, scale } each: the tile's pivot, its size as a multiple of the mesh's;
+    -- scale 1 when left out) and hides the ghosts left over. pawn: for
     -- the world, handler: the player's brush handler (the build material). False when it could not (the ghosts are hidden).
     -- Only SPAWNS_PER_CALL new actors are made per call: with more tiles than actors yet, the second answer is true and the
     -- caller shows again (next frame) to get the rest; until then the ghost is part of the car.
@@ -179,13 +248,15 @@ function M.new(log)
                 local path = spawn(pawn, t)
                 a = find(path)
                 if not valid(a) then self.hide() return false end
-                e = { path = path }
+                e = { path = path, scale = 1 } -- a new actor is at the mesh's own size
                 pool[i] = e
                 spawned = spawned + 1
             end
             local c = call(function() return a.StaticMeshComponent end)
             if not valid(c) or (e.mesh ~= t.mesh and not setMesh(c, t.mesh, mid)) then self.hide() return false end
             e.mesh = t.mesh
+            local size = t.scale or 1 -- a pooled actor is reused for any tile: its size is set whenever it differs
+            if e.scale ~= size and call(function() a:SetActorScale3D({ X = size, Y = size, Z = size }) return true end) then e.scale = size end
             call(function()
                 a:K2_SetActorLocationAndRotation({ X = t.x, Y = t.y, Z = t.z }, { Pitch = 0, Yaw = t.yaw, Roll = 0 }, false, {}, true)
             end)
