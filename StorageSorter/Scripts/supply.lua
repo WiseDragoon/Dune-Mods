@@ -19,10 +19,12 @@ end
 
 -- The game's cost of one piece: the build table's amount times the world's BuildingCostMultiplier (checked live
 -- 2026-12-03 at 0.2: 220 Cobalt Paste shown as 44, 150 Silicone Block as 30). Rounded up (a fraction of an item is
--- never free: bringing one more is harmless), float noise aside (220 x 0.2000000030 is 44, not 45).
+-- never free: bringing one more is harmless), float noise aside (220 x 0.2000000030 is 44, not 45). Multiplier 0 is a
+-- real setting (the user's world, 2026-12-12: free building): nothing is charged, an empty cost. nil or bad: the table's.
 function M.cost(base, multiplier)
-    local m = (type(multiplier) == 'number' and multiplier > 0) and multiplier or 1
+    local m = (type(multiplier) == 'number' and multiplier >= 0) and multiplier or 1
     local out = {}
+    if m == 0 then return out end
     for template, n in pairs(base or {}) do
         if type(n) == 'number' and n > 0 then out[template] = math.max(1, math.ceil(n * m - 1e-4)) end
     end

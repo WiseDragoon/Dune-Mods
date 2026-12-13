@@ -19,7 +19,8 @@ check('cost: the build menu\'s numbers (44, 42, 30, 16, 8, 68), float noise not 
 check('cost: a fraction is rounded up (18 Plastone x 0.2 = 3.6 -> 4)', M.cost({ Plastone = 18 }, MULT).Plastone == 4)
 check('cost: never free (1 x 0.2 -> 1)', M.cost({ Stone = 1 }, MULT).Stone == 1)
 check('cost: no multiplier read: the table\'s', M.cost({ Plastone = 18 }, nil).Plastone == 18)
-check('cost: a zero or bad multiplier counts as 1', M.cost({ Plastone = 18 }, 0).Plastone == 18)
+check('cost: a bad multiplier counts as 1', M.cost({ Plastone = 18 }, -1).Plastone == 18)
+check('cost: multiplier 0 (free building): nothing is charged', count(M.cost({ Plastone = 18, Stone = 4 }, 0)) == 0)
 check('cost: items of zero cost left out', count(M.cost({ Plastone = 0, Stone = 5 }, 1)) == 1)
 
 -- ---- how many pieces' worth -------------------------------------------------------------------------------------
@@ -194,6 +195,14 @@ check('tick: each stack logged with its source storage and where it went', #g.lo
     and g.logged[2] == 'brought: 28 Silicone Block from your base 2.7 km away ("Refined Resources") to Chest, for the '
     .. 'Spice-Powered Generator')
 
+-- free building (the world's multiplier is 0): the piece costs nothing, so nothing is brought and the bases aren't read
+local free = scene()
+free.costMultiplier = function() return 0 end
+free.have = {}
+free.basesRead = 0
+check('tick: free building: nothing brought, said or read', tick(free, M.newState()) == nil and free.basesRead == 0
+    and #free.brings == 0 and #free.shown == 0)
+
 -- the game now counts enough: nothing more (the other bases aren't even read)
 g.have = { T6RefinedResourceA = 199, T2MachineComponent = 1081, CobaltBar = 1201, Silicone = 30, MelangeSpice = 42,
     T6Machinery = 8 }
@@ -351,7 +360,7 @@ local function craftWorld(o)
         for t, c in pairs(counts) do if (g.cache[t] or 0) ~= c then return false end end
         return true
     end
-    g.craftingMultiplier = function() return 0.5 end
+    g.craftingMultiplier = function() return o.craftMult or 0.5 end
     g.baseStorages = function(_, base)
         if base == 'NEW' then return { storage(g.medium, 'NEW') } end
         return {}
@@ -761,6 +770,11 @@ check('blocked by the game: nothing lent, the counts still shown', #st.loans == 
 g, st = craftWorld({ water = { need = 105, have = 50 } }), craftState()
 ctick(g, st, 6)
 check('no water for even one: nothing lent', #st.loans == 0 and #g.moves == 0)
+
+-- free crafting (the world's CraftingCost is 0): a craft costs nothing, so nothing is lent
+g, st = craftWorld({ craftMult = 0 }), craftState()
+ctick(g, st, 6)
+check('free crafting: nothing lent', #st.loans == 0 and #g.moves == 0)
 
 -- no room in this base: said, nothing broken
 g, st = craftWorld({ mediumSlots = 2 }), craftState()
