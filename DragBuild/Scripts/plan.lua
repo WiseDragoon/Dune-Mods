@@ -103,9 +103,11 @@ end
 -- What one piece costs in this world: the build table's amounts times the world's BuildingCostMultiplier, rounded up
 -- (the user's world went to 0.2 on 2026-12-03: 18 Plastone -> 4; checked live against the build menu with 220 Cobalt
 -- Paste -> 44). Float noise is not rounded up (220 x 0.2000000030 is 44). multiplier nil or bad: the table's.
+-- Multiplier 0 is a real setting (the user's world, 2026-12-12: building is free): nothing is charged, an empty cost.
 function P.cost(base, multiplier)
-    local m = (type(multiplier) == 'number' and multiplier > 0) and multiplier or 1
+    local m = (type(multiplier) == 'number' and multiplier >= 0) and multiplier or 1
     local out = {}
+    if m == 0 then return out end
     for item, n in pairs(base or {}) do
         if type(n) == 'number' and n > 0 then out[item] = math.max(1, math.ceil(n * m - 1e-4)) end
     end

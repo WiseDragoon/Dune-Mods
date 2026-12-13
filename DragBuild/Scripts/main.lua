@@ -21,7 +21,7 @@ local call, valid = G.call, G.valid
 
 -- Development reloads (DevBridge runs this file again in its own Lua state): stop the earlier instance first.
 if _G.DragBuildApp and _G.DragBuildApp.stop then pcall(_G.DragBuildApp.stop) end
-local app = { on = true, version = '1.0.0' }
+local app = { on = true, version = '1.0.1' }
 _G.DragBuildApp = app
 
 -- No fixed size: the player's land claim and materials are the limits (the user, 2026-12-03: "the fief plots are our
@@ -164,7 +164,7 @@ local function arm(st)
     G.log(string.format('drag (%s) from %s at (%.0f, %.0f, %.0f) yaw %.1f in %s: model %s, steps %.0f x %.0f (top %.0f cm), '
         .. '%d cell(s) built nearby, cost %s', kindText, d.row, n.x, n.y, n.z, n.yaw, tostring(n.building and n.building:match('[^.]+$')),
         valid(d.mesh) and (call(function() return d.mesh:GetFName():ToString() end) or '?') or 'NONE', d.grid.si, d.grid.sj, d.top, built,
-        (function() local t = {} for k, v in pairs(P.cost(d.info.cost, G.costMultiplier())) do t[#t + 1] = v .. ' ' .. k end return table.concat(t, ', ') end)()))
+        (function() local t = {} for k, v in pairs(P.cost(d.info.cost, G.costMultiplier())) do t[#t + 1] = v .. ' ' .. k end return #t > 0 and table.concat(t, ', ') or 'nothing (free)' end)()))
 end
 
 -- ---- dragging: the area between the start and the aim ---------------------------------------------------------

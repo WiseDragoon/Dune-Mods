@@ -511,6 +511,34 @@ do
     costEach = 18
 end
 
+-- ---- free building (BuildingCostMultiplier 0, the user's world on 2026-12-12): no materials at all, the whole area is built
+do
+    objects['/Script/DuneSandbox.Default__UserServerCustomSettings'].BuildingCostMultiplier = 0
+    costEach, plastone = 0, 0 -- the game charges nothing; there is no Plastone in the storage
+    resourcesUpdate()
+    keys.LeftMouseButton = true
+    frames(1)
+    local START7 = { x = START3.x - 512 * 4 * g.bx, y = START3.y - 512 * 4 * g.by, z = START.z } -- a free row
+    pawnAt.X, pawnAt.Y = START7.x - 512 * 2 * g.ax + 300, START7.y - 512 * 2 * g.ay
+    camera.at = { X = pawnAt.X, Y = pawnAt.Y, Z = 9150 }
+    addPiece(START7, 170)
+    frames(1)
+    hold()
+    resourcesUpdate()
+    aimFrom(START7, -4, 0)
+    frames(1)
+    local n = 0
+    for _, a in ipairs(spawned) do if not a.hidden then n = n + 1 end end
+    check(n == 4, 'free building: all 4 cells are previewed with no materials (got ' .. n .. ')')
+    keys.LeftMouseButton = false
+    before = #sent
+    frames(8)
+    check(#sent - before == 4 and plastone == 0 and last(messages):find('built 5 of 5', 1, true),
+        'all 4 built for nothing: ' .. last(messages))
+    objects['/Script/DuneSandbox.Default__UserServerCustomSettings'].BuildingCostMultiplier = 1
+    costEach = 18
+end
+
 -- ---- outside the claim -------------------------------------------------------------------------------------------
 plastone = 25621
 resourcesUpdate()
