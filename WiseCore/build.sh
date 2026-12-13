@@ -54,7 +54,7 @@ else
 fi
 
 if [[ "${1:-}" == package || "${1:-}" == debug ]]; then
-  for f in "$here"/Scripts/*.lua "$here"/debug/*.lua; do luac5.4 -p "$f"; done
+  for f in "$here"/Scripts/*.lua "$here"/debug/*.lua "$here"/../shared/*.lua; do luac5.4 -p "$f"; done
   (cd "$here/.." && for t in WiseCore/tests/*_test.lua; do lua5.4 "$t"; done)
   stage="$out/stage"; rm -rf "$stage"; mkdir -p "$stage/WiseCore/dlls"
   for part in mod.json README.md Scripts Icons; do
@@ -74,6 +74,8 @@ d["description"] = ("DEBUG BUILD, for troubleshooting only: the same WiseCore, p
 json.dump(d, open(path, "w"), indent=2)
 PY
   fi
+  # the Lua files several mods share (the repository's shared/): a mod reads them from WiseCore/Scripts/shared instead of shipping a copy
+  mkdir -p "$stage/WiseCore/Scripts/shared" && cp "$here/../shared/"*.lua "$stage/WiseCore/Scripts/shared/"
   cp "$out/main.dll" "$stage/WiseCore/dlls/main.dll"
   mkdir -p "$stage/WiseCore/native" && cp "$here/native/"*.cpp "$here/native/"*.hpp "$stage/WiseCore/native/"
   "$here/../tools/zip_mod.sh" "$stage" WiseCore

@@ -1,4 +1,4 @@
-# WiseCore (1.1.0)
+# WiseCore (1.1.1)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -88,9 +88,17 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
 - `native/bridge.hpp` (since 1.1.0), the same DLL's **native helper for Lua mods**: `NativeBridgeVersion` (4), `NativeRead`, `NativeWrite`,
   `NativeCall`, `NativeName`, `NativeSize`, `NativeRealloc`. Lua cannot read an inventory's items (the game keeps them in native
   data) or call a function with a raw parameter block; these can, with the same guards (a bad address or a failing call answers
-  nil, and after a fault no call is made until the game restarts). They are registered only into the Lua states of the mods listed
-  in `bridge::AllowedMods` (`native/bridge.hpp`: Portals, the Storage Sorter and DevBridge); one DLL serves any number of mods. A mod that needs them asks to be added to that list; its Lua
-  side is `shared/native.lua` in the repository (`Scripts/native.lua` in the mod). Log: `dlls/bridge.log`.
+  nil, and after a fault no call is made until the game restarts). Since 1.1.1 they are registered into the Lua state
+  of every mod except DragBuild (`bridge::Allowed` in `native/bridge.hpp`; DragBuild carries its own copy and does not require
+  WiseCore), so a mod that needs them is not added to any list. One DLL serves any number of mods. Their Lua side is
+  `Scripts/shared/native.lua` (below). Log: `dlls/bridge.log`.
+- `Scripts/shared/` (since 1.1.1; the repository's `shared/`, copied in by `build.sh`): the Lua files several of our mods use, so
+  a mod can read them from here instead of shipping its own copy: `native.lua` (the Lua side of the native helper),
+  `settings_upgrade.lua` (a new version's settings merged into the user's mod.ini), `mod_settings_link.lua` (lists the mod in
+  Mod Settings) and `building_grid.lua`. The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
+  no trailing slash), so a mod loads one with `dofile(NativeSharedFolder() .. '/native.lua')`. It is in every Lua state that
+  gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods
+  ship keep working. The Elevator is the first mod that reads the files from here; a mod that does not keeps shipping its own.
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
 - `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
   other tables, whose tables it keeps loaded).

@@ -14,11 +14,15 @@
 //   NativeName(comparisonIndex, number)         -> an FName as text
 //   NativeSize(object, kind)                    -> kind 0: a UStruct's size; kind 1: a UFunction's parameter size
 //   NativeRealloc(address, size)                -> the game's allocator (FMemory::Realloc), for an engine container's own data only
-// Functions are registered only into the Lua states of the mods in bridge::AllowedMods, before their main.lua runs. Log: WiseCore/dlls/bridge.log.
+//   NativeSharedFolder()                        -> the folder of the Lua files WiseCore carries for the mods (WiseCore/Scripts/shared, forward
+//                                                  slashes, no trailing slash), so a mod can dofile them instead of shipping copies; nil if unknown.
+//                                                  Not a bridge change: NativeBridgeVersion stays 4, the mods' copies of native.lua check for that.
+// Functions are registered into the Lua states of every mod but DragBuild (bridge::Allowed), before their main.lua runs. Log: WiseCore/dlls/bridge.log.
 // Scripts/native.lua (shared/native.lua in the repository) is the Lua side that calls these by parameter name.
 #pragma once
 #include "ue4ss_abi.hpp"
 #include "guarded.hpp"
+#include "folders.hpp"
 #include <malloc.h>
 #include <cstdio>
 #include <cstring>
@@ -34,10 +38,11 @@ namespace bridge
                                // 4: reads/writes checked with VirtualQuery and copied by our own loop (guarded.hpp)
     bool Faulted = false;      // set by the first faulting NativeCall; game thread only
     constexpr int64_t MaxRead = 1 << 20;
-    // The mods whose Lua gets the helper: one DLL serves any number of mods (each mod's Lua state gets its own registration). A mod that carries
-    // its own copy of the bridge (DragBuild) is not listed. The Storage Sorter has no DLL of its own any more (2026-12-12): it and DevBridge
-    // get the helper from here.
-    const wchar_t* AllowedMods[] = { L"Portals", L"StorageSorter", L"DevBridge" };
+    // Every mod's Lua gets the helper but DragBuild's: one DLL serves any number of mods (each mod's Lua state gets its own registration), and
+    // a mod that needs it no longer has to be added to a list (the user's decision, 2026-12-13). DragBuild carries its own copy of the bridge
+    // and does not require WiseCore, so two registrations would meet in its Lua state. The Storage Sorter has no DLL of its own any more
+    // (2026-12-12): it and DevBridge get the helper from here.
+    const wchar_t* ExcludedMods[] = { L"DragBuild" };
 
     inline std::wstring Folder()
     {
@@ -131,6 +136,14 @@ namespace bridge
     inline int L_Version(const Lua& lua)
     {
         lua.set_integer(Version);
+        return 1;
+    }
+
+    inline int L_SharedFolder(const Lua& lua)
+    {
+        std::string folder = Utf8(folders::SharedFolderOf(Folder()));
+        if (folder.empty()) lua.set_nil();
+        else lua.set_string(folder.c_str(), folder.size());
         return 1;
     }
 
@@ -263,9 +276,9 @@ namespace bridge
 
     inline bool Allowed(RC::StringViewType name)
     {
-        for (const wchar_t* m : AllowedMods)
-            if (name == m) return true;
-        return false;
+        for (const wchar_t* m : ExcludedMods)
+            if (name == m) return false;
+        return true;
     }
 
     inline void Register(Lua& lua)
@@ -277,5 +290,6 @@ namespace bridge
         lua.register_function("NativeName", &L_Name);
         lua.register_function("NativeSize", &L_Size);
         lua.register_function("NativeRealloc", &L_Realloc);
+        lua.register_function("NativeSharedFolder", &L_SharedFolder);
     }
 }
