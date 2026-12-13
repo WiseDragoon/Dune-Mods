@@ -518,7 +518,7 @@ local function fuelSecond(now)
         env.fallbacks = function()
             local paths = {}
             for _, r in ipairs(game.storages(f.totem)) do
-                if r.kind == 'storage' and not r.specialized then paths[#paths + 1] = r.id end
+                if r.kind == 'storage' and not r.specialized and not r.own then paths[#paths + 1] = r.id end
             end
             return paths
         end
@@ -783,7 +783,7 @@ local function giveBack(ctx, pawn, it, fromId, list, byId)
     if from and game.move(ctx, it.id, from.inv) then return from end
     for _, s in ipairs(list) do
         local to = s.kind == 'storage' and not s.specialized and s.id ~= fromId and byId[s.id]
-        if to and game.fits(pawn, to, it) and game.move(ctx, it.id, to.inv) then return to end
+        if to and not to.own and game.fits(pawn, to, it) and game.move(ctx, it.id, to.inv) then return to end
     end
     return nil
 end

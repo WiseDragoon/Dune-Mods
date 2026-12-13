@@ -1,4 +1,16 @@
-# Storage Sorter (1.9.0)
+# Storage Sorter (1.9.1)
+
+**New in 1.9.1:** a storage whose name is your own label ("My Stuff", "Misc") is left alone again, as it always should have been.
+Two things broke it. First, the sorter counted every word of every row of the game's item tables as part of an item name, and those
+tables also hold quest notes and rows the game no longer uses: "Important Note for My Relief" made "my" a word of an item name, and an
+unused row called "Misc Clothing Component" did the same for "Misc", so a chest named "My Stuff" or "Misc" counted as a named chest
+and was emptied. Now quest items and the game's unused rows are ignored when the sorter works out which words are item names. Second,
+a few places that choose a chest by its free room did not look at its name at all: the Storage Terminal putting a stack back, the
+stacks that building and crafting bring from your other bases, a stack the sorter took out for a moment and could not put back where
+it came from, and the places that hold fuel cells for the Vehicle Service Crane. They now skip a label chest and a Dump. A stack
+still goes back to the chest it came from, and the Storage Terminal now writes a line in UE4SS.log when it puts a stack anywhere
+else. One thing the sorter cannot prevent: when a Recycler's output is full, the game itself sends the rest into the first chest it
+finds, a label chest included, and the sorter leaves what the game put there alone.
 
 **New in 1.9.0: Blacklist and Trash chests.** A storage container named **Blacklist** lists items by example: the sorter never
 moves an item of a kind that is inside it out of the chests of any base, not even out of a Dump. A container named **Trash**
@@ -478,7 +490,10 @@ split as needed, down to the default ones. Among equals, the storage already hol
 
 **A named storage keeps only what its name takes;** anything else in it is sorted out. Stacks of one item in one
 storage are merged into one. A name that takes nothing in
-the game ("Misc", "Alfred") is yours: that storage is never filled nor emptied. Between storages, an item only moves
+the game ("Misc", "Alfred", "My Stuff") is yours: that storage is never filled nor emptied, and nothing in the mod puts anything
+into it (not the Storage Terminal, not building with other bases' storage, not Quick Deposit). Only items you can hold count as
+names: the game's unused placeholder rows and its quest items do not, so a word that appears only in a quest note ("my" in
+"Important Note for My Relief") does not make a name of yours a name of an item. Between storages, an item only moves
 to a storage that ranks strictly better for it, so nothing moves back and forth; among default storages, smaller
 piles join the bigger one.
 

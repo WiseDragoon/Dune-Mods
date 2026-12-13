@@ -94,7 +94,8 @@ end
 
 -- Where a stack of the terminal goes: a recorded one to its own storage first, then the other storages of its base;
 -- one the player put in to the terminal's own base; storages holding that item first, then those with the most free
--- slots (full ones left out, and specialized ones, which take only some items, unless they hold the item). byKey:
+-- slots (full ones left out, and specialized ones, which take only some items, unless they hold the item; and the player's own,
+-- `own`: a chest named for nothing in the game is never picked, but a stack's own origin is, whatever it is called). byKey:
 -- storage key -> storage; byBase: base -> { storages }.
 function T.homes(template, record, byKey, byBase, hereBase)
     local list, seen = {}, {}
@@ -117,7 +118,7 @@ function T.homes(template, record, byKey, byBase, hereBase)
             if it.template == template then held = held + it.count end
         end
         local free = math.max(0, (s.slots or 0) - used)
-        if held > 0 or (free > 0 and not s.specialized) then ranked[#ranked + 1] = { s = s, held = held, free = free } end
+        if not s.own and (held > 0 or (free > 0 and not s.specialized)) then ranked[#ranked + 1] = { s = s, held = held, free = free } end
     end
     table.sort(ranked, function(a, b)
         if a.held ~= b.held then return a.held > b.held end
@@ -220,20 +221,25 @@ function T.step(g, st, io, log, now)
                 local c = context()
                 local homes = c and T.homes(it.template, rec, byKey, byBase, term.base) or {}
                 local k = (db and st.next[db]) or 1
-                local done = false
+                local done, placed = false, nil
                 while c and k <= #homes and budget > 0 do
                     local s = homes[k]
                     k = k + 1
                     if not g.fits or g.fits(pawn, s, it) then
                         budget = budget - 1
                         if g.move(c, it.id, s.inv) then
-                            done = true
+                            done, placed = true, s
                             break
                         end
                     end
                 end
                 if done then
                     if db then st.records[db], st.next[db] = nil, nil end
+                    -- said when it did not go back where it came from: it is the only place the terminal picks a storage by room
+                    if not (rec and rec.origin == placed.key) then
+                        log(string.format('Storage Terminal: %d %s went into %s%s', it.count, g.itemName(it.template),
+                            placed.label or tostring(placed.key), rec and ' (its own storage would not take it)' or ' (put in the terminal)'))
+                    end
                 elseif c and k > #homes then
                     if db then st.stuck[db], st.next[db] = now, nil end
                     term.stuck = term.stuck + 1
