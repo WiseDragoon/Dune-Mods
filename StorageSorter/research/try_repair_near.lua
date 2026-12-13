@@ -2,7 +2,7 @@
 -- moved next to it for the call (G.withPlayerNear: put back in the same frame). On foot only.
 -- Header: local CLASS, TYPE, MODE = 'TransportOrnithopter', 4, 'start'|'stop'
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

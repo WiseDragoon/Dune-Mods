@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: the character's m_CurrentVehicleId (DuneCharacter, a Struct), m_CurrentSeat and the
 -- seat name, as raw bytes, next to the entity ids of the loaded vehicles, to see how the game knows which vehicle a player sits in.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local pawn = pc and pc:K2_GetPawn()
 if not (pawn and pawn:IsValid()) then return 'no pawn' end

@@ -2,7 +2,7 @@
 -- (ShopItemGuiData) hold the item's ENTITY id? Scans each one's first 1024 bytes for the entity ids of every item the player has in
 -- the three inventories the window sells from, and for the static-data database ids.   tools/bridge.sh StorageSorter/research/scan_shop_item_entities.lua
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/.claude/worktrees/exciting-leakey-5a18ed/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

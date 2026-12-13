@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: struct layouts for fuel and module durability, and each loaded
 -- vehicle's health, refuel rate and module list as the game's own functions report them.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local SCRIPT = '/Script/DuneSandbox.'
 local seen = {}
 local function dumpStruct(st, indent, depth)

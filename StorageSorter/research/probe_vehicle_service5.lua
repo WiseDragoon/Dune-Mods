@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the vehicles' fuel through the plain FuelContainerStats accessor,
 -- and the module list fields, one compact line each.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local SCRIPT = '/Script/DuneSandbox.'
 local L = 'FuelContainerStats_BlueprintAcessLibrary'
 local lib = StaticFindObject(SCRIPT .. 'Default__' .. L)

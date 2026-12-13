@@ -11,7 +11,7 @@
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
-local native = dofile(ROOT .. '/Scripts/native.lua')
+local native = dofile(NativeSharedFolder() .. '/native.lua') -- WiseCore's (main.lua has found its folder before this loads)
 
 local S = {}
 S.native = native -- the helper's functions (tests replace them)

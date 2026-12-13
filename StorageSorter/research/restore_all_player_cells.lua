@@ -2,7 +2,7 @@
 -- are listed in the header (local IDS = { '4dc3411b0000275b', ... }, the ids the staging scripts printed), wherever they are in the
 -- player's inventories (backpack, its sub-inventories, trading). The bank is NEVER touched (the user's rule), nor any other cell.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

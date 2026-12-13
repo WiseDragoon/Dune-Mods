@@ -86,6 +86,7 @@ function FindAllOf(cls)
 end
 
 local function lastPass() for i = #loops, 1, -1 do if loops[i].ms == 1000 then loops[i].fn() return end end end
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local file = os.tmpname()
 os.remove(file)
 local C = dofile('Portals/Scripts/consoles.lua')

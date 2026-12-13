@@ -3,7 +3,7 @@
 -- one chunk. Restoring is a separate step (restore_fuel_cell.lua) once the refuel has finished (it runs at the vehicle's m_RefuelRate).
 -- Header: local CLASS, PICK = 'TransportOrnithopter', { 251.9, 596.1, 788.4 }   (each matched to within 0.5 of a cell's amount)
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

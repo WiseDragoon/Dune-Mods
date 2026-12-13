@@ -185,10 +185,18 @@ function G.setPrompts(actor, classes)
     return true
 end
 
+-- The title is set by WiseCore's shared prompt_title.lua (Scripts/shared, found by NativeSharedFolder): it also redraws the prompt at
+-- once when the title is on screen. With an older WiseCore the title is written as before and shows after a look away and back.
+local titleLoaded, promptTitle = pcall(function() return dofile(NativeSharedFolder() .. '/prompt_title.lua') end)
+if not titleLoaded then
+    print('[ATM] a new title shows only after a look away and back: WiseCore\'s prompt_title.lua is not available (' .. tostring(promptTitle) .. '), update WiseCore\n')
+end
+
 -- The prompt's title (several lines allowed), set only when it changed.
 function G.setHeader(actor, text)
     local comp = call(function() return actor.m_InteractionsComponent end)
     if not valid(comp) then return end
+    if titleLoaded then return promptTitle.set(comp, text) end
     if call(function() return comp.m_InteractableDisplayName:ToString() end) ~= text then
         call(function() comp.m_InteractableDisplayName = FText(text) end)
     end

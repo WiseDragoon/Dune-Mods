@@ -1,4 +1,4 @@
-# Elevator (1.3.0)
+# Elevator (1.3.1)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -62,7 +62,7 @@ The keys are the game's own: E is its Interact, and F is its tap and hold action
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
 console.
 
-Needs **WiseCore** (1.1.1 or newer; the pieces are WiseCore pieces, and since 1.3.0 the Elevator also reads WiseCore's shared Lua files and uses its native helper). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.1.2 or newer; the pieces are WiseCore pieces, and the Elevator also reads WiseCore's shared Lua files, its building grid among them, and uses its native helper). It no longer needs NBS Core. **Updating from
 0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
 build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
 its tiles back.
@@ -208,13 +208,13 @@ Doors in the walls of the shaft and hatches over it work with the car, on the fl
   never moved, and a door farther than 10 metres then keeps its setting: the game shuts it after about 10 seconds, and
   the log says so once.
 - Prudence doors are Pentashield doors, not hinged doors: they have no open or closed state, so the mod leaves them alone.
-- It needs WiseCore 1.1.1 or newer for its native helper (and a game restart after updating WiseCore). Without
-  it, the log says so once and the doors stay as the game has them; everything else works as before. The Elevator no
-  longer ships its own copies of the files several of our mods share (`native.lua`, `settings_upgrade.lua`,
-  `mod_settings_link.lua`): it reads them from `WiseCore/Scripts/shared/` (WiseCore's `NativeSharedFolder()` gives the folder). With
-  an older WiseCore that does not carry them, the log names what is missing: the doors stay off, mod.ini is not
-  updated with new settings, and the Mod Settings entry is missing, until WiseCore is updated. The **Open shaft
-  doors** setting turns the feature off, and gives back the setting of every door the mod had switched off.
+- It needs WiseCore for its native helper and for the Lua files several of our mods share. The Elevator ships no copies of them: it reads
+  `native.lua`, `settings_upgrade.lua`, `mod_settings_link.lua`, `prompt_title.lua` and `building_grid.lua` from `WiseCore/Scripts/shared/`
+  (WiseCore's `NativeSharedFolder()` gives the folder), so WiseCore must be updated, and the game restarted after updating it, to a version that
+  carries them (this mod's requirements name it). If WiseCore has no `building_grid.lua`, or one too old for this version, the Elevator does not
+  start and the log says why. With a WiseCore that has the grid but not the other files, the log names what is missing: the doors stay as the
+  game has them, mod.ini is not updated with new settings, the Mod Settings entry is missing, and a changed title on a console shows only after you
+  look away and back. The **Open shaft doors** setting turns the feature off, and gives back the setting of every door the mod had switched off.
 - The log (`UE4SS.log`) lists each stop's doors, how far each is from the car, and when each one is open or closed. A
   door the mod cannot work (or whose state it cannot read) is skipped with one line saying why.
 
@@ -464,6 +464,18 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.3.1**: a changed title shows at once, and the building grid is WiseCore's (the user, 2026-12-13: "everything seems to
+  be working" in game).
+  - **The title of a console redraws at once.** A floor name or a car's text that changed while you were looking at the console
+    showed only after you looked away and back. WiseCore's `prompt_title.lua` now writes the new text on the prompt that is on
+    screen.
+  - **The building grid is WiseCore's.** The Elevator's own copy of the grid code (about 160 lines in `game.lua`, the same code as
+    WiseCore's `building_grid.lua`) is gone: `game.lua` reads WiseCore's file, and the helpers the shaft reading uses
+    (`STEP`, `meshKind`, `instanceYaw`, `components`) come from it too.
+  - **WiseCore 1.1.2 or newer is needed, and without it the Elevator does not start.** The released WiseCore 1.1.1 has no such
+    grid exports, and with it (or with a WiseCore that has no `building_grid.lua`) the log says "Elevator: WiseCore's shared
+    building_grid.lua is not available" and the mod stops before it registers anything. Before 1.3.1 an older WiseCore left the
+    elevator running without doors.
 - **1.3.0**: shaft doors and hatches, and the Elevator reads WiseCore's shared files (the user, 2026-12-13: "working great
   now" for the doors, after four test builds).
   - **Doors and hatches in the shaft** open when a car stops at their floor and close when it leaves (see

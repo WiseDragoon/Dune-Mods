@@ -2,7 +2,7 @@
 -- (2) can a cell be put back into its EXACT slot: move chest cell -> backpack slot K (TargetIndex), -> bank, -> backpack slot K again;
 -- (3) can a cell be moved into a backpack that is "full by volume" (the move's limit); prints what each step did.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

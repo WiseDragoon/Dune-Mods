@@ -1,5 +1,5 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the game's fuel container item table (what each fuel cell holds).
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local rs = StaticFindObject('/Script/DuneSandbox.FuelContainerItemTableRow')
 out[#out + 1] = '== FuelContainerItemTableRow ' .. N.size(rs, 'struct') .. 'B'

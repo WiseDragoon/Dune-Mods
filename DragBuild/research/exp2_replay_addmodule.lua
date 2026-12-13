@@ -14,7 +14,7 @@
 -- firing or after 5 minutes, and reports in game (a Communinet message) and in DevBridge/bridge/exp2.txt.
 -- House rules: valid() before any use of an object; objects found again by path; nothing kept across frames.
 local FILE = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/DevBridge/bridge/exp2.txt'
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local hasN = N.available()
 -- Runs 1-3 (20:11-20:18) all targeted +A, behind the first wall: refused with 104 Fail_LandClaim. The game's own
 -- TotemUtils:GetLocationLandclaimTotemImmediate says +A lies outside the base's claim (the claim ends 376 cm from the

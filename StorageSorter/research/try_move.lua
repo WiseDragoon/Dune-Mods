@@ -6,7 +6,7 @@
 -- GetOuter()->GetWorld() and its player lookup (for error messages) is GetOuter()->GetOuter(). The CheatManager here
 -- is only that container: it is never installed on the controller or initialised. TargetIndex -1: the game picks a
 -- free slot in the target, like the E key.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local m = S.move
 if not (m and m.item and m.to and S.storages and S.storages[m.to]) then return 'set S.move = { item, to } first' end
 local function find(path) local o = StaticFindObject(path) if valid(o) then return o end end

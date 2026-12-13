@@ -2,7 +2,7 @@
 -- player's character next to it (G.withPlayerNear). Always prints the fuel cells in the backpack (current/capacity), the
 -- vehicle's refuel rate, its chassis capacity and the distance. Header: local CLASS, MODE = 'Sandbike', 'read'|'refuel'
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

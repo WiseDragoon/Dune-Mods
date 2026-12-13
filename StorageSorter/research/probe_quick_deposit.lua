@@ -6,7 +6,7 @@
 -- 2. the interaction list of one placed piece of each storage class (do all of them offer Quick Deposit?)
 -- 3. the player's own inventories (name, slots, stacks): which inventories a Quick Deposit could draw from
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

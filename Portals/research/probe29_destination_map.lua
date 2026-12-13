@@ -5,7 +5,7 @@
 -- Layout assumptions (UE 5.x, checked below by decoding every key as an FName): FProperty is 0x78 bytes, FMapProperty.KeyProp 0x78, ValueProp 0x80, then the map layout;
 -- TMap = TSparseArray (data ptr 0x00, num 0x08, max 0x0C, allocation bits inline from 0x10 or via the pointer at 0x20, NumBits 0x28) + hash.
 local ROOT = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/Portals'
-local N = dofile(ROOT .. '/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local function valid(o) if type(o) ~= 'userdata' then return false end local ok, v = pcall(function() return o:IsValid() end) return ok and v == true end
 local function try(f) local ok, v = pcall(f) if ok then return v end end
 local function hexs(bytes, from, to) local t = {} for i = from + 1, math.min(to, #bytes) do t[#t + 1] = string.format('%02x', bytes:byte(i)) end return table.concat(t) end

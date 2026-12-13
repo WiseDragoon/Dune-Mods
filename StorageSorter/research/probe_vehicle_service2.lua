@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: layouts of the vehicle's health and module structs, the FGL
 -- accessors for fuel and module durability (parameters and wrapper sizes; nothing is called), and the vehicles loaded.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local SCRIPT = '/Script/DuneSandbox.'
 local function fields(struct, indent)
     struct:ForEachProperty(function(p)

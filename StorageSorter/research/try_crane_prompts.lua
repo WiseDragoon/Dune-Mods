@@ -1,7 +1,7 @@
 -- Research (DevBridge), 2026-12-08, WRITES the placed Vehicle Service Cranes' interaction lists: the mod's own G.setPrompts with NO classes (no Use, Manage,
 -- quick deposit). Header: local SET = true | false  (false only lists what each crane offers now)
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local out = {}

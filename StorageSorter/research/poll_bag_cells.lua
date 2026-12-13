@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: one line with every vehicle fuel cell in the player's backpack
 -- (id suffix:amount), or "none", for polling a refuel.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

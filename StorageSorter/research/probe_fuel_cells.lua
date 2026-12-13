@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the fuel cells in the player's backpack: template, count, tags, and the
 -- item's FuelContainerStats (CurrentFuelAmount, FuelCapacity) read with the game's FGL accessor.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

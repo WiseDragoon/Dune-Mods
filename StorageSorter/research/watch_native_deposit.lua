@@ -11,7 +11,7 @@
 --   tools/bridge.sh StorageSorter/research/watch_native_deposit.lua      then F on a chest, then read LOGFILE
 local LOGFILE = 'Z:/tmp/claude-1000/s/433261165918/scratchpad/native_deposit.log'
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/.claude/worktrees/exciting-leakey-5a18ed/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 

@@ -1,5 +1,5 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: the fields of the inventory delete and split actions.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 for _, cn in ipairs({ 'InventoryActionDeleteItem', 'InventoryActionSplitItem', 'InventoryActionBase' }) do
     local c = StaticFindObject('/Script/DuneSandbox.' .. cn)

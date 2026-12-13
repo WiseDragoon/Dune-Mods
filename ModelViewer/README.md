@@ -1,4 +1,4 @@
-# Model Viewer (0.4.4)
+# Model Viewer (0.4.5)
 
 A single-player modding tool for Dune: Awakening: a console you build in your base that shows the game's models (its
 24,000 static meshes and 2,400 skeletal ones: characters, vehicles, creatures) one at a time beside it, with the
@@ -6,7 +6,7 @@ game's own materials and lighting. Characters on the game's human skeleton play 
 pick models for mods: a WiseCore piece's `model.mesh` (or an NBS item's part) takes a model's path, and the viewer
 saves those paths for you.
 
-Needs **WiseCore** (0.2.0 or newer; the console is a WiseCore piece). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.1.2 or newer; the console is a WiseCore piece, and the shared Lua files the viewer reads are WiseCore's). It no longer needs NBS Core. **Updating from
 0.3.x:** a viewer placed with 0.3.x is an NBS piece; dismantle it before updating (with NBS Core still installed).
 
 ## Using it
@@ -71,7 +71,7 @@ launcher's gear (`mod.ini`), which applies at the next start.
   `StaticMeshActor`, Movable, collision off), `LoadAsset` and mesh bounds, the console's prompt, the hotbar switch.
 - Settings: `mod.ini`, annotated for the launcher, NBS Settings and Mod Settings; `Scripts/nbs_settings_client.lua` is NBS
   Settings' client, shipped unchanged as its header allows, and called once a second from the mod's own loop;
-  `Scripts/mod_settings_link.lua` (ours, from `shared/`) lists the mod in Mod Settings through its public API.
+  WiseCore's `Scripts/shared/mod_settings_link.lua` (ours, `shared/` in the repository) lists the mod in Mod Settings through its public API.
 - `Scripts/prompts.lua`: the prompt lines are borrowed native interactions with our texts, as in the Elevator mod
   (E Play Shigawire Reel, F the native Quick Deposit, hold E a vehicle's Enter Turret seat). Each mod only answers
   for its own pieces, so both can be installed.
@@ -88,3 +88,7 @@ launcher's gear (`mod.ini`), which applies at the next start.
   the real size and adds the scale. Offline-tested; actor scaling not yet seen in game.
 - **0.2.0**: settings for the preview size (width and depth in tiles, height in walls) and its distance from the
   console, in the launcher and in the NBS Settings menu (live).
+- **0.4.5**: a changed title shows at once (the user, 2026-12-13: "everything seems to be working" in game). The console's title
+  (the model's name and size) used to show a new model only after you looked away and back; WiseCore's `prompt_title.lua` now
+  redraws it. The viewer ships no copy of `mod_settings_link.lua` any more: it reads it from WiseCore, which it now needs in
+  version 1.1.2 or newer (`mod.json` said 0.2.2).

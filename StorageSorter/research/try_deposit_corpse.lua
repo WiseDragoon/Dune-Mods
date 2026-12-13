@@ -2,7 +2,7 @@
 -- first idle deathstill in S.ds (probe_deathstill.lua first). Reports whether the corpse left the backpack and the
 -- deathstill took it. S.depositCheck() (seconds later) reports again and moves a corpse still in the backpack back.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 assert(game.init(N))
 function S.depositCheck()

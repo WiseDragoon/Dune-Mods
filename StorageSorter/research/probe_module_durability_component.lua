@@ -3,7 +3,7 @@
 -- kind of accessor as the fuel cells' FglGetFuelContainerComponent. Header: local CLASS = 'Sandbike'. Prints the parameter layout and
 -- the raw bytes of the output (hex + float view) so the layout can be worked out. Nothing is written.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

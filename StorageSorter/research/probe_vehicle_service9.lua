@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: where the vehicle HUD gets the fuel from. Fields and functions
 -- (with parameters) of the HUD widgets, the refuel data struct, and the vehicle's members near m_RefuelRate.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local function dump(path, filter)
     local c = StaticFindObject(path)

@@ -3,7 +3,7 @@
 -- (probe_storages.lua), since a base without a sorter has nothing else to go by.
 --   S.dryLimit: how many moves to plan (default 40)
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local plan = dofile(ROOT .. 'plan.lua')
 local ok, why = game.init(N)

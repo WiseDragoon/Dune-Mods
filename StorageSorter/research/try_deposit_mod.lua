@@ -1,7 +1,7 @@
 -- Research (DevBridge, WRITES): one corpse into the first idle deathstill of the sorter's base with the mod's own
 -- game.depositCorpse (the character moved next to it for the request); a corpse not taken goes back.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local game = dofile(ROOT .. 'game.lua'); assert(game.init(dofile(ROOT .. 'native.lua')))
+local game = dofile(ROOT .. 'game.lua'); assert(game.init(dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')))
 local feed = dofile(ROOT .. 'feed.lua')
 local pc, pawn = game.player()
 local totem = game.sorters()[1].totem

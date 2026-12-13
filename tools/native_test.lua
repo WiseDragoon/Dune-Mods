@@ -1,7 +1,6 @@
--- Offline checks for Scripts/native.lua's call guard: parameter layouts read from (fake) property memory, inputs
+-- Offline checks for shared/native.lua's call guard: parameter layouts read from (fake) property memory, inputs
 -- told from outputs by their flags, and calls refused unless every input is given with exactly its size.
---   lua5.4 StorageSorter/tests/native_test.lua      (from the repo root)
-local here = arg[0]:match('^(.*)/tests/') or 'StorageSorter'
+--   lua5.4 tools/native_test.lua      (from the repo root)
 local passed, failed = 0, 0
 local function check(name, cond)
     if cond then passed = passed + 1 else failed = failed + 1; print('FAIL ' .. name) end
@@ -32,7 +31,7 @@ _G.NativeCall = function(object, fn, patches)
     return string.rep('\0', 64)
 end
 
-local N = dofile(here .. '/Scripts/native.lua')
+local N = dofile('shared/native.lua')
 check('available', N.available())
 
 local CONST_REF_IN, OBJECT_IN = 0x0010000008000182, 0x0010000000000082

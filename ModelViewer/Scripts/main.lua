@@ -323,8 +323,11 @@ local menu = NBS.new({
     folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
 })
 -- Mod Settings (NckDotCom's menu), when installed: same file, same apply.
-pcall(function() dofile(ROOT .. '/Scripts/mod_settings_link.lua').start({ id = 'ModelViewer', root = ROOT, log = log,
-    onApply = applySettings }) end)
+-- (the link is WiseCore's: Scripts/shared/mod_settings_link.lua, found by NativeSharedFolder)
+local linked, linkWhy = pcall(function()
+    dofile(NativeSharedFolder() .. '/mod_settings_link.lua').start({ id = 'ModelViewer', root = ROOT, log = log, onApply = applySettings })
+end)
+if not linked then log('Mod Settings link: ' .. tostring(linkWhy)) end
 pcall(menu.status, menu, promptsOn and 'on' or 'part',
     promptsOn and '' or 'prompts are off: a game interaction class is missing (see the UE4SS log)')
 

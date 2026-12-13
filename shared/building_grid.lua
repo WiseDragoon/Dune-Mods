@@ -1,14 +1,19 @@
--- Building grid 1.0 (dune-mods; ours, free to copy and change). The canonical copy is shared/building_grid.lua; mods ship it
--- unchanged in Scripts/ (tools/package.sh checks it). Taken from the Elevator's game.lua (grid, 2026-12-11), which still has its own
--- copy: it can switch to this one.
+-- Building grid 1.1 (dune-mods; ours, free to copy and change). The canonical copy is shared/building_grid.lua; WiseCore carries it in
+-- Scripts/shared and a mod loads it with dofile(NativeSharedFolder() .. '/building_grid.lua') (Elevator/Scripts/game.lua, Portals/Scripts/main.lua).
+-- It was the Elevator's own grid code (2026-12-11); 1.1 (2026-12-13) gave the Elevator the rest of what it reads from the pieces.
 --
 -- Where a building's floor tiles are (UE4SS, game thread only): grid(p, ctx, ignore) is the tile under p ({ x, y, yaw }: its
 -- middle and the building's angle, plus `tri` for a triangle floor), floorAt(p, ctx, ignore) the flat floor at p's own (x, y).
+-- STEP is a tile (cm). meshKind(mesh) says what a building piece is by the size of its mesh, instanceYaw(transform) the angle of one of
+-- its instances, components(actor, classPath) the live components of a class on an actor (the Elevator uses all three). forget() drops what was
+-- learnt (a new world).
 -- Nothing here keeps a UObject between frames.
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a UFunction call on a null object raises a Lua
 -- error, but UE4SS's own methods dereference it and crash the game, and pcall cannot catch that).
 local G = {}
+
+G.STEP = 512 -- building grid cell (cm): pieces sit on multiples of it from the building actor's origin
 
 local function call(f)
     local ok, v = pcall(f)
@@ -31,6 +36,7 @@ local function components(actor, classPath)
     end
     return list
 end
+G.components = components
 
 -- ---- the building grid ------------------------------------------------------------------------------------------
 -- A building's grid runs through the middle of its tiles, along its axes. Where the middle is, is told by a tile-sized
@@ -81,6 +87,7 @@ local function meshKind(mesh)
     return kinds[k]
 end
 local function tileSized(mesh) return meshKind(mesh) == 'tile' end
+G.meshKind = meshKind
 
 -- The middle of a tile of building b ({ x, y }): one of its tile-sized pieces, or nil if it has none.
 local function tileOf(b, now)
@@ -110,6 +117,7 @@ local function instanceYaw(t)
     if type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number' or type(w) ~= 'number' then return nil end
     return math.deg(math.atan(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
 end
+G.instanceYaw = instanceYaw
 
 -- The building grid at p: { x, y, yaw } (x, y: a tile's middle) and whether a building is under p. Found from the
 -- building piece under p (a line trace down from 50 cm over p, through anything that is not a building: `ignore`,

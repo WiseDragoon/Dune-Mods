@@ -4,6 +4,7 @@
 local passed, failed = 0, 0
 local function check(cond, what) if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end end
 
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local S = dofile('Portals/Scripts/stock.lua')
 
 -- ---- the fake game ------------------------------------------------------------------------------------------------------------------
@@ -104,7 +105,7 @@ function FindFirstOf(name)
 end
 
 -- the bridge's Lua side: the real byte helpers, the reads and calls replaced
-local N = dofile('Portals/Scripts/native.lua')
+local N = dofile('shared/native.lua')
 local OUT, RET = 16, 0
 local reads = 0
 N.available = function() return true end

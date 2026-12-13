@@ -6,7 +6,7 @@
 --   tools/bridge.sh StorageSorter/research/probe_network.lua
 -- Uses the mod's own Scripts from the repository (game.lua's readers). Moves nothing, hooks nothing.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local ok, why = game.init(N)
 if not ok then return 'init failed: ' .. tostring(why) end

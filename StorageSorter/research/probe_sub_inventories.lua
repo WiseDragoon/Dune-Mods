@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: every sub-inventory of the player (backpack, bank, others) and what it holds,
 -- to see whether anything lives in them across a game restart (persistence of the parking place of the refuel).
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

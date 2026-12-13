@@ -5,7 +5,7 @@
 --   tools/bridge.sh -e 'S.supplyLive = true'  then the line above                     LIVE: moves items (ask first)
 -- Live, it prints the counts the game builds from before and after, and the trading inventory (must end empty).
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local supply = dofile(ROOT .. 'supply.lua')
 local ok, why = game.init(N)

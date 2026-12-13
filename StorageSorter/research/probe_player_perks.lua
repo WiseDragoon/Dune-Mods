@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, reads only), 2026-12-08: the player character's attribute set values that matter for repairing
 -- and refuelling vehicles (the perks' effect): everything named like repair / durab / deteriorat / vehicle / fuel / recover,
 -- with base and current value, plus the class's own name list size. No pawn calls (the user is driving).
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local out = {}
 local pats = { 'repair', 'durab', 'deteriorat', 'fuel', 'recover', 'vehicle' }
 local function wanted(n) n = n:lower() for _, p in ipairs(pats) do if n:find(p, 1, true) then return true end end end

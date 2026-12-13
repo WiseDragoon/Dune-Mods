@@ -1,7 +1,7 @@
 -- Research (DevBridge, READS ONLY, valid-guarded), 2026-12-10: the database id of every item the open Recycler window lists, read from the
 -- list data's GameItemStaticData (DatabaseId at +112, as game.lua reads an item's), to compare with the backpack snapshot.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/.claude/worktrees/exciting-leakey-5a18ed/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local function ok(o) if o == nil then return false end local s, v = pcall(function() return o:IsValid() end) return s and v == true end
 local function hex(s) return (s:gsub('.', function(c) return string.format('%02x', c:byte()) end)) end
 local w = FindFirstOf('W_RecyclerMenu_C')

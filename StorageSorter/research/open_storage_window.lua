@@ -6,7 +6,7 @@
 --   tools/bridge.sh StorageSorter/research/open_storage_window.lua
 -- Leaves S.winCheck = { path, sum, items } to compare after the player's drag (S.winCheck.report()).
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 assert(game.init(N))
 local w = S.win

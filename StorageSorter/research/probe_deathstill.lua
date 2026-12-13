@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, reads only): each deathstill's state and distance, the base's corpse stacks, and the
 -- backpack's free slots and volume. Leaves S.ds (deathstill paths) and S.corpses ({ id, inv path }).
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 assert(game.init(N))
 local pc, pawn = game.player()

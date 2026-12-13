@@ -4,7 +4,7 @@
 -- first Recycler: 1 scrap split off a stack). Reports the distance, whether the game took it, and that the
 -- pawn is back where it was.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local feed = dofile(ROOT .. 'feed.lua')
 assert(game.init(N))

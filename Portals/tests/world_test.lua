@@ -1,6 +1,7 @@
 -- Offline test for Portals/Scripts/world.lua, opening.lua and shield.lua through consoles.lua, against a fake game: lua5.4
 -- Portals/tests/world_test.lua (from the repository root). Pillars, arcs and consoles stand about; the box sweep, the power circuits and the
 -- spawned shield are fakes that record what the mod asked of them.
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local passed, failed = 0, 0
 local function check(cond, what) if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end end
 local function near(a, b, d) return math.abs(a - b) <= (d or 0.01) end

@@ -19,7 +19,7 @@
 -- after checking the property kind; no UObject kept across frames (the controller is found again by path every time).
 local FILE = 'Z:/home/wisedragoon/Downloads/Mods/Dune/Dune Launcher/Mods/DevBridge/bridge/dragcap.txt'
 local LIMIT_S = 15 * 60
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local hasN = N.available()
 
 if S.dragcap and S.dragcap.on then return 'already capturing (' .. #S.dragcap.lines .. ' lines so far)' end

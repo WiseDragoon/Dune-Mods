@@ -1,7 +1,7 @@
 -- Research (DevBridge), 2026-12-08, WRITES the placed Vehicle Service Crane's extra parts: lists the components that show the crane's arm, claws and props with their
 -- collision state, and (SET = true) makes them solid with the model's collision profile, as the mod's craneComponent does for new ones. Header: local SET = true | false
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local out = {}

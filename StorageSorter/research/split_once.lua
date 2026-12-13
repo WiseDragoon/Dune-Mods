@@ -3,7 +3,7 @@
 -- (stack into the trading inventory, split there, the rest back, the part into the target), and prints the source,
 -- the target and the trading inventory before and after.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local plan = dofile(ROOT .. 'plan.lua')
 local ok, why = game.init(N)

@@ -1,5 +1,5 @@
 -- Storage Sorter: the game side (UE4SS Lua, game thread only). Finds a base's storages, reads their items through the
--- native bridge (Scripts/native.lua) and moves stacks. Every operation here was verified live on 2026-11-28
+-- native bridge (WiseCore's shared native.lua) and moves stacks. Every operation here was verified live on 2026-11-28
 -- (MODDING-NOTES, "Inventories and items"):
 --   - an inventory's items: a TArray<int64> of item ids by slot (0 = empty) at m_VolumeTracker - 144, read from memory;
 --   - its checksum (+0x32c) changes with every change of its content, so items are re-read only when it changed;
@@ -57,7 +57,7 @@ local STACK_AT = 64                                 -- ItemStackAndDurability wr
 local UNLIMITED = 2147483647
 local MERGE, SPLIT = 24, 25                         -- EInventoryItemAddReason::StackMerge, StackSplit
 
-local N                    -- Scripts/native.lua
+local N                    -- WiseCore's shared native.lua
 local L = {}               -- ItemInventory offsets, from reflection: items, entity
 local A = {}               -- item accessors: { lib, fn, out, ret }
 local itemCache = {}       -- item id -> { template, db, size, tags } (fixed for an id)
@@ -395,10 +395,18 @@ function G.setPrompts(actor, classes)
     return true
 end
 
+-- The title is set by WiseCore's shared prompt_title.lua (Scripts/shared, found by NativeSharedFolder): it also redraws the prompt at
+-- once when the title is on screen. With an older WiseCore the title is written as before and shows after a look away and back.
+local titleLoaded, promptTitle = pcall(function() return dofile(NativeSharedFolder() .. '/prompt_title.lua') end)
+if not titleLoaded then
+    _G.print('[StorageSorter] a new title shows only after a look away and back: WiseCore\'s prompt_title.lua is not available (' .. tostring(promptTitle) .. '), update WiseCore\n')
+end
+
 -- The prompt's title (several lines allowed), set only when it changed.
 function G.setHeader(actor, text)
     local comp = call(function() return actor.m_InteractionsComponent end)
     if not valid(comp) then return end
+    if titleLoaded then return promptTitle.set(comp, text) end
     if call(function() return comp.m_InteractableDisplayName:ToString() end) ~= text then
         call(function() comp.m_InteractableDisplayName = FText(text) end)
     end

@@ -5,7 +5,7 @@
 --   S.results = nil; run once to start, then run actions, then:
 --   tools/bridge.sh -e 'for _, r in ipairs(S.results) do print(r) end'
 --   tools/bridge.sh -e 'for _, h in ipairs(S.resultHooks) do UnregisterHook(h[1], h[2], h[3]) end S.resultHooks = nil'
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if S.resultHooks then return 'already watching' end
 S.results = {}
 local path = '/Script/DuneSandbox.PlayerActionSystemHandler:ClientAfterServerExecuctionDebugResponse'

@@ -3,6 +3,7 @@
 -- put in it, a camera, the player's build handler with a preview that glides 70 % of the way to its target each frame (the game's
 -- own spot is where the crosshair is, plus the handler's offset, m_FreeTranslate, as the mod left it one frame earlier: measured in
 -- the user's log, 2026-12-11), and WiseCore's shared variable.
+NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local passed, failed = 0, 0
 local function check(cond, what) if cond then passed = passed + 1 else failed = failed + 1 print('FAIL: ' .. what) end end
 local function near(a, b, d) return math.abs(a - b) <= (d or 0.5) end

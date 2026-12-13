@@ -2,7 +2,7 @@
 -- the player's own fuel cells in the backpack (slot, template, amount), the base's cells by storage, the parking room, the
 -- seated-fuel reader (nil on foot), the hook (not registered here). Header: nothing.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 local refuel = dofile(ROOT .. 'refuel.lua')
 if not game.init(N) then return 'init failed' end

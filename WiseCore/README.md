@@ -1,4 +1,4 @@
-# WiseCore (1.1.1)
+# WiseCore (1.1.2)
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -95,10 +95,13 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
 - `Scripts/shared/` (since 1.1.1; the repository's `shared/`, copied in by `build.sh`): the Lua files several of our mods use, so
   a mod can read them from here instead of shipping its own copy: `native.lua` (the Lua side of the native helper),
   `settings_upgrade.lua` (a new version's settings merged into the user's mod.ini), `mod_settings_link.lua` (lists the mod in
-  Mod Settings) and `building_grid.lua`. The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
+  Mod Settings), `building_grid.lua` and `prompt_title.lua` (sets a piece's prompt title and redraws it at once when the player is
+  looking at it, instead of after a look away and back). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
+  also gives the Elevator what it reads from the grid (`STEP`, `meshKind`, `instanceYaw`, `components`). The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
   no trailing slash), so a mod loads one with `dofile(NativeSharedFolder() .. '/native.lua')`. It is in every Lua state that
   gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods
-  ship keep working. The Elevator is the first mod that reads the files from here; a mod that does not keeps shipping its own.
+  ship keep working. The Elevator, Model Viewer, Storage Sorter and Portals read the files they use from here and ship no copy (ATM uses only
+  `prompt_title.lua`); a mod that does not keeps shipping its own.
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
 - `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
   other tables, whose tables it keeps loaded).

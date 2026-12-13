@@ -8,7 +8,7 @@
 -- Run probe_storages.lua first. Reports after every step and stops at the first failure.
 --   S.stage: the staging inventory, by the end of its name (default the backpack). Candidates the player owns (owner
 --   access): 'P2pTradingInventory.P2pTradingInventory_Inner' (10 slots, no volume limit, unused in single-player).
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if not N.available() then return 'the native bridge (version ' .. N.VERSION .. ') is not loaded' end
 local SCRIPT = '/Script/DuneSandbox.'
 local function find(path) local o = StaticFindObject(path) if valid(o) then return o end end

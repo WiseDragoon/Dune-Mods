@@ -2,7 +2,7 @@
 -- of its base that has room, then that stack merged back into the turbine (the refill's path: the turbine's stack
 -- through the trading inventory and back). The turbine ends as it started.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 assert(game.init(N))
 local pc, pawn = game.player()

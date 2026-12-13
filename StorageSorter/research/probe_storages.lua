@@ -2,7 +2,7 @@
 -- class, row, custom name, inventory and inventory entity id. Reads only.
 --   tools/bridge.sh StorageSorter/research/probe_storages.lua
 -- Leaves S.storages = { { name, row, class, inv (path), dist } } for the next steps.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pawn = FindFirstOf('DunePlayerController').Pawn
 local p = pawn:K2_GetActorLocation()
 local seen, list = {}, {}

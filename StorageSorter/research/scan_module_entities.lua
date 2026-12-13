@@ -1,7 +1,7 @@
 -- Research probe (DevBridge, READS ONLY), 2026-12-08: do entity ids near a vehicle's own id belong to its modules? For ids vehicle +- SPAN, asks
 -- FglGetVehicleModuleComponent and FglGetVehicleModuleDurabilityComponent (return 0 = the entity has it). Header: local CLASS, SPAN = 'Sandbike', 80
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local pc = FindFirstOf('DunePlayerController')
 local pawn = pc and pc:K2_GetPawn()
 local veh

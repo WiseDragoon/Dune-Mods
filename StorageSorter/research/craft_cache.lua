@@ -9,7 +9,7 @@
 -- hash the next time it adds an element (TSet::ConditionalRehash), ours included.
 --   S.cc = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/research/craft_cache.lua')
 --   S.cc.read() -> { [template] = count }, S.cc.set(template, count) -> true or false, why
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local C = {}
 local MAP_AT, ELEM = 128, 20
 

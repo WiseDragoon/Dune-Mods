@@ -1,4 +1,10 @@
-# Storage Sorter (1.8.1)
+# Storage Sorter (1.8.2)
+
+**New in 1.8.2:** two changes, both about the files WiseCore carries. First, the title lines the sorter writes on its pieces (the
+Storage Terminal's, the Trash Bin's and the sorter's own) show a change at once, where before a new title appeared only after you
+looked away and back. Second, the sorter no longer ships its own copies of the Lua files several of our mods use (the native helper's
+Lua side, the settings upgrade and the Mod Settings link): it reads them from WiseCore, so it needs WiseCore 1.1.2 or newer. Nothing
+else changed.
 
 **New in 1.8.1:** where your world builds for free (the building cost multiplier is 0), the sorter no longer brings
 materials from your other bases when you pick a piece to build, because nothing is needed. The same goes for crafting
@@ -100,7 +106,7 @@ Item names come first, then parts of item names ("Iron"), categories, parts of c
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (1.1.0 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.1.2 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -491,8 +497,9 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
 
 - The native helper: this mod has no DLL of its own. WiseCore's DLL (`WiseCore/native/bridge.hpp`; the mod requires
   WiseCore) gives this mod's Lua guarded memory reads and writes, and engine calls with hand-built parameters. The game
-  keeps an inventory's items in native data with no reflected fields. `Scripts/native.lua` is the Lua side (canonical copy
-  `shared/native.lua`). The helper was written here, until 2026-12-12.
+  keeps an inventory's items in native data with no reflected fields. The Lua side is WiseCore's `Scripts/shared/native.lua`
+  (`shared/native.lua` in the repository, found with `NativeSharedFolder()`; this mod ships no copy of it, nor of the settings
+  upgrade or the Mod Settings link). The helper was written here, until 2026-12-12.
 - `Scripts/game.lua`: finds the base's storages (by totem), reads items (the slot array in memory, the item's static
   data through the game's own accessor, re-read only when an inventory's checksum changes), and moves stacks with
   the game's server-side move (the `InventoryMoveItem` console command's body) and, for merges and splits, its join
@@ -588,9 +595,9 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   and returned by a 50 ms loop once the backpack has changed and stayed still, with a journal (`parked.txt`) for a crash.
 - Tests: `lua5.4 StorageSorter/tests/plan_test.lua`, `game_test.lua` (the merge and split steps and their rollbacks,
   and bringing a stack from another base with every step refused in turn), `supply_test.lua` (what to bring for
-  building and crafting, from where, to where), `terminal_test.lua`, `deposit_test.lua` (Quick Deposit), `native_test.lua` (the call guard),
+  building and crafting, from where, to where), `terminal_test.lua`, `deposit_test.lua` (Quick Deposit),
   `bin_test.lua` (the Trash Bin's rules), `feed_test.lua` (generators, deathstills, scrap).
 - `research/`: the DevBridge probes used to find all this; MODDING-NOTES, "Inventories and items", has the findings.
-- `Scripts/settings_upgrade.lua` (canonical copy: `shared/settings_upgrade.lua`, tested by
-  `tools/settings_upgrade_test.lua`): rebuilds `mod.ini` from `mod.ini.default` with the user's values, at start.
+- The settings upgrade (WiseCore's `Scripts/shared/settings_upgrade.lua`, tested by `tools/settings_upgrade_test.lua`): rebuilds `mod.ini`
+  from `mod.ini.default` with the user's values, at start. The native helper's Lua side has its test in `tools/native_test.lua` (the call guard).
 - Build: `tools/package.sh StorageSorter` (tests, then the mod zip in ~/Downloads/Mods/Dune).

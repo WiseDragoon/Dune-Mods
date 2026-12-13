@@ -1,6 +1,6 @@
 -- Research probe (DevBridge, reflection only), 2026-12-08: ways to consume N items of a template: the character's
 -- RemoveItemAmountFromBackpackByTemplateId (parameters) and the cheat managers' item functions.
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local D = '/Script/DuneSandbox.'
 local out = {}
 local function params(f)

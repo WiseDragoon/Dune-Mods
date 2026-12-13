@@ -2,7 +2,7 @@
 -- short name, slot count, volume limit, stacks, used volume (sum of ItemSize * count), free slots; plus the size of one
 -- Vehicle Fuel Cell of each kind found in the chest.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/'
-local N = dofile(ROOT .. 'native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 local game = dofile(ROOT .. 'game.lua')
 if not game.init(N) then return 'init failed' end
 local pc, pawn = game.player()

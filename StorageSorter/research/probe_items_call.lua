@@ -8,7 +8,7 @@
 --   - Not called: FglGetItemInventoryComponent. Its 4 bytes are a refcounted pool handle (the thunk releases its own
 --     temporary through a registry), so a copy into our block would hold a reference nothing releases.
 -- Prints one block per item. S.limit: how many items (default all).
-local N = dofile('Z:/home/wisedragoon/Git/dune-mods/StorageSorter/Scripts/native.lua')
+local N = dofile('Z:/home/wisedragoon/Git/dune-mods/shared/native.lua')
 if not N.available() then return 'the native bridge (version ' .. N.VERSION .. ') is not loaded' end
 local SCRIPT = '/Script/DuneSandbox.'
 local function find(path) local o = StaticFindObject(path) if valid(o) then return o end end
