@@ -12,7 +12,7 @@
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
-local VERSION = '1.1.2'
+local VERSION = '1.1.3'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
 local GATE_MS = 16                              -- a piece's placement gate follows its mod's shared variable within a frame
@@ -49,6 +49,7 @@ end
 local P = dofile(ROOT .. '/Scripts/pieces.lua')
 local T = dofile(ROOT .. '/Scripts/tables.lua')
 local L = dofile(ROOT .. '/Scripts/looks.lua')
+L.log = log
 
 local found, notes = P.collect(MODS, read)
 for _, n in ipairs(notes) do log(n) end
@@ -110,6 +111,22 @@ local function loadLooks(pc)
                 else
                     log(p.row .. ': model NOT loaded: ' .. tostring(mesh))
                 end
+            end
+            -- the meshes the piece's mod draws as ghosts beside the preview: loaded the same way, kept alive, nothing shown by us
+            if p.previewMeshes then
+                local ready = 0
+                for _, path in ipairs(p.previewMeshes) do
+                    local ok, mesh, geometry = pcall(T.modelMesh, path, pc)
+                    if not ok then
+                        log(p.row .. ': preview mesh NOT loaded: ' .. tostring(mesh))
+                    elseif not geometry then
+                        log(p.row .. ': preview mesh ' .. path:match('%.([^.]+)$') .. ' was loaded before WiseCore (or without its non-Nanite geometry): '
+                            .. 'its ghost would not be drawn')
+                    else
+                        ready = ready + 1
+                    end
+                end
+                log(string.format('%s: %d of %d preview mesh(es) ready for ghosts', p.row, ready, #p.previewMeshes))
             end
             if p.hide then
                 look.hide = {}

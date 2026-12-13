@@ -40,6 +40,7 @@ local parkrunModule = dofile(ROOT .. '/Scripts/parkrun.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
 local looks = dofile(ROOT .. '/Scripts/looks.lua')
+local cranepreview = dofile(ROOT .. '/Scripts/cranepreview.lua')
 local LOOKS_FILE = ROOT .. '/looks.txt'                         -- each sorter's look (the launcher keeps it on updates)
 local PARK_FILE = ROOT .. '/parked.txt'                       -- favorites set aside while the game's Quick Deposit runs (a journal; the launcher keeps it too)
 local FAVORITES_FILE = ROOT .. '/favorites.txt'                 -- the player's favorite items, by database id (the launcher keeps it too)
@@ -1454,7 +1455,8 @@ LoopInGameThreadWithDelay(1000, function()
         -- Use, Manage or Quick Deposit (its base, the Small Storage Container, offers them; the user, 2026-12-08): one line only, its status
         local okCranes, craneErr = pcall(function()
             for _, crane in ipairs(game.cranes()) do
-                if game.fitCrane(crane.actor) then log('a Vehicle Service Crane got its arm, claws and props') end
+                local fitted, fitWhy = game.fitCrane(crane.actor)
+                if fitted then log('a Vehicle Service Crane got its arm, claws and props') elseif fitWhy then warnOnce("a Vehicle Service Crane's parts: " .. fitWhy) end
                 local line = promptOn and prompt.class('report')
                 game.setPrompts(crane.actor, line and { line } or {})
             end
@@ -1537,5 +1539,18 @@ LoopInGameThreadWithDelay(SUPPLY_MS, function()
     ok, err = pcall(supply.craftTick, game, cfg, sup, log, warnOnce, os.time())
     if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
 end)
+
+-- The Vehicle Service Crane's build preview: its arm, claws and props as ghosts beside the game's preview of its base (Scripts/cranepreview.lua).
+-- The ghost code is WiseCore's (Scripts/shared/ghost.lua); without it the preview shows the base only, as before, and the rest works.
+do
+    local okGhosts, ghosts = pcall(function() return dofile(NativeSharedFolder() .. '/ghost.lua') end)
+    if okGhosts and type(ghosts.new) == 'function' and type(ghosts.placeable) == 'function' and type(ghosts.handler) == 'function'
+        and type(ghosts.verdict) == 'function' then
+        cranepreview.install({ ghosts = ghosts, row = game.CRANE_ROW, layout = game.craneLayout, log = log })
+    else
+        log('the Vehicle Service Crane\'s build preview shows its base only: WiseCore\'s ghost.lua is not available ('
+            .. (okGhosts and 'it is too old' or tostring(ghosts)) .. '), update WiseCore')
+    end
+end
 
 log(string.format('ready (%s): %s%s', about.version, settingsText(), ready and '' or ('; NOT SORTING: ' .. tostring(why))))

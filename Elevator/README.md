@@ -1,4 +1,4 @@
-# Elevator (1.3.1)
+# Elevator (1.3.2)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -56,13 +56,15 @@ console faces. Turning the console with Alt+wheel turns the car with it. Where a
 and turning the console does not move it. Example 2: you aim a 2 Triangles platform at a corner of a triangle floor. The
 preview jumps to that corner, and two green triangles show where the car will be, the floor's triangle and the one across
 its opposite edge. Turning the console does not move them, and aiming at another corner moves them to grow away from that
-one. When you place the platform, the car appears exactly there.
+one. When you place the platform, the car appears exactly there. While you move a platform with the build tool's Move, its
+car is hidden (tiles and collision) and the preview shows the ghost of the car at the new spot; the car comes back where you put the platform
+down, or where it was if you cancel. (Before 2026-12-13 the real car followed the platform with its collision, and raised it every few seconds.)
 
 The keys are the game's own: E is its Interact, and F is its tap and hold actions. While you look at a console, the
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
 console.
 
-Needs **WiseCore** (1.1.2 or newer; the pieces are WiseCore pieces, and the Elevator also reads WiseCore's shared Lua files, its building grid among them, and uses its native helper). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.1.3 or newer; the pieces are WiseCore pieces, and the Elevator also reads WiseCore's shared Lua files, its building grid among them, and uses its native helper). It no longer needs NBS Core. **Updating from
 0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
 build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
 its tiles back.
@@ -372,7 +374,7 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   A platform standing at the spot already gets no plan at all, and the ghost waits 0.25 s before it hides when the
   crosshair leaves a floor, so it does not blink. An update of the ghost that takes over 8 ms is logged with where the time
   went (`ghost: an update took ...`), at most 5 times.
-- **Ghost** (`Scripts/ghost.lua`): the car's tiles in the game's translucent build material. Spawned StaticMeshActors,
+- **Ghost** (WiseCore's `Scripts/shared/ghost.lua`, which the Storage Sorter's crane preview uses too; `preview.lua` also finds the player's build preview through it): the car's tiles in the game's translucent build material. Spawned StaticMeshActors,
   as the car's own tiles are (Movable, no collision, never saved), reused when hidden. The look is the recipe DragBuild
   uses: a copy of the build handler's material with both colours the game's "can build" green on every slot of the
   mesh, Nanite off before the mesh is set. All 30 tile meshes drew as clean translucent green in game (the user,
@@ -394,7 +396,7 @@ was saved from its gear when it updates a mod. Replace that file with this versi
       brush's height unless the brush is still parked, kept for 0.25 s when the crosshair leaves the floor, then hidden,
       released when the preview ends, a big car shown over a few frames, a slow update logged, and a failing plan told once
       without stopping the preview.
-  - `lua5.4 Elevator/tests/ghost_test.lua`: the ghost against a fake world, 32 checks: one actor per tile, the build
+  - `lua5.4 tools/ghost_test.lua` (the shared ghost): the ghost against a fake world, 53 checks, among them a tile's scale, the lookup of the build preview, the pieces the build tool carries and the game's placement verdict: one actor per tile, the build
     material on every slot, moved and not spawned again, repainted when the mesh changes, hiding by visibility only
     and a release that takes the meshes off, a world change (new actors, and no lookup of the gone ones: that costs ~34 ms
     each in game), a 30-tile car coming in a dozen actors at a time, and no build material (nothing shown, said once).
@@ -464,6 +466,20 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.3.2**: moving a platform no longer drags its real car along, and the chest lid is gone from a moved console (the user,
+  2026-12-13: "the fixes worked", and the lid "working", in game).
+  - **A platform moved with the build tool keeps its car out of the way.** The Move tool makes the placed platform its own preview, so
+    the scan took it for a platform just placed and laid the real car under it, with collision. The game's placement check met the car's
+    tiles, raised the platform, and the car followed it, every scan: the car showed in place of the preview and kept rising. Now the
+    scan leaves a carried platform alone and hides its car (tiles and collision), the preview shows the green ghost of the car at the
+    new spot, and the car is laid out again where the platform is put down, or where it was if the move is cancelled. The scan knows
+    a platform is carried from the build tool (the preview's piece, the piece the brush is linked to, the piece the build character is
+    moving: `ghost.carried()` in WiseCore's `ghost.lua`) and from the game's own `m_bBeingMoved` flag on the piece.
+  - **The chest lid no longer shows on a moved console or platform.** That is WiseCore 1.1.3's change (its `looks.lua` keeps the lid hidden in
+    game on every pass).
+  - **WiseCore 1.1.3 or newer is needed.** The Elevator finds the player's build preview through WiseCore's `ghost.lua`, which now lives
+    in WiseCore (it was the Elevator's own `ghost.lua`; the Storage Sorter's crane preview uses it too). Without it the log says
+    "Elevator: WiseCore's shared ghost.lua is not available" and the mod stops before it registers anything.
 - **1.3.1**: a changed title shows at once, and the building grid is WiseCore's (the user, 2026-12-13: "everything seems to
   be working" in game).
   - **The title of a console redraws at once.** A floor name or a car's text that changed while you were looking at the console

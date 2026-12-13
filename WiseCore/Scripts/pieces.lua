@@ -23,6 +23,10 @@
 --   iconFrom   instead of icon: a game placeable row whose icon to use (e.g. 'MTX_SardaukarFightingDummy_Placeable')
 --   model      { mesh = '/Game/...Mesh.Mesh', part = 'SM_Base', location = {x,y,z}, rotation = {pitch,yaw,roll},
 --                scale = {x,y,z} }: the model shown instead of the base's, on placed pieces and the build preview
+--   previewMeshes  { '/Game/...Mesh.Mesh', ... } (up to 16): meshes the piece's mod draws itself beside the build preview, as ghosts
+--              (Scripts/shared/ghost.lua: the Storage Sorter's crane shows its arm, claws and props that way). A preview draws without
+--              Nanite, so a prop mesh needs its non-Nanite geometry, which the game keeps only for a mesh loaded while a console
+--              variable is on: WiseCore loads these at the main menu as it loads `model`, before anything else can load them
 --   hide       { 'ComponentName', ... }: parts of the base hidden (and made non-colliding) on every piece
 --   placement  { box = { offset = {x,y,z}, extent = {x,y,z} }, corners = { {x,y}, ... } }: the placement check box
 --              (start it 5 to 15 cm above the floor) and the corner probes (x, y; the game's are 5 x 5 x 15 boxes)
@@ -78,6 +82,13 @@ function P.check(p)
             need(m.rotation == nil or vector(m.rotation, 3), 'model.rotation: {pitch, yaw, roll}')
             need(m.scale == nil or vector(m.scale, 3), 'model.scale: {x, y, z}')
         end
+    end
+    if p.previewMeshes ~= nil then
+        local ok = type(p.previewMeshes) == 'table' and #p.previewMeshes >= 1 and #p.previewMeshes <= 16
+        for _, m in ipairs(ok and p.previewMeshes or {}) do
+            if type(m) ~= 'string' or m:match('^/Game/[%w_/]+%.[%w_]+$') == nil then ok = false end
+        end
+        need(ok, 'previewMeshes: a list of 1 to 16 /Game/...Mesh.Mesh paths')
     end
     if p.hide ~= nil then
         local ok = type(p.hide) == 'table'

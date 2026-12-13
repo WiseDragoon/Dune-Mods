@@ -1,4 +1,10 @@
-# WiseCore (1.1.2)
+# WiseCore (1.1.3)
+
+**New in 1.1.3:** two changes. First, a piece file can list `previewMeshes`, extra meshes that WiseCore loads at the main menu so a mod can
+draw them as ghosts beside the build preview, and the shared folder gets a `ghost.lua` for that (the Storage Sorter's crane preview and
+the Elevator's car preview use it). Second, the chest's lid no longer shows on a piece you are moving with the build tool: the lid
+of the Elevator's call consoles and platforms, the ATM and the other pieces is hidden in the game's own way, which the game leaves alone while it
+turns a placed piece into its own preview. The Elevator and the Storage Sorter now need WiseCore 1.1.3 or newer. Nothing else changed.
 
 An open-source core for new buildable pieces in Dune: Awakening, written to replace NBS Core for our mods. Clean
 room: built from the game's reflection, its exe and Unreal Engine's public source, with no NBS code. The plan and the
@@ -38,6 +44,12 @@ return {
     },
 }
 ```
+
+`previewMeshes = { '/Game/.../SM_Arm.SM_Arm', ... }` (since 1.1.3; up to 16): meshes your mod draws itself beside the build preview, as translucent
+ghosts (the Storage Sorter's crane shows its arm, claws and props that way, with `Scripts/shared/ghost.lua`). Like `model`, they
+are loaded at the main menu with the engine keeping their non-Nanite geometry, which a preview needs: a prop mesh loaded the normal
+way draws nothing there. The log says how many were ready (`WC_...: 5 of 5 preview mesh(es) ready for ghosts`) and names any that
+something else had loaded first.
 
 `placementGate = true` (since 1.1.0): the piece's row keeps the game's strict placement check. While the piece's own mod holds the gate
 open, that check is swapped for "inside your base" only, so the piece can go on top of other pieces, through walls and in
@@ -96,7 +108,8 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   a mod can read them from here instead of shipping its own copy: `native.lua` (the Lua side of the native helper),
   `settings_upgrade.lua` (a new version's settings merged into the user's mod.ini), `mod_settings_link.lua` (lists the mod in
   Mod Settings), `building_grid.lua` and `prompt_title.lua` (sets a piece's prompt title and redraws it at once when the player is
-  looking at it, instead of after a look away and back). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
+  looking at it, instead of after a look away and back), and `ghost.lua` (since 1.1.3: translucent ghost meshes beside the build preview, in the game's
+  own build material, the lookup of the player's build preview, the pieces the build tool is carrying and the game's placement verdict: the Elevator's car and the Storage Sorter's crane). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
   also gives the Elevator what it reads from the grid (`STEP`, `meshKind`, `instanceYaw`, `components`). The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
   no trailing slash), so a mod loads one with `dofile(NativeSharedFolder() .. '/native.lua')`. It is in every Lua state that
   gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods

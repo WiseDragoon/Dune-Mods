@@ -309,7 +309,9 @@ sh(string.format('mkdir -p "%s/Extra/WiseCore"', mods))
 write(mods .. '/Extra/WiseCore/pieces.lua', "return { { row = 'WC_Extra', base = 'SpiceSilo_Placeable', name = 'Extra', "
     .. "section = 'Storage', iconFrom = 'MTX_Icon_Placeable', tables = { { path = '" .. EXTRA_TABLE .. "', "
     .. "from = 'SpiceSilo_Placeable', values = { m_Rate = 0 } } }, model = { mesh = '/Game/Props/SM_Canister.SM_Canister' }, "
+    .. "previewMeshes = { '/Game/Props/SM_Arm.SM_Arm', '/Game/Props/SM_Claws.SM_Claws', '/Game/Props/SM_Third.SM_Third' }, "
     .. "hide = { 'SkeletalMeshComponent' }, placementGate = true } }")
+LoadAsset('/Game/Props/SM_Claws.SM_Claws') -- loaded by something else before WiseCore: without its non-Nanite geometry
 local EARLY = '/Game/Props/SM_Early.SM_Early'
 write(mods .. '/Early/WiseCore/pieces.lua', "return { { row = 'WC_Early', base = 'SpiceSilo_Placeable', name = 'Early', "
     .. "section = 'Storage', model = { mesh = '" .. EARLY .. "' } } }")
@@ -331,7 +333,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.2' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.3' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -340,7 +342,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.2): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.1.3): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -360,6 +362,13 @@ check(assets[CRATE].geometry == false, 'nothing else was loaded with it')
 check(logged('WC_Early: its model was loaded before WiseCore (or without its non-Nanite geometry): its build preview shows SpiceSilo_Placeable instead'),
     'a model loaded by something else first is reported')
 check(logged('models loaded: 2 piece(s) show their model on build previews'), 'two pieces show their model on previews')
+-- previewMeshes: loaded like a model (while the console variable is 1, then put back), kept alive, and not shown by WiseCore
+check(assets['/Game/Props/SM_Arm.SM_Arm'] and assets['/Game/Props/SM_Arm.SM_Arm'].geometry == true and rooted[assets['/Game/Props/SM_Arm.SM_Arm'].address],
+    'a preview mesh is loaded with its non-Nanite geometry and kept alive')
+check(logged('WC_Extra: preview mesh SM_Claws was loaded before WiseCore (or without its non-Nanite geometry): its ghost would not be drawn'),
+    'a preview mesh something else loaded first is reported')
+check(logged('WC_Extra: 2 of 3 preview mesh(es) ready for ghosts'), 'and the log counts the ones ready for ghosts')
+check(cvars[FALLBACK] == 0, 'the console variable is back at 0 after the preview meshes too')
 
 -- the placement gate (a piece's `placementGate`): the row's check follows the mod's shared variable, frame by frame
 local GATE = 'WiseCore.PlacementGate.WC_Extra'
@@ -446,7 +455,7 @@ check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
     'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
 local roots = 0
 for _ in pairs(rooted) do roots = roots + 1 end
-check(roots == 12, 'three textures, three models, the other table and the five build tables kept alive (rooted): ' .. roots)
+check(roots == 15, 'three textures, three models, three preview meshes, the other table and the five build tables kept alive (rooted): ' .. roots)
 
 -- the tab
 local tab = tabs.rows.WiseCore
@@ -464,6 +473,26 @@ check(part(atm, 'SM_Base').StaticMesh.path == TERMINAL and not part(atm, 'Skelet
 check(part(preview, 'SM_Base').StaticMesh.path == TERMINAL, 'the build preview shows the terminal')
 check(part(preview, 'SkeletalMeshComponent').bHiddenInGame == true and part(preview, 'SkeletalMeshComponent').collision == 1,
     'on the preview the crate lid is hidden in game (the game resets a preview\'s visibility, not that flag)')
+-- moving a placed piece: the game resets its parts' visibility (the lid we hid shows again): the lid is hidden in game too, the flag the
+-- game leaves alone, from the start and on every pass (no signal of a move is needed)
+do
+    local moved, still = container('WC_ATM'), container('WC_ATM')
+    run(250)
+    local lid = part(moved, 'SkeletalMeshComponent')
+    check(not lid.visible and lid.bHiddenInGame == true and part(still, 'SkeletalMeshComponent').bHiddenInGame == true,
+        'a placed ATM: the lid is hidden by visibility and in game')
+    check(not logged('showed again'), 'and nothing is told yet')
+    lid.visible, lid.bHiddenInGame = true, false -- the game, once the Move tool has the piece
+    run(250)
+    check(lid.bHiddenInGame == true and part(moved, 'SM_Base').StaticMesh.path == TERMINAL,
+        'the game showed the lid again: hidden in game again, the model kept (no signal of a move needed)')
+    check(logged('showed again and was hidden again'), 'and the log says so, once')
+    lid.bHiddenInGame = false
+    run(250)
+    local told = 0
+    for _, l in ipairs(logs) do if l:find('showed again', 1, true) then told = told + 1 end end
+    check(lid.bHiddenInGame == true and told == 1, 'and again the next time, without telling again')
+end
 check(part(chest, 'SM_Base').StaticMesh.path == CRATE and part(chest, 'SkeletalMeshComponent').visible
     and part(chest, 'SkeletalMeshComponent').collision == 1, 'the game\'s own container is left alone')
 check(part(atm, 'InteractionsComponentAutoBoxCollision').visible, 'other parts are left alone')

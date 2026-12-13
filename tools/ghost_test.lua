@@ -1,6 +1,7 @@
--- Offline test of Scripts/ghost.lua (the car's ghost: its tiles in the game's translucent build material) against a fake
+-- Offline test of shared/ghost.lua (WiseCore's Scripts/shared/ghost.lua: the Elevator's car ghost and the Storage Sorter's
+-- crane ghost, meshes in the game's translucent build material, and the lookup of the player's build preview) against a fake
 -- UE4SS: a world that spawns StaticMeshActors, a material library, the brush handler's material and BuildingSettings' colours.
--- Run from the repository root: lua5.4 Elevator/tests/ghost_test.lua
+-- Run from the repository root: lua5.4 tools/ghost_test.lua
 local passed = 0
 local function check(cond, what)
     if not cond then error('FAILED: ' .. what, 2) end
@@ -62,6 +63,7 @@ function world:SpawnActor(cls, loc, rot)
     local a = obj('/Game/Maps/World.World:PersistentLevel.StaticMeshActor', { unique = true, loc = loc, yaw = rot.Yaw })
     a.StaticMeshComponent = component()
     function a:K2_SetActorLocationAndRotation(l, r) self.loc, self.yaw, self.moves = l, r.Yaw, (self.moves or 0) + 1 end
+    function a:SetActorScale3D(v) self.size, self.scaleSets = v.X, (self.scaleSets or 0) + 1 end
     actors[#actors + 1] = a
     return a
 end
@@ -77,7 +79,7 @@ local noHandler = obj('/Game/Handler2')
 
 -- ---- the module -------------------------------------------------------------------------------------------------
 local logs = {}
-local ghost = dofile('Elevator/Scripts/ghost.lua').new(function(s) logs[#logs + 1] = s end)
+local ghost = dofile('shared/ghost.lua').new(function(s) logs[#logs + 1] = s end)
 
 -- no build material to copy (the brush handler has none): nothing is shown, and it says so once
 check(ghost.show(pawn, noHandler, { { mesh = '/Game/M/Square', x = 0, y = 0, z = 0, yaw = 0 } }) == false and #actors == 0, 'no build material: nothing spawned')
@@ -163,6 +165,103 @@ check(ok2 == true and more2 == true and #actors - before == 24, 'the next call: 
 local ok3, more3 = ghost.show(pawn, handler, big)
 check(ok3 == true and not more3 and #actors - before == 28, 'the last call: the rest, and nothing more to come')
 check(actors[#actors].StaticMeshComponent.visible and near(actors[#actors].loc.X, 30), 'every tile is shown, the last at its place')
+
+-- size: a tile's scale (1 when left out) is set on its actor, only when it differs from what the actor has, and a pooled actor
+-- reused for a tile of another size gets that size
+ghost.hide()
+local sized = { { mesh = '/Game/M/Square', x = 0, y = 0, z = 0, yaw = 0, scale = 0.75 }, { mesh = '/Game/M/Square', x = 5, y = 0, z = 0, yaw = 0 } }
+ghost.show(pawn, handler, sized)
+check(near(actors[5].size, 0.75) and (actors[6].size == nil or near(actors[6].size, 1)), 'a tile with a scale is drawn at it; one without is not scaled')
+local sets1 = actors[5].scaleSets
+ghost.show(pawn, handler, sized)
+check(actors[5].scaleSets == sets1, 'the same size is not set again')
+sized[1].scale = nil
+sized[2].scale = 0.5
+ghost.show(pawn, handler, sized)
+check(near(actors[5].size, 1) and near(actors[6].size, 0.5), 'the actors of the same places taken by tiles of another size: back to 1, and to 0.5')
+
+-- the player's build preview: the handler, and the placeable's brush, hologram and row
+local lookups = dofile('shared/ghost.lua')
+local PlaceableBrush = obj('/Script/DuneSandbox.PlaceableBrush')
+local BuildingBrush = obj('/Game/OtherBrush')
+function BuildingBrush:IsA() return false end
+function PlaceableBrush:IsA() return false end
+local hologram = obj('/Game/Hologram', { m_BuildingType = { Name = { ToString = function() return 'WC_VehicleCrane' end } } })
+local brush = obj('/Game/Brush', { m_PlaceableBlueprint = hologram })
+function brush:IsA(c) return c == PlaceableBrush end
+local buildHandler = obj('/Game/BuildHandler', { m_BuildableBrush = brush })
+local pc = obj('/Game/Controller', { Pawn = obj('/Game/Pawn2', { m_DuneBuildSystemComponent = { IsValid = function() return true end, m_BrushHandler = buildHandler } }) })
+function FindFirstOf(c) if c == 'DunePlayerController' then return pc end end
+check(lookups.handler() == buildHandler, 'the build handler is found through the player controller, its pawn and the build component')
+local b, h, row = lookups.placeable(buildHandler)
+check(b == brush and h == hologram and row == 'WC_VehicleCrane', 'a placeable preview: its brush, its hologram and its row')
+buildHandler.m_BuildableBrush = BuildingBrush
+check(lookups.placeable(buildHandler) == nil, 'a brush that is not a placeable brush: nothing')
+buildHandler.m_BuildableBrush = nil
+check(lookups.placeable(buildHandler) == nil, 'no brush: nothing')
+buildHandler.m_BuildableBrush = brush
+hologram.m_BuildingType = nil
+local b2, h2, row2 = lookups.placeable(buildHandler)
+check(b2 == brush and h2 == hologram and row2 == nil, 'a row that cannot be read: the brush and hologram, and no row')
+
+-- the pieces the build tool is carrying (the Move tool): the brush's preview, its linked piece, the build character's "being moved"
+local function count(set) local n = 0 for _ in pairs(set) do n = n + 1 end return n end
+local placed = obj('/Game/PlacedPiece')
+function placed:GetAddress() return 0x1111 end
+function hologram:GetAddress() return 0x2222 end
+local linkedPiece = obj('/Game/LinkedPiece')
+function linkedPiece:GetAddress() return 0x3333 end
+local beingMoved = obj('/Game/BeingMoved')
+function beingMoved:GetAddress() return 0x4444 end
+local carried = lookups.carried()
+check(carried[0x2222] == true and count(carried) == 1, 'a new piece out: only its hologram is the build tool\'s (a set of addresses)')
+brush.m_PlaceableBlueprint = placed -- moving: the piece itself is the preview
+brush.m_LinkedPlaceable = linkedPiece
+buildHandler.m_BuildingPlayerCharacterComponent = obj('/Game/CharComponent', { m_PlaceableBeingMoved = beingMoved })
+carried = lookups.carried()
+check(carried[0x1111] and carried[0x3333] and carried[0x4444] and count(carried) == 3,
+    'a piece being moved: the brush\'s preview, the piece it is linked to and the one the build character moves')
+buildHandler.m_BuildingPlayerCharacterComponent = nil
+brush.m_LinkedPlaceable = nil
+check(count(lookups.carried()) == 1, 'unreadable links are left out, not an error')
+brush.m_PlaceableBlueprint = hologram
+buildHandler.m_BuildableBrush = nil
+check(count(lookups.carried()) == 0, 'no preview out: nothing carried')
+buildHandler.m_BuildableBrush = brush
+
+-- the game's placement verdict: the build indicator's ShowCanPlaceIndicator, hooked once its Blueprint is loaded (tried every 5 s)
+local clock = 100
+os.clock = function() return clock end
+local hookCalls, shown = 0, nil
+local INDICATOR_SHOW = '/Game/Dune/Systems/Building/Widgets/W_CanBuildIndicator.W_CanBuildIndicator_C:ShowCanPlaceIndicator'
+local blueprintLoaded = false
+function RegisterHook(path, fn)
+    hookCalls = hookCalls + 1
+    if path ~= INDICATOR_SHOW then error('a hook on ' .. path) end
+    if not blueprintLoaded then error('the Blueprint is not loaded') end
+    shown = fn
+    return 1, 2
+end
+local function say(can) shown(nil, { get = function() return can end }) end
+check(lookups.verdict() == nil and hookCalls == 1, 'no word yet, and the hook is tried (the Blueprint is not loaded: it fails)')
+clock = clock + 2
+check(lookups.verdict() == nil and hookCalls == 1, 'not tried again within 5 s')
+clock = clock + 4
+blueprintLoaded = true
+check(lookups.verdict() == nil and hookCalls == 2 and shown, 'tried again after 5 s: hooked, still no word')
+say(false)
+check(lookups.verdict() == false, 'the game refuses the spot: false')
+clock = clock + 0.2
+check(lookups.verdict() == false, 'a word 0.2 s old is still fresh')
+clock = clock + 0.1
+check(lookups.verdict() == nil, 'a word older than 0.25 s is no word (no preview out any more)')
+say(true)
+check(lookups.verdict() == true and hookCalls == 2, 'the game accepts the spot: true; the hook is not set twice')
+
+pc.Pawn = nil
+check(lookups.handler() == nil, 'no pawn: no handler')
+function FindFirstOf() return nil end
+check(lookups.handler() == nil, 'no player: no handler')
 
 -- a mesh that cannot be loaded: nothing stays shown
 

@@ -38,6 +38,25 @@ NativeSharedFolder = function() return 'shared' end
 local real = dofile('Elevator/Scripts/game.lua')
 check(real.nativeWhy == nil and type(real.native.read) == 'function' and type(real.native.available) == 'function', 'with WiseCore\'s native.lua: its functions are there')
 
+-- preview.lua: finding the build preview is WiseCore's shared ghost.lua; without it (an older WiseCore, a folder lacking the file, or an
+-- older file) loading stops, naming the file and why
+NativeSharedFolder = nil
+loaded, why = pcall(dofile, 'Elevator/Scripts/preview.lua')
+check(loaded == false and why:find('ghost.lua', 1, true) and why:find('NativeSharedFolder', 1, true) and why:find('up to date', 1, true),
+    'older WiseCore: preview.lua stops, naming the file and what is missing: ' .. tostring(why))
+NativeSharedFolder = function() return dir end
+loaded, why = pcall(dofile, 'Elevator/Scripts/preview.lua')
+check(loaded == false and why:find('ghost.lua', 1, true), 'a folder without ghost.lua: preview.lua stops naming the file: ' .. tostring(why))
+write(dir .. '/ghost.lua', 'return { new = function() end }')
+loaded, why = pcall(dofile, 'Elevator/Scripts/preview.lua')
+check(loaded == false and why:find('too old', 1, true), 'an older ghost.lua (no lookups): preview.lua stops and says it is too old: ' .. tostring(why))
+-- the lookups without `carried` (the last WiseCore's ghost.lua): main.lua's scan asks for it every second, so loading stops here too
+write(dir .. '/ghost.lua', 'return { new = function() end, handler = function() end, placeable = function() end }')
+loaded, why = pcall(dofile, 'Elevator/Scripts/preview.lua')
+check(loaded == false and why:find('too old', 1, true), 'a ghost.lua without carried: preview.lua stops and says it is too old: ' .. tostring(why))
+NativeSharedFolder = function() return 'shared' end
+check(type(dofile('Elevator/Scripts/preview.lua').install) == 'function', 'with WiseCore\'s ghost.lua: preview.lua loads')
+
 -- settings.lua: the upgrade is WiseCore's; without it nothing is written and the log says why
 local settings = dofile('Elevator/Scripts/settings.lua')
 local root = dir .. '/Elevator'

@@ -20,7 +20,15 @@
 -- RULE: check valid(o) before using any object from a property or a lookup (game.lua says why).
 local P = {}
 
-local PLACEABLE_BRUSH = '/Script/DuneSandbox.PlaceableBrush'
+-- Finding the player's build preview is WiseCore's (Scripts/shared/ghost.lua, which the car's ghost comes from too: Storage Sorter's crane
+-- finds its preview the same way). Without a WiseCore that has it nothing here can work, so loading stops and says why.
+local ghostLoaded, previews = pcall(function() return dofile(NativeSharedFolder() .. '/ghost.lua') end)
+if not ghostLoaded or type(previews.handler) ~= 'function' or type(previews.placeable) ~= 'function'
+    or type(previews.carried) ~= 'function' then -- (carried: main.lua's scan asks it, once a second)
+    error('Elevator: WiseCore\'s shared ghost.lua is not available (' .. (ghostLoaded and 'it is too old' or tostring(previews))
+        .. '): is WiseCore installed and up to date?', 0)
+end
+
 local BUILDING_SETTINGS = '/Script/DuneSandbox.Default__BuildingSettings'
 local KISMET = '/Script/Engine.Default__KismetSystemLibrary'
 P.CLAIM = 'PreviewSteeredBy'
@@ -79,26 +87,13 @@ function P.install(opts)
     local bs = permanent(BUILDING_SETTINGS)
     S.own = bs and call(function() return bs.m_FreeRotateSpeed end)
 
-    local function lookForHandler()
-        local pc = call(function() return FindFirstOf('DunePlayerController') end)
-        local pawn = valid(pc) and call(function() return pc.Pawn end)
-        local comp = valid(pawn) and call(function() return pawn.m_DuneBuildSystemComponent end)
-        local h = valid(comp) and call(function() return comp.m_BrushHandler end)
-        if valid(h) then return h end
-    end
+    local lookForHandler = previews.handler
 
     -- The Elevator piece being previewed: its brush, its preview actor and its kind; nil for anything else.
     local function elevatorPreview(h)
-        local brush = call(function() return h.m_BuildableBrush end)
-        if not valid(brush) then return nil end
-        local placeable = permanent(PLACEABLE_BRUSH)
-        if not placeable or call(function() return brush:IsA(placeable) end) ~= true then return nil end
-        local preview = call(function() return brush.m_PlaceableBlueprint end)
-        if not valid(preview) then return nil end
-        -- WiseCore pieces share their base's class: the row tells which piece this is
-        local row = call(function() return preview.m_BuildingType.Name:ToString() end)
+        local brush, preview, row = previews.placeable(h)
         local kind = row and opts.kinds[row]
-        if kind ~= nil then return brush, preview, kind, row end
+        if brush and kind ~= nil then return brush, preview, kind, row end
     end
 
     -- Tells Placement Snap which preview this mod steers (0: none).

@@ -22,6 +22,15 @@ full.hide, full.values = { 'SkeletalMeshComponent' }, { m_InventoryMaxItemCount 
 full.placement = { box = { offset = { 0, 7, 105 }, extent = { 65, 39, 95 } }, corners = { { -65, -32 }, { 65, 46 } } }
 check(#P.check(full) == 0, 'every field, well formed, is fine: ' .. table.concat(P.check(full), '; '))
 
+full.previewMeshes = { '/Game/A/Arm.Arm', '/Game/A/Claws.Claws' }
+check(#P.check(full) == 0, 'previewMeshes: a list of /Game paths is fine: ' .. table.concat(P.check(full), '; '))
+bad(function(p) p.previewMeshes = {} end, 'previewMeshes that is empty')
+bad(function(p) p.previewMeshes = '/Game/A/Arm.Arm' end, 'previewMeshes that is not a list')
+bad(function(p) p.previewMeshes = { 'SM_Arm' } end, 'a preview mesh that is not a /Game path')
+bad(function(p) p.previewMeshes = { '/Game/A/Arm.Arm', 7 } end, 'a preview mesh that is not a string')
+bad(function(p) p.previewMeshes = {} for i = 1, 17 do p.previewMeshes[i] = '/Game/A/B' .. i .. '.B' .. i end end, 'more than 16 preview meshes')
+full.previewMeshes = nil
+
 full.placementGate = true
 check(#P.check(full) == 0, 'placementGate = true is fine')
 bad(function(p) p.placementGate = 'yes' end, 'placementGate that is not a boolean')

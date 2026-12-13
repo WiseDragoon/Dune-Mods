@@ -1,4 +1,10 @@
-# Storage Sorter (1.8.2)
+# Storage Sorter (1.8.3)
+
+**New in 1.8.3:** the build preview of the Vehicle Service Crane shows the whole crane. Before, the game's preview drew only the base,
+so you placed the arm, the claws and the three props blind. Now they are drawn beside it as green see-through shapes that turn and move
+with the preview, and they disappear when the game refuses the spot (for example "Not enough support") and come back when it accepts it. A crane you
+just placed can lack its arm for up to a second. This needs WiseCore 1.1.3 or newer; the chest lid on a piece you are moving with
+the build tool is gone too, which is also WiseCore 1.1.3's change. Nothing else changed.
 
 **New in 1.8.2:** two changes, both about the files WiseCore carries. First, the title lines the sorter writes on its pieces (the
 Storage Terminal's, the Trash Bin's and the sorter's own) show a change at once, where before a new title appeared only after you
@@ -106,7 +112,7 @@ Item names come first, then parts of item names ("Iron"), categories, parts of c
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (1.1.2 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.1.3 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -317,6 +323,14 @@ that base is served once after each trip, wherever the crane stands in it:
   full tank is not refuelled. The mod never assumes a fuel capacity (augments change it): the game says when it is full.
 - Whatever the base cannot give (no wires, no rockets, no fuel cells) is tried again every round, so it happens once
   the stock arrives.
+- **Its build preview shows the whole crane.** The game's own preview of the piece shows only the base, so while you hold the
+  crane out to place it, the arm, the claws and the three props are drawn beside it as translucent green ghosts (the same
+  look as the Elevator's car preview), laid out from the list that builds the placed crane, so the preview is the crane. The
+  ghosts turn and move with the preview, and hide when the game's preview is hidden or refuses the spot (the game's own
+  "Not enough support" and the like: they go after a quarter of a second, and come back when the game accepts the spot). A crane just placed
+  can lack its arm for up to a second (the next scan adds it). Needs WiseCore 1.1.3's
+  `ghost.lua` and its `previewMeshes` (the log says `WC_VehicleCrane: 5 of 5 preview mesh(es) ready for ghosts`); without
+  them the preview shows the base only, as before. Code: `Scripts/cranepreview.lua`.
 
 ## Trash Bin
 

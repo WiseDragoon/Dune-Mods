@@ -527,17 +527,18 @@ end
 -- (x, y) are where the middle of the mesh's bounds goes, in real cm in the crane's frame, turn in degrees from its +X.
 G.CRANE_ROW = 'WC_VehicleCrane'
 local CRANE_SCALE = 0.75
-local MOTOR = '/Game/Dune/Environment/Props/Neut/MotorCrane/Meshes/'
+-- The meshes are named here by their asset names; their paths are written once, in WiseCore/pieces.lua's `previewMeshes` (WiseCore loads
+-- them at the main menu so the build preview's ghosts draw), and found from there (craneMeshPath).
 local CRANE_PARTS = {
-    { mesh = MOTOR .. 'SM_Env_Prop_Neut_MotorCrane_Actuator_01.SM_Env_Prop_Neut_MotorCrane_Actuator_01', at = { -8.27, -4.34, 226.67 } },
-    { mesh = MOTOR .. 'SM_Env_Prop_Neut_MotorCrane_Claws_01.SM_Env_Prop_Neut_MotorCrane_Claws_01', at = { -508.27, 18.66, 336.67 } },
+    { mesh = 'SM_Env_Prop_Neut_MotorCrane_Actuator_01', at = { -8.27, -4.34, 226.67 } },
+    { mesh = 'SM_Env_Prop_Neut_MotorCrane_Claws_01', at = { -508.27, 18.66, 336.67 } },
 }
 local CRANE_PROPS = {
-    { mesh = '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c', x = 260, y = 200, turn = -135 },
-    { mesh = '/Game/Dune/Environment/Props/Neut/MechanicalToolKit/Meshes/SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d.SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d', x = -214.91, y = 186.88, turn = 40 },
-    { mesh = '/Game/DLC/MTX/Environment/Props/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox.SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox', x = -183.12, y = -188.59, turn = 0 },
+    { mesh = 'SM_Env_Props_Neut_Tools_Mechanical_Sets_01_c', x = 260, y = 200, turn = -135 },
+    { mesh = 'SM_Env_Props_Neut_Tools_Mechanical_Sets_01_d', x = -214.91, y = 186.88, turn = 40 },
+    { mesh = 'SM_MTX_Env_Prop_Neut_DesertMechanicSet_Toolbox', x = -183.12, y = -188.59, turn = 0 },
 }
-local CRANE_MARK = 'SM_Env_Prop_Neut_MotorCrane_Actuator_01' -- the arm: where it is, the crane is whole
+local CRANE_MARK = CRANE_PARTS[1].mesh -- the arm: where it is, the crane is whole
 local CRANE_FOOT = 1 -- the model's own height over the piece's pivot (WiseCore/pieces.lua: model.location z)
 local IDENTITY = { Translation = { X = 0, Y = 0, Z = 0 }, Rotation = { X = 0, Y = 0, Z = 0, W = 1 }, Scale3D = { X = 1, Y = 1, Z = 1 } }
 
@@ -560,7 +561,61 @@ local function craneComponent(actor, model, mesh, at, yaw, scale)
     return c
 end
 
--- Adds the arm, the claws and the props to a placed crane, unless the arm is there. True when it added them.
+local craneLayout, craneMeshes, craneMeshesWhy
+local function craneMeshPath(name)
+    if not craneMeshes then
+        craneMeshes = {}
+        local chunk, why = loadfile(DIR:match('^(.*)/[^/]+$') .. '/WiseCore/pieces.lua', 't', { setting = function(_, default) return default end })
+        local ok, pieces = pcall(chunk or function() error(why, 0) end)
+        if not ok or type(pieces) ~= 'table' then craneMeshesWhy = 'WiseCore/pieces.lua could not be read: ' .. tostring(ok and pieces or why or pieces) end
+        for _, piece in ipairs(ok and type(pieces) == 'table' and pieces or {}) do
+            if piece.row == G.CRANE_ROW then
+                for _, path in ipairs(piece.previewMeshes or {}) do
+                    local meshName = path:match('%.([^.]+)$')
+                    craneMeshes[meshName] = craneMeshes[meshName] == nil and path or false -- two meshes of one name: neither
+                end
+            end
+        end
+    end
+    if craneMeshes[name] then return craneMeshes[name] end
+    return nil, craneMeshesWhy or (name .. ' is not (once) in the crane\'s previewMeshes in WiseCore/pieces.lua')
+end
+
+-- The crane's extra parts laid out in the model's frame: { mesh (a path), at = { x, y, z }, yaw, scale (a multiple of the model's own) } each,
+-- the props first and the arm (the mark) last. A placed crane's components (fitCrane) and the build preview's ghosts (cranepreview.lua)
+-- both come from it, so the preview is the crane. A prop's place comes from its mesh's bounds, so the meshes are loaded to read them;
+-- nil and why when one cannot be (tried again at the next call). Only numbers are kept.
+function G.craneLayout()
+    if craneLayout then return craneLayout end
+    local list = {}
+    for _, prop in ipairs(CRANE_PROPS) do
+        local path, pathWhy = craneMeshPath(prop.mesh)
+        if not path then return nil, pathWhy end
+        local mesh = asset(path)
+        local box = valid(mesh) and call(function()
+            local b = mesh:GetBoundingBox()
+            return { b.Min.X, b.Max.X, b.Min.Y, b.Max.Y, b.Min.Z }
+        end)
+        if not (box and box[1] and box[2] and box[3] and box[4] and box[5]) then return nil, path .. ' did not load' end
+        local x0, x1, y0, y1, z0 = box[1], box[2], box[3], box[4], box[5]
+        local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        local r = math.rad(prop.turn)
+        local px = prop.x - (math.cos(r) * cx - math.sin(r) * cy) -- the mesh's pivot, real cm, so its bounds' middle is at (x, y)
+        local py = prop.y - (math.sin(r) * cx + math.cos(r) * cy)
+        local z = -z0 - CRANE_FOOT                                -- its foot on the piece's floor
+        list[#list + 1] = { mesh = path, at = { px / CRANE_SCALE, py / CRANE_SCALE, z / CRANE_SCALE }, yaw = prop.turn, scale = 1 / CRANE_SCALE }
+    end
+    for i = #CRANE_PARTS, 1, -1 do
+        local path, pathWhy = craneMeshPath(CRANE_PARTS[i].mesh)
+        if not path then return nil, pathWhy end
+        list[#list + 1] = { mesh = path, at = CRANE_PARTS[i].at, yaw = 0, scale = 1 }
+    end
+    craneLayout = list
+    return list
+end
+
+-- Adds the arm, the claws and the props to a placed crane, unless the arm is there. True when it added them; false when it did not
+-- (and why, when something is wrong: a mesh that did not load).
 function G.fitCrane(actor)
     local model = call(function() return actor.SM_Base end)
     if not valid(model) then return false end
@@ -569,40 +624,23 @@ function G.fitCrane(actor)
         local m = valid(comp) and call(function() return comp.StaticMesh end)
         if valid(m) and call(function() return m:GetFName():ToString() end) == CRANE_MARK then return false end
     end
+    local layout, why = G.craneLayout()
+    if not layout then return false, why end
     local meshes = {}
-    for _, part in ipairs(CRANE_PARTS) do
-        meshes[#meshes + 1] = asset(part.mesh)
-        if not meshes[#meshes] then return false end
-    end
-    local props = {}
-    for _, prop in ipairs(CRANE_PROPS) do
-        local mesh = asset(prop.mesh)
-        local b = valid(mesh) and call(function() return mesh:GetBoundingBox() end)
-        if not b then return false end
-        props[#props + 1] = { mesh = mesh, b = b, prop = prop }
+    for i, part in ipairs(layout) do
+        meshes[i] = asset(part.mesh)
+        if not meshes[i] then return false, part.mesh .. ' did not load' end
     end
     -- the props first, the arm (the mark) last: what was added is taken away again when one part fails, so the next scan
     -- does not add the props twice
     local added = {}
-    local function add(mesh, at, yaw, scale)
-        local c = craneComponent(actor, model, mesh, at, yaw, scale)
-        if c then added[#added + 1] = c end
-        return c
-    end
-    local function undo()
-        for _, c in ipairs(added) do call(function() c:K2_DestroyComponent(c) end) end
-        return false
-    end
-    for _, p in ipairs(props) do
-        local cx, cy = (p.b.Min.X + p.b.Max.X) / 2, (p.b.Min.Y + p.b.Max.Y) / 2
-        local r = math.rad(p.prop.turn)
-        local px = p.prop.x - (math.cos(r) * cx - math.sin(r) * cy) -- the mesh's pivot, real cm, so its bounds' middle is at (x, y)
-        local py = p.prop.y - (math.sin(r) * cx + math.cos(r) * cy)
-        local z = -p.b.Min.Z - CRANE_FOOT                           -- its foot on the piece's floor
-        if not add(p.mesh, { px / CRANE_SCALE, py / CRANE_SCALE, z / CRANE_SCALE }, p.prop.turn, 1 / CRANE_SCALE) then return undo() end
-    end
-    for i = #CRANE_PARTS, 1, -1 do
-        if not add(meshes[i], CRANE_PARTS[i].at, 0, 1) then return undo() end
+    for i, part in ipairs(layout) do
+        local c = craneComponent(actor, model, meshes[i], part.at, part.yaw, part.scale)
+        if not c then
+            for _, done in ipairs(added) do call(function() done:K2_DestroyComponent(done) end) end
+            return false
+        end
+        added[#added + 1] = c
     end
     return true
 end

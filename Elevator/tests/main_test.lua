@@ -531,6 +531,68 @@ check(riding == 3, 'a 2x2 car: three tiles ride on the first')
 check(meshOf(bigTiles[1]) == 'SM_Env_PB_Hark_Level3_Floor' and meshOf(bigTiles[4]) == 'SM_Env_PB_Hark_Level3_Floor'
     and near(bigTiles[1].loc.z, 1000 + 2.0 - 1.92), "the 2x2 car has the tiles saved for its platform (Harkonnen Floor, walk surface 1.92)")
 
+-- the Move tool carries a platform: the platform is its own preview (not a hologram), put where the player aims. Its car must not follow
+-- (the game's placement check met the tiles, raised the platform, and the car followed it, every scan: reported 2026-12-13): the tiles are
+-- hidden, without collision, until the platform is put down, and then they are laid at the new spot again
+do
+    local brush = register({}, 'PlaceableBrush', 'Brush_move')
+    brush.m_PlaceableBlueprint = big
+    brush.m_LinkedPlaceable = NULL
+    local handler = register({ m_BuildableBrush = NULL, m_BuildingPlayerCharacterComponent = NULL }, 'BuildingBrushHandler', 'Handler_move')
+    local buildComponent = register({ m_BrushHandler = handler }, 'DuneBuildSystemComponent', 'BuildComponent_move')
+    local carrier = register({ m_DuneBuildSystemComponent = buildComponent }, 'BP_DunePlayerCharacter_C', 'Pawn_move')
+    register({ Pawn = carrier }, 'DunePlayerController', 'PC_move')
+    local first = bigTiles[1]
+    local home = { x = first.loc.x, y = first.loc.y, z = first.loc.z }
+    local function standing(t) return t.StaticMeshComponent.visible == true and t.collision ~= false end
+    check(standing(first) and standing(bigTiles[4]), 'before the move the 2x2 car stands (shown, solid)')
+
+    handler.m_BuildableBrush = brush -- picked up: the platform's own actor is the preview
+    big.loc = { x = 300000 + 800, y = 0, z = 1000 }
+    scan()
+    check(not standing(first) and not standing(bigTiles[4]) and first.collision == false and bigTiles[4].collision == false,
+        'a platform in the build tool\'s hands: its car is hidden and has no collision')
+    check(near(first.loc.x, 300000, 600) and logged('being moved with the build tool'), 'its car did not follow it, and said so')
+    local before = spawned
+    big.loc = { x = 300000 + 1600, y = 0, z = 1000 + 60 }
+    scan()
+    scan()
+    check(not standing(first) and spawned == before and near(first.loc.z, 1000 + 2.0 - 1.92),
+        'it stays hidden and where it was while the platform is carried (no new tiles, no rising)')
+
+    handler.m_BuildableBrush = NULL -- put down
+    scan()
+    check(standing(first) and standing(bigTiles[4]) and near(first.loc.x, 300000 + 1600, 600) and near(first.loc.z, 1060 + 2.0 - 1.92, 1),
+        'put down: the car is shown again at the platform, where it was put')
+
+    -- the same platform carried by the other two routes the game uses: the brush's link, and the build character's "being moved"
+    brush.m_PlaceableBlueprint, brush.m_LinkedPlaceable = register({}, 'StaticMeshActor', 'Other'), big
+    handler.m_BuildableBrush = brush
+    scan()
+    check(not standing(first), 'linked from the brush: carried too')
+    handler.m_BuildableBrush = NULL
+    scan()
+    check(standing(first), 'and shown again when put down')
+    handler.m_BuildingPlayerCharacterComponent = { IsValid = function() return true end, m_PlaceableBeingMoved = big }
+    scan()
+    check(not standing(first), 'the build character component says it is being moved: carried too')
+    handler.m_BuildingPlayerCharacterComponent = NULL
+    -- the game's own flag on the piece (MODDING-NOTES: m_bBeingMoved), with the build tool's links unread: carried too
+    handler.m_BuildableBrush = NULL
+    scan()
+    check(standing(first), 'the links gone: shown again')
+    big.m_bBeingMoved = true
+    scan()
+    check(not standing(first), 'the game flags the piece as being moved (nothing else says so): its car is hidden')
+    big.m_bBeingMoved = nil
+    big.loc = { x = 300000, y = 0, z = 1000 } -- put back (cancelled): the same spot as before
+    scan()
+    check(standing(first) and near(first.loc.x, home.x, 0.01) and near(first.loc.y, home.y, 0.01) and near(first.loc.z, home.z, 0.01),
+        'a move cancelled (put back where it was): the car is shown again, nothing moved')
+    check(select(2, previewOpts.car('WC_Elevator_Lift2x2', { x = 300000 + 5000, y = 0, z = 1000, yaw = 0 }, pawn, {})) ~= nil,
+        'the preview still gets a plan for a platform')
+end
+
 -- call consoles: snapped, lines, titles
 local l1 = at(c1.model)
 check(near(l1.X, cellX - 512 + 214, 0.05) and near(l1.Y, cellY, 0.05) and c1.m_InteractionsComponent.parent == c1.model,
