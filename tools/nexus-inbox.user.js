@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nexus Mod Inbox
 // @namespace    wisedragoon
-// @version      0.7.0
+// @version      0.8.0
 // @description  One dashboard for the posts and bug reports on all my Dune: Awakening mods, with replies
 // @match        https://www.nexusmods.com/*
 // @run-at       document-idle
@@ -17,7 +17,7 @@
   'use strict';
   if (window.top !== window) return;
 
-  const VERSION = '0.7.0'; // keep in step with @version: shown in the header so a stale copy is easy to spot
+  const VERSION = '0.8.0'; // keep in step with @version: shown in the header so a stale copy is easy to spot
   const GAME = 'duneawakening', GAME_ID = 7828;
   // Only the list a fresh install starts with. The list in use is a setting (the gear next to "Mods" in the inbox),
   // kept in this browser, so adding a mod does not need a new version of this script.
@@ -34,7 +34,7 @@
   if (!Array.isArray(state.modList) || !state.modList.every(m => Array.isArray(m) && Number.isInteger(m[0]) && typeof m[1] === 'string')) state.modList = DEFAULT_MODS.map(m => [...m]);
   if (state.baselined) { for (const m of Object.values(state.mods)) m.baselined = true; delete state.baselined; } // was one global flag
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota: next refresh rebuilds */ } };
-  const ui = { open: false, manage: false, sideSig: null, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', note: '', edit: null };
+  const ui = { open: false, manage: false, sideSig: null, mod: 'all', view: 'needs', q: '', sel: null, busy: false, progress: '', errors: [], drafts: {}, sending: false, sendErr: '', note: '', edit: null, preview: false, draftH: 0 };
   const me = () => String(window.USER_ID || state.me || '');
 
   // ---------- helpers ----------
@@ -374,6 +374,7 @@
     post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     bug: '<path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
     pin: '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
     ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
     check: '<polyline points="20 6 9 17 4 12"/>',
@@ -411,6 +412,7 @@
     <select data-a="font" title="Font"><option value="">Font</option>${FONTS.map(f => `<option>${f}</option>`).join('')}</select>
     <span class="sep"></span>${tbBtn('left', 'Align left', icon('left'))}${tbBtn('center', 'Align centre', icon('center'))}${tbBtn('right', 'Align right', icon('right'))}
     <span class="sep"></span>${tbBtn('clear', 'Remove formatting (selection, or everything)', icon('eraser'))}
+    <button type="button" class="pvbtn" data-a="preview" title="See how the message will look on the site">${icon('eye')}<span>Preview</span></button>
     <div class="swatches" hidden>${COLORS.map(c => `<button type="button" class="sw" data-a="color" data-c="${c}" title="${c}" style="background:${c}"></button>`).join('')}</div></div>
     <div class="ask" id="ask" hidden><input id="askin" autocomplete="off"><button type="button" class="btn pri" data-a="askok">Add</button><button type="button" class="btn icon" data-a="askno" title="Cancel">${icon('x')}</button><span class="err" id="askerr"></span></div>`;
   const hint = (len, saving) => `${len}/${MAX_LEN} · Select text, then use the buttons above · Ctrl+Enter ${saving ? 'saves' : 'sends'}`;
@@ -531,7 +533,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 .body pre,.body code{white-space:pre-wrap;overflow-wrap:anywhere}
 .body pre{padding:8px 10px}
 .composer{border-top:1px solid var(--line);padding:12px 22px 16px;background:#101521}
-.composer textarea{width:100%;min-height:78px;max-height:240px;resize:vertical;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:#0b101b;color:inherit;font:inherit;outline:none}
+.composer textarea{width:100%;min-height:78px;max-height:70vh;resize:vertical;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:#0b101b;color:inherit;font:inherit;outline:none}
 .composer textarea:focus{border-color:var(--acc)}
 .crow{display:flex;align-items:center;gap:10px;margin-top:9px;color:var(--mut);font-size:12.5px}
 .crow .err{color:var(--bad)}
@@ -539,6 +541,16 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 .tb{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-bottom:8px;position:relative}
 .tb>button{min-width:27px;height:28px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;background:none;color:#c3cde0;font-size:14px}
 .tb>button:hover{background:#222c42;color:#fff}
+.tb>.pvbtn{margin-left:auto;gap:6px;padding:0 10px;font-size:12.5px;border:1px solid var(--line)}
+.tb>.pvbtn.on{background:#2b2210;border-color:var(--acc);color:var(--acc)}
+.composer.pv .tb>button:not(.pvbtn),.composer.pv .tb select{opacity:.3;pointer-events:none}
+.pvbox{min-height:78px;max-height:50vh;overflow:auto;padding:10px 12px;border-radius:11px;border:1px dashed var(--acc);background:#0b101b}
+.pvbox[hidden],.composer textarea[hidden]{display:none}
+.pvbox .hint{padding:0}
+.pvbox a.yt{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#101623}
+.body ul,.body ol{margin:6px 0;padding-left:24px}
+.body table{border-collapse:collapse;margin:6px 0}
+.body td{border:1px solid var(--line);padding:4px 8px}
 .tb .sep{width:1px;height:18px;background:var(--line);margin:0 3px}
 .tb select{height:28px;max-width:78px;padding:0 3px;border:1px solid var(--line);border-radius:7px;background:var(--p2);color:#c3cde0;font:inherit;font-size:12.5px;margin-left:2px}
 .aco{border-bottom:3px solid var(--acc);line-height:1;padding:0 2px}
@@ -707,14 +719,112 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
         ${m.avatar ? `<img class="av" src="${esc(m.avatar)}" alt="" referrerpolicy="no-referrer">` : `<div class="av ini" style="background:hsl(${nameHue(m.user)} 35% 26%)">${esc(m.user.slice(0, 1).toUpperCase())}</div>`}
         <div class="bub"><div class="who"><b>${esc(m.user)}</b>${m.mine ? '<span class="you">you</span>' : ''}<span title="${esc(full(m.time))}">${m.time ? ago(m.time) : ''}</span>${editBtn(m)}</div>
         <div class="body">${m.html}</div></div></div>`).join('')}</div>
-      <div class="composer ${ed ? 'editing' : ''}">${ed ? `<div class="ebar">${icon('edit')}<span>Editing your message</span><span class="spacer"></span><button class="btn" data-a="canceledit">Cancel</button></div>` : ''}${TOOLBAR}<textarea id="draft" placeholder="${ed ? 'Edit your message…' : final ? 'This bug is closed out. Replying is still possible.' : t.kind === 'post' ? 'Reply to the thread…' : 'Reply to the bug report…'}">${esc(draft)}</textarea>
+      <div class="composer ${ed ? 'editing' : ''}">${ed ? `<div class="ebar">${icon('edit')}<span>Editing your message</span><span class="spacer"></span><button class="btn" data-a="canceledit">Cancel</button></div>` : ''}${TOOLBAR}<textarea id="draft" placeholder="${ed ? 'Edit your message…' : final ? 'This bug is closed out. Replying is still possible.' : t.kind === 'post' ? 'Reply to the thread…' : 'Reply to the bug report…'}">${esc(draft)}</textarea><div class="pvbox body" id="pv" hidden></div>
         <div class="crow"><span>${hint(len, !!ed)}</span><span class="err">${esc(ui.sendErr)}</span><span class="okmsg">${esc(ui.note)}</span><span class="spacer"></span>
         <button class="btn pri" data-a="send" ${blocked(t, draft) ? 'disabled' : ''}>${icon(ed ? 'check' : 'send')}<span>${ui.sending ? (ed ? 'Saving…' : 'Sending…') : ed ? 'Save changes' : 'Send reply'}</span></button></div></div>`;
+    fit($('draft'));
     const ms = $('msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
+    if (ui.preview) showPreview();
     if (hadFocus) { const d = $('draft'); d.focus(); d.setSelectionRange(caret, caret); }
   }
 
   function paint() { paintStatus(); paintBadge(); paintBell(); paintBanner(); if (!ui.open) return; paintSide(); paintTabs(); paintRows(); paintDetail(); }
+
+  // ---------- preview (the draft as the site will show it) ----------
+  // Same tags as the site's editor (b i u s sup sub url img list quote code offtop color size font left center right
+  // youtube table). The output is built from escaped text and arguments checked here, so it does not go through
+  // sanitize(), which drops the style attributes that colour, size and alignment need. It is an approximation of
+  // the site's own rendering. A YouTube video is shown as a link, since iframes are never mounted here.
+  const BB_RE = /\[(\/?)(b|i|u|s|sup|sub|url|img|list|\*|quote|code|offtop|color|size|font|left|center|right|youtube|table|tr|td)(?:=([^\]\n]*)| ((?:width|height)=[^\]\n]*))?\]/gi;
+  const BB_BLOCK = new Set(['list', '*', 'quote', 'code', 'left', 'center', 'right', 'table', 'tr']);
+  const BB_SIZE = [.7, .85, 1, 1.2, 1.6, 2.1];
+  function bbTree(src) {
+    const root = { kids: [] }, stack = [root], add = n => stack[stack.length - 1].kids.push(n);
+    let last = 0, m;
+    BB_RE.lastIndex = 0;
+    while ((m = BB_RE.exec(src))) {
+      const [all, close, tag] = m, arg = m[3] ?? m[4], name = tag.toLowerCase();
+      if (m.index > last) add(src.slice(last, m.index));
+      last = BB_RE.lastIndex;
+      if (close) {
+        const i = stack.findLastIndex(n => n.tag === name);
+        if (i > 0 && arg === undefined) stack.length = i; else add(all); // a closing tag nobody opened is just text
+      } else if (name === '*') {
+        const i = stack.findLastIndex(n => n.tag === 'list');
+        if (i < 0) add(all); else { stack.length = i + 1; const li = { tag: '*', kids: [] }; add(li); stack.push(li); } // an item ends the one before it
+      } else if (name === 'code') {
+        const end = src.toLowerCase().indexOf('[/code]', last); // a code block is shown as typed
+        add({ tag: 'code', kids: [src.slice(last, end < 0 ? src.length : end)] });
+        last = BB_RE.lastIndex = end < 0 ? src.length : end + 7;
+      } else { const n = { tag: name, arg, kids: [] }; add(n); stack.push(n); }
+    }
+    if (last < src.length) add(src.slice(last));
+    return root;
+  }
+  const bbText = kids => kids.every(k => typeof k === 'string') ? kids.join('').trim() : ''; // the plain text inside a tag
+  function bbHtml(kids, parent) {
+    const pt = parent?.tag;
+    return kids.map((n, i) => {
+      if (typeof n !== 'string') return bbTag(n);
+      let s = n; // the line break after a block tag is layout, not a blank line
+      if ((i === 0 && BB_BLOCK.has(pt)) || BB_BLOCK.has(kids[i - 1]?.tag)) s = s.replace(/^\n/, '');
+      if (i === kids.length - 1 && BB_BLOCK.has(pt)) s = s.replace(/\n$/, '');
+      if ((pt === 'list' || pt === 'table' || pt === 'tr') && !s.trim()) return '';
+      return esc(s).replace(/\n/g, '<br>');
+    }).join('');
+  }
+  function bbTag(n) {
+    const inner = () => bbHtml(n.kids, n), arg = (n.arg ?? '').trim(), text = bbText(n.kids), t = n.tag;
+    const span = style => `<span style="${style}">${inner()}</span>`;
+    switch (t) {
+      case 'b': return `<strong>${inner()}</strong>`;
+      case 'i': return `<em>${inner()}</em>`;
+      case 'u': case 's': case 'sup': case 'sub': case 'table': case 'tr': case 'td': return `<${t}>${inner()}</${t}>`;
+      case 'quote': return `<blockquote>${inner()}</blockquote>`;
+      case 'code': { const c = n.kids[0].replace(/^\n|\n$/g, ''); return c.includes('\n') ? `<pre>${esc(c)}</pre>` : `<code>${esc(c)}</code>`; }
+      case 'list': return arg === '1' ? `<ol>${inner()}</ol>` : `<ul>${inner()}</ul>`;
+      case '*': return `<li>${inner()}</li>`;
+      case 'left': case 'center': case 'right': return `<div style="text-align:${t}">${inner()}</div>`;
+      case 'offtop': return span('font-size:10px;color:#ccc');
+      case 'color': return /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i.test(arg) ? span('color:' + arg) : inner();
+      case 'size': return /^[1-6]$/.test(arg) ? span(`font-size:${BB_SIZE[arg - 1]}em`) : inner();
+      case 'font': return /^[\w ]{1,40}$/.test(arg) ? span(`font-family:'${arg}'`) : inner();
+      case 'url': { const href = arg || text; return /^https?:\/\/[^\s"'<>]+$/i.test(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner()}</a>` : inner(); }
+      case 'img': {
+        const size = arg.match(/^width=(\d{1,4}),height=(\d{1,4})$/i);
+        return /^https:\/\/[^\s"'<>]+$/i.test(text) ? `<img src="${esc(text)}"${size ? ` width="${size[1]}" height="${size[2]}"` : ''} loading="lazy" referrerpolicy="no-referrer" alt="">` : esc(`[img]${text}[/img]`);
+      }
+      case 'youtube': return /^[\w-]{6,20}$/.test(text) ? `<a class="yt" href="https://www.youtube.com/watch?v=${text}" target="_blank" rel="noopener noreferrer">▶ YouTube video ${text}</a>` : esc(`[youtube]${text}[/youtube]`);
+      default: return inner();
+    }
+  }
+  const previewHtml = src => bbHtml(bbTree(src).kids, null) || '<div class="hint">Nothing to preview yet.</div>';
+
+  // Preview replaces the box in place (the draft, its undo history and the thread's scroll position stay as they are).
+  function showPreview() {
+    const ta = $('draft');
+    if (!ta) return;
+    const on = ui.preview, c = ta.closest('.composer'), b = c.querySelector('.pvbtn'), box = $('pv');
+    closeAsk();
+    c.classList.toggle('pv', on); ta.hidden = on; box.hidden = !on;
+    box.innerHTML = on ? previewHtml(ta.value) : '';
+    b.classList.toggle('on', on);
+    b.innerHTML = on ? `${icon('edit')}<span>Edit</span>` : `${icon('eye')}<span>Preview</span>`;
+    b.title = on ? 'Back to writing' : 'See how the message will look on the site';
+    if (!on) fit(ta);
+  }
+
+  // The reply box grows with what is typed (up to 40% of the window, then it scrolls), and never gets shorter than
+  // the height it was dragged to (ui.draftH, which may be taller than that: the corner drags up to 70%). The thread
+  // stays pinned to its last message while the box grows.
+  function fit(ta) {
+    if (!ta || ta.hidden) return;
+    const ms = $('msgs'), pin = ms && ms.scrollHeight - ms.scrollTop - ms.clientHeight < 8;
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(Math.min(ta.scrollHeight + ta.offsetHeight - ta.clientHeight, Math.round(innerHeight * .4)), ui.draftH) + 'px';
+    ta.dataset.fit = ta.offsetHeight;
+    if (pin) ms.scrollTop = ms.scrollHeight;
+  }
 
   // ---------- formatting (BBCode written into the draft) ----------
   function splice(ta, from, to, text, c1, c2 = c1) {
@@ -777,12 +887,12 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
   function startEdit(id) {
     const t = findThread(ui.sel), m = t?.msgs?.find(x => x.id === id);
     if (!m || typeof m.raw !== 'string' || ui.sending || ui.edit) return;
-    ui.edit = { key: t.key, id, text: m.raw, orig: m.raw }; ui.sendErr = ''; ui.note = '';
+    ui.edit = { key: t.key, id, text: m.raw, orig: m.raw }; ui.preview = false; ui.sendErr = ''; ui.note = '';
     paintDetail();
     const d = $('draft'); d.focus(); d.setSelectionRange(d.value.length, d.value.length);
     root.querySelector('.msg.editing')?.scrollIntoView?.({ block: 'nearest' });
   }
-  function cancelEdit() { if (ui.sending) return; ui.edit = null; ui.sendErr = ''; ui.note = ''; paintDetail(); $('draft')?.focus(); }
+  function cancelEdit() { if (ui.sending) return; ui.edit = null; ui.preview = false; ui.sendErr = ''; ui.note = ''; paintDetail(); $('draft')?.focus(); }
 
   // Opening a bug thread reads it again: an edit made on the site changes nothing the bug list shows.
   async function reread(t) {
@@ -794,6 +904,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
 
   function select(key) {
     if (ui.edit && ui.edit.key !== key) ui.edit = null; // an edit belongs to its thread
+    if (key !== ui.sel) ui.preview = false; // the same thread clicked again repaints nothing, so it keeps its mode
     ui.sel = key; ui.sendErr = ''; ui.note = '';
     const t = findThread(key);
     if (t) { state.ack[key] = t.last; save(); }
@@ -807,7 +918,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     const m = ed && t.msgs.find(x => x.id === ed.id);
     if (ed && !m) { ui.sendErr = 'That message is no longer in the thread: Refresh and try again.'; paintDetail(); return; }
     ui.sending = true; ui.sendErr = ''; ui.note = ''; paintDetail();
-    try { if (ed) { await editMessage(t, m, text); ui.edit = null; ui.note = ui.sendErr ? '' : 'Saved on Nexus.'; } else { await send(t, text); delete ui.drafts[t.key]; ui.note = 'Sent on Nexus.'; } }
+    try { if (ed) { await editMessage(t, m, text); ui.edit = null; ui.preview = false; ui.note = ui.sendErr ? '' : 'Saved on Nexus.'; } else { await send(t, text); delete ui.drafts[t.key]; ui.preview = false; ui.note = 'Sent on Nexus.'; } }
     catch (e) { ui.sendErr = e.cloudflare ? 'Cloudflare wants a browser check: open a Nexus page first.' : e.message; }
     finally { ui.sending = false; save(); paint(); }
   }
@@ -820,6 +931,7 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
     const a = el.dataset.a;
     if (a === 'open') open();
     else if (a === 'fmt') format(el.dataset.f);
+    else if (a === 'preview') { ui.preview = !ui.preview; showPreview(); if (!ui.preview) $('draft').focus(); }
     else if (a === 'colors') sw.hidden = !sw.hidden;
     else if (a === 'color') format('color', el.dataset.c);
     else if (a === 'askok') submitAsk();
@@ -859,7 +971,13 @@ select.sel{padding:6px 9px;border-radius:9px;border:1px solid var(--line);backgr
       const t = findThread(ui.sel), len = lenOf(t, e.target.value), b = root.querySelector('[data-a="send"]');
       b.disabled = blocked(t, e.target.value);
       root.querySelector('.crow span').textContent = hint(len, !!ui.edit);
+      fit(e.target);
     }
+  });
+  // dragging the corner of the reply box sets the height it keeps (the release can happen anywhere on the page)
+  window.addEventListener('pointerup', () => {
+    const ta = $('draft');
+    if (ta && !ta.hidden && Math.abs(ta.offsetHeight - (+ta.dataset.fit || 0)) > 2) ui.draftH = ta.offsetHeight;
   });
   root.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'draft') { e.preventDefault(); doSend(); }
