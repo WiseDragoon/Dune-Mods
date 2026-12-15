@@ -2057,50 +2057,97 @@ function G.needHave(value)
     return need, have
 end
 
--- The crafting window open at a station of a base: { pc, pawn, totem (the station's base), title (what it crafts),
--- shown = { [ingredient's display name] = { need, have } } }, or nil (no window; personal crafting, which has no
--- station; a station outside any base).
-local function openPanel()
+-- Which CraftingPanel the mod may touch (2026-12-14). The game has several: a station's window; the personal crafting window (crafting without a
+-- fabricator, in the player menu: its instigator and its m_CraftingComponent's owner are the player's own pawn, live 2026-12-14); and the panels of
+-- windows being built or closed, which stay in memory, can read as visible and have no m_CraftingInstigator. The game's own redraw
+-- (CraftingPanel:UpdateRequiredResourcesSection) reads that instigator, and it faulted on a null one when this mod called it (a reporter's crash
+-- on moving between the player menu's tabs, EXCEPTION_ACCESS_VIOLATION reading 0x2fa4: the instigator is at +0x3d0 of the panel). The mod used to take
+-- the first visible panel whose component's owner had a "totem": on the pawn, which has no such property, UE4SS returns a TrivialObject (userdata)
+-- instead of nil, and that is not 0, so the personal window passed for a station of a base. Now a panel counts only when it is shown, has its
+-- instigator, and its component belongs to a placeable of a base (a number there) and not to the player. Every other panel is left alone, and said
+-- once in the log (the hidden ones, most of them, are not).
+local refusedPanels = {}
+local function refusePanel(panel, why)
+    local at = call(function() return tostring(panel:GetAddress()) end) or '?'
+    if refusedPanels[at .. '|' .. why] then return nil end
+    refusedPanels[at .. '|' .. why] = true
+    _G.print(string.format('[StorageSorter] crafting window left alone (%s): %s\n', why, call(function() return pathOf(panel) end) or at))
+    return nil
+end
+
+local function sameObject(a, b)
+    return valid(a) and valid(b) and call(function() return a:GetAddress() == b:GetAddress() end) == true
+end
+
+-- { panel, comp (its crafting component), station (the placeable), totem (the station's base: its console's entity id), rr (the panel's
+-- required resources panel), pc, pawn } for a station's crafting window the mod may use, or nil. A hidden panel counts too when `hidden`
+-- (an event of the panel itself, see G.hookPanel).
+function G.stationPanel(panel, hidden)
+    if not valid(panel) then return nil end
+    if not hidden and call(function() return panel:IsVisible() end) ~= true then return nil end
+    local instigator = call(function() return panel.m_CraftingInstigator end)
+    if not valid(instigator) then return refusePanel(panel, 'it has no crafting instigator: not set up, or a closed window\'s') end
+    local comp = call(function() return panel.m_CraftingComponent end)
+    if not valid(comp) then return refusePanel(panel, 'it has no crafting component') end
+    local pc, pawn = G.player()
+    if not valid(pawn) then return nil end
+    local station = call(function() return comp:GetOwner() end)
+    local mine = call(function() return pawn.m_PersonalCraftingComponent end)
+    if sameObject(comp, mine) or sameObject(station, pawn) then return refusePanel(panel, 'the personal crafting window') end
+    if not valid(station) then return refusePanel(panel, 'its crafting component has no owner') end
+    local totem = call(function() return station.m_TotemOwnerEntityId.m_Id end)
+    if type(totem) ~= 'number' or totem == 0 then return refusePanel(panel, 'its station is not in a base') end -- (a missing property reads as userdata)
+    local rr = call(function() return panel.m_RequiredResourcesPanel end)
+    if not valid(rr) then return refusePanel(panel, 'it has no required resources panel') end
+    return { panel = panel, comp = comp, station = station, totem = totem, rr = rr, pc = pc, pawn = pawn }
+end
+
+-- The station panel a hook's self is (the game's functions on the panel: its selections, its buttons), or nil: an event of the personal window, or of
+-- a panel with no instigator, is none of the mod's business. Visible or not: a window's first selection can come before it shows.
+function G.hookPanel(self)
+    return G.stationPanel(call(function() return self:get() end), true)
+end
+
+-- The first station crafting window shown (see G.stationPanel), or nil.
+local function openStation()
     for _, p in ipairs(FindAllOf('CraftingPanel') or {}) do
-        if valid(p) and call(function() return p:IsVisible() end) == true then return p end
+        local s = G.stationPanel(p)
+        if s then return s end
     end
 end
 
--- The base of the open window's station (its console's entity id) and the window's panel and crafting component, or nil.
-local function openStation()
-    local panel = openPanel()
-    if not panel then return nil end
-    local comp = call(function() return panel.m_CraftingComponent end)
-    local station = valid(comp) and call(function() return comp:GetOwner() end)
-    local totem = valid(station) and call(function() return station.m_TotemOwnerEntityId.m_Id end)
-    if not (totem and totem ~= 0) then return nil end
-    return totem, panel, comp
+local function openPanel()
+    local s = openStation()
+    return s and s.panel
 end
 
 -- Only the base of the crafting window open at a station (cheaper than G.craftWindow), or nil.
-function G.craftBase() return (openStation()) end
+function G.craftBase()
+    local s = openStation()
+    return s and s.totem
+end
 
+-- The crafting window open at a station of a base: { pc, pawn, totem (the station's base), title (what it crafts),
+-- shown = { [ingredient's display name] = { need, have } } }, or nil (no window; the personal crafting window, which has no
+-- station; a station outside any base).
 function G.craftWindow()
-    local totem, panel, comp = openStation()
-    if not totem then return nil end
-    local rr = call(function() return panel.m_RequiredResourcesPanel end)
-    if not valid(rr) then return nil end
+    local s = openStation()
+    if not s then return nil end
+    local rr = s.rr
     local shown = {}
     call(function()
         rr.m_Slots:ForEach(function(_, e)
-            local s = e:get()
-            local filled = valid(s) and call(function() return s.m_FilledContainer end)
+            local slot = e:get()
+            local filled = valid(slot) and call(function() return slot.m_FilledContainer end)
             if valid(filled) and call(function() return filled:IsVisible() end) == true then
-                local name = textOf(call(function() return s.m_NameText end))
-                local need, have = G.needHave(textOf(call(function() return s.m_ValueText end)))
+                local name = textOf(call(function() return slot.m_NameText end))
+                local need, have = G.needHave(textOf(call(function() return slot.m_ValueText end)))
                 if name and need then shown[name] = { need = need, have = have or 0 } end
             end
         end)
     end)
-    local pc, pawn = G.player()
-    if not pawn then return nil end
-    return { pc = pc, pawn = pawn, totem = totem, title = G.craftTitle(textOf(call(function() return rr.m_Title end))),
-        shown = shown, water = shown['Water'], comp = comp }
+    return { pc = s.pc, pawn = s.pawn, totem = s.totem, title = G.craftTitle(textOf(call(function() return rr.m_Title end))),
+        shown = shown, water = shown['Water'], comp = s.comp }
 end
 
 -- The crafted item's name in a window's title: a recipe making several adds their number ("Melange Spiced Liquor

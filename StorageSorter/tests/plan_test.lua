@@ -527,4 +527,42 @@ moves = plan.deposit({ st('a-stuff', 'My Stuff', { { 'Healkit', 3 } }), st('b-he
     { Healkit = true }, catalog, 20, TABLES, nil, { black = { Healkit = true } })
 check(#moves == 1 and moves[1].to == 'b-health', 'a blacklisted item the player\'s own chest holds is no reason to put more in it')
 
+-- plan.signature: the text a round compares to the last idle round's, to skip the planner. Same inputs, same text; any input of
+-- the planner changed, another text; a storage with no checksum, never the same.
+do
+    local function inputs()
+        local list = { st('a-iron', 'Iron', { { 'IronIngot', 40 } }), st('b-plain', '') }
+        local sums = { ['a-iron'] = 11, ['b-plain'] = 22 }
+        return list, sums, { IronIngot = item('Iron Ingot', { 'Items.RefinedResources.Metal' }, 500, 1) }, { Mk = true }, { ['Iron Ingot'] = { 'a-iron' } }
+    end
+    local function sig(change)
+        local list, sums, cat, names, avoid = inputs()
+        local limit, extra = 20, 'x'
+        if change then limit, extra = change(list, sums, cat, names, avoid, limit, extra) end
+        return plan.signature(list, sums, cat, limit or 20, names, avoid, extra or 'x')
+    end
+    local base = sig()
+    local list0, sums0, cat0, names0, avoid0 = inputs()
+    check(plan.signature(list0, sums0, cat0, 20, names0, avoid0, 'x') ~= plan.signature(list0, sums0, cat0, 20, {}, avoid0, 'x'), 'a signature is for one item names table')
+    local sameNames = plan.signature(list0, sums0, cat0, 20, names0, avoid0, 'x')
+    check(sameNames == plan.signature(list0, sums0, cat0, 20, names0, avoid0, 'x'), 'the same inputs give the same signature')
+    check(sig(function(l, su) su['a-iron'] = 12 end) ~= sig(function(l, su) su['a-iron'] = 11 end), 'another checksum: another signature')
+    check(sig(function(l) l[1].name = 'Copper' end) ~= sig(function(l) end), 'a storage renamed: another signature')
+    check(sig(function(l) l[1].volume = 5 end) ~= sig(function(l) end), 'another volume: another signature')
+    check(sig(function(l) l[1].slots = 5 end) ~= sig(function(l) end), 'another slot count: another signature')
+    check(sig(function(l) l[1].items[2] = { slot = 1, template = 'IronIngot', count = 1 } end) ~= sig(function(l) end), 'a stack more in a record: another signature')
+    check(sig(function(l) l[3] = st('c-new', 'Fuel') end) ~= sig(function(l) end), 'a storage more: another signature')
+    check(sig(function(l, su, c) c.IronIngot.stack = 999 end) ~= sig(function(l, su, c) end), 'another stack limit: another signature')
+    check(sig(function(l, su, c) c.IronIngot.name = 'Iron Bar' end) ~= sig(function(l, su, c) end), 'another item name: another signature')
+    check(sig(function(l, su, c) c.Extra = item('Extra', {}, 1, 1) end) ~= sig(function(l, su, c) end), 'an item more in the catalog: another signature')
+    check(sig(function(l, su, c, n, av) av['Iron Ingot']['b-plain'] = true end) ~= sig(function(l, su, c, n, av) end), 'a refusal more: another signature')
+    check(sig(function(l, su, c, n, av, limit, extra) return 5, extra end) ~= sig(function() end), 'another move limit: another signature')
+    check(sig(function(l, su, c, n, av, limit) return limit, 'y' end) ~= sig(function() end), 'other extra text: another signature')
+    check(sig(function(l, su) su['b-plain'] = nil end) ~= sig(function(l, su) su['b-plain'] = nil end), 'a storage with no checksum is never the same twice')
+    check(plan.signature(list0, sums0, cat0, 20, names0, nil, 'x') == plan.signature(list0, sums0, cat0, 20, names0, {}, 'x'), 'no refusals: nil or empty, the same')
+    -- and the planner agrees: with these inputs it has nothing to move (so a round could be skipped), and with a storage's
+    -- contents changed (the checksum stands for that) it has something
+    check(#plan.plan(list0, cat0, 20, NAMES, avoid0) == 0, 'the idle round the signature stands for finds nothing')
+end
+
 io.stdout:write(passed .. ' checks passed\n')

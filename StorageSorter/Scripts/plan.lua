@@ -296,7 +296,7 @@ local NO_NAMES = {}
 function M.context(catalog, names)
     names = names or NO_NAMES
     local ctx = { K = knowledge(names), own = { full = {}, trim = {}, runs = {}, longest = 1 },
-        schematic = names.schematic or {}, facts = {}, keywords = {}, matches = {} }
+        schematic = names.schematic or {}, facts = {}, keywords = {}, matches = {}, accepted = {} }
     for _, info in pairs(catalog or {}) do
         local isQuest = false
         for _, t in ipairs(info.tags or {}) do isQuest = isQuest or under(t, M.QUEST_TAG) end
@@ -352,7 +352,20 @@ end
 function M.isLabel(name, ctx) return #words(name) > 0 and not M.keywords(name, ctx).takes end
 
 -- ---- ranking -----------------------------------------------------------------------------------------------------
-local function isDump(storage) return words(storage.name)[1] == 'dump' and #words(storage.name) == 1 end
+-- A storage name's facts, worked out once per name: a plan asks of every storage for every stack, and splitting a name into words
+-- is a pattern match (2026-12-14: 19% of a round's time in a base of 86 storages).
+local nameFacts, nameFactsCount = {}, 0
+local function factsOfName(name)
+    local f = nameFacts[name]
+    if not f then
+        local w = words(name)
+        f = { dump = w[1] == 'dump' and #w == 1, named = #w > 0 }
+        if nameFactsCount >= 4096 then nameFacts, nameFactsCount = {}, 0 end -- (a few dozen names in a base: this never happens)
+        nameFacts[name], nameFactsCount = f, nameFactsCount + 1
+    end
+    return f
+end
+local function isDump(storage) return factsOfName(storage.name).dump end
 M.isDump = isDump
 
 local function receives(storage) return storage.kind == 'storage' and not isDump(storage) end
@@ -414,18 +427,38 @@ end
 -- storage that can contain it; 1: it holds the item and its name doesn't take it; 0: none of these). What a specialized
 -- storage holds is taken as what it can contain (the game let it in), so a rule read wrongly can't empty one. ctx: from
 -- M.context; template (optional): the item's, as the rule lists templates.
-function M.rank(storage, info, held, ctx, template)
+-- M.accepts, remembered for the plan (ctx.accepted[rule][template], with the info it was worked out for): a rule's answer for an item
+-- never changes, and it is asked for every stack against every specialized storage.
+local function accepted(ctx, rule, template, info)
+    local byRule = ctx.accepted and template ~= nil and (ctx.accepted[rule] or {})
+    if not byRule then return M.accepts(rule, template, info) end
+    ctx.accepted[rule] = byRule
+    local hit = byRule[template]
+    if hit and hit.info == info then return hit.answer end
+    local answer = M.accepts(rule, template, info)
+    byRule[template] = { info = info, answer = answer }
+    return answer
+end
+
+-- The five numbers of a rank, as values: the planner asks it of every storage for every stack, and builds the table only for the
+-- storages that can take the stack (rank is M.rank's table).
+local function rankValues(storage, info, held, ctx, template)
     held = held or 0
-    if storage.specialized and (held > 0 or M.accepts(storage.specialized, template, info)) then return { 7, 0, 0, 0, held } end
+    if storage.specialized and (held > 0 or accepted(ctx, storage.specialized, template, info)) then return 7, 0, 0, 0, held end
     local m = match(ctx, storage.name, info)
-    if m then return { m[1], m[2], m[3], m[4], held } end
-    if held > 0 then return { 1, held, 0, 0, 0 } end
-    return { 0, 0, 0, 0, 0 }
+    if m then return m[1], m[2], m[3], m[4], held end
+    if held > 0 then return 1, held, 0, 0, 0 end
+    return 0, 0, 0, 0, 0
+end
+
+function M.rank(storage, info, held, ctx, template)
+    return { rankValues(storage, info, held, ctx, template) }
 end
 
 -- ---- room --------------------------------------------------------------------------------------------------------
 -- How many of the item (template) the storage can take: room left in its own stacks of it, plus free slots, both
 -- bounded by its free volume.
+local NOBODY = {} -- (nothing refused: a table to look in, never written to)
 local function room(storage, template, info)
     local usedSlots, usedVolume, stackRoom = 0, 0, 0
     for _, it in ipairs(storage.items) do
@@ -510,11 +543,6 @@ function M.reportPage(lines, page, perPage)
     return table.concat(out, '\n'), page
 end
 
-local function heldIn(storage, template)
-    local n = 0
-    for _, it in ipairs(storage.items) do if it.template == template then n = n + it.count end end
-    return n
-end
 
 -- ---- the plan ----------------------------------------------------------------------------------------------------
 -- The moves to make now, best first, at most `limit`: { from, slot, to, count, template, id, partial (only part of
@@ -533,7 +561,37 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
     local ctx = M.context(catalog, names)
     local moves = {}
     for _, s in ipairs(storages) do s.catalogOf = function(template) return catalog[template] end end
-    local function named(s) return #words(s.name) > 0 end
+    local function named(s) return factsOfName(s.name).named end
+    -- How many of an item a storage holds, asked for every stack against every storage: counted once per storage (by template) and
+    -- kept in step by `move`, the one place where a plan changes what a storage holds (a merge moves a count within a storage).
+    local heldMap = {}
+    -- M.room, asked for every stack against every storage that could take it: worked out once for a storage and an item, and forgotten
+    -- for a storage when the plan changes what it holds (a move, a stack taken out: the only two places).
+    local roomMemo = {}
+    local function roomIn(storage, template, info)
+        local byTemplate = roomMemo[storage]
+        if not byTemplate then
+            byTemplate = {}
+            roomMemo[storage] = byTemplate
+        end
+        local n = byTemplate[template]
+        if n == nil then
+            n = room(storage, template, info)
+            byTemplate[template] = n
+        end
+        return n
+    end
+    local function heldIn(storage, template)
+        local byTemplate = heldMap[storage]
+        if not byTemplate then
+            byTemplate = {}
+            for _, it in ipairs(storage.items) do
+                if it.template ~= nil then byTemplate[it.template] = (byTemplate[it.template] or 0) + it.count end
+            end
+            heldMap[storage] = byTemplate
+        end
+        return byTemplate[template] or 0
+    end
     local targets = {} -- the storages that receive: not outputs or Dump, not the player's own, not without any room
     for _, s in ipairs(storages) do
         if receives(s) and s.slots > 0 and s.volume > 0 and not M.isLabel(s.name, ctx) then targets[#targets + 1] = s end
@@ -545,18 +603,34 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
     -- name takes; a default one what it holds already, and anything when overflowOk. Between equals, the one taking
     -- more of them, then the one with more room, so a stack isn't spread over small chests while an empty container
     -- could take it whole.
+    -- The targets an item can ever go to, in the order of `targets` (found once for each item): a named storage that is not specialized takes
+    -- only what its name takes, a rank of level 2 or more, whatever it holds, so the others (most of a base's) are never looked at again.
+    local candidatesOf = {}
+    local function candidates(template, info)
+        local list = candidatesOf[template]
+        if not list then
+            list = {}
+            for _, t in ipairs(targets) do
+                if t.specialized or not named(t) or (rankValues(t, info, 0, ctx, template)) >= 2 then list[#list + 1] = t end
+            end
+            candidatesOf[template] = list
+        end
+        return list
+    end
+
     local function destination(template, count, info, from, floor, overflowOk)
         local best, bestRank, bestTakes, bestRoom = nil, nil, 0, 0
-        local refused = avoid and avoid[template] or {}
-        for _, t in ipairs(targets) do
+        local refused = avoid and avoid[template] or NOBODY
+        for _, t in ipairs(candidates(template, info)) do
             if t ~= from and not refused[t.id] then
-                local r = M.rank(t, info, heldIn(t, template), ctx, template)
+                local level, a, b, c, held = rankValues(t, info, heldIn(t, template), ctx, template)
                 local ok
-                if t.specialized then ok = r[1] == 7
-                elseif named(t) then ok = r[1] >= 2 else ok = r[1] >= 1 or overflowOk end
+                if t.specialized then ok = level == 7
+                elseif named(t) then ok = level >= 2 else ok = level >= 1 or overflowOk end
+                local r = ok and { level, a, b, c, held }
                 if ok and (not floor or better(r, floor))
                     and (not bestRank or better(r, bestRank) or not better(bestRank, r)) then
-                    local n = room(t, template, info)
+                    local n = roomIn(t, template, info)
                     local takes = math.min(n, count)
                     if takes > 0 and (not bestRank or better(r, bestRank) or takes > bestTakes
                         or (takes == bestTakes and n > bestRoom)) then
@@ -572,6 +646,10 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
         moves[#moves + 1] = { from = from.id, slot = it.slot, to = to.id, count = n, template = it.template, id = it.id,
             partial = n < it.count or nil }
         it.count = it.count - n
+        roomMemo[from], roomMemo[to] = nil, nil
+        local heldFrom, heldTo = heldMap[from], heldMap[to]
+        if heldFrom then heldFrom[it.template] = heldFrom[it.template] - n end
+        if heldTo then heldTo[it.template] = (heldTo[it.template] or 0) + n end
         local placed = n
         for _, own in ipairs(to.items) do -- into its own stacks of the item first
             if placed <= 0 then break end
@@ -609,7 +687,7 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
             local best, bestHeld, bestTakes, bestRoom
             for _, t in ipairs(holders) do
                 if not refused[t.id] then
-                    local held, n = heldIn(t, it.template), room(t, it.template, info)
+                    local held, n = heldIn(t, it.template), roomIn(t, it.template, info)
                     if n > 0 and (not best or held > bestHeld or (held == bestHeld and n > bestRoom)) then
                         best, bestHeld, bestTakes, bestRoom = t, held, math.min(n, it.count), n
                     end
@@ -642,7 +720,12 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
                     end
                 end
             end
-            if it.count == 0 then table.remove(source.items, i) else i = i + 1 end
+            if it.count == 0 then
+                table.remove(source.items, i)
+                roomMemo[source] = nil
+            else
+                i = i + 1
+            end
         end
     end
 
@@ -680,6 +763,42 @@ function M.plan(storages, catalog, limit, names, avoid, only, opts)
     end
     for _, s in ipairs(storages) do s.catalogOf = nil end
     return moves
+end
+
+-- ---- a round that would find nothing again ---------------------------------------------------------------------------
+-- M.plan answers from its arguments alone, so a round whose arguments are the last round's (of the same base), when that one found
+-- nothing to move, finds nothing again: main.lua then skips the planner, which took 60 of the 105 ms of every steady round with a big
+-- base (2026-12-14, a hitch every 10 s). This is the text to compare: everything M.plan reads, with the items of a storage given by
+-- its inventory's checksum (sums[storage id]), which changes with every change of what it holds (game.items caches by it, so the
+-- planner already sees nothing the checksum does not tell) and by how many stacks the record has. extra: text of whatever else
+-- decides what the records hold (the stacks set aside while a refuel is on, the Blacklist and Trash lists that mark stacks).
+-- A storage with no sum gives a text that is never the same twice: never skipped.
+local signatureSerial = 0
+function M.signature(storages, sums, catalog, limit, names, avoid, extra)
+    local parts = { tostring(limit), tostring(names), tostring(extra) }
+    for _, s in ipairs(storages) do
+        local sum = sums[s.id]
+        if sum == nil then
+            signatureSerial = signatureSerial + 1
+            sum = 'unread ' .. signatureSerial
+        end
+        parts[#parts + 1] = string.format('%s|%s|%s|%s|%s|%s|%s|%d', s.id, s.kind, s.name, s.slots, s.volume, tostring(s.specialized),
+            sum, #s.items)
+    end
+    local templates = {}
+    for template in pairs(catalog) do templates[#templates + 1] = template end
+    table.sort(templates)
+    for _, template in ipairs(templates) do
+        local c = catalog[template]
+        parts[#parts + 1] = string.format('%s|%s|%s|%s', template, c.name, c.stack, c.size)
+    end
+    local refusals = {}
+    for template, ids in pairs(avoid or {}) do
+        for id in pairs(ids) do refusals[#refusals + 1] = template .. '\n' .. tostring(id) end
+    end
+    table.sort(refusals)
+    parts[#parts + 1] = table.concat(refusals, ';')
+    return table.concat(parts, '\n')
 end
 
 -- ---- Quick Deposit on a Storage Terminal or a Dump ----------------------------------------------------------------

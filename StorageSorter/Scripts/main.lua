@@ -263,7 +263,7 @@ end
 -- Every second the vehicles are looked at (where they stand, whether someone sits in them or a Carrier Ornithopter
 -- carries them); one due is unloaded by the next round, which starts at once: its cargo is one more output of its base.
 local S = { nextPass = 0, nextStacks = os.time() + STACKS_EVERY_S, errors = 0, lastError = nil, moved = 0,
-    due = {}, started = {} }
+    due = {}, started = {}, idle = {} }
 local vstate = vehicles.newState()
 
 -- The vehicle service (Scripts/service.lua): a vehicle due in a base with a Vehicle Service Crane waits for it, and is
@@ -917,7 +917,25 @@ local function sortBase(pc, pawn, totem)
         if n > 0 then list, catalog, byId = readStorages(pawn, stores) end
     end
     if not cfg.enabled then return done, first end
-    local moves = plan.plan(list, catalog, cfg.moves, game.itemNames(), standingRefusals(byId))
+    -- a round whose input is the last one's, which found nothing to move, finds nothing again (plan.signature): the planner is skipped
+    local names, avoid, sums = game.itemNames(), standingRefusals(byId), {}
+    for id, s in pairs(byId) do sums[id] = game.checksum(s.inv) end
+    local held = {}
+    for id in pairs(heldCells()) do held[#held + 1] = tostring(id) end
+    table.sort(held)
+    local extra = { table.concat(held, ',') }
+    for _, kind in ipairs({ 'black', 'trash' }) do
+        local set = {}
+        for template in pairs(chestRules[kind]) do set[#set + 1] = template end
+        table.sort(set)
+        extra[#extra + 1] = table.concat(set, ',')
+    end
+    local signature = plan.signature(list, sums, catalog, cfg.moves, names, avoid, table.concat(extra, ';'))
+    local moves = {}
+    if S.idle[totem] ~= signature then
+        moves = plan.plan(list, catalog, cfg.moves, names, avoid)
+        S.idle[totem] = #moves == 0 and signature or nil
+    end
     if #moves > 0 then
         local n, why = runMoves(pc, pawn, moves, catalog, byId)
         done, first = done + n, first or why
@@ -1138,13 +1156,15 @@ local sup = newSupplyState()
 -- CraftingPanel:OnRecipeSelected; and its buttons clicked (Craft, Max, Craft Amount), hooked before the game acts, which
 -- lend the materials at once. Keys call none of these (live 2026-12-03): supply.craftTick lends ahead for them.
 do
-    local function order()
+    local function order(self)
+        if not game.hookPanel(self) then return end -- the personal crafting window's button: none of ours
         if markers then pcall(markers.tick) end -- the Blacklist and Trash chests' items away before the game takes its materials
         local ok, err = pcall(supply.order, game, cfg, sup, log, warnOnce, os.time())
         if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
     end
     local hooks = {
-        { 'CraftingPanel:OnRecipeSelected', function(_, id)
+        { 'CraftingPanel:OnRecipeSelected', function(self, id)
+            if not game.hookPanel(self) then return end -- the personal crafting window (no fabricator) selects too: none of ours
             local rec
             pcall(function()
                 local v = id:get()
@@ -1154,7 +1174,8 @@ do
             if markers then pcall(markers.tick) end -- (a window just drawn: its base is the one the game pays from)
             local ok, err = pcall(supply.craftBefore, game, cfg, sup, rec) -- its counts before the game draws it
             if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
-        end, function() -- after the game drew it: put right if anything still differs
+        end, function(self) -- after the game drew it: put right if anything still differs
+            if not game.hookPanel(self) then return end
             local ok, err = pcall(supply.craftNow, game, cfg, sup, log, warnOnce)
             if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
         end },
@@ -1580,7 +1601,9 @@ LoopInGameThreadWithDelay(1000, function()
     end
     do -- every second: the sorters' prompt lines and looks, so a new sorter shows them at once
         local sorters = game.sorters()
-        local classes = promptOn and prompt.classes()
+        -- only where a sorter stands: the Manage class is not loaded in a map without a base (the reporter's logs, Arrakeen) and finding it
+        -- there costs two misses of 28 ms every second (their stutter once a second after travelling, 2026-12-14)
+        local classes = promptOn and #sorters > 0 and prompt.classes()
         if classes then
             for _, sorter in ipairs(sorters) do
                 pcall(game.setPrompts, sorter.actor, classes)
