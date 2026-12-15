@@ -1,0 +1,5 @@
+=> player at 233879.9, -188210.3, -16866.2
+pillar: 20 standing, 2 at or under z -1000 (dropped by the old filter); z from -16960.4 to 12168.4
+arc: 19 standing, 0 at or under z -1000 (dropped by the old filter); z from 3605.6 to 12552.5
+skipped (default object, hologram, hidden, being destroyed): 3
+-- done in 1.0 ms

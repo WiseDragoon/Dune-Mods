@@ -1,0 +1,5 @@
+=> fixed placed.lua: 20 pillars, 19 arcs listed
+  pillar at 233482.1, -187679.0, -16960.4 -> arc spot 233234.9, -187612.8, -16576.4 yaw 165.0 (arc)
+old placed.lua  : 18 pillars, 19 arcs listed
+  no low pillar in the list: the arc has nothing to snap to
+-- done in 4.0 ms

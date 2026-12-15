@@ -1,4 +1,10 @@
-# Portals (1.0.3)
+# Portals (1.0.4)
+
+**New in 1.0.4:** arcs now snap to pillars on low ground. Portals used to leave out every pillar and arc standing more than 10 metres under the
+map's zero height, so in a low part of the map the arc preview found no pillar to snap to ("no pillar stack or arc under the aim" in the log), and a
+Portal Console there could not find a finished portal either. Pieces are now counted at every height. Example: you build a pillar 170 metres under the
+zero height. In 1.0.3 an arc aimed at its top found nothing; in 1.0.4 it snaps one storey above the pillar's foot, as it does anywhere else. Nothing
+else changed.
 
 **New in 1.0.3:** Portals no longer looks for the game's Manage window class in a map where no Portal Console stands. That class is only
 loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about 28 milliseconds

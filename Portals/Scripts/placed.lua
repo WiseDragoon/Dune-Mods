@@ -22,7 +22,8 @@ end
 
 -- Every pillar and arc placed, without the build preview and the hologram, what is being dismantled and the class default.
 -- `skip`: addresses of actors to leave out (the preview and its brush); `class`: the class name to look in (the preview's own, from the
--- build code; the default is the pieces' class). Returns pillars, arcs.
+-- build code; the default is the pieces' class). Returns pillars, arcs. Any height counts, negative ones too: the map's low ground lies
+-- hundreds of metres under the origin (a pillar at z -16960 cm was dropped by an old floor of -1000, so no arc could find it, 2026-12-15).
 function P.list(skip, class)
     local pillars, arcs = {}, {}
     for _, a in ipairs(call(function() return FindAllOf(class or P.CLASS) end) or {}) do
@@ -36,7 +37,7 @@ function P.list(skip, class)
             local l, r = call(function() return a:K2_GetActorLocation() end), call(function() return a:K2_GetActorRotation() end)
             local x, y, z = l and call(function() return l.X end), l and call(function() return l.Y end), l and call(function() return l.Z end)
             local yaw = r and call(function() return r.Yaw end)
-            if type(x) == 'number' and type(y) == 'number' and type(z) == 'number' and type(yaw) == 'number' and z > -1000 then
+            if type(x) == 'number' and type(y) == 'number' and type(z) == 'number' and type(yaw) == 'number' then
                 local list = kind == 'arc' and arcs or pillars
                 list[#list + 1] = { x = x, y = y, z = z, yaw = yaw }
             end
