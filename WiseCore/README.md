@@ -1,4 +1,10 @@
-# WiseCore (1.1.3)
+# WiseCore (1.1.4)
+
+**New in 1.1.4:** a short hitch every five seconds is gone. Every five seconds WiseCore checks that the rows of its pieces are still
+in the game's tables (a world load can rebuild a table and lose them), and it did the whole check at once, which took about 60
+milliseconds with 21 pieces. It now looks at a few rows each time it dresses the pieces, so no single moment holds the game up and
+one pass still takes five seconds at most, and it asks the game for the number of each row's name only once. What the check finds,
+and what WiseCore does when a row is missing, did not change. Nothing else changed.
 
 **New in 1.1.3:** two changes. First, a piece file can list `previewMeshes`, extra meshes that WiseCore loads at the main menu so a mod can
 draw them as ghosts beside the build preview, and the shared folder gets a `ghost.lua` for that (the Storage Sorter's crane preview and
@@ -121,6 +127,6 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
 - `Scripts/looks.lua`: models and hidden parts, on placed pieces and the build preview; a piece with a colour swatch keeps
   its model's own materials (the swatch would put the base piece's on it: magenta).
 - `Scripts/main.lua`: waits for the build tables at game start (before any world loads), applies everything, then
-  dresses pieces every 250 ms and checks every 5 s that its rows are still there (in every table they went in).
+  dresses pieces every 250 ms and checks every 5 s that its rows are still there (in every table they went in), a few rows at a time.
 - Tests: `lua5.4 WiseCore/tests/pieces_test.lua`, `lua5.4 WiseCore/tests/main_test.lua` (a fake game).
 - Build: `./build.sh` (the core and its guard test under Proton Wine), `./build.sh package` (tests, then the zip).

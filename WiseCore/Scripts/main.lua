@@ -12,7 +12,7 @@
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
-local VERSION = '1.1.3'
+local VERSION = '1.1.4'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
 local GATE_MS = 16                              -- a piece's placement gate follows its mod's shared variable within a frame
@@ -137,15 +137,20 @@ local function loadLooks(pc)
     end
 end
 
-local tbls, lastWait, sinceCheck = nil, nil, 0
+local tbls, lastWait, presence = nil, nil, nil
 local function say(text) if text ~= lastWait then log(text) lastWait = text end end
 local function looks()
     local ok, err = pcall(L.pass)
     if not ok then log('looks: ' .. tostring(err)) end
-    sinceCheck = sinceCheck + LOOK_MS
-    if sinceCheck >= CHECK_MS then
-        sinceCheck = 0
-        local checked, present, why = pcall(T.present, tbls, rows)
+    -- the pieces' rows are looked for in the tables a few at a time, so that a whole pass lasts CHECK_MS at most and the game
+    -- never waits for all of them at once (the check as one piece took 60 ms every 5 s); a pass done, the next one starts
+    if not presence then
+        local made, fresh = pcall(T.presence, tbls, rows)
+        presence = made and fresh or nil
+    end
+    if presence then
+        local checked, present, why, done = pcall(presence.step, math.max(1, math.ceil(presence.total / (CHECK_MS / LOOK_MS))))
+        if not checked or not present or done then presence = nil end
         if checked and not present then
             -- the tables the game has now, not the ones we edited: those can be freed ones (a world load)
             local found, fresh, waiting = pcall(T.find)

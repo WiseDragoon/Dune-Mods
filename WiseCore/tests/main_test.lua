@@ -142,12 +142,13 @@ local unlocks = dataTable('/Game/Dune/Systems/Building/Data/DT_BuildableUnlockab
 })
 
 -- ---- the native core --------------------------------------------------------------------------------------------
-local calls = { addRow = 0 }
+local calls = { addRow = 0, findRow = 0 }
 local function tableAt(a) for _, t in ipairs(tables) do if t.address == a then return t end end end
 local function rowNamed(t, idx) for n, r in pairs(t.rows) do if nameId(n) == idx then return n, r end end end
 function WC_Version() return 2 end
 function WC_RowCount(a) local n = 0 for _ in pairs(tableAt(a).rows) do n = n + 1 end return n end
 function WC_FindRow(a, idx, number)
+    calls.findRow = calls.findRow + 1
     local t = tableAt(a)
     if not t then return nil end -- not a table (any more): the native core's guarded reads give nil
     local _, r = rowNamed(t, idx)
@@ -333,7 +334,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.3' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.4' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -342,7 +343,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.3): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.1.4): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -610,6 +611,20 @@ check(pcall(T2.apply, tbls2, { mod = 'Extra', dir = mods .. '/Extra', piece = ex
     and T2.present(tbls2, { 'WC_Extra' }), 'present: the piece\'s rows are all in their tables')
 extraTable.rows.WC_Extra = nil
 check(not T2.present(tbls2, { 'WC_Extra' }), 'present: a row gone from the other table counts as missing')
+-- the check in steps (a few rows a tick, so that no tick waits for all of them): a step looks at the rows it is given and
+-- no more, and the row lost is reported by the step that reaches it (its placeables row, its group, then the other table's row)
+local lost = T2.presence(tbls2, { 'WC_Extra' })
+local findsBefore = calls.findRow
+local first, _, firstDone = lost.step(2)
+check(lost.total == 3 and first and not firstDone and calls.findRow - findsBefore == 2, 'presence: a step of 2 looks at 2 rows, and the pass is not done')
+local second, secondWhy, secondDone = lost.step(2)
+check(second == false and secondDone and secondWhy == 'WC_Extra is not in one of the other tables', 'presence: the step that reaches the lost row reports it: ' .. tostring(secondWhy))
+local asked, realFName = 0, FName
+function FName(t) asked = asked + 1 return realFName(t) end
+T2.present(tbls2, { 'WC_Extra' })
+T2.present(tbls2, { 'WC_Extra' })
+FName = realFName
+check(asked == 0, 'presence: a name is asked of the game once, not at every pass (asked again: ' .. asked .. ')')
 run(5000)
 check(extraTable.rows.WC_Extra and extraTable.rows.WC_Extra.m_Rate == 0 and extraTable.rows.WC_Extra.m_Other == 1
     and extraTable.rows.SpiceSilo_Placeable.m_Rate == 5, 'a row lost from the other table is added again')
