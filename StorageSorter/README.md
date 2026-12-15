@@ -1,4 +1,18 @@
-# Storage Sorter (1.9.1)
+# Storage Sorter (1.9.2)
+
+**New in 1.9.2:** three fixes, and nothing else changed.
+First, the stutter once a second that appeared after travelling from a base to a map without one, such as Arrakeen or Smuggler's
+Run, is gone. Every second the sorter looked up the game's Manage window class, to put the sorters' prompt lines right. That class is
+only loaded in a map with a base, so there the lookup failed twice a second, 28 milliseconds each time, and the game stuttered
+once a second until you travelled back. Now the sorter looks it up only where one of its sorters stands.
+Second, the sorter does less repeated work. A round is not planned again when nothing it reads has changed since a round that found
+nothing to move, and the planner remembers what it would otherwise work out again for every stack (a storage's name, what a
+specialized storage takes, the room a chest has). What a round moves is the same as before.
+Third, the sorter leaves the personal crafting window alone. That is the crafting window in the player menu, for crafting without a
+fabricator. The sorter took it for the window of a station in a base and wrote the counts of all your bases into it, so it listed
+items as craftable that were not in your backpack and Craft then failed, and on one player's computer the game crashed when they
+moved between the tabs of the player menu. Now the sorter touches only the crafting window of a station that stands in a base, and
+writes "crafting window left alone" to UE4SS.log once for any other window.
 
 **New in 1.9.1:** a storage whose name is your own label ("My Stuff", "Misc") is left alone again, as it always should have been.
 Two things broke it. First, the sorter counted every word of every row of the game's item tables as part of an item name, and those
@@ -176,7 +190,8 @@ Brought from your base 2.7 km away, for the Spice-Powered Generator: 8 Advanced 
 
 ## Crafting with every base's storage
 
-At a fabricator or refinery in one of your bases, **the window counts what all your bases hold**: the numbers in
+At a fabricator or refinery in one of your bases, **the window counts what all your bases hold** (the personal crafting window of
+the player menu, which has no station, is left alone): the numbers in
 brackets, Craft, Craft Amount and Max, and the recipe list (recipes you can make from any of your bases are no longer
 red). **Order the way you like**, by keys or clicks: a second after you pick a recipe (at once when you click a button
 or open Craft Amount), what this base lacks for the most the window allows is brought here from your other bases,

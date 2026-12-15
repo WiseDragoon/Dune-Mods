@@ -6,8 +6,9 @@ local here = arg[0]:match('^(.*)/tests/') or 'StorageSorter'
 NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files are the repository's shared/ folder here
 local G = dofile(here .. '/Scripts/game.lua')
 local passed, failed = 0, 0
+local out = io.write
 local function check(name, cond)
-    if cond then passed = passed + 1 else failed = failed + 1; print('FAIL ' .. name) end
+    if cond then passed = passed + 1 else failed = failed + 1; out('FAIL ' .. name .. '\n') end
 end
 
 -- A world: inventories by name, each { stacks = { [id] = { template, count } } }; ops record what they did.
@@ -607,6 +608,104 @@ do -- the prompt's title: written, and redrawn at once while it is on screen (Wi
     G.setHeader(actor, 'Storage Sorter\nSorting: 4 stacks moved')
     check('title: a prompt of another piece is left alone', onScreen == 'Small Storage Container')
     FindAllOf, FText = realFindAll, realFText
+end
+
+-- ---- which crafting window the mod touches: a station's only (the personal one and the not-set-up ones are left alone) -------------------
+-- Live 2026-12-14: the personal crafting window (player menu) has the pawn as its instigator and its component's owner, and reading
+-- m_TotemOwnerEntityId on the pawn gives a userdata (UE4SS's TrivialObject), not nil: the old check ("not 0") took it for a station of a base. A panel
+-- with no instigator crashed the game's own redraw (a reporter, 2026-12-14).
+do
+    local function obj(t)
+        t.IsValid = t.IsValid or function() return true end
+        t.GetAddress = t.GetAddress or function(self) return self.addr end
+        t.GetFullName = function(self) return 'X ' .. self.path end
+        return t
+    end
+    local GONE = { IsValid = function() return false end }
+    local TRIVIAL = io.stdout -- a userdata, as UE4SS's TrivialObject is
+    local pawn = obj({ path = '/Pawn', addr = 1 })
+    pawn.m_PersonalCraftingComponent = obj({ path = '/Pawn.CraftingComponent', addr = 2, GetOwner = function() return pawn end })
+    pawn.m_TotemOwnerEntityId = { m_Id = TRIVIAL } -- the property the pawn does not have
+    local pc = obj({ path = '/PC', addr = 3, K2_GetPawn = function() return pawn end })
+    local placeable = obj({ path = '/Placeable', addr = 4, m_TotemOwnerEntityId = { m_Id = 7554225059888689570 } })
+    local outside = obj({ path = '/Outside', addr = 5, m_TotemOwnerEntityId = { m_Id = 0 } })
+    local redraws = {}
+    local function slotsPanel(title)
+        return obj({ path = '/Rr', addr = 100, m_Slots = { ForEach = function() end },
+            m_Title = obj({ path = '/Title', addr = 101, GetText = function() return { ToString = function() return title end } end }) })
+    end
+    local function panel(name, addr, o)
+        local p = obj({ path = '/Panel/' .. name, addr = addr, m_CraftingInstigator = o.instigator or GONE, m_CraftingComponent = o.comp or GONE,
+            m_RequiredResourcesPanel = o.rr or slotsPanel('Healkit Mk6'),
+            IsVisible = function() return o.visible ~= false end,
+            UpdateRequiredResourcesSection = function() redraws[#redraws + 1] = name end })
+        return p
+    end
+    local stationComp = obj({ path = '/Placeable.Comp', addr = 6, GetOwner = function() return placeable end })
+    local outsideComp = obj({ path = '/Outside.Comp', addr = 7, GetOwner = function() return outside end })
+    local personal = panel('personal', 10, { instigator = pawn, comp = pawn.m_PersonalCraftingComponent })
+    local personalNoProp = panel('personal2', 11, { instigator = pawn, comp = obj({ path = '/Other.Comp', addr = 8, GetOwner = function() return pawn end }) })
+    local station = panel('station', 12, { instigator = pawn, comp = stationComp })
+    local fresh = panel('fresh', 13, { comp = stationComp })                      -- shown, not set up: no instigator (the crash)
+    local hidden = panel('hidden', 14, { instigator = pawn, comp = stationComp, visible = false })
+    local nowhere = panel('nowhere', 15, { instigator = pawn, comp = outsideComp }) -- a station outside any base
+    local trivial = panel('trivial', 16, { instigator = pawn, comp = obj({ path = '/Thing.Comp', addr = 9,
+        GetOwner = function() return obj({ path = '/Thing', addr = 20, m_TotemOwnerEntityId = { m_Id = TRIVIAL } }) end }) })
+    local all = {}
+    local realFind, realFirst, realPrint = FindAllOf, FindFirstOf, _G.print
+    local said = {}
+    _G.print = function(t) said[#said + 1] = t end
+    FindAllOf = function(class) if class == 'CraftingPanel' then return all end end
+    FindFirstOf = function(class) if class == 'PlayerController' then return pc end end
+    local function only(...) all = { ... } redraws = {} end
+
+    only(personal)
+    check('crafting window: the personal window is not a station (no base, no window, no redraw)',
+        G.craftBase() == nil and G.craftWindow() == nil and G.redrawCrafting() == false and #redraws == 0)
+    only(personalNoProp)
+    check('crafting window: a component owned by the pawn is the personal window even without m_PersonalCraftingComponent',
+        G.craftBase() == nil and G.redrawCrafting() == false and #redraws == 0)
+    only(fresh)
+    check('crafting window: a shown panel with no instigator is never redrawn (the reporter\'s crash)',
+        G.craftBase() == nil and G.craftWindow() == nil and G.redrawCrafting() == false and #redraws == 0)
+    only(nowhere)
+    check('crafting window: a station outside any base is left alone', G.craftBase() == nil and G.redrawCrafting() == false)
+    only(trivial)
+    check('crafting window: a userdata where the base should be is not a base', G.craftBase() == nil and G.redrawCrafting() == false)
+    only(hidden)
+    check('crafting window: a hidden panel is not the open window', G.craftBase() == nil and G.redrawCrafting() == false)
+
+    only(station)
+    local w = G.craftWindow()
+    check('crafting window: a station\'s window is read (base, title) and redrawn', G.craftBase() == 7554225059888689570
+        and w and w.totem == 7554225059888689570 and w.title == 'Healkit Mk6' and w.pawn == pawn and G.redrawCrafting() == true
+        and #redraws == 1 and redraws[1] == 'station')
+
+    only(personal, fresh, hidden, nowhere, trivial, station) -- the real game has them all at once: the station's is found among the others
+    check('crafting window: the station\'s window is found among panels that must be left alone',
+        G.craftBase() == 7554225059888689570 and G.redrawCrafting() == true and #redraws == 1 and redraws[1] == 'station')
+    only(station, personal)
+    check('crafting window: and when the personal window is open too, only the station is redrawn',
+        G.redrawCrafting() == true and #redraws == 1 and redraws[1] == 'station')
+
+    -- a hook's self: the panel the game's function ran on
+    local function hookSelf(p) return { get = function() return p end } end
+    check('hook: the station panel\'s own event counts, even before it shows', G.hookPanel(hookSelf(station)) ~= nil and G.hookPanel(hookSelf(
+        panel('station2', 17, { instigator = pawn, comp = stationComp, visible = false }))) ~= nil)
+    check('hook: the personal window\'s event, a panel with no instigator, a station outside a base do not',
+        G.hookPanel(hookSelf(personal)) == nil and G.hookPanel(hookSelf(fresh)) == nil and G.hookPanel(hookSelf(nowhere)) == nil
+        and G.hookPanel(hookSelf(GONE)) == nil and G.hookPanel({ get = function() error('boom') end }) == nil)
+
+    -- the log says it once per panel and reason, not at every tick
+    only(personal)
+    for _ = 1, 5 do G.craftBase() end
+    local lines = 0
+    for _, t in ipairs(said) do if t:find('personal crafting window): /Panel/personal\n', 1, true) then lines = lines + 1 end end
+    check('crafting window: the personal window is named in the log once', lines == 1)
+    local text = table.concat(said)
+    check('crafting window: the missing instigator is named in the log', text:find('no crafting instigator', 1, true) ~= nil)
+
+    FindAllOf, FindFirstOf, _G.print = realFind, realFirst, realPrint
 end
 
 print(string.format('game_test: %d passed, %d failed', passed, failed))
