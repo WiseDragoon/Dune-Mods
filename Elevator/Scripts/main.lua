@@ -889,6 +889,9 @@ end
 -- Titles and prompt lines, once the cars and consoles of this scan are known. `platforms` and `consoles` hold this
 -- scan's actors (same frame).
 local function dress(platforms, consoles)
+    -- only where one stands: the game's Manage class is not loaded in a map without a base, and looking for it there costs two misses of
+    -- 28 ms every second (the Storage Sorter's stutter after travelling to Arrakeen, 2026-12-14)
+    if #platforms == 0 and #consoles == 0 then return end
     local lines = {}
     for _, name in ipairs({ 'call', 'up', 'down', 'tiles', 'manage' }) do lines[name] = prompts.class(name) end
     if not (lines.call and lines.up and lines.down and lines.manage) then return end -- lines.tiles is optional

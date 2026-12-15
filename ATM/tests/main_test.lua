@@ -374,6 +374,18 @@ check(hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'] and hooks[
     'the prompt hooks')
 check(hooks['/Script/DuneSandbox.DialoguePlayerComponent:ServerOnDialogueStartFailed'], 'a failed start is noticed')
 
+-- ---- a map without a base: no ATM, so the prompt classes are not looked up (they miss there, 28 ms twice every second) --
+do
+    local hidden = {}
+    for _, a in ipairs(placed) do if not a.gone then a.gone = true hidden[#hidden + 1] = a end end
+    local lookups, find = 0, StaticFindObject
+    StaticFindObject = function(path) lookups = lookups + 1 return find(path) end
+    loops[1000]()
+    StaticFindObject = find
+    check(lookups == 0, 'no ATM in the map: no lookups of the prompt classes (' .. lookups .. ' made)')
+    for _, a in ipairs(hidden) do a.gone = nil end
+end
+
 -- ---- the first pass -----------------------------------------------------------------------------------------------
 loops[1000]()
 local list = atm.m_InteractionsComponent.m_InteractionList

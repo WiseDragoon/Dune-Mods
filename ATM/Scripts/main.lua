@@ -76,9 +76,12 @@ end
 -- Every second: every placed ATM shows its model, its prompt lines and title, and has its speaker; the speakers of
 -- ATMs gone (dismantled, moved, out of range) go.
 local function pass()
-    local classes = promptOn and prompt.classes()
+    local placed = game.atms()
+    -- only where one stands: the game's Manage class is not loaded in a map without a base, and looking for it there costs two misses of
+    -- 28 ms every second (the Storage Sorter's stutter after travelling to Arrakeen, 2026-12-14)
+    local classes = promptOn and #placed > 0 and prompt.classes()
     local seen, spawns = {}, 0
-    for _, atm in ipairs(game.atms()) do
+    for _, atm in ipairs(placed) do
         local key = models.key(atm.x, atm.y, atm.z)
         local id = atm.entity or call(function() return atm.actor:GetAddress() end)
         if id and models.follow(chosen, seenAt, id, key) then saveModels() end

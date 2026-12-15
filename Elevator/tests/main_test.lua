@@ -510,6 +510,15 @@ local VERSION = readFile('Elevator/mod.json'):match('"version"%s*:%s*"([^"]*)"')
 check(logged('ready %(' .. VERSION:gsub('%.', '%%.') .. '%): prompts on'), 'loads with its version (from mod.json), prompts on, binds no keys')
 check(hooks[CAN] and hooks[DONE], 'hooks CanActivateInteraction and OnCompleteInteraction')
 
+do -- a map without a base: no platform and no console, so the Manage class is not looked up (it misses there, 28 ms every second)
+    local hidden = {}
+    for _, o in ipairs(byClass['BP_SpiceSiloContainer_C'] or {}) do if not o.gone then o.gone = true hidden[#hidden + 1] = o end end
+    manageLoaded = false
+    scan()
+    check(not manageLoaded, 'no platform or console in the map: the Manage class is not looked up')
+    for _, o in ipairs(hidden) do o.gone = nil end
+end
+
 scan()
 check(spawned == 5, 'tiles: 1 for the 1x1 car, 4 for the 2x2 car (hologram ignored)')
 local tile = byPath['/Game/Test/World.World:PersistentLevel.StaticMeshActor_1']

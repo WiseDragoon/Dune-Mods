@@ -95,6 +95,15 @@ local stub = { update = function(list) for _, p in ipairs(list) do p.built = tru
 check(C.start({ log = log, file = file, world = stub }) == true, 'the prompts install when the four classes exist')
 check(loops[1].ms == 1000 and loops[2] and loops[2].ms == 50, 'one pass a second, and the teleport watcher polling 20 times a second')
 
+-- a map without a base: no console, so the prompt classes are not looked up (they miss there, 28 ms twice every second)
+do
+    local lookups, find = 0, StaticFindObject
+    StaticFindObject = function(path) if classes[path] then lookups = lookups + 1 end return find(path) end
+    loops[1].fn()
+    StaticFindObject = find
+    check(lookups == 0, 'no console in the map: no lookups of the prompt classes (' .. lookups .. ' made)')
+end
+
 local a = console(1200, -3400, 500)             -- "12 -34 5"
 local b = console(2000, 1100, 500, nil, 'Alpha') -- named
 local c = console(3000, 3000, 0, nil, 'Zulu')
