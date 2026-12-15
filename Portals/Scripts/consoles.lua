@@ -249,7 +249,9 @@ end
 -- One pass: every console shows its lines and title.
 function C.pass(promptOn)
     local list = C.find()
-    local classes = promptOn and prompt.classes()
+    -- only where one stands: the game's Manage class is not loaded in a map without a base, and looking for it there costs two misses of
+    -- 28 ms every second (the Storage Sorter's stutter after travelling to Arrakeen, 2026-12-14)
+    local classes = promptOn and #list > 0 and prompt.classes()
     local moved = false
     for _, p in ipairs(list) do
         local old = seenAt[p.key]

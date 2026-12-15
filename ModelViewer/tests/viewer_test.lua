@@ -254,8 +254,10 @@ local VERSION = readFile('ModelViewer/mod.json'):match('"version"%s*:%s*"([^"]*)
 check(logged('ready %(' .. VERSION:gsub('%.', '%%.') .. '%): prompts on; preview 3 x 3 tiles, 2 walls high; 120 cm from the console')
     and hooks[CAN] and hooks[DONE], 'loads with its version and the default settings, prompts on')
 check(binds[Key.ONE] and binds[Key.FOUR] and binds[53] == nil, 'number keys 1-4 are bound, and only those')
+manageLoaded = false
 scan()
 check(not logged('models listed'), 'with no console, the models are not listed')
+check(not manageLoaded, 'with no console, the Manage class is not looked up (it misses in a map without a base, 28 ms every second)')
 
 local chest = console('Chest_1', 3000, 3000, 500, 0, 'SpiceSilo_Placeable') -- one of the game's own Small Storage Containers
 local box = console('Viewer_1', 1000, 2000, 500, 90)

@@ -244,7 +244,11 @@ local function scan()
         log(string.format('%d models listed (%.0f ms)', #models, (os.clock() - started) * 1000))
     end
     local lines = {}
-    for _, name in ipairs({ 'next', 'previous', 'save', 'manage' }) do lines[#lines + 1] = prompts.class(name) end
+    -- only where one stands: the game's Manage class is not loaded in a map without a base, and looking for it there costs two misses of
+    -- 28 ms every second (the Storage Sorter's stutter after travelling to Arrakeen, 2026-12-14)
+    if #pieces > 0 then
+        for _, name in ipairs({ 'next', 'previous', 'save', 'manage' }) do lines[#lines + 1] = prompts.class(name) end
+    end
     local seen = {}
     for _, piece in ipairs(pieces) do
         seen[piece.key] = true
