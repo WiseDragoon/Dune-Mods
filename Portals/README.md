@@ -1,4 +1,9 @@
-# Portals (1.0.2)
+# Portals (1.0.3)
+
+**New in 1.0.3:** Portals no longer looks for the game's Manage window class in a map where no Portal Console stands. That class is only
+loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about 28 milliseconds
+each time, and in the Storage Sorter it showed as a stutter once a second. Portals did the same lookup every second, so it now does it
+only where a Portal Console stands. Nothing else changed.
 
 **New in 1.0.2:** a portal built in the Deep Desert is now listed in your other maps even when you appeared in the Deep Desert far from its three
 arrival points. The game unloads those points a few seconds after a map loads when you are far from them, and the mod used to read them only while they

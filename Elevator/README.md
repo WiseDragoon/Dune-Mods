@@ -1,4 +1,4 @@
-# Elevator (1.3.2)
+# Elevator (1.3.3)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -466,6 +466,10 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.3.3**: the Elevator no longer looks for the game's Manage window class in a map where no platform and no call console stands. That
+  class is only loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about
+  28 milliseconds each time, and in the Storage Sorter it showed as a stutter once a second. The Elevator did the same lookup in its
+  scan, so it now does it only where one of its pieces stands. Nothing else changed.
 - **1.3.2**: moving a platform no longer drags its real car along, and the chest lid is gone from a moved console (the user,
   2026-12-13: "the fixes worked", and the lid "working", in game).
   - **A platform moved with the build tool keeps its car out of the way.** The Move tool makes the placed platform its own preview, so

@@ -1,4 +1,9 @@
-# ATM (1.0.1)
+# ATM (1.0.2)
+
+**New in 1.0.2:** the ATM no longer looks for the game's Manage window class in a map where no ATM stands. That class is only loaded
+in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about 28 milliseconds each
+time, and in the Storage Sorter it showed as a stutter once a second. The ATM did the same lookup every second, so it now does it
+only where an ATM stands. Nothing else changed.
 
 **New in 1.0.1:** the ATM's title (its name and what it shows) changes on screen at once. Before, a new title appeared only after
 you looked away and back. The file that does it is WiseCore's, so the ATM now needs WiseCore 1.1.2 or newer. Nothing else changed.
