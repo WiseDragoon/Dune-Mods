@@ -27,7 +27,17 @@ local function valid(o)
     return ok and v == true
 end
 local function call(f) local ok, v = pcall(f) if ok then return v end end
-local function key(text) return FName(text, EFindName.FNAME_Add):GetComparisonIndex() end
+-- A name's index never changes once the name exists, so each is asked of the game once (the presence check below asked for
+-- every piece's two names each time: four calls into the game apiece).
+local keys = {}
+local function key(text)
+    local k = keys[text]
+    if not k then
+        k = FName(text, EFindName.FNAME_Add):GetComparisonIndex()
+        keys[text] = k
+    end
+    return k
+end
 local function vec(v) return { X = v[1], Y = v[2], Z = v[3] } end
 
 -- The five tables, found by listing data tables (no lookup that can miss: a miss costs 35 ms). Returns them once
@@ -355,24 +365,55 @@ function T.groupStatus(tbls, rows)
     return status
 end
 
--- True while every piece's row is still in the placeables table, its group in the groups table the game reads now,
--- and its row in the other tables it was added to (a rebuilt or reloaded table would have lost them). Else false and
--- what is missing. The stored tables can be freed ones: never touched before they are checked.
+-- A check that every piece's row is still in the placeables table, its group in the groups table the game reads now,
+-- and its row in the other tables it was added to (a rebuilt or reloaded table would have lost them), made in steps:
+-- presence.step(n) looks at the next n rows and returns present (false: one is missing), why (what is missing) and
+-- done (the last row was looked at). All of it at once took 60 ms (2026-12-14, 21 pieces), a hitch every 5 s; main.lua
+-- takes a few rows a tick and starts again when a pass is done. The stored tables can be freed ones: never touched
+-- before they are checked, and again at every step.
+function T.presence(tbls, rows)
+    local extras = {}
+    for _, e in pairs(extraRows) do extras[#extras + 1] = e end
+    local self = { total = 2 * #rows + #extras }
+    local cursor, live, placeAt, liveAt = 1, nil, nil, nil
+    function self.step(n)
+        if not valid(tbls.placeables) then return false, 'the placeables table was freed', true end
+        if not valid(live) then
+            live = T.live('groups')
+            if not live then return false, 'the build groups table is not loaded', true end
+            liveAt = live:GetAddress()
+        end
+        if not placeAt then placeAt = tbls.placeables:GetAddress() end
+        while n > 0 and cursor <= self.total do
+            local at, row, what
+            if cursor <= #rows then
+                at, row, what = placeAt, rows[cursor], ' is not in the placeables table'
+            elseif cursor <= 2 * #rows then
+                at, row, what = liveAt, rows[cursor - #rows] .. '_Group', ' is not in the build groups table the game reads'
+            else
+                local e = extras[cursor - 2 * #rows]
+                at, row, what = e.at, e.row, ' is not in one of the other tables'
+            end
+            if not WC_FindRow(at, key(row), 0) then
+                local more = ''
+                if cursor > #rows and cursor <= 2 * #rows then -- (the groups the game lacks, counted once, when one is missing)
+                    local missing = T.groupStatus(tbls, rows).missing
+                    if #missing > 1 then more = ' (nor ' .. (#missing - 1) .. ' more)' end
+                    row = missing[1] or row
+                end
+                return false, row .. what .. more, true
+            end
+            cursor, n = cursor + 1, n - 1
+        end
+        return true, nil, cursor > self.total
+    end
+    return self
+end
+
+-- The whole check at once (the debug state, the tests).
 function T.present(tbls, rows)
-    if not valid(tbls.placeables) then return false, 'the placeables table was freed' end
-    for _, r in ipairs(rows) do
-        if not WC_FindRow(tbls.placeables:GetAddress(), key(r), 0) then return false, r .. ' is not in the placeables table' end
-    end
-    local groups = T.groupStatus(tbls, rows)
-    if not groups.live then return false, 'the build groups table is not loaded' end
-    if #groups.missing > 0 then
-        return false, string.format('%s is not in the build groups table the game reads%s', groups.missing[1],
-            #groups.missing > 1 and (' (nor ' .. (#groups.missing - 1) .. ' more)') or '')
-    end
-    for _, e in pairs(extraRows) do
-        if not WC_FindRow(e.at, key(e.row), 0) then return false, e.row .. ' is not in one of the other tables' end
-    end
-    return true
+    local present, why = T.presence(tbls, rows).step(math.huge)
+    return present, why
 end
 
 return T
