@@ -2,7 +2,7 @@
 
 UE4SS mods for **Dune: Awakening**, with the tools, tests and research behind them. They are for single-player worlds,
 with the game started without BattlEye (UE4SS mods need that). They are developed and played on Linux under Proton,
-and packaged for the [WPS Launcher](https://www.nexusmods.com/duneawakening/mods/18). Tested on Steam build 27097626 (December 2026).
+and packaged for the [WPS Launcher](https://www.nexusmods.com/duneawakening/mods/18). Tested on Steam build 27415414 (December 2026).
 
 Unofficial fan work, not affiliated with or endorsed by Funcom.
 

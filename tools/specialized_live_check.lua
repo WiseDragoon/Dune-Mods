@@ -8,11 +8,14 @@
 --   4. lists what each rule takes, by display name, from every item table (full lists in OUT), the items taken by
 --      two storages, and any scrap or machine fuel a specialized storage would take.
 -- Nothing is written to the game. The item tables take a second or two to read: run it when a hitch doesn't matter.
-local DIR = 'Z:/home/wisedragoon/Git/dune-mods/StorageSorter/'
+local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/'
+local DIR = ROOT .. 'StorageSorter/'
 local OUT = DIR .. 'research/specialized_items.txt' -- the full lists, kept in the repository (rewritten at every run)
 local cache, env = {}, setmetatable({}, { __index = _G })
 local function req(n)
-    if cache[n] == nil then cache[n] = assert(loadfile(DIR .. 'Scripts/' .. n .. '.lua', 't', env))() or true end
+    -- the native helper's Lua side is WiseCore's, shared by every mod (shared/native.lua); the rest is the Sorter's own
+    local file = n == 'native' and ROOT .. 'shared/native.lua' or DIR .. 'Scripts/' .. n .. '.lua'
+    if cache[n] == nil then cache[n] = assert(loadfile(file, 't', env))() or true end
     return cache[n]
 end
 env.require = req
