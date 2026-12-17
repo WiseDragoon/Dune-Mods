@@ -168,10 +168,15 @@ flares (key H). The patrol ship has separate light assets in `/Game/Dune/Vehicle
 
 ## 3. To fix (known defects), current state, known possible fixes
 
-### F1. Collision of the whole ship follows the animation: 0.1.20 built, NOT TRIED IN GAME (user: "I'll test them later")
-**State.** The 0.1.19 test showed the player's collision was still the open ship's: the character sank into the roof, stood on invisible hull humps beside the real hull, and stood on the drive pods' old width. 0.1.20 replaced it
+### F1. Collision of the whole ship follows the animation: 0.1.20 TRIED, only the roof is right
+**User's test result of 0.1.20 (2026-12-16 night), to work on in a later session, not worked on yet:**
+- Only the roof fix worked. The collision of the **lower part of the hull** and of the **drive** is still the same as before 0.1.20 (the wrong, open-pose places).
+- Some of the collisions that come from the **Hull item** are **missing** (something the player could stand on or bump into before is gone).
+- Read from `events.log` of that run, no conclusion drawn: `Hull ...: 5 colliders on its bones (10 hulls)`, `Drive ...: 5 colliders on its bones (12 hulls)`, `Roof ...: 6 (12)`, `Cockpit 7 (12)`, `Chassis 3 (15)`, `Body 1 (38)`, `Locomotion 50 (60)`; no `not made` line.
+
+**Earlier state (before the 0.1.20 test above).** The 0.1.19 test showed the player's collision was still the open ship's: the character sank into the roof, stood on invisible hull humps beside the real hull, and stood on the drive pods' old width. 0.1.20 replaced it
 (design in 5.6). One piece was proven live and the user said it is "spot on": a collider on the roof's centre bone.
-**To check in game:** stand on the roof; on the lower hull sides; on the drive pods; walk under the legs and the hatches; take off and land once (colliders follow the gear and exit animations); the torch still targets and unwelds every part;
+**Still to check in game (the roof part is done):** stand on the roof; on the lower hull sides; on the drive pods; walk under the legs and the hatches; take off and land once (colliders follow the gear and exit animations); the torch still targets and unwelds every part;
 Exit works; flight is not slower with about 130 extra components; no load hitch (colliders are made 10 per pass).
 **Known weak spot:** which bone carries a hull is a rule (`rules.hullBone`), not the game's skin weights, which Lua cannot read. The places it matters: the hull plates (`Hull_FL/FR_01..03` slide in 164 to 323 cm in the parked
 pose) and the drive pods (`Drive_L/R_01..02`, about 455 cm). A hull across the centre line goes to one centre bone (`Body`, `Drives`). **Possible fix (untried):** split a straddling hull into two halves, one per side, if the user reports
@@ -219,7 +224,7 @@ Its "Parts as modules" table and the "Getting in" and "first prototype" sections
 
 ## 4. State of the work (snapshot)
 
-- **Dropship 0.1.20**: packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.20.zip`, **not yet tried in game**. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
+- **Dropship 0.1.20**: packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.20.zip`, **tried by the user: only the roof collider is right (F1)**. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
 - **Last tested build: 0.1.19** (user): pilot position and camera work; the pilot can exit; the floating options near the ship are in a good place; the menu shows Enter, Refuel and Manage most of the time; the collision of the parked
   roof, lower hull and drive pods was wrong (0.1.20 is the answer). Cruise 300 km/h was "perfect" (0.1.17).
 - Offline tests: `lua5.4 Dropship/tests/dropship_test.lua` = **1221 checks pass** (mutation-checked). Packaging runs all tests.
@@ -476,7 +481,7 @@ Spawning a vehicle from a placed piece is not a viable build route.
   the character stood in the air on top of the closed ship (the colliders were the open pose).
 - **0.1.18:** pilot through the Mesh move, camera component, interaction component at the ship's centre, floor trace in WiseCore. The user: pilot position and camera work; stuck inside the ship (Exit did nothing).
 - **0.1.19:** exit ground check depth 1500. The user: it let me out; the parked collision mesh is lower than the visual one (screenshot with the character clipping); menu mostly shows all three options, sometimes only Enter; floating options near the ship are in a good place.
-- **0.1.20:** colliders on the bones (F1); detection box offset (F2). Not tried.
+- **0.1.20:** colliders on the bones (F1); detection box offset (F2). Tried: only the roof collider is right, the lower hull and the drive are as before, some Hull-item collisions are missing (F1); the menu result is not reported.
 
 ## 8. Dead ends (do not retry)
 
