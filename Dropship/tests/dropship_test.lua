@@ -1156,6 +1156,7 @@ do
         -- the interaction component the prompt hangs on (the Scout's: 3.2 m ahead of the root, 85 cm up), the detection box its child, the trigger shape the root's
         local point = component('InteractableVehicleComponent', 'VehicleInteractionComponent')
         point.RelativeLocation = { X = 320, Y = 0, Z = 85 }
+        point.m_MaxInteractionDistance = 300 -- (a Scout's own reach for its menu lines, cm)
         area.parent, area.RelativeLocation = point, { X = 0, Y = 0, Z = 675 }
         v2.list[#v2.list + 1] = point
         v2.list[#v2.list + 1] = area
@@ -1181,6 +1182,8 @@ do
     check(not (near(area.loc.X, 0) and near(area.loc.Z, 0)), 'the detection box and the trigger shape are not at the same place')
     check(near(trigger.loc.X, want.at.X) and near(trigger.loc.Z, want.at.Z), 'the trigger shape is the root\'s child: it takes the ship\'s middle itself')
     check(ownArea.extent == nil and ownTrigger.extent == nil and ownArea.loc == nil and ownPoint.loc == nil and ownPoint.RelativeLocation.X == 320, 'a Scout that is not a dropship keeps its own boxes and its own interaction point')
+    check(point.m_MaxInteractionDistance == rules.INTERACT_REACH and rules.INTERACT_REACH >= 2500 and rules.INTERACT_REACH <= 3500, 'the menu\'s lines reach as far as the floating prompt (25 m) and no farther than 35 m (the game\'s own distance test, 3 m on a Scout)')
+    check(ownPoint.m_MaxInteractionDistance == 300, 'a Scout that is not a dropship keeps its own reach')
     gb.loops[1]() gb.loops[1]()
     check(area.extentCalls == 1 and trigger.extentCalls == 1, 'the next passes leave them alone')
     area.BoxExtent = { X = 350, Y = 120, Z = 130 } -- (the game made it again)
@@ -1189,6 +1192,36 @@ do
     point.RelativeLocation = { X = 320, Y = 0, Z = 85 } -- (the game put the component back)
     gb.loops[1]()
     check(near(point.loc.X, want.at.X) and near(point.RelativeLocation.Z, want.at.Z) and area.extentCalls == 2, 'an interaction component the game moved is put back, and the box on it is left alone')
+    point.m_MaxInteractionDistance = 300 -- (the game wrote its own reach again)
+    gb.loops[1]()
+    check(point.m_MaxInteractionDistance == rules.INTERACT_REACH, 'a reach the game wrote again is set again')
+
+    -- the player's side of the same test: raised only while the player is near a dropship, put back when they leave
+    do
+        local writes, stored = 0, 500 -- (the player's own reach, 500 cm; every write to it counted)
+        local reachOf = setmetatable({ IsValid = function() return true end }, {
+            __index = function(_, k) if k == 'm_InteractionMaximumDistance' then return stored end end,
+            __newindex = function(_, k, v2) if k == 'm_InteractionMaximumDistance' then writes = writes + 1 stored = v2 end end,
+        })
+        local walker = character(1000, 2000, 5000)
+        walker.m_PlayerInteractionComponent = reachOf
+        gb.controllers = { controllerOf(walker) }
+        gb.loops[1]()
+        check(reachOf.m_InteractionMaximumDistance == rules.INTERACT_REACH, 'the player is at the dropship: their reach is raised, so Refuel and Manage show from afar')
+        check(writes == 1, 'written once')
+        gb.loops[1]() gb.loops[1]()
+        check(writes == 1, 'and the next passes write nothing')
+        walker.K2_GetActorLocation = function() return { X = 1000 + rules.INTERACT_NEAR + 100, Y = 2000, Z = 5000 } end
+        gb.loops[1]()
+        check(reachOf.m_InteractionMaximumDistance == 500, 'far from every dropship: their own reach is back')
+        gb.loops[1]() gb.loops[1]()
+        check(writes == 2, 'and only once')
+        local pilot = { IsValid = function() return true end, K2_GetActorLocation = function() return { X = 1000, Y = 2000, Z = 5000 } end } -- (the vehicle is the pawn: no interaction component)
+        gb.controllers = { controllerOf(pilot) }
+        gb.loops[1]()
+        check(writes == 2, 'while the ship is the pawn nothing is touched')
+        gb.controllers = nil
+    end
 
     do
     -- the Mesh comes first: a Scout whose Mesh is not there gets nothing placed (the parts' places are counted from the Mesh's), and the events say so, once

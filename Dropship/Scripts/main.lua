@@ -768,6 +768,10 @@ local function interactionBoxes(mine, v)
     if valid(point) and not near(call(function() return point.RelativeLocation end), want.at) then
         step('interaction point', function() point:K2_SetRelativeLocation(want.at, false, {}, false) end)
     end
+    -- the ship's side of the game's distance test for the menu's lines (the player's side: playerReach; the enter lines are answered by the hook below whatever the distance)
+    if valid(point) and call(function() return point.m_MaxInteractionDistance end) ~= rules.INTERACT_REACH then
+        step('interaction reach', function() point.m_MaxInteractionDistance = rules.INTERACT_REACH end)
+    end
     for _, c in ipairs(mine.boxes) do
         if valid(c) then
             local ext = call(function() return c.BoxExtent end)
@@ -782,6 +786,35 @@ local function interactionBoxes(mine, v)
                 end)
             end
         end
+    end
+end
+
+-- The player's side of that test (rules.INTERACT_REACH): `PlayerInteractionComponent.m_InteractionMaximumDistance` of the player's character is the game's 500 cm, which cuts Refuel and
+-- Manage off at 5 m from the ship's box whatever the ship's own reach is. It is the player's for every piece, so it is raised only while a dropship is near and put back after
+-- (the way wingFor treats the wing asset). Checked every pass; a write only when something has to change.
+local reach = { normal = nil } -- the player's own value, remembered when it is first raised
+local function playerReach()
+    local pawn
+    for _, pc in ipairs(FindAllOf('PlayerController') or {}) do
+        if valid(pc) then pawn = call(function() return pc:K2_GetPawn() end) break end
+    end
+    local pic = valid(pawn) and call(function() return pawn.m_PlayerInteractionComponent end) or nil -- (nothing while the vehicle is the pawn)
+    if not valid(pic) then return end
+    local now = call(function() return pic.m_InteractionMaximumDistance end)
+    if type(now) ~= 'number' then return end
+    local near = false
+    local here = call(function() return pawn:K2_GetActorLocation() end)
+    if here ~= nil then
+        for _, mine in pairs(natives) do
+            local at = valid(mine.v) and call(function() return mine.v:K2_GetActorLocation() end) or nil
+            if at ~= nil and rules.nearShip(here, at) then near = true break end
+        end
+    end
+    if near and now ~= rules.INTERACT_REACH then
+        reach.normal = now
+        step('player reach', function() pic.m_InteractionMaximumDistance = rules.INTERACT_REACH end)
+    elseif not near and now == rules.INTERACT_REACH then
+        step('player reach back', function() pic.m_InteractionMaximumDistance = reach.normal or rules.PLAYER_REACH end)
     end
 end
 
@@ -1312,6 +1345,7 @@ if not disabled then
                 end
             end
             for name in pairs(ships) do tick(name) end
+            playerReach()
         end)
     end)
 end

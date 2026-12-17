@@ -168,13 +168,6 @@ flares (key H). The patrol ship has separate light assets in `/Game/Dune/Vehicle
 
 ## 3. To fix (known defects), current state, known possible fixes
 
-### F2. The radial menu sometimes shows only "Enter" (without Manage and Refuel)
-**State.** The user, 0.1.19: the menu shows all three options (Enter, Refuel, Manage) "most of the time", sometimes only Enter. The floating options near the ship are at a good place now.
-**Known:** Manage and Refuel come from the vehicle's detection box `VehicleInteractionComponentAutoBoxCollision` (child of `VehicleInteractionComponent`); Enter comes from the trigger shape `TriggerShape` (child of the root). The interaction
-component and the trigger shape are at the ship's middle. In 0.1.18 the detection box sat exactly on the trigger shape (same size, same place); in 0.1.17 it was offset and the user reported no "only Enter" case.
-**0.1.20 change (cause unproven):** the detection box is again at (320, 0, 85) relative to the component (`rules.INTERACT_BOX_AT`). The mod re-applies box offsets every second, so a live box experiment gets reverted.
-**Next:** see whether 0.1.20 still shows it; if so, find what the game reads when it chooses the menu entries (probe while the user looks at the ship).
-
 ### F3. The torch aims at hidden stand-ins, not at the visible parts
 **State.**
 - The torch aims at the **static kit copy** (hidden) of each part. Proven on the Carrier route: Drive, Hull, Body, Cockpit, Roof aim, show "Assemble/Repair/Customize/Detach", and detach (the user could target and remove them).
@@ -216,7 +209,9 @@ Its "Parts as modules" table and the "Getting in" and "first prototype" sections
 
 ## 4. State of the work (snapshot)
 
-- **Dropship 0.1.21** (2026-12-17): packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.21.zip`, **tried by the user: "colliders are perfect now"**: the hull stays open, the hidden wing previews stop blocking, the Drive's widest hull is split (5.6). Committed on the worktree branch `claude/reverent-borg-73ddec` (not merged to master, not pushed).
+- **Dropship 0.1.23** (2026-12-17): packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.23.zip`, **tried by the user: "great"**: the menu's reach (the old F2) is 35 m; Refuel and Manage show wherever Enter does.
+  Dropship 0.1.22 (`Dropship-0.1.22.zip`): the menu's reach of 70 m: worked, too far. Built on top of the 0.1.21 commits of the branch `claude/reverent-borg-73ddec` (not on master).
+  Dropship 0.1.21 (2026-12-17): packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.21.zip`, **tried by the user: "colliders are perfect now"**: the hull stays open, the hidden wing previews stop blocking, the Drive's widest hull is split (5.6). Committed on the worktree branch `claude/reverent-borg-73ddec` (not merged to master, not pushed).
   Dropship 0.1.20 (`Dropship-0.1.20.zip`): tried by the user, only the roof collider was right. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
 - **Last tested build: 0.1.19** (user): pilot position and camera work; the pilot can exit; the floating options near the ship are in a good place; the menu shows Enter, Refuel and Manage most of the time; the collision of the parked
   roof, lower hull and drive pods was wrong (0.1.20 was the answer, 0.1.21 corrects it). Cruise 300 km/h was "perfect" (0.1.17) and is broken again (F9).
@@ -331,6 +326,12 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
   halfY + 300 cm out, 115 cm over the floor): the game puts the leaving pilot at the seat socket, which is inside the cockpit.
 - **Exit works (0.1.19, user):** the exit sockets `ExitSeatSocket_01/_02` hang on the `Mesh`, which stands in the cockpit; after the Mesh move the game's ground check (200 over, 500 under each socket) found no ground and Exit did nothing. The mod writes
   `m_ExitLocationGroundCheckDepth = 1500` (`rules.EXIT_GROUND_DEPTH`) to the seat. **Leaving a flying vehicle is allowed by the game itself** (the user's recording of a vanilla Scout at 507 m): never try to block or limit exits in the air.
+- **The menu's reach (the old to-fix item F2; fixed in 0.1.23, the user: "great"):** the menu showed Enter, Refuel and Manage within about 10 m of the ship and only Enter farther away (the floating prompt reaches 25 to 30 m). The game offers a vehicle's lines only within a reach of its detection box, and two reaches count, the smaller wins:
+  the vehicle's own `InteractableVehicleComponent.m_MaxInteractionDistance` (Scout 300 cm, Carrier 500, container 1500, sandbike 200) and the player's `PlayerInteractionComponent.m_InteractionMaximumDistance` on the character (`pawn.m_PlayerInteractionComponent`, 500 cm; its other numbers: `m_SweepInteractionDistance` 1000, `m_DiegeticMaximumDistance` 2500 = the floating prompt's reach).
+  Found live (memory-only writes, the user 19 m from the box, a passive logger on a post-hook of `Interaction:CanActivateInteraction`): every line is polled about 10 times a second at every distance; Enter's two lines answer "yes" everywhere (the mod forces that, enterAllowed); `ShowVehicleManagementConsoleInteraction` and `StartRefuelVehicleInteraction` answer "yes" up to about 60 cm outside the hull box,
+  flip between 2 and 3 m outside it and "no" beyond 4 m, and the player's wheel list shrinks from 3 entries to 1 at the same moment. Raising only the ship's reach (7000) or only the player's left the lines "no"; raising both (7000 and 4000) turned them "yes" at 19 m.
+  **The fix:** `rules.INTERACT_REACH` = 3500 cm (35 m: the prompt's 25 m and a margin; 0.1.22 had 7000 and the user found 70 m far too much) is written to the ship's interaction component every second (interactionBoxes), and to the player's `m_InteractionMaximumDistance` only while the player is within `rules.INTERACT_NEAR` (the same 3500 cm) of a dropship's actor, put back to its own value (500, or the value found) when they leave (`playerReach`), because that value is the player's for every other piece too.
+  If Refuel and Manage vanish near the far edge of the prompt (the game may measure from the component's middle, not from the box), raise it a little. Not known: whether the actions themselves are accepted from 20 m and more (the user's test showed the menu working; Refuel and Manage used from afar were not reported).
 
 ### 5.8 Animations
 - The ship's own animation blueprint `AB_SDS_DropShip_C` (`.../Mesh/AB_SDS_DropShip.AB_SDS_DropShip_C`) has six bool switches `bExtendGears bOpenDrives bOpenHull bOpenExit_L bOpenExit_R bIdle` (all off = everything closed and retracted); several animations play at once and
@@ -358,7 +359,7 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
   (the player's applied mappings; the game rebuilds them from the context assets when a context is added) and restores them when no dropship has a pilot. Proven by the user on the Carrier ship.
 - **No dust:** Niagara systems named `GroundBlast` under the Mesh are hidden and deactivated at every pass (`dust()`): proven on the Carrier ship ("dust gone"). The Scout's are `NS_VFX_Veh_OrniLight_GroundBlast`.
 - **Interaction boxes:** a Scout's detection box is half 350 x 120 x 130 and its trigger shape 500 x 120 x 120 (the Carrier's 800 x 600 x 280 and 1500 x 750 x 300). Both take the ship's size; the interaction component, whose place the prompt follows, is moved to the middle of the ship
-  (0.1.18; the user: "the floating options when you are close now are in a good position"). The detection box is offset again to `INTERACT_BOX_AT` (F2).
+  (0.1.18; the user: "the floating options when you are close now are in a good position"). The detection box is offset again to `INTERACT_BOX_AT` (and the menu's reach is raised, see the menu's reach above).
 - **The Scout's own small collisions** (the cockpit's `Glass` and `CockpitInterior`, the boost's `ExhaustFlames`, the hull's `BodyInterior`) were invisible blocks near the gear: their collision is off (`quietChildren`).
 
 ### 5.11 Crash guard and logs
@@ -486,8 +487,10 @@ Spawning a vehicle from a placed piece is not a viable build route.
   the character stood in the air on top of the closed ship (the colliders were the open pose).
 - **0.1.18:** pilot through the Mesh move, camera component, interaction component at the ship's centre, floor trace in WiseCore. The user: pilot position and camera work; stuck inside the ship (Exit did nothing).
 - **0.1.19:** exit ground check depth 1500. The user: it let me out; the parked collision mesh is lower than the visual one (screenshot with the character clipping); menu mostly shows all three options, sometimes only Enter; floating options near the ship are in a good place.
-- **0.1.20:** colliders on the bones (5.6); detection box offset (F2). Tried: only the roof collider is right, the lower hull and the drive are as before, some Hull-item collisions are missing; the menu result is not reported.
+- **0.1.20:** colliders on the bones (5.6); detection box offset (the menu's reach, 5.7). Tried: only the roof collider is right, the lower hull and the drive are as before, some Hull-item collisions are missing; the menu result is not reported.
 - **0.1.21 (2026-12-17):** hull open on the ground and no hull animation on getting in or out (user's finding: the closing hull clips the landing gear); hidden wing previews stop blocking; the Drive's widest hull split in two halves (5.6). The user: colliders are perfect now.
+- **0.1.22 (2026-12-17):** the menu's reach: the ship's and the player's interaction reaches raised to 70 m (above). The user: it works, 70 m is far too much.
+- **0.1.23 (2026-12-17):** the menu's reach halved to 35 m. The user: great. This closed the old to-fix item F2.
 
 ## 8. Dead ends (do not retry)
 
@@ -509,7 +512,7 @@ Spawning a vehicle from a placed piece is not a viable build route.
 ## 9. Practicalities
 
 ### 9.1 The mod's files
-- [Dropship/mod.json](mod.json): version 0.1.21, `loadAfter` WiseCore, requires WiseCore >= 1.1.4, UE4SS 3.0.1-1140-gf58e8f84.
+- [Dropship/mod.json](mod.json): version 0.1.23, `loadAfter` WiseCore, requires WiseCore >= 1.1.4, UE4SS 3.0.1-1140-gf58e8f84.
 - [Dropship/Scripts/rules.lua](Scripts/rules.lua): the numbers and rules, no game calls (tested offline). [Dropship/Scripts/main.lua](Scripts/main.lua): the game calls (about 1300 lines; functions listed in section 5).
   [Dropship/Scripts/bones.lua](Scripts/bones.lua): generated, never edit by hand. [Dropship/WiseCore/rows.lua](WiseCore/rows.lua): the rows WiseCore applies.
 - [Dropship/tests/dropship_test.lua](tests/dropship_test.lua) (a fake game; every method call on a null object fails the test, as it would crash the game) and `tests/hulls.csv` (the 159 hull boxes). Mutation checks were run by sed-breaking one line and confirming a failure.
