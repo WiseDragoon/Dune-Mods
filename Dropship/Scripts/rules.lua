@@ -17,7 +17,7 @@ M.DRESSING = false
 -- The build of this prototype. The crash guard's trail.log carries it: a trail of another build is ignored (a new build is a new try).
 -- 1: everything in BeginPlay, the game thread spun for minutes inside the ship step. 2: shapes in BeginPlay, looks 2 s later.
 -- 3: the plate under the hull, solid copies for the player, the ship's animation controller, the seat in the cockpit.
-M.BUILD = '20' -- 20: the player's collision is one collider per kit hull on the bone that carries it (they follow the animation), the menu's detection box beside the trigger shape; 19: the seat's exit ground check reaches the floor from the Mesh in the cockpit (the pilot could not get out); 18: the pilot in the cockpit (the Mesh's driver socket), the camera arm and the camera set where the game does not rewrite them, feet 5 cm higher, the colliders in the parked pose, the prompt at the ship's middle, the floor trace is WiseCore's; 17: feet on the floor by a trace, colliders follow the looks, the Scout's own small collisions off, the boxes of a dropship size, cruise 300, camera back; 16: the Hull is the game's own `Body` (a wing needs its sockets), with a hidden kit copy for its collision; 15: the Scout ornithopter is the base (the wing goes into any of the four slots, the pilot's seat and camera arm move to the cockpit, no seats and no crane to remove); 14: vulture mode off, no wing previews on a complete ship, the boost row (400 km/h); 13: the pilot's seat only, cruise 300 and boost 400, no ground blast dust, the crane refused; 12: the looks' animations (gears, drives, hull, exits) on the native route; the ship leaves assembly state when all seven parts are on. 11: the enter interactions of a dropship Carrier are allowed (the game says no while mandatory slots are empty). 10: 10: a look the game hid is shown again (the Body look came out hidden after a load); the chassis row experiment of 9 dropped (no result). 8: 8: the parts' components lowered to the ship's place (nativeShift). 7: every look at the finest detail level, the Chassis part gets a collision copy and the Carrier's chassis lets the player through. 6: 6: the Hull on the front-left slot (the wings hang on it), the chassis row names read right. 4: the parts as modules (WiseCore/rows.lua), the dressing route off. 5: all seven parts (the chassis from the module list), handles hidden with their children
+M.BUILD = '21' -- 21: the hull stays open while the ship is on the ground (closing it pushed the landing gear through it) and no longer follows the player; the hidden wing previews stop blocking the player once the legs' colliders are made; the wide hulls of the drive are split in two halves, one per pod; 20: the player's collision is one collider per kit hull on the bone that carries it (they follow the animation), the menu's detection box beside the trigger shape; 19: the seat's exit ground check reaches the floor from the Mesh in the cockpit (the pilot could not get out); 18: the pilot in the cockpit (the Mesh's driver socket), the camera arm and the camera set where the game does not rewrite them, feet 5 cm higher, the colliders in the parked pose, the prompt at the ship's middle, the floor trace is WiseCore's; 17: feet on the floor by a trace, colliders follow the looks, the Scout's own small collisions off, the boxes of a dropship size, cruise 300, camera back; 16: the Hull is the game's own `Body` (a wing needs its sockets), with a hidden kit copy for its collision; 15: the Scout ornithopter is the base (the wing goes into any of the four slots, the pilot's seat and camera arm move to the cockpit, no seats and no crane to remove); 14: vulture mode off, no wing previews on a complete ship, the boost row (400 km/h); 13: the pilot's seat only, cruise 300 and boost 400, no ground blast dust, the crane refused; 12: the looks' animations (gears, drives, hull, exits) on the native route; the ship leaves assembly state when all seven parts are on. 11: the enter interactions of a dropship Carrier are allowed (the game says no while mandatory slots are empty). 10: 10: a look the game hid is shown again (the Body look came out hidden after a load); the chassis row experiment of 9 dropped (no result). 8: 8: the parts' components lowered to the ship's place (nativeShift). 7: every look at the finest detail level, the Chassis part gets a collision copy and the Carrier's chassis lets the player through. 6: 6: the Hull on the front-left slot (the wings hang on it), the chassis row names read right. 4: the parts as modules (WiseCore/rows.lua), the dressing route off. 5: all seven parts (the chassis from the module list), handles hidden with their children
 -- the Scout ornithopter's blueprint (BP_LightOrnithopter_Choam_C); the Carrier and the Medium ornithopter share the base class and are left alone
 M.CLASS_PREFIX = 'BP_LightOrnithopter'
 -- the blueprint function every ornithopter runs when it starts (its class loads with the first one)
@@ -238,9 +238,10 @@ end
 -- The user's plan (2026-12-15), as what each switch of the controller is:
 --   landing: gears out, drives closed, both exits open        taking off: gears in, drives open, both exits closed
 --   boost on: hull closed, drives closed                      boost off: hull open, drives open
---   player in: hull open                                      player out: hull closed
+-- The hull does not follow the player (user, 2026-12-17): the closing hull plates push the landing gear through them, so the hull is open whenever the
+-- ship is not boosting, on the ground included, and nothing plays when the player gets in or out. (Boost happens in the air only, with the gears in.)
 -- The idle switch stays off: the user has seen the idle animation (the ship bobs in the air) and has not asked for it yet.
-function M.flags(mode, pilotIn, boost)
+function M.flags(mode, boost)
     local flying = M.flying(mode)
     local grounded = not flying
     return {
@@ -248,7 +249,7 @@ function M.flags(mode, pilotIn, boost)
         bOpenExit_L = grounded,
         bOpenExit_R = grounded,
         bOpenDrives = flying and not boost,
-        bOpenHull = pilotIn == true and not boost,
+        bOpenHull = not boost,
         bIdle = false,
     }
 end
@@ -426,22 +427,71 @@ function M.boneLocal(bone, p)
     return { X = vx + w * tx + (y * tz - z * ty), Y = vy + w * ty + (z * tx - x * tz), Z = vz + w * tz + (x * ty - y * tx) }
 end
 
+-- A hull that spans the ship cannot follow bones that slide apart. The Drive's pods slide in about 470 cm each when the drives close (read in game 2026-12-17:
+-- Drive_L_01 / Drive_R_01 from y -478 / 478 to about 20 / 50, their children with them), and the centre bone `Drives` stays: the kit's widest hull (2038 cm,
+-- from pod to pod) on `Drives` stayed at its open width, a ledge about 300 cm past each closed pod, which is the user's "the collision of the drive is still the
+-- open pose" (0.1.20 test). A hull of a part in SPLIT_WIDTH that is wider than its width is cut at the centre line and each half goes to a bone of its own side.
+-- (The 1094 cm hull of the Drive's inner housing is narrower and stays whole: closed it lies inside the pods.)
+M.SPLIT_WIDTH = { Drive = 1500 }
+
+local function boxOf(verts)
+    local b = { minX = math.huge, minY = math.huge, minZ = math.huge, maxX = -math.huge, maxY = -math.huge, maxZ = -math.huge }
+    for _, p in ipairs(verts) do
+        b.minX, b.maxX = math.min(b.minX, p.X), math.max(b.maxX, p.X)
+        b.minY, b.maxY = math.min(b.minY, p.Y), math.max(b.maxY, p.Y)
+        b.minZ, b.maxZ = math.min(b.minZ, p.Z), math.max(b.maxZ, p.Z)
+    end
+    return b
+end
+
+-- One half of a convex hull (its points) cut by the plane y = 0: the points on that side (side 1: y >= 0, side -1: y <= 0) and where every segment between a point
+-- on it and a point on the other side crosses the plane. (Every such segment lies inside the hull, so the points are all in the half; the true edges' crossings
+-- are among them, so none of the half is lost. Points inside the half are harmless: the collider is the convex hull of whatever points it is given.)
+local function halfOf(verts, side)
+    local inside, outside, out = {}, {}, {}
+    for _, p in ipairs(verts) do
+        if p.Y * side >= 0 then inside[#inside + 1] = p else outside[#outside + 1] = p end
+    end
+    for _, p in ipairs(inside) do out[#out + 1] = { X = p.X, Y = p.Y, Z = p.Z } end
+    for _, a in ipairs(inside) do
+        for _, b in ipairs(outside) do
+            local t = a.Y / (a.Y - b.Y)
+            out[#out + 1] = { X = a.X + (b.X - a.X) * t, Y = 0, Z = a.Z + (b.Z - a.Z) * t }
+        end
+    end
+    return out
+end
+
+-- The pieces a hull is carried in: itself, or its two halves (left, right) when it has to be cut (see SPLIT_WIDTH).
+function M.hullPieces(part, hull)
+    local width = M.SPLIT_WIDTH[part]
+    if not (width and hull.box.minY < -MIDDLE and hull.box.maxY > MIDDLE and hull.box.maxY - hull.box.minY > width) then return { hull } end
+    local pieces = {}
+    for _, side in ipairs({ -1, 1 }) do
+        local verts = halfOf(hull.verts, side)
+        if #verts >= 4 then pieces[#pieces + 1] = { verts = verts, box = boxOf(verts) } end
+    end
+    return pieces
+end
+
 -- The colliders of a part: one per bone that carries a hull, with those hulls' vertices in the bone's frame (list of { bone, shapes = { { {X,Y,Z}... } } },
 -- by bone name). `hulls` is a list of { box = {minX..maxZ}, verts = { {X,Y,Z}... } } as the kit mesh holds them; a hull of fewer than 4 points has no volume.
 function M.hullGroups(part, hulls)
     local byBone, order = {}, {}
-    for _, hull in ipairs(hulls) do
-        if #hull.verts >= 4 then
-            local bone = M.hullBone(part, hull.box)
-            local g = byBone[bone]
-            if not g then
-                g = { bone = bone, shapes = {} }
-                byBone[bone] = g
-                order[#order + 1] = g
+    for _, whole in ipairs(hulls) do
+        if #whole.verts >= 4 then
+            for _, hull in ipairs(M.hullPieces(part, whole)) do
+                local bone = M.hullBone(part, hull.box)
+                local g = byBone[bone]
+                if not g then
+                    g = { bone = bone, shapes = {} }
+                    byBone[bone] = g
+                    order[#order + 1] = g
+                end
+                local local_ = {}
+                for i, p in ipairs(hull.verts) do local_[i] = M.boneLocal(bone, p) end
+                g.shapes[#g.shapes + 1] = local_
             end
-            local local_ = {}
-            for i, p in ipairs(hull.verts) do local_[i] = M.boneLocal(bone, p) end
-            g.shapes[#g.shapes + 1] = local_
         end
     end
     table.sort(order, function(a, b) return a.bone < b.bone end)

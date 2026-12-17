@@ -76,20 +76,20 @@ do
         'a look is made when its handle appears, shown again when it returns, hidden when the handle is gone, and otherwise left alone')
 
     -- the user's animation plan, switch by switch
-    local landed = rules.flags(1, false, false)
-    check(landed.bExtendGears and landed.bOpenExit_L and landed.bOpenExit_R and not landed.bOpenDrives and not landed.bOpenHull, 'landed, nobody in: gears out, exits open, drives and hull closed')
-    local standby = rules.flags(2, false, false)
+    local landed = rules.flags(1, false)
+    check(landed.bExtendGears and landed.bOpenExit_L and landed.bOpenExit_R and not landed.bOpenDrives and landed.bOpenHull, 'landed: gears out, exits open, drives closed, hull open (closing it pushes the gear through)')
+    local standby = rules.flags(2, false)
     check(rules.sameFlags(standby, landed), 'on the ground in standby is the same as landed')
-    local takeoff = rules.flags(3, true, false)
-    check(not takeoff.bExtendGears and not takeoff.bOpenExit_L and not takeoff.bOpenExit_R and takeoff.bOpenDrives and takeoff.bOpenHull, 'flying with the pilot in: gears in, exits closed, drives open, hull open')
-    local boost = rules.flags(3, true, true)
+    local takeoff = rules.flags(3, false)
+    check(not takeoff.bExtendGears and not takeoff.bOpenExit_L and not takeoff.bOpenExit_R and takeoff.bOpenDrives and takeoff.bOpenHull, 'flying: gears in, exits closed, drives open, hull open')
+    local boost = rules.flags(3, true)
     check(not boost.bOpenHull and not boost.bOpenDrives and not boost.bExtendGears, 'boost on: hull closed, drives closed')
-    check(rules.sameFlags(rules.flags(3, true, false), takeoff), 'boost off: hull open, drives open again')
-    check(rules.flags(1, true, false).bOpenHull and not rules.flags(1, false, false).bOpenHull, 'player in: hull open; player out: hull closed')
-    check(rules.flags(4, true, false).bOpenDrives and not rules.flags(4, true, false).bExtendGears, 'vulture counts as flying')
-    check(not rules.flags(nil, false, false).bOpenDrives and rules.flags(nil, false, false).bExtendGears, 'no flight mode read: treated as on the ground')
-    check(rules.flags(2, false, false).bIdle == false, 'the idle switch stays off')
-    check(not rules.sameFlags(nil, landed) and not rules.sameFlags(landed, nil) and rules.sameFlags(landed, rules.flags(1, false, false)), 'sameFlags')
+    check(rules.sameFlags(rules.flags(3, false), takeoff), 'boost off: hull open, drives open again')
+    check(rules.flags(1, false).bOpenHull and rules.flags(2, false).bOpenHull and rules.flags(3, false).bOpenHull, 'the hull is open on the ground and in the air; the player does not move it')
+    check(rules.flags(4, false).bOpenDrives and not rules.flags(4, false).bExtendGears, 'vulture counts as flying')
+    check(not rules.flags(nil, false).bOpenDrives and rules.flags(nil, false).bExtendGears, 'no flight mode read: treated as on the ground')
+    check(rules.flags(2, false).bIdle == false, 'the idle switch stays off')
+    check(not rules.sameFlags(nil, landed) and not rules.sameFlags(landed, nil) and rules.sameFlags(landed, rules.flags(1, false)), 'sameFlags')
     -- boost shows in the speed, with a margin so it does not flicker
     check(rules.boosting(false, 3, 130, 120) == false, 'the unboosted top speed is not boost')
     check(rules.boosting(false, 3, 175, 120) == true, 'a boosted speed is')
@@ -216,7 +216,28 @@ do
     for part, tail in pairs(rules.SOLIDS) do
         for _, g in ipairs(rules.hullGroups(part, hullsOfKit(tail))) do sum = sum + #g.shapes end
     end
-    check(sum == 159, 'every one of the 159 hulls is in a group')
+    check(sum == 160, 'every one of the 159 hulls is in a group (the Drive\'s widest, cut in two, makes 160 shapes)')
+    -- the Drive's widest hull (pod to pod, 2038 cm): cut at the centre line, one half on each pod's bone; the 1094 cm one stays whole on the centre bone
+    local driveHulls = hullsOfKit('Drive_01')
+    local wide, whole = driveHulls[6], driveHulls[3]
+    local pieces = rules.hullPieces('Drive', wide)
+    check(#pieces == 2 and pieces[1].box.maxY <= 1e-6 and pieces[2].box.minY >= -1e-6, 'the wide hull comes as two halves, the left one first (y <= 0, y >= 0)')
+    check(near(pieces[1].box.minY, wide.box.minY, 1e-6) and near(pieces[2].box.maxY, wide.box.maxY, 1e-6) and near(pieces[1].box.minX, wide.box.minX, 1e-3) and near(pieces[2].box.maxX, wide.box.maxX, 1e-3)
+        and near(pieces[1].box.minZ, wide.box.minZ, 1e-3) and near(pieces[2].box.maxZ, wide.box.maxZ, 1e-3), 'the halves keep the hull\'s outer extent: none of it is lost')
+    check(rules.hullBone('Drive', pieces[1].box) == 'Drive_L_01' and rules.hullBone('Drive', pieces[2].box) == 'Drive_R_01', 'each half goes to its own side\'s pod bone')
+    local pw, pn = rules.hullPieces('Drive', whole), rules.hullPieces('Roof', wide)
+    check(#pw == 1 and pw[1] == whole, 'the narrower hull of the inner housing stays whole')
+    check(#pn == 1 and pn[1] == wide, 'a part that is not in the split list is never cut')
+    local dg = {}
+    for _, g in ipairs(rules.hullGroups('Drive', driveHulls)) do dg[g.bone] = #g.shapes end
+    check(dg.Drives == 1 and dg.Drive_L_01 == 2 and dg.Drive_R_01 == 2 and dg.Drive_L_02 == 4 and dg.Drive_R_02 == 4, 'the Drive\'s colliders: the centre bone keeps one hull, each pod has its own')
+    -- cut a box 100 wide (y -50..50): the two halves are 50 wide, meeting at the centre line
+    local slab = { box = { minX = 0, maxX = 10, minY = -2000, maxY = 2000, minZ = 0, maxZ = 10 }, verts = {} }
+    for _, x in ipairs({ 0, 10 }) do for _, y in ipairs({ -2000, 2000 }) do for _, z in ipairs({ 0, 10 }) do slab.verts[#slab.verts + 1] = { X = x, Y = y, Z = z } end end end
+    local cut = rules.hullPieces('Drive', slab)
+    check(#cut == 2 and near(cut[1].box.minY, -2000, 1e-6) and near(cut[1].box.maxY, 0, 1e-6) and near(cut[2].box.minY, 0, 1e-6) and near(cut[2].box.maxY, 2000, 1e-6), 'a slab across the ship is cut exactly at the centre line')
+    local oneSide = { box = { minX = 0, maxX = 10, minY = 100, maxY = 2000, minZ = 0, maxZ = 10 }, verts = slab.verts }
+    check(#rules.hullPieces('Drive', oneSide) == 1, 'a wide hull that does not cross the centre line is not cut')
 end
 
 -- ---- a fake game -------------------------------------------------------------------------------------------------
@@ -566,8 +587,8 @@ check(B.m_TerminalVelocitySpeed == 250 and B.m_OrnithopterConfig.m_MaxSpeed == 1
 local function switches(c) return c.instance end
 for _, c in ipairs(skeletal) do
     local i = switches(c)
-    check(i ~= nil and i.bExtendGears == true and i.bOpenExit_L == true and i.bOpenExit_R == true and i.bOpenDrives == false and i.bOpenHull == false and i.bIdle == false,
-        'on the ground a part\'s switches say gears out, exits open, drives and hull closed')
+    check(i ~= nil and i.bExtendGears == true and i.bOpenExit_L == true and i.bOpenExit_R == true and i.bOpenDrives == false and i.bOpenHull == true and i.bIdle == false,
+        'on the ground a part\'s switches say gears out, exits open, drives closed, hull open')
     check(c.GlobalAnimRateScale == rules.CLOCK.fast, 'the first setting runs fast, so the ship does not unfold in front of the player')
 end
 for _, c in ipairs(statics) do check(c.collision == 3, 'nobody drives: the solid copies are on') end
@@ -582,15 +603,15 @@ sweep(1)
 check(wingAsset.m_ForwardSpeedModifier == rules.FORWARD, 'a pilot in a dropship: the shared wing asset flies the cruise speed')
 for _, c in ipairs(statics) do check(c.collision == 0, 'a pilot is in: the solid copies are off, so the game lets the pilot out') end
 for _, c in ipairs(skeletal) do
-    check(c.instance.bOpenHull == true and c.instance.bExtendGears == true, 'player in: the hull opens')
-    check(c.GlobalAnimRateScale == rules.CLOCK.play, 'a change runs the clock')
+    check(c.instance.bOpenHull == true and c.instance.bExtendGears == true, 'player in: the hull is open already and stays so')
+    check(c.GlobalAnimRateScale == rules.CLOCK.stopped, 'nothing plays when the player gets in: the clock stays stopped')
 end
 sweep(rules.CLOCK.seconds)
-for _, c in ipairs(skeletal) do check(c.GlobalAnimRateScale == rules.CLOCK.stopped, 'and the clock stops when the animation has played') end
 A.carrierAnim.FlightMode = 3
 A.speed = 60
 sweep(1)
 for _, c in ipairs(skeletal) do
+    check(c.GlobalAnimRateScale == rules.CLOCK.play, 'a change (the take-off) runs the clock')
     check(c.instance.bExtendGears == false and c.instance.bOpenExit_L == false and c.instance.bOpenExit_R == false and c.instance.bOpenDrives == true and c.instance.bOpenHull == true, 'taking off: gears in, exits closed, drives open')
 end
 sweep(rules.CLOCK.seconds)
@@ -625,7 +646,7 @@ check(hero.teleports[1].rot.Yaw == 30, 'and keeps the way they were facing')
 check(game.events():find('put on the ground', 1, true) ~= nil, 'the events say so')
 sweep(1) sweep(1)
 check(#hero.teleports == 1, 'and only once')
-for _, c in ipairs(skeletal) do check(c.instance.bOpenHull == false, 'player out: the hull closes') end
+for _, c in ipairs(skeletal) do check(c.instance.bOpenHull == true, 'player out: the hull stays open') end
 for _, c in ipairs(statics) do check(c.collision == 3, 'and the solid copies are on again') end
 local changes = 0
 for _ in game.events():gmatch('mode=') do changes = changes + 1 end
@@ -751,15 +772,12 @@ do
     now = now + 5 g6.loops[1]() -- and stops: pending again
     now = now + 1 g6.loops[1]()
     check(g6.events():find('feet of', 1, true) == nil, 'a ship in the air with its gears in is not levelled')
-    -- a change that keeps the gears out (the pilot gets in) while the pass is pending: the pose is moving again, so the feet wait for the next stop
+    -- the pilot gets in while the pass is pending: nothing plays any more (the hull is open already), so the feet are measured as always
     local g7, v7, _, loco7 = stopped(TILT, 1)
     v7.m_bIsPossessed = true
     now = now + 1 g7.loops[1]()
     now = now + 1 g7.loops[1]()
-    check(g7.events():find('feet of', 1, true) == nil, 'the feet are not measured while the clock runs')
-    now = now + 5 g7.loops[1]()
-    now = now + 1 g7.loops[1]()
-    check(g7.events():find('feet of', 1, true) ~= nil and level(loco7), 'they are measured and levelled once it has stopped again')
+    check(g7.events():find('feet of', 1, true) ~= nil and level(loco7), 'a pilot getting in does not hold the levelling back: the clock did not run')
     -- landing again and again, each time in another sway: the lift is each measurement's own, not the sum of them (2026-12-16 the ship
     -- climbed about 30 cm a landing: 2 m above the player's collision after nine)
     local g8, v8, _, loco8 = stopped(TILT, 1)
@@ -1315,7 +1333,7 @@ do
     full.pilot.K2_SetRelativeLocation = function(...) seatMoves = seatMoves + 1 return moveSeat(...) end
     g4.loops[1]()
     check(#looksOf(full) == 6, 'six of the seven parts are welded: six looks')
-    check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and noneOn('bOpenHull'), 'on the ground, nobody in: every look has its gears out, its exits open, drives and hull closed')
+    check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and allOn('bOpenHull'), 'on the ground, nobody in: every look has its gears out, its exits open, its drives closed and its hull open')
     check(allRates(rules.CLOCK.fast), 'the first setting runs fast, so the ship does not open and lower its gear in front of the player')
     check(g4.events():find('parts of BP_LightOrnithopter_Choam_C_N10 start their animations together', 1, true) ~= nil and g4.events():find('mode=2 pilot=false', 1, true) ~= nil, 'the events say so, with the mode')
     check(full.onRepCalls == nil and full.inAssembly == true, 'six parts are not a complete ship: it stays in assembly state')
@@ -1429,7 +1447,7 @@ do
     -- landing again
     full.carrierAnim.FlightMode, full.m_bIsPossessed, full.speed = 2, false, 0
     now = now + 1 g4.loops[1]()
-    check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and noneOn('bOpenHull'), 'landed: gears out, drives closed, exits open')
+    check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and allOn('bOpenHull'), 'landed: gears out, drives closed, exits open, hull open')
     check(wingAsset.m_ForwardSpeedModifier == rules.WING_NORMAL, 'the pilot is out: the shared wing data is the game\'s again')
 
     -- a part is torched off: its look is hidden and the ship is back in assembly state
@@ -1523,15 +1541,17 @@ do
     do
         local lv = carrier('BP_LightOrnithopter_Choam_C_H2', 'BP_LightOrnithopter_Choam_C', 59941)
         local legs = handle(lv, 'WingsFL', 'SM_Env_Prop_Veh_SDS_LocoMotion_01')
+        local preview = handle(lv, 'WingsFR', 'SM_Env_Prop_Veh_SDS_LocoMotion_01') -- (the game's hidden preview of an empty wing slot: the whole kit again, an extra of the part)
         local gl = run({ lv }, { dressing = false, hulls = true })
         local total = #rules.hullGroups('Locomotion', hullsOfKit('LocoMotion_01'))
         check(total > rules.HULL_BUDGET * 2, 'the Locomotion needs more than two passes of colliders')
         gl.loops[1]()
-        check(#procsOf(lv) == rules.HULL_BUDGET and legs.responses == nil, 'the first pass makes HULL_BUDGET colliders, and the old copy still collides')
+        check(#procsOf(lv) == rules.HULL_BUDGET and legs.responses == nil and preview.responses == nil, 'the first pass makes HULL_BUDGET colliders, and the old copies still collide')
         gl.loops[1]()
         check(#procsOf(lv) == rules.HULL_BUDGET * 2 and legs.responses == nil, 'the second makes as many more')
         for _ = 1, math.ceil(total / rules.HULL_BUDGET) do gl.loops[1]() end
         check(#procsOf(lv) == total and legs.responses and legs.responses[rules.PAWN_CHANNEL] == 0, 'the last pass makes the rest, and then the old copy lets the player through')
+        check(preview.responses and preview.responses[rules.PAWN_CHANNEL] == 0, 'and so does the preview of an empty wing slot (it was a second, invisible set of open-pose legs)')
     end
 
     -- a collider that cannot be made: the part keeps its old copy as it was

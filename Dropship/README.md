@@ -2,6 +2,13 @@
 
 Single-player test build, not for release. Needs WiseCore (it writes the part rows at game start, see `WiseCore/rows.lua`, and it reads WiseCore's shared `floor.lua`: the WiseCore dev build `-floor` or later).
 
+## The collision on the ground (0.1.21)
+The 0.1.20 test: only the roof's collision was right. What the probe of the running ship showed and what 0.1.21 does:
+- The hull stays open on the ground, and nothing plays when the player gets in or out (the closing hull pushed the landing gear through it). With the hull open its bones stand at the kit's own pose, so its colliders stand where the kit made them.
+- The game's three hidden wing previews (`Locomotion*_Preview`) carried the whole open-pose leg mesh as solid collision. They stop blocking the player once the legs' colliders exist.
+- The drive's widest hull (pod to pod) was on a centre bone that does not move, while the pods slide in about 4.5 m when the drives close. It is cut at the centre line, one half on each pod's bone (`rules.SPLIT_WIDTH`, `rules.hullPieces`).
+The user's verdict on the 0.1.21 test (2026-12-17): the colliders are perfect now.
+
 ## The collision follows the animation (0.1.20)
 The 0.1.19 test showed that the player's collision was still the OPEN ship's: the character sank into the roof, stood on invisible hull humps beside the real hull, and stood on the drive pods'
 old width. The reason is that the seven skeletal parts have no collision of their own: all seven physics assets (`PHYS_SK_SDS_*`) exist but hold no bodies (read in game 2026-12-16). The only collision data
@@ -264,7 +271,7 @@ What the ship is made of:
 - **Animations:** the ship's own animation controller (`AB_SDS_DropShip`) is on every part. Its switches follow the game's flight mode, the
   pilot and the boost, as the user planned them:
   landing = gears out, exits open, drives closed; taking off = gears in, exits closed, drives open; boost on = hull and drives closed;
-  boost off = hull and drives open; player in = hull open; player out = hull closed. The idle switch stays off.
+  boost off = hull and drives open. The hull does not follow the player (0.1.21): closing it pushed the landing gear through it, so it stays open on the ground. The idle switch stays off.
   The controller bobs the ship while its clock runs, so the clock runs for 4 s after each change (the gears take 2.92 s) and then stops; the
   first setting after the ship is built runs 20 times faster, so it does not unfold in front of the player.
 - **Landing gear on the floor:** the controller's sway tilts the whole skeleton a little and the clock stops at a random point of it. Measured

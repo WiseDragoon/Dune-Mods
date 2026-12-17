@@ -2,7 +2,7 @@
 
 Written 2026-12-16 (night) at the user's request: the work continues one task per session, each session starting from this file.
 
-**What is in here and what is not.** Sections 4 to 9 hold what was measured, read in the running game, or proven by a test of the mod (the user's verdict counts as a proof of what they saw); the few design choices that are still unproven are labelled "unverified" where they stand (5.6, F1). Guesses and
+**What is in here and what is not.** Sections 4 to 9 hold what was measured, read in the running game, or proven by a test of the mod (the user's verdict counts as a proof of what they saw); the few design choices that are still unproven are labelled "unverified" where they stand (5.6 has none left). Guesses and
 hypotheses were left out. Where something is not known, the to-do and to-fix lists say "not known" and name the test that would settle it; an idea for a fix is marked "untried".
 Times are UTC unless noted (the user is UTC-3). The game build is Steam 27415414 (the game updated to it on 2026-12-16).
 
@@ -63,7 +63,7 @@ Times are UTC unless noted (the user is UTC-3). The game build is Steam 27415414
 
 ## 2. To do (not started or partly done), with what is known
 
-Order is not priority. Items T1 and T2 are the user's newest (2026-12-16).
+Order is not priority. Items T1 and T2 are the user's newest (2026-12-16), T11 is newer (2026-12-17).
 
 ### T1. Tweak the pieces' stats: armor, fuel capacity, fuel consumption, and so on (NEW)
 **Known**
@@ -166,21 +166,14 @@ flares (key H). The patrol ship has separate light assets in `/Game/Dune/Vehicle
 - Other mods that carry their own floor-trace copy (to move to `shared/floor.lua` at their next change): DragBuild (`game.lua` x2), Elevator (`preview.lua`, `game.lua`), PlacementSnap (`main.lua`), Portals (`main.lua`), WiseCore (`debug.lua`).
 - Welded Dropship modules are saved by NAME in the game's database: the rows must exist before the world loads on every launch, and a save loaded without the mod drops those parts (tell the user once).
 
+### T11. Cruise speed: the normal wings' speed, no longer 300 (user decision, 2026-12-17; NOT built yet, the code still sets 300)
+**The user's words:** the cruise speed is no longer 300 but the normal wings speed.
+**What the code does now (to change):** `wingFor` raises the shared wing asset's `m_ForwardSpeedModifier` to `rules.FORWARD` (`TOP_SPEED / BASE_SPEED`) only while a dropship has a pilot and puts the remembered original back otherwise; `rules.TOP_SPEED` = 300 is also the cruise `rules.boosting` measures the boost against (`animate(..., rules.TOP_SPEED, ...)`
+in `main.lua`, two call sites); the vehicle's `m_TerminalVelocitySpeed` is set to 400 (`TERMINAL_SPEED`). Facts in 5.9.
+**Known:** the Scout's own wing asset `LocMod_LightOrnithopter_Forward_6` reads 1.1 (5.9), so the normal Scout flies about 135 x 1.1 = 148.5 km/h (`BASE_SPEED`; this figure was never flown without the mod's change).
+**To think through when it is built:** the boost detection takes the cruise as its reference, so it must use the normal cruise (the speed the ship holds unboosted), not 300; the boost row (`OrnithopterLightBoost_7`, F4) and the cap 400 were set for a cruise of 300 and may need to be looked at again.
+
 ## 3. To fix (known defects), current state, known possible fixes
-
-### F1. Collision of the whole ship follows the animation: 0.1.20 TRIED, only the roof is right
-**User's test result of 0.1.20 (2026-12-16 night), to work on in a later session, not worked on yet:**
-- Only the roof fix worked. The collision of the **lower part of the hull** and of the **drive** is still the same as before 0.1.20 (the wrong, open-pose places).
-- Some of the collisions that come from the **Hull item** are **missing** (something the player could stand on or bump into before is gone).
-- Read from `events.log` of that run, no conclusion drawn: `Hull ...: 5 colliders on its bones (10 hulls)`, `Drive ...: 5 colliders on its bones (12 hulls)`, `Roof ...: 6 (12)`, `Cockpit 7 (12)`, `Chassis 3 (15)`, `Body 1 (38)`, `Locomotion 50 (60)`; no `not made` line.
-
-**Earlier state (before the 0.1.20 test above).** The 0.1.19 test showed the player's collision was still the open ship's: the character sank into the roof, stood on invisible hull humps beside the real hull, and stood on the drive pods' old width. 0.1.20 replaced it
-(design in 5.6). One piece was proven live and the user said it is "spot on": a collider on the roof's centre bone.
-**Still to check in game (the roof part is done):** stand on the roof; on the lower hull sides; on the drive pods; walk under the legs and the hatches; take off and land once (colliders follow the gear and exit animations); the torch still targets and unwelds every part;
-Exit works; flight is not slower with about 130 extra components; no load hitch (colliders are made 10 per pass).
-**Known weak spot:** which bone carries a hull is a rule (`rules.hullBone`), not the game's skin weights, which Lua cannot read. The places it matters: the hull plates (`Hull_FL/FR_01..03` slide in 164 to 323 cm in the parked
-pose) and the drive pods (`Drive_L/R_01..02`, about 455 cm). A hull across the centre line goes to one centre bone (`Body`, `Drives`). **Possible fix (untried):** split a straddling hull into two halves, one per side, if the user reports
-the middle of the drive or hull wrong; the assignment is data, one line per hull to change.
 
 ### F2. The radial menu sometimes shows only "Enter" (without Manage and Refuel)
 **State.** The user, 0.1.19: the menu shows all three options (Enter, Refuel, Manage) "most of the time", sometimes only Enter. The floating options near the ship are at a good place now.
@@ -204,7 +197,7 @@ component and the trigger shape are at the ship's middle. In 0.1.18 the detectio
 
 ### F4. Boost speed on the Scout is not measured
 **State.** `rows.lua` sets `OrnithopterLightBoost_7.m_DragonflyModeBoostSpeed = 450`, the Carrier ship's number (the Scout's own tier-7 value is 100). The game reads that number once, when the boost part (the Roof) is built. The Carrier
-measurement: row 105 gave 210 km/h at cruise 300, row 400 gave 379 km/h. The cap is 400 (`rules.TERMINAL_SPEED`). The user wants cruise 300 (works, "speed perfect") and boost to 400 km/h.
+measurement: row 105 gave 210 km/h at cruise 300, row 400 gave 379 km/h. The cap is 400 (`rules.TERMINAL_SPEED`). The user wanted cruise 300 (it worked, "speed perfect") and boost to 400 km/h; the cruise of 300 is dropped, see T11.
 **Next:** fly a dropship Scout with the Roof welded and read `peak=` in `events.log` with the boost on; adjust the row number (the Roof must be welded again after each change).
 
 ### F5. Things carried over from the Carrier ship and not re-tested on the Scout
@@ -224,14 +217,15 @@ Its "Parts as modules" table and the "Getting in" and "first prototype" sections
 
 ## 4. State of the work (snapshot)
 
-- **Dropship 0.1.20**: packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.20.zip`, **tried by the user: only the roof collider is right (F1)**. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
+- **Dropship 0.1.21** (2026-12-17): packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.21.zip`, **tried by the user: "colliders are perfect now"**: the hull stays open, the hidden wing previews stop blocking, the Drive's widest hull is split (5.6). Committed on the worktree branch `claude/reverent-borg-73ddec` (not merged to master, not pushed).
+  Dropship 0.1.20 (`Dropship-0.1.20.zip`): tried by the user, only the roof collider was right. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
 - **Last tested build: 0.1.19** (user): pilot position and camera work; the pilot can exit; the floating options near the ship are in a good place; the menu shows Enter, Refuel and Manage most of the time; the collision of the parked
-  roof, lower hull and drive pods was wrong (0.1.20 is the answer). Cruise 300 km/h was "perfect" (0.1.17).
-- Offline tests: `lua5.4 Dropship/tests/dropship_test.lua` = **1221 checks pass** (mutation-checked). Packaging runs all tests.
+  roof, lower hull and drive pods was wrong (0.1.20 was the answer, 0.1.21 corrects it). Cruise 300 km/h was "perfect" (0.1.17); on 2026-12-17 the user changed it (T11).
+- Offline tests: `lua5.4 Dropship/tests/dropship_test.lua` = **1229 checks pass** (mutation-checked). Packaging runs all tests.
 - Test ship in the live game (if still running): Scout persistence id **21465**, `BP_LightOrnithopter_Choam_C_2147478353`, carries one extra `ProceduralMeshComponent` (roof hull on `Roof_01`) and a physics-asset override on the roof look
   from live experiments (not saved; a restart undoes them). The user's test Scout "One-Winged-Angel" is uid 21421; their complete Scout is 7685 (read-only).
 
-## 5. How the mod works (design as it stands, 0.1.20)
+## 5. How the mod works (design as it stands, 0.1.21)
 
 ### 5.1 The idea
 The Sardaukar dropship is built **natively**: seven parts the player gets as items and welds onto a **Scout ornithopter** (`BP_LightOrnithopter_Choam_C`) with the torch, like any vehicle part. The user chose the Scout as the base on
@@ -305,13 +299,25 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
 - **In the mod:** `Dropship/Scripts/bones.lua` (generated; 130 bones' place and turn in the open pose, read from the game's own cinematic dropship `BP_Cinematic_use_only__Dropship_N`: identical in two reads 6 s apart; generator
   `tools/dropship_bones.lua`, probe `tools/dropship_bones_probe.lua`). `rules.hullBone(part, box)` picks the bone, `rules.hullGroups` groups hulls per bone, `readHulls(part)` reads `mesh.BodySetup.AggGeom.ConvexElems[i].VertexData[j]` (`.X .Y .Z`) and
   `.ElemBox` from the kit mesh at run time, `makeCollider` / `hullColliders` in `main.lua` make one collider per (part, bone), `rules.HULL_BUDGET` 10 per pass.
-- **Bone rule (my design, unverified in game):** per part a bone family (Roof: `Roof_*` and `Tip`; Cockpit: `Cockpit*`/`Camera*`; Hull: `Hull_F*`/`Body*`; Drive: `Drive*`; Chassis: `Chassis_Hatch_*`, `hatch_*`, `Exit_*`, `Gears*`;
+- **Bone rule (my design; the user's verdict on 0.1.21, 2026-12-17: "colliders are perfect now"):** per part a bone family (Roof: `Roof_*` and `Tip`; Cockpit: `Cockpit*`/`Camera*`; Hull: `Hull_F*`/`Body*`; Drive: `Drive*`; Chassis: `Chassis_Hatch_*`, `hatch_*`, `Exit_*`, `Gears*`;
   Locomotion: bones containing `_Leg_`; Body: `Body`). A bone's side comes from its bind y (< -20 left, > 20 right, else centre); a hull's from its box. A hull across the centre line goes to a centre bone only; a sided hull to a same-side or centre bone.
   Nearest bone by distance from its bind point to the hull's box; bones within 25 cm are told apart by distance to the hull's centre; fallback `Body`. Result for all 159 is pinned by tests (examples: Roof hull 7 to `Roof_01`, hull 9 to `Tip`; Hull 1/6/7/8 to `Body`).
 - **Responses:** a collider ignores every channel except the player's pawn channel (`rules.PAWN_CHANNEL = 2`, response block `rules.BLOCK = 2`), so the torch's and the camera's traces pass. It is on while its part is on the ship (look shown) and nobody drives
   (`rules.hullsOn`): the game refuses to let the pilot out of the seat while solid parts are around it (measured 2026-12-15).
 - **The old static copies stay as the torch's targets** (handles, hidden Chassis and Hull copies) and keep the `rules.PARKED` shift; once ALL of a part's colliders are made, the old copy's pawn response is set to ignore (re-asserted each pass). If a collider could not be made,
   the old copy stays as it was and the events say `N not made`. A look that is lost or made again drops its old colliders (collision off) and gets new ones.
+- **0.1.21 (user, 2026-12-17: "colliders are perfect now"; this closed the old to-fix item F1).** What the live probe of 0.1.20 on 2026-12-17 found and what 0.1.21 changed:
+  1. **The hull stays open** (user: the closing hull pushed the landing gear through it, so it does not close when the player leaves and does not open when the player gets in): `rules.flags(mode, boost)`, `bOpenHull = not boost`. Measured live with a memory-only write on the Hull look
+     (`bOpenHull` true, clock on 5 s, then back): **the open-hull pose IS the bind pose** (plate spacing Hull_FL_01 to Hull_FR_01 579.3 cm, bind 579.5; the bones differ only by a common sway shift, y +25, z -84). Closed, the `Hull_F*` plates slid in by 130 to 350 cm (spacing 239.5).
+     So with the hull open its colliders stand exactly where the kit authored them.
+  2. **The hidden wing previews were solid.** The three `Locomotion_Preview`, `Locomotion2_Preview`, `Locomotion4_Preview` StaticMeshComponents (the game's holographic wing previews, hidden) use the whole kit mesh `SM_Env_Prop_Veh_SDS_LocoMotion_01` (60 open-pose hulls each) with collision 3 and pawn response 2.
+     `handlesOf` counts them as `extras` of the Locomotion part, but the pawn-ignore that follows "all of a part's colliders are made" covered only the handle copy. Now `hullColliders` sets pawn response 0 on every extra of the part too (test with a mutation check). All other old copies were already ignoring the pawn.
+  3. **The Drive's widest hull is cut in two.** The kit's widest hull (2038 cm, pod to pod) was on `Drives`, a centre bone that barely moves, while the pods `Drive_L_01` / `Drive_R_01` slide in about 430 to 497 cm when the drives close (their `_02` children with them); parked, it stood as a ledge about
+     300 cm past each pod. `rules.SPLIT_WIDTH = { Drive = 1500 }`; `rules.hullPieces` cuts a hull wider than that which crosses the centre line at y = 0 (`halfOf`: the points of one side plus where every inside/outside pair crosses the plane); `hullGroups` puts the left half on `Drive_L_01` and the right half on
+     `Drive_R_01`. The 1094 cm hull of the inner housing stays whole on `Drives` (closed it lies inside the pods). Drive groups: `Drives` 1 shape, `Drive_L_01` 2, `Drive_R_01` 2, `Drive_L_02` 4, `Drive_R_02` 4; 160 shapes in all instead of 159. Checked offline on the parked bone poses of the Drive look: the old whole hull stood at y -989..1063,
+     the two halves end at -530..603 together with their pods' own hulls (the housing hull is -522..588), heights the same (z 162..581 against 184..579).
+  - Also read in the probe: the colliders follow their bones (Hull_FL_02/FR_02 centres 415 cm apart, Drive_R_02/L_02 996 cm apart parked); different looks of the same ship show the same bone with a sway offset up to 55 to 65 cm in z (the clocks stop at slightly different moments); the old copies were not the blockers.
+  - The bone for a hull is still a rule, not the game's skin weights, which Lua cannot read. (Extracting them offline from the IoStore pak with CUE4Parse was considered and never started: not needed.)
 - Measured bone motion (parked vs open pose), ship frame, cm: roof bones dx -222 (-403 to -138), dz -389 (-415 to -334); cockpit shell dz -152; hull plates dx -7, dz -22 (but sliding in y); exits and hatches dz -14; legs dz -12; drives dz +5 (pods slide
   in y); body dz -7.
 
@@ -331,7 +337,7 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
 - The ship's own animation blueprint `AB_SDS_DropShip_C` (`.../Mesh/AB_SDS_DropShip.AB_SDS_DropShip_C`) has six bool switches `bExtendGears bOpenDrives bOpenHull bOpenExit_L bOpenExit_R bIdle` (all off = everything closed and retracted); several animations play at once and
   blend. On each of the seven components: `SetAnimClass(cls)`, `SetAnimationMode(0)`, then write the bools on `comp:GetAnimInstance()` (check `valid()` first). Animations in `.../SardaukarFaction/Animation/`: `A_SDS_DropShip_{Gears,Drive,Hull,Exit_L,Exit_R}_{Open,Close}`
   (+ `_OpenState`/`_CloseState`); durations Gears 2.92 s, others 2.50 s.
-- The user's plan: landing = gears out, drives closed, both exits open; taking off = gears in, drives open, exits closed; boost on = hull and drives closed; boost off = hull and drives open; player in = hull open; player out = hull closed. `rules.flags`.
+- The user's plan: landing = gears out, drives closed, both exits open; taking off = gears in, drives open, exits closed; boost on = hull and drives closed; boost off = hull and drives open. **The hull does not follow the player** (user, 2026-12-17: closing it pushed the landing gear through it): it is open whenever the ship is not boosting, on the ground too, and nothing plays when the player gets in or out. `rules.flags(mode, boost)`.
   Verified live by the user on the Carrier ship: the landing and take-off sets "look right"; later "seem to be playing right" (0.1.12).
 - **The idle animation** makes the whole ship bob and does not stop with `bIdle = false`. The user has seen it and **closed it: not used**. So the clock runs for 4 s after each switch change (the first setting after build at rate 20 for 1 s) and is then stopped
   (`comp.GlobalAnimRateScale = 0`), and the pose stays. The parts must run on one clock: when a look appears, every look's controller is made again (`restartController`: `SetAnimationMode(1)` then `SetAnimClass`) and all switches are set again.
@@ -345,7 +351,7 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
 - Measured (speed lab, 2026-12-16, Carrier): flight speed = **135 km/h x `m_ForwardSpeedModifier` of the wing data asset**, cut at the vehicle's `m_TerminalVelocitySpeed`. Modifier 2 gave 249.9 flat; modifier 3 with the cap at 600 gave 404; 1.4 with cap 600 gave 189.
   **No effect:** the config's `m_MaxSpeed`, the engine row's max speed, wing and config inertia, wing and config vulture speeds. A private copy of the asset assigned to the ship changed nothing: the game reads the shared asset.
 - So the mod raises the **shared** wing asset's modifier only while a dropship has a pilot, and restores the remembered original (Scout asset `LocMod_LightOrnithopter_Forward_6` = 1.1) otherwise (`wingFor`); it sets the vehicle's `m_TerminalVelocitySpeed` to 400
-  (`TERMINAL_SPEED`). The Scout has an extra factor of 1.1: `BASE_SPEED` 148.5 (the cruise setting 300 flew 316 to 332 before the factor was counted). Top speed 300 without boost (`TOP_SPEED`): the user: "speed perfect".
+  (`TERMINAL_SPEED`). The Scout has an extra factor of 1.1: `BASE_SPEED` 148.5 (the cruise setting 300 flew 316 to 332 before the factor was counted). Top speed 300 without boost (`TOP_SPEED`): the user: "speed perfect" (0.1.17); **the user dropped it on 2026-12-17, see T11 (this is still what the code does).**
 - Boost: the speed number is read once, when the boost part is built, from `DT_VehicleBoostModules` row `OrnithopterLightBoost_7` (F4).
 
 ### 5.10 The ship's own rules (carried from the Carrier route)
@@ -481,7 +487,8 @@ Spawning a vehicle from a placed piece is not a viable build route.
   the character stood in the air on top of the closed ship (the colliders were the open pose).
 - **0.1.18:** pilot through the Mesh move, camera component, interaction component at the ship's centre, floor trace in WiseCore. The user: pilot position and camera work; stuck inside the ship (Exit did nothing).
 - **0.1.19:** exit ground check depth 1500. The user: it let me out; the parked collision mesh is lower than the visual one (screenshot with the character clipping); menu mostly shows all three options, sometimes only Enter; floating options near the ship are in a good place.
-- **0.1.20:** colliders on the bones (F1); detection box offset (F2). Tried: only the roof collider is right, the lower hull and the drive are as before, some Hull-item collisions are missing (F1); the menu result is not reported.
+- **0.1.20:** colliders on the bones (5.6); detection box offset (F2). Tried: only the roof collider is right, the lower hull and the drive are as before, some Hull-item collisions are missing; the menu result is not reported.
+- **0.1.21 (2026-12-17):** hull open on the ground and no hull animation on getting in or out (user's finding: the closing hull clips the landing gear); hidden wing previews stop blocking; the Drive's widest hull split in two halves (5.6). The user: colliders are perfect now.
 
 ## 8. Dead ends (do not retry)
 
@@ -503,7 +510,7 @@ Spawning a vehicle from a placed piece is not a viable build route.
 ## 9. Practicalities
 
 ### 9.1 The mod's files
-- [Dropship/mod.json](mod.json): version 0.1.20, `loadAfter` WiseCore, requires WiseCore >= 1.1.4, UE4SS 3.0.1-1140-gf58e8f84.
+- [Dropship/mod.json](mod.json): version 0.1.21, `loadAfter` WiseCore, requires WiseCore >= 1.1.4, UE4SS 3.0.1-1140-gf58e8f84.
 - [Dropship/Scripts/rules.lua](Scripts/rules.lua): the numbers and rules, no game calls (tested offline). [Dropship/Scripts/main.lua](Scripts/main.lua): the game calls (about 1300 lines; functions listed in section 5).
   [Dropship/Scripts/bones.lua](Scripts/bones.lua): generated, never edit by hand. [Dropship/WiseCore/rows.lua](WiseCore/rows.lua): the rows WiseCore applies.
 - [Dropship/tests/dropship_test.lua](tests/dropship_test.lua) (a fake game; every method call on a null object fails the test, as it would crash the game) and `tests/hulls.csv` (the 159 hull boxes). Mutation checks were run by sed-breaking one line and confirming a failure.
@@ -511,7 +518,7 @@ Spawning a vehicle from a placed piece is not a viable build route.
 
 ### 9.2 Build, test, package
 ```bash
-lua5.4 Dropship/tests/dropship_test.lua            # offline tests (1221 checks)
+lua5.4 Dropship/tests/dropship_test.lua            # offline tests (1229 checks)
 luac5.4 -p Dropship/Scripts/main.lua               # syntax check
 PACKAGE_DIR=$HOME/Downloads/Mods/Dune/dev tools/package.sh Dropship   # runs all tests, writes Dropship-<version>.zip
 ```

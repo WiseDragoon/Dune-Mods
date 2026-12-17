@@ -455,7 +455,7 @@ local function animate(ship, name, v, pilotIn, cruise, onSettled)
     local kmh = call(function() return v:GetSpeedInKilometersPerHour() end)
     if type(kmh) == 'number' and kmh > (ship.peak or 0) then ship.peak = kmh end
     ship.boost = rules.boosting(ship.boost, mode, kmh, cruise)
-    local flags = rules.flags(mode, pilotIn, ship.boost)
+    local flags = rules.flags(mode, ship.boost)
 
     if not rules.sameFlags(ship.flags, flags) then
         local first = ship.flags == nil
@@ -1033,8 +1033,10 @@ end
 -- The colliders of every part that has a look shown, at most rules.HULL_BUDGET new ones a pass, and what they and the old copies do: mine.hulls[part] = { look,
 -- groups, made, comps, finished, lost, on }. A part's colliders stop the player while the part is on the ship and nobody drives (rules.hullsOn); when all of a
 -- part's are made the old copy of that part (the handle, or the Chassis' and Hull's hidden copy) lets the player's channel through, and keeps being the torch's
--- target. A part that lost one keeps its old copy as it was.
-local function hullColliders(mine, v, handles, pilotIn)
+-- target. A part that lost one keeps its old copy as it was. The game's previews of the empty wing slots are old copies too: each is the whole kit Locomotion
+-- (60 hulls, the open pose), hidden but solid (read in game 2026-12-17: three of them stopped the player beside the ship), so they are `extras` of the part
+-- and let the player through together with the handle.
+local function hullColliders(mine, v, handles, extras, pilotIn)
     mine.hulls = mine.hulls or {}
     local budget = rules.HULL_BUDGET
     for _, part in ipairs(rules.PARTS) do
@@ -1075,7 +1077,10 @@ local function hullColliders(mine, v, handles, pilotIn)
                 hc.on = want
             end
             if h and hc.finished and not hc.lost then
-                for _, old in ipairs({ h.c, mine.solids[part] }) do
+                local olds = { h.c }
+                if mine.solids[part] then olds[#olds + 1] = mine.solids[part] end
+                for _, e in ipairs(extras) do if e.part == part then olds[#olds + 1] = e.c end end
+                for _, old in ipairs(olds) do
                     if valid(old) then call(function() old:SetCollisionResponseToChannel(rules.PAWN_CHANNEL, 0) end) end
                 end
             end
@@ -1181,7 +1186,7 @@ local function nativeParts(v)
     quietChildren(v, handles)
     interactionBoxes(mine, v)
     assembly(v, name, handles)
-    hullColliders(mine, v, handles, pilotIn)
+    hullColliders(mine, v, handles, extras, pilotIn)
     if #solids > 0 then seatRules(mine, v, pilotIn, solids) end
 end
 
