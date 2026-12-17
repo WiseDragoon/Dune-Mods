@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "version": "0.1.20",
+  "author": "Dune Launcher (Linux)",
+  "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "26592269" ] } ] },
+  "id": "Dropship",
+  "name": "Dropship",
+  "type": "lua",
+  "description": "Single-player test build: the Sardaukar dropship's parts as parts you weld onto a Scout ornithopter with the torch (the Drive, Hull, Body, Cockpit, Roof, Locomotion and Chassis items). Needs WiseCore. Not for release.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "1.1.4" } ],
+  "loadAfter": [ "WiseCore" ]
+}
