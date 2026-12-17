@@ -63,7 +63,7 @@ Times are UTC unless noted (the user is UTC-3). The game build is Steam 27415414
 
 ## 2. To do (not started or partly done), with what is known
 
-Order is not priority. Items T1 and T2 are the user's newest (2026-12-16), T11 is newer (2026-12-17).
+Order is not priority. Items T1 and T2 are the user's newest (2026-12-16).
 
 ### T1. Tweak the pieces' stats: armor, fuel capacity, fuel consumption, and so on (NEW)
 **Known**
@@ -166,13 +166,6 @@ flares (key H). The patrol ship has separate light assets in `/Game/Dune/Vehicle
 - Other mods that carry their own floor-trace copy (to move to `shared/floor.lua` at their next change): DragBuild (`game.lua` x2), Elevator (`preview.lua`, `game.lua`), PlacementSnap (`main.lua`), Portals (`main.lua`), WiseCore (`debug.lua`).
 - Welded Dropship modules are saved by NAME in the game's database: the rows must exist before the world loads on every launch, and a save loaded without the mod drops those parts (tell the user once).
 
-### T11. Cruise speed: the normal wings' speed, no longer 300 (user decision, 2026-12-17; NOT built yet, the code still sets 300)
-**The user's words:** the cruise speed is no longer 300 but the normal wings speed.
-**What the code does now (to change):** `wingFor` raises the shared wing asset's `m_ForwardSpeedModifier` to `rules.FORWARD` (`TOP_SPEED / BASE_SPEED`) only while a dropship has a pilot and puts the remembered original back otherwise; `rules.TOP_SPEED` = 300 is also the cruise `rules.boosting` measures the boost against (`animate(..., rules.TOP_SPEED, ...)`
-in `main.lua`, two call sites); the vehicle's `m_TerminalVelocitySpeed` is set to 400 (`TERMINAL_SPEED`). Facts in 5.9.
-**Known:** the Scout's own wing asset `LocMod_LightOrnithopter_Forward_6` reads 1.1 (5.9), so the normal Scout flies about 135 x 1.1 = 148.5 km/h (`BASE_SPEED`; this figure was never flown without the mod's change).
-**To think through when it is built:** the boost detection takes the cruise as its reference, so it must use the normal cruise (the speed the ship holds unboosted), not 300; the boost row (`OrnithopterLightBoost_7`, F4) and the cap 400 were set for a cruise of 300 and may need to be looked at again.
-
 ## 3. To fix (known defects), current state, known possible fixes
 
 ### F2. The radial menu sometimes shows only "Enter" (without Manage and Refuel)
@@ -197,7 +190,7 @@ component and the trigger shape are at the ship's middle. In 0.1.18 the detectio
 
 ### F4. Boost speed on the Scout is not measured
 **State.** `rows.lua` sets `OrnithopterLightBoost_7.m_DragonflyModeBoostSpeed = 450`, the Carrier ship's number (the Scout's own tier-7 value is 100). The game reads that number once, when the boost part (the Roof) is built. The Carrier
-measurement: row 105 gave 210 km/h at cruise 300, row 400 gave 379 km/h. The cap is 400 (`rules.TERMINAL_SPEED`). The user wanted cruise 300 (it worked, "speed perfect") and boost to 400 km/h; the cruise of 300 is dropped, see T11.
+measurement: row 105 gave 210 km/h at cruise 300, row 400 gave 379 km/h. The cap is 400 (`rules.TERMINAL_SPEED`). The user wants cruise 300 (it worked, "speed perfect", in 0.1.17; it broke later, see F9) and boost to 400 km/h.
 **Next:** fly a dropship Scout with the Roof welded and read `peak=` in `events.log` with the boost on; adjust the row number (the Roof must be welded again after each change).
 
 ### F5. Things carried over from the Carrier ship and not re-tested on the Scout
@@ -215,12 +208,18 @@ measured. The wing welds (0.1.16, user). **To do:** read the four sockets' world
 ### F8. The README is out of date
 Its "Parts as modules" table and the "Getting in" and "first prototype" sections describe the Carrier route; several "not known" lines were answered later. Rewrite for the Scout design when the mod is released.
 
+### F9. Cruise speed is the normal wings' speed again, no longer 300 (it worked in 0.1.17, broke later; user, 2026-12-17)
+**State.** 0.1.17 flew at the 300 km/h the user asked for ("speed perfect"). The user now reports that the ship flies at the normal wings' speed instead. When it broke is not known: no test report between 0.1.18 and 0.1.21 mentions speed (the game updated to build 27415414 on 2026-12-16, the same day as 0.1.17 to 0.1.20).
+**What the code does (unchanged since 0.1.17, so the write is not taking effect or something else changed):** `wingFor` sets the shared wing asset's `m_ForwardSpeedModifier` to `rules.FORWARD` (`TOP_SPEED / BASE_SPEED` = 300 / 148.5) only while a dropship has a pilot and puts the remembered original back otherwise; the vehicle's `m_TerminalVelocitySpeed` is set to 400
+(`TERMINAL_SPEED`). Facts in 5.9.
+**Next:** fly a dropship and read `kmh=`, `peak=` and `cruise=` in `events.log` (the animate line); read the wing asset's `m_ForwardSpeedModifier` on the ship while a pilot is in (the Scout's own is 1.1) against `rules.FORWARD`; check that `wingFor` finds the asset and that the write sticks (other code may write it back, and the shared asset can be swapped when the ship is rebuilt).
+
 ## 4. State of the work (snapshot)
 
 - **Dropship 0.1.21** (2026-12-17): packaged `~/Downloads/Mods/Dune/dev/Dropship-0.1.21.zip`, **tried by the user: "colliders are perfect now"**: the hull stays open, the hidden wing previews stop blocking, the Drive's widest hull is split (5.6). Committed on the worktree branch `claude/reverent-borg-73ddec` (not merged to master, not pushed).
   Dropship 0.1.20 (`Dropship-0.1.20.zip`): tried by the user, only the roof collider was right. Older dev zips are kept: 0.1.14 to 0.1.19. Needs `WiseCore-1.1.4-floor.zip` in the same folder (installed first).
 - **Last tested build: 0.1.19** (user): pilot position and camera work; the pilot can exit; the floating options near the ship are in a good place; the menu shows Enter, Refuel and Manage most of the time; the collision of the parked
-  roof, lower hull and drive pods was wrong (0.1.20 was the answer, 0.1.21 corrects it). Cruise 300 km/h was "perfect" (0.1.17); on 2026-12-17 the user changed it (T11).
+  roof, lower hull and drive pods was wrong (0.1.20 was the answer, 0.1.21 corrects it). Cruise 300 km/h was "perfect" (0.1.17) and is broken again (F9).
 - Offline tests: `lua5.4 Dropship/tests/dropship_test.lua` = **1229 checks pass** (mutation-checked). Packaging runs all tests.
 - Test ship in the live game (if still running): Scout persistence id **21465**, `BP_LightOrnithopter_Choam_C_2147478353`, carries one extra `ProceduralMeshComponent` (roof hull on `Roof_01`) and a physics-asset override on the roof look
   from live experiments (not saved; a restart undoes them). The user's test Scout "One-Winged-Angel" is uid 21421; their complete Scout is 7685 (read-only).
@@ -351,7 +350,7 @@ all at **one pivot with no offset and no turn** (measured: their bounds and the 
 - Measured (speed lab, 2026-12-16, Carrier): flight speed = **135 km/h x `m_ForwardSpeedModifier` of the wing data asset**, cut at the vehicle's `m_TerminalVelocitySpeed`. Modifier 2 gave 249.9 flat; modifier 3 with the cap at 600 gave 404; 1.4 with cap 600 gave 189.
   **No effect:** the config's `m_MaxSpeed`, the engine row's max speed, wing and config inertia, wing and config vulture speeds. A private copy of the asset assigned to the ship changed nothing: the game reads the shared asset.
 - So the mod raises the **shared** wing asset's modifier only while a dropship has a pilot, and restores the remembered original (Scout asset `LocMod_LightOrnithopter_Forward_6` = 1.1) otherwise (`wingFor`); it sets the vehicle's `m_TerminalVelocitySpeed` to 400
-  (`TERMINAL_SPEED`). The Scout has an extra factor of 1.1: `BASE_SPEED` 148.5 (the cruise setting 300 flew 316 to 332 before the factor was counted). Top speed 300 without boost (`TOP_SPEED`): the user: "speed perfect" (0.1.17); **the user dropped it on 2026-12-17, see T11 (this is still what the code does).**
+  (`TERMINAL_SPEED`). The Scout has an extra factor of 1.1: `BASE_SPEED` 148.5 (the cruise setting 300 flew 316 to 332 before the factor was counted). Top speed 300 without boost (`TOP_SPEED`): the user: "speed perfect" (0.1.17); it broke later: on 2026-12-17 the user reported the cruise is the normal wings' speed again (F9).
 - Boost: the speed number is read once, when the boost part is built, from `DT_VehicleBoostModules` row `OrnithopterLightBoost_7` (F4).
 
 ### 5.10 The ship's own rules (carried from the Carrier route)
