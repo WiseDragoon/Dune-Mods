@@ -1,4 +1,11 @@
-# WiseCore (1.1.4)
+# WiseCore (1.1.5)
+
+**New in 1.1.5:** a fix in the shared building grid file that Portals (and the Elevator) read from WiseCore. When you aimed at a piece of
+your base that is not the size of a floor tile, such as the observer foundation (541 by 737 cm), the file answered with the first floor
+tile it knew of that base, which can be many metres away from where you aim. Portals then snapped its pillar to a corner of that far tile,
+and built it there when you placed it. The file now counts whole tiles from that known tile to the tile you are aiming at, so the answer is
+always the tile under your crosshair. Aiming at a piece that is the size of a tile works as before. Portals needs WiseCore 1.1.5 or newer for
+this. Nothing else changed.
 
 **New in 1.1.4:** a short hitch every five seconds is gone. Every five seconds WiseCore checks that the rows of its pieces are still
 in the game's tables (a world load can rebuild a table and lose them), and it did the whole check at once, which took about 60

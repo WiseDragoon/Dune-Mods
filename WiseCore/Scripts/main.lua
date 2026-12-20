@@ -12,7 +12,7 @@
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
-local VERSION = '1.1.4'
+local VERSION = '1.1.5'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
 local GATE_MS = 16                              -- a piece's placement gate follows its mod's shared variable within a frame

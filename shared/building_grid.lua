@@ -109,6 +109,19 @@ local function tileOf(b, now)
     return at
 end
 
+-- The middle of the cell of the grid through `at` (turned by yaw degrees) that p is in. `at` is a tile of the building, but not always
+-- the one under p: for a piece that is not tile-sized (the observer foundation, 541 x 737 cm) the building's first tile is all that is
+-- known, and it can be tens of metres away (Portals put its pillars there, 2026-12-17). The pieces of a building sit on one grid, so the
+-- cell under p is found by counting whole tiles from it.
+local function cellAt(at, yaw, p)
+    local r = math.rad(yaw)
+    local c, s = math.cos(r), math.sin(r)
+    local dx, dy = p.x - at.x, p.y - at.y
+    local i = math.floor((dx * c + dy * s) / G.STEP + 0.5)
+    local j = math.floor((-dx * s + dy * c) / G.STEP + 0.5)
+    return { x = at.x + (i * c - j * s) * G.STEP, y = at.y + (i * s + j * c) * G.STEP }
+end
+
 -- The yaw (degrees) of a piece's instance transform, from its rotation quaternion, or nil.
 local function instanceYaw(t)
     local q = t.Rotation
@@ -121,8 +134,8 @@ G.instanceYaw = instanceYaw
 
 -- The building grid at p: { x, y, yaw } (x, y: a tile's middle) and whether a building is under p. Found from the
 -- building piece under p (a line trace down from 50 cm over p, through anything that is not a building: `ignore`,
--- and up to 8 more): that piece if it is tile-sized, else a tile-sized piece of its building, else of another building
--- of its yaw nearby, else its building's origin. ctx: an object of the world (the trace's context). With no building
+-- and up to 8 more): that piece if it is tile-sized, else the tile of the building's grid that p is in (counted from a tile-sized
+-- piece of its building, else of another building of its yaw nearby, else from its building's origin). ctx: an object of the world (the trace's context). With no building
 -- under p: given maxDist, the nearest building within it (sideways) and false; else nil.
 -- A triangle floor under p adds `tri` to the answer: { x, y, yaw } of that triangle (its middle, and its own yaw: a
 -- triangle has no grid to be off). The rest of the answer is as for any other piece, so square cars and consoles keep
@@ -178,7 +191,10 @@ function G.grid(p, ctx, ignore, maxDist)
                     local l = call(function() return actor:K2_GetActorLocation() end)
                     at = l and { x = l.X, y = l.Y }
                 end
-                if at then return { x = at.x, y = at.y, yaw = yaw, tri = tri }, true end
+                if at then
+                    at = cellAt(at, yaw, p)
+                    return { x = at.x, y = at.y, yaw = yaw, tri = tri }, true
+                end
                 break
             end
             skip[#skip + 1] = actor
