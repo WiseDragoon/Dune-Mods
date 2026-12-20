@@ -159,12 +159,32 @@ function T.offset(rowStruct, field)
     error('no field ' .. field, 0)
 end
 
+-- A data table by path: found, else loaded.
+local function loadTable(path)
+    local tbl = StaticFindObject(path)
+    if not valid(tbl) then tbl = call(function() local a = LoadAsset(path) return a end) end
+    if not valid(tbl) then error('table not found: ' .. path, 0) end
+    return tbl
+end
+
+-- The row `source` of `tbl` (its address) for a copy to start from, or an error.
+local function sourceRow(tbl, source)
+    local src = WC_FindRow(tbl:GetAddress(), key(source), 0)
+    if not src then error('no row ' .. source .. ' to copy', 0) end
+    return src
+end
+
+-- Errors as T.clone would, and writes nothing: `name` is not in `tbl` and `source` is not either.
+function T.checkClone(tbl, source, name)
+    if WC_FindRow(tbl:GetAddress(), key(name), 0) then return end
+    sourceRow(tbl, source)
+end
+
 -- Copies row `source` of `tbl` as `name` (the engine's AddRow); nothing if `name` is there already.
 function T.clone(tbls, tbl, source, name)
     local at = tbl:GetAddress()
     if WC_FindRow(at, key(name), 0) then return 'there' end
-    local src = WC_FindRow(at, key(source), 0)
-    if not src then error('no row ' .. source .. ' to copy', 0) end
+    local src = sourceRow(tbl, source)
     local ok, why = WC_AddRow(at, key(name), 0, src, tbls.tabs:GetAddress()) -- tabs: a plain table (AddRow's donor)
     if not ok then error('copying ' .. source .. ' as ' .. name .. ': ' .. tostring(why), 0) end
     return 'added'
@@ -237,13 +257,42 @@ function T.apply(tbls, entry, tab)
     local base = placeables:FindRow(p.base)
     if not base then error('base ' .. p.base .. ' is not a game placeable', 0) end
     local baseGroup = base.m_BuildableGroupType.Name:ToString()
+    local group = p.row .. '_Group'
+
+    -- A piece goes in whole or not at all. The rows written below stay in the tables when a later step fails, and a half-added piece
+    -- is in the build menu with its base's model and none of its own rows (1.1.6: a game build with no Sand Silo row for the Portal
+    -- Console to copy in DT_ItemTableContainerItems left a Spice Silo named "Portal Console" in the WiseCore tab). So what the game's
+    -- data has to give the piece is looked up first: the rows it is copied from, its section, its unlock set and its icon.
+    local function copyable(path, tbl, source, name)
+        local ok, why = pcall(T.checkClone, tbl, source, name)
+        if not ok then error(path:match('%.([%w_]+)$') .. ': ' .. tostring(why), 0) end
+    end
+    copyable(T.PATHS.groups, groups, baseGroup, group)
+    for _, t in ipairs(p.tables or {}) do
+        if t.from then copyable(t.path, loadTable(t.path), t.from, p.row) end
+    end
+    local section = tbls.sections:FindRow(p.section)
+    if not section then error('no build-menu section ' .. p.section, 0) end
+    local set = p.unlock and tbls.unlocks:FindRow(p.unlock)
+    if p.unlock and not set then error('no unlock set ' .. p.unlock, 0) end
+    local icon = p.icon and T.texture(tbls, entry.dir .. '/' .. p.icon)
+    if p.iconFrom then
+        local other = placeables:FindRow(p.iconFrom)
+        if not other then error('iconFrom: no placeable row ' .. p.iconFrom, 0) end
+        local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
+        local path = ksl:Conv_SoftObjectReferenceToString(other.m_BuildableIcon):ToString()
+        if path == '' then error('iconFrom: ' .. p.iconFrom .. ' has no icon', 0) end
+        icon = call(function() local a = LoadAsset(path) return a end) -- a game texture: a top-level asset
+        if not valid(icon) then error('iconFrom: icon not found: ' .. path, 0) end
+        WC_Root(icon:GetAddress())
+    end
+
     local state = T.clone(tbls, placeables, p.base, p.row)
     local row = placeables:FindRow(p.row)
     row.m_DisplayName = FText(p.name)
     row.m_BuildableFaction.Name = FName(tab)
 
     -- its own build group: its own cost, its own place in the section
-    local group = p.row .. '_Group'
     T.clone(tbls, groups, baseGroup, group)
     row.m_BuildableGroupType.Name = FName(group)
     local costText = 'cost of ' .. p.base
@@ -266,15 +315,11 @@ function T.apply(tbls, entry, tab)
         table.sort(parts)
         costText = table.concat(parts, ', ')
     end
-    local section = tbls.sections:FindRow(p.section)
-    if not section then error('no build-menu section ' .. p.section, 0) end
     local listed = false
     section.m_Buildables:ForEach(function(_, e) if e:get().Name:ToString() == group then listed = true end end)
     if not listed then section.m_Buildables[#section.m_Buildables + 1] = { Name = FName(group) } end
 
-    if p.unlock then
-        local set = tbls.unlocks:FindRow(p.unlock)
-        if not set then error('no unlock set ' .. p.unlock, 0) end
+    if set then
         local there = false
         set.m_Buildables:ForEach(function(e) if e:get().Name:ToString() == p.row then there = true end end)
         if not there then set.m_Buildables:Add({ Name = FName(p.row) }) end
@@ -301,22 +346,9 @@ function T.apply(tbls, entry, tab)
             end
         end
     end
-    if p.icon then setSoft(placeables, p.row, 'm_BuildableIcon', T.texture(tbls, entry.dir .. '/' .. p.icon)) end
-    if p.iconFrom then
-        local other = placeables:FindRow(p.iconFrom)
-        if not other then error('iconFrom: no placeable row ' .. p.iconFrom, 0) end
-        local ksl = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
-        local path = ksl:Conv_SoftObjectReferenceToString(other.m_BuildableIcon):ToString()
-        if path == '' then error('iconFrom: ' .. p.iconFrom .. ' has no icon', 0) end
-        local tex = call(function() local a = LoadAsset(path) return a end) -- a game texture: a top-level asset
-        if not valid(tex) then error('iconFrom: icon not found: ' .. path, 0) end
-        WC_Root(tex:GetAddress())
-        setSoft(placeables, p.row, 'm_BuildableIcon', tex)
-    end
+    if icon then setSoft(placeables, p.row, 'm_BuildableIcon', icon) end
     for _, t in ipairs(p.tables or {}) do
-        local tbl = StaticFindObject(t.path)
-        if not valid(tbl) then tbl = call(function() local a = LoadAsset(t.path) return a end) end
-        if not valid(tbl) then error('table not found: ' .. t.path, 0) end
+        local tbl = loadTable(t.path)
         local state2 = T.clone(tbls, tbl, t.from, p.row)
         local extra = tbl:FindRow(p.row)
         if not extra then error('no ' .. p.row .. ' row in ' .. t.path .. ' after copying', 0) end

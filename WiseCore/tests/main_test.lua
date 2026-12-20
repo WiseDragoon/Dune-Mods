@@ -334,7 +334,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.5' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.6' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -343,7 +343,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.5): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -609,6 +609,35 @@ local tbls2 = { placeables = placeables, groups = groups, tabs = tabs, sections 
 local extraPiece = dofile(mods .. '/Extra/WiseCore/pieces.lua')[1]
 check(pcall(T2.apply, tbls2, { mod = 'Extra', dir = mods .. '/Extra', piece = extraPiece }, 'WiseCore')
     and T2.present(tbls2, { 'WC_Extra' }), 'present: the piece\'s rows are all in their tables')
+-- A piece goes in whole or not at all: one whose copy source in another table, or whose base's build group, is not there is refused before
+-- any row is written. (Up to 1.1.5 its placeables row, group, section entry and unlock were written first and the failure came last: the
+-- reporter's older game build, 2026-12-20, had no Sand Silo row for the Portal Console to copy, and a Spice Silo named "Portal Console" was left
+-- in the build menu.)
+placeables.rows.OrphanBase_Placeable = deepcopy(placeables.rows.SpiceSilo_Placeable)
+placeables.rows.OrphanBase_Placeable.m_BuildableGroupType.Name = name('NoSuchGroup')
+local function rowsIn(t) local n = 0 for _ in pairs(t.rows) do n = n + 1 end return n end
+local function unlockHas(row)
+    local there = false
+    unlocks.rows.BasicContainer_Patent.m_Buildables:ForEach(function(e) if e:get().Name:ToString() == row then there = true end end)
+    return there
+end
+local halfBefore = { rowsIn(placeables), rowsIn(groups), rowsIn(extraTable), #sections.rows.Storage.m_Buildables }
+local function nothingWritten()
+    return rowsIn(placeables) == halfBefore[1] and rowsIn(groups) == halfBefore[2] and rowsIn(extraTable) == halfBefore[3]
+        and #sections.rows.Storage.m_Buildables == halfBefore[4] and not unlockHas('WC_Half')
+end
+local function half(base, tables)
+    return { mod = 'Half', dir = mods .. '/Extra', piece = { row = 'WC_Half', base = base, name = 'Half', section = 'Storage',
+        unlock = 'BasicContainer_Patent', cost = { IronBar = 5 }, tables = tables } }
+end
+local okHalf, whyHalf = pcall(T2.apply, tbls2, half('SpiceSilo_Placeable', { { path = EXTRA_TABLE, from = 'NoSuchSource' } }), 'WiseCore')
+check(not okHalf and whyHalf == 'DT_Extra: no row NoSuchSource to copy', 'a copy source missing from another table refuses the piece, naming the table: ' .. tostring(whyHalf))
+check(nothingWritten(), 'and nothing was written: no placeables row, group, section entry, unlock or row in the other table')
+okHalf, whyHalf = pcall(T2.apply, tbls2, half('OrphanBase_Placeable'), 'WiseCore')
+check(not okHalf and whyHalf == 'CDT_BuildableGroupData: no row NoSuchGroup to copy', 'a base without its build group refuses the piece: ' .. tostring(whyHalf))
+check(nothingWritten(), 'and nothing was written either')
+placeables.rows.OrphanBase_Placeable = nil
+
 extraTable.rows.WC_Extra = nil
 check(not T2.present(tbls2, { 'WC_Extra' }), 'present: a row gone from the other table counts as missing')
 -- the check in steps (a few rows a tick, so that no tick waits for all of them): a step looks at the rows it is given and

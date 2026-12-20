@@ -1,4 +1,15 @@
-# WiseCore (1.1.5)
+# WiseCore (1.1.6)
+
+**New in 1.1.6:**
+
+1. A piece is now added whole or not at all. WiseCore used to put a piece's row, build group, build-menu entry and unlock into the
+   game's tables first, and look up the last row the piece is copied from at the very end. When that last row was missing, the piece was
+   left in the build menu half made, with the model of the game piece it is based on and without the rest of its own setup. This
+   happened on an older game build that has no Sand Silo row in its container table, which Portals copies for the Portal Console: the
+   menu offered a Spice Silo named "Portal Console". WiseCore now looks up every row, section, unlock set and icon a piece needs before
+   it writes anything. A piece that cannot be completed is left out, and the log says which table and which row are missing, for
+   example `Portals piece WC_PortalConsole NOT added: DT_ItemTableContainerItems: no row SandContainer_Placeable to copy`. A piece
+   whose rows are all there is added as before.
 
 **New in 1.1.5:** a fix in the shared building grid file that Portals (and the Elevator) read from WiseCore. When you aimed at a piece of
 your base that is not the size of a floor tile, such as the observer foundation (541 by 737 cm), the file answered with the first floor
