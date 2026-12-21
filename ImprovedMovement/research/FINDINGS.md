@@ -26,12 +26,7 @@ blueprint while movement is off. Build for the user: `~/Downloads/Mods/Dune/dev/
 - Its path is exaggerated: the pelvis rises from 89 to 254 cm and travels 3.3 m. Use the poses and drive the path here
   (the left hand on the obstacle's top).
 
-Two ways to play it, neither tried:
-
-1. **Pose it from the mod.** The exe has `PoseableMeshComponent` (`SetBoneTransformByName`,
-   `CopyPoseFromSkeletalComponent`) and `SetLeaderPoseComponent`: a poseable copy of the body, the outfit parts following
-   it, with the rotations retargeted offline from SMPL-H to the game's skeleton. No signature bypass, no editor.
-2. **Cook it into a pak** (bypass and UE 5.2 editor, below).
+How to play it: see the decision in "A new, custom vault animation" below.
 
 ## What the game does today (tested live, the character driven from Lua)
 
@@ -105,7 +100,35 @@ No sequence or montage is named vault, hurdle or jump-over. All on the player's 
 - `Up_01` starts over the capsule, hands reaching up to about 130 cm just ahead (`probe12_anim_one.txt`). Its upward
   root motion is unmeasured (walking mode drops it).
 
-## A new, custom vault animation
+## Our own animations: the foundation
+
+**The user (2026-12-21):** vaulting is only the first move; rolling, wall kicking and more are to follow on the same
+foundation, and it has to play our own animations.
+
+**Route:** real animation clips in a pak, played through the slot call already proven, which keeps the game's blending
+and the outfit following. Posing a `PoseableMeshComponent` from Lua (the exe has `SetBoneTransformByName`,
+`CopyPoseFromSkeletalComponent`, `SetLeaderPoseComponent`; untried) is the fallback if the containers cannot be changed.
+
+Known (2026-12-21):
+
+- The containers are IoStore (`.utoc` version 5), Oodle compressed, signed, **not encrypted**: no key is needed to
+  unpack them.
+- The mantle clip uses `ACLAnimBoneCompressionSettings` (plugin `ACLPlugin`); the engine's default codecs
+  (`AnimCompress_PerTrackCompression`, `BitwiseCompressOnly`) are loaded too. Skeleton:
+  `SKEL_SK_Mannequin_Skeleton_Update`.
+- The mantle clip was not in memory between vaults: preload the clips and keep them referenced.
+
+**Gate 1, does the game take a changed container?** No editor, no new animation. With
+[retoc](https://github.com/trumank/retoc) v0.1.5 (it fetches the Oodle library itself): extract
+`A_Human_Climb_Mantle_Up_01`, change only `SequenceLength` (0.9333), pack it as a `_P` override in `Paks/~mods`,
+install the bypass as `d3d9.dll`, restart, read the length (do not play the clip).
+
+**Gate 2, our own clip.** Bone order must match the game's skeleton. Compare `AnimSequence`'s properties before trusting
+a stock cook (Funcom changed some engine classes). A new package path may need `AssetRegistryHelpers:GetAsset`, as
+UE4SS's BPModLoaderMod does. Either cook with UE 5.2 (the user's Epic account; check first that the Linux editor can
+cook for Windows) or replace the animation data inside a copy of a game clip.
+
+## The signature bypass
 
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
 signature bypass could lift that: Nexus mod 140, downloaded 2026-12-21. Its `Binaries/Win64/dsound.dll` is **bitfix
@@ -128,7 +151,7 @@ Two cheap tests come first, neither needing the Unreal editor:
 - **Does an unsigned container mount?** Repack one existing game asset under a new path (for example with retoc) and
   `LoadAsset` it.
 
-A new clip would then need, none of it tried:
+A new clip cooked in the editor would then need, none of it tried:
 
 1. The Unreal Engine 5.2 editor to import and cook the clip. Whether the Linux editor can cook for this Windows game is
    unconfirmed; the WPS Modder Kit uses the Windows editor.
@@ -161,9 +184,10 @@ input injection and plays `A_Human_Climb_Mantle_Up_01` in `FullBody` with `SetRo
 
 ## Plan
 
-1. **Try the tight path in game** and tune it by eye.
-2. **The user's animation:** test the poseable copy first.
-3. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails).
+1. **Gate 1** (needs the user's yes: the retoc download, files in the game folder, a restart).
+2. **Gate 2**, with the user's side vault as the first clip.
+3. **Then** the next moves (roll, wall kick); split `main.lua` by move when the second one arrives.
+4. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails).
 
 ## Probes
 
