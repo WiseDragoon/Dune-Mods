@@ -140,16 +140,18 @@ cook for Windows) or replace the animation data inside a copy of a game clip.
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
 signature bypass could lift that: Nexus mod 140, downloaded 2026-12-21. Its `Binaries/Win64/dsound.dll` is **bitfix
 0.1.0** by Truman Kilen (MIT); its `bitfix/universal.lua` is an adaptation for this game of LongerWarrior's template.
-**Not installed, not tried.** Checked without running
+**Installed by the user 2026-12-21** (below). Checked before, without running
 it:
 
 - Each of its 3 byte patterns matches exactly once in the 27483329 exe. They stop the game registering Funcom's key and
   let it read a standard `.pak` footer.
 - The DLL imports no networking library. It was not compared with the author's own release.
-- **As named it would likely not load under Proton** (Wine's own `dsound` wins without an override). Forced, it lacks
-  the three DirectSound functions the game imports: it forwards `d3d9`, `d3d11` and `x3daudio1_7` only.
+- **As `dsound.dll` it loads only with `WINEDLLOVERRIDES="dsound=n,b"`** (the user's setup, working). The game imports
+  `DSOUND.dll` by number (8, 11, 12), and in bitfix those numbers are `D3DPERF_QueryRepeatFrame`, `D3DPERF_SetRegion`
+  and `DebugSetLevel`, so a DirectSound call would reach the wrong function. The game runs, so it does not call them at
+  start. On a new crash or an audio or microphone fault, suspect this first.
 - **Renamed to `d3d9.dll`** it has both functions the game imports from `d3d9`, and Proton already asks for a native
-  `d3d9` (`d3d9=n` in the running game). Untried.
+  `d3d9` (`d3d9=n` in the running game). Untried; it is the fix for the point above.
 - The launcher already copies a mod's `Paks/` into `Content/Paks/~wps/` (Dune-Launcher, `RuntimeSession.cs`).
 
 Two cheap tests come first, neither needing the Unreal editor:
