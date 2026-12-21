@@ -154,12 +154,6 @@ it:
   `d3d9` (`d3d9=n` in the running game). Untried; it is the fix for the point above.
 - The launcher already copies a mod's `Paks/` into `Content/Paks/~wps/` (Dune-Launcher, `RuntimeSession.cs`).
 
-Two cheap tests come first, neither needing the Unreal editor:
-
-- **Does the DLL load?** Its strings name `bitfix.txt`, probably its log beside the exe.
-- **Does an unsigned container mount?** Repack one existing game asset under a new path (for example with retoc) and
-  `LoadAsset` it.
-
 A new clip cooked in the editor would then need, none of it tried:
 
 1. The Unreal Engine 5.2 editor to import and cook the clip. Whether the Linux editor can cook for this Windows game is
