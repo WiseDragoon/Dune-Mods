@@ -123,6 +123,13 @@ Known (2026-12-21):
 `A_Human_Climb_Mantle_Up_01`, change only `SequenceLength` (0.9333), pack it as a `_P` override in `Paks/~mods`,
 install the bypass as `d3d9.dll`, restart, read the length (do not play the clip).
 
+State (2026-12-21 20:30): the user installed the bypass as `dsound.dll` with `WINEDLLOVERRIDES="dsound=n,b"` in Steam;
+`Binaries/Win64/bitfix.txt` shows all three patches applied. retoc is in `~/Downloads/Mods/Dune/tools/retoc-0.1.5/`. The
+game's assets use **tagged properties** (their names are in the header). Test pack built (`gate1_build.py`: override of
+the clip at 0.9 s, a copy under `/Game/ImprovedMovement/` at 0.8 s), checked by unpacking it again, and copied to
+`Content/Paks/~mods/ImprovedMovementTest_P.*`. **Waiting for a game restart**, then `gate1_load.lua`, `gate1_read.lua`.
+Delete the test pack afterwards.
+
 **Gate 2, our own clip.** Bone order must match the game's skeleton. Compare `AnimSequence`'s properties before trusting
 a stock cook (Funcom changed some engine classes). A new package path may need `AssetRegistryHelpers:GetAsset`, as
 UE4SS's BPModLoaderMod does. Either cook with UE 5.2 (the user's Epic account; check first that the Linux editor can
