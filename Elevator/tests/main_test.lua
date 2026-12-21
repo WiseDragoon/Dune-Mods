@@ -1645,6 +1645,10 @@ check(meshOf(t1tiles[1]) == 'SM_Env_PB_Atre_Outpost_RoofTopWedge' and logged('ti
     and readFile(tilesFile):find('atreides%-triangle%-rooftop 900004%.00 100%.00 1000%.00'),
     'hold E on a triangle car: the next triangle tiles, saved by where its platform stands')
 check(near(t1tiles[1].loc.z, 1002 - 15.11, 0.01), "the new tiles' walk surface (15.11 over the pivot) stays level with the floor")
+do -- the console's tile line names the triangle tiles (it said Observer Floor, the square default, for every triangle car)
+    local self, line = look(TILES, lift1T)
+    check(hooks[CAN](self) == true and line.m_DisplayName:ToString() == 'Change tiles (Atreides Triangle Rooftop)', 'the tile line of a triangle car names its triangle tiles')
+end
 
 -- no triangle floor under a triangle platform: a triangle on its cell, its apex the way the console faces
 local TX5 = TX4 + 3000
@@ -1993,6 +1997,254 @@ check(#styles_.LIST == 17 and #styles_.TRIANGLES == 13, '17 square and 13 triang
     check(hasCells(carTiles(XM), XM, rect(6, 10)) and logged('60%-tile variable car at .-fits its shaft') and kept(XM + 60, 40):find(' 60 ', 1, true),
         'tiles can be made again: the whole car of 60 tiles, kept')
     world.SpawnActor = spawn
+end)()
+
+-- A variable platform in a base of squares and triangles: the user's real Sardaukar shaft (2026-12-21), a ring of 5 squares and 8
+-- triangles, the squares turned 30 degrees from the triangles, no lattice holds them. Every floor, wall and pillar round it as the
+-- game gave them (fixtures/sardaukar_shaft.lua); the platform's floor is a foundation 386 cm under it, the floors above it 766 up.
+;(function()
+    local ROW = 'WC_Elevator_LiftVariable'
+    local SHAPES = redirect['Elevator/shapes.txt']
+    local data = dofile('Elevator/tests/fixtures/sardaukar_shaft.lua')
+    local MESHES = { tile = FLOOR, wedge = WEDGE, wall = boxMesh('SM_Test_Wall', 512, 30), pillar = boxMesh('SM_Test_Pillar', 40, 40) }
+    local PZ = 5546 -- the platform's height
+    local function count(pattern)
+        local n = 0
+        for _, l in ipairs(logs) do if l:find(pattern) then n = n + 1 end end
+        return n
+    end
+    -- the base, moved dx sideways (each case has its own: buildings are read within 20000)
+    local function sardaukar(name, dx)
+        local groups, order = {}, {}
+        for _, e in ipairs(data) do
+            if not groups[e[1]] then groups[e[1]] = {} order[#order + 1] = e[1] end
+            table.insert(groups[e[1]], { X = e[2] + dx, Y = e[3], Z = e[4], yaw = e[5] })
+        end
+        local b = register({ loc = { x = 134462 + dx, y = 54340, z = 5160 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', name)
+        b.components = {}
+        for _, k in ipairs(order) do
+            b.components[#b.components + 1] = component(b, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = MESHES[k], instances = groups[k] })
+        end
+    end
+    -- the shaft's 13 pieces: x, y, yaw, and whether it is a triangle
+    local RING = {
+        { 133774.17, 54147.11, -160 }, { 134153.62, 54285.22, -130, true }, { 133636.08, 54526.57, -160, true }, { 134462.95, 54025.66, -130 },
+        { 134223.75, 54682.89, 170 }, { 133826.08, 54753.01, 140, true }, { 134722.52, 54335.00, 140, true }, { 134621.42, 54612.77, -160, true },
+        { 134293.88, 55080.55, 170, true }, { 133724.98, 55030.79, -160, true }, { 134811.42, 54839.21, 140, true }, { 134673.31, 55218.66, -160 },
+        { 133984.53, 55340.11, -130 },
+    }
+    local function carTiles(dx) -- the car tiles shown over the base moved dx
+        local list = {}
+        for _, t in ipairs(byClass['StaticMeshActor'] or {}) do
+            if t.spawnedByMod and t.StaticMeshComponent.visible ~= false and t.loc.x > 133000 + dx and t.loc.x < 135500 + dx
+                and t.loc.y > 53500 and t.loc.y < 55800 then list[#list + 1] = t end
+        end
+        return list
+    end
+    local function ringAt(tiles, dx, squareMesh, triangleMesh, surfaceSquare, surfaceTriangle, z) -- one tile on each piece, of its own kind, at its own height
+        if #tiles ~= #RING then return false end
+        for _, r in ipairs(RING) do
+            local found
+            for _, t in ipairs(tiles) do
+                if near(t.loc.x, r[1] + dx, 0.1) and near(t.loc.y, r[2], 0.1) and near((t.yaw - r[3] + 180) % 360 - 180, 0, 0.01) then found = t end
+            end
+            if not (found and meshOf(found) == (r[4] and triangleMesh or squareMesh) and near(found.loc.z, z - (r[4] and surfaceTriangle or surfaceSquare), 0.01)) then return false end
+        end
+        return true
+    end
+    local function firstOf(tiles)
+        for _, t in ipairs(tiles) do if next(t.children or {}) then return t end end
+        return tiles[1]
+    end
+    local function kept(x, y)
+        return readFile(SHAPES):match('\n(%a+ ' .. string.format('%.2f %.2f', x, y):gsub('%.', '%%.') .. ' [^\n]*)')
+    end
+    local function standsOnCar(a, dx) -- the console's model is over one of the 13 pieces
+        local pieces = {}
+        for i, r in ipairs(RING) do pieces[i] = { x = r[1] + dx, y = r[2], yaw = r[3], tri = r[4] } end
+        local m = at(a.model)
+        return floorsMod.piecesDistance(pieces, { x = m.X, y = m.Y }, 512) == 0 and near(m.Z, PZ + 2 + 1.4, 0.5)
+    end
+    local DUNE_SQ, DUNE_TRI = 'SM_MTX_Env_PB_Neut_DesertMechanic_Floor', 'SM_MTX_Env_PB_Neut_DesertMechanic_FloorWedge'
+    local SMUG_SQ, SMUG_TRI = 'SM_Player_PB_Smug_Floor', 'SM_Player_PB_Smug_FloorWedge'
+
+    -- a platform on one of the squares: the car is the whole ring, a tile of its own kind on each piece, the platform's square first
+    sardaukar('Mix_A', 0)
+    local lift = piece(ROW, 'Mix_A_lift', 134462.95 + 30, 54025.66 + 20, PZ, 0, { USE, DOWN, MANAGE })
+    scan()
+    local tiles = carTiles(0)
+    check(ringAt(tiles, 0, DUNE_SQ, DUNE_TRI, 1.86, 1.85, PZ + 2), 'a platform on a square of a base of squares and triangles: the car is the 13 pieces of the shaft, squares and triangles, each of its own kind')
+    check(near(firstOf(tiles).loc.x, 134462.95, 0.1) and near(firstOf(tiles).loc.y, 54025.66, 0.1), 'the platform\'s own square is the car\'s first tile')
+    check(logged('13%-tile variable car at .-Duneman Floor %+ Duneman Triangle Floor tiles, on its squares and triangles, fits its shaft'), 'it says so in the log')
+    check(standsOnCar(lift, 0), 'its console stands on the car, on the square')
+    check(near((lift.model.cyaw - floorsMod.roundYaw(0, -130) + 180) % 360 - 180, 0, 0.01) and floorsMod.roundYaw(0, -130) ~= 0,
+        'turned to the nearest 45 degrees of the platform\'s square (the platform was placed at 0, the square stands at -130)')
+    check(kept(134462.95 + 30, 54025.66 + 20) and kept(134462.95 + 30, 54025.66 + 20):find('^mixed [%d.]+ [%d.]+ 5546.00 13 '), 'its shape is kept: mixed, 13 tiles')
+    do
+        local self, line = look(TILES, lift)
+        check(hooks[CAN](self) == true and line.m_DisplayName:ToString() == 'Change tiles (Duneman Floor + Duneman Triangle Floor)', 'the console\'s tile line names the pair')
+    end
+
+    -- it rides: a vehicle on a triangle of the car and one on a square go up, one far from every piece stays
+    local call = piece('WC_Elevator_CallConsole', 'Mix_A_call', 134722.52 + 450, 54335, PZ + 766, 0, { USE, DOWN, MANAGE })
+    local onTri = vehicle('Bike_Mix_T', 134722.52, 54335, PZ + 100)
+    local onSq = vehicle('Bike_Mix_S', 134462.95, 54025.66, PZ + 100)
+    local away = vehicle('Bike_Mix_F', 134462.95 + 2500, 54340, PZ + 100)
+    local hole = vehicle('Bike_Mix_H', 133323.75, 54762.89, PZ + 100) -- inside the car's bounding box, 200 cm from every piece
+    -- a call console on the floor above, on a triangle floor beside the car: it snaps to that triangle's own corner (as by a car of triangles)
+    local callW = piece('WC_Elevator_CallConsole', 'Mix_A_callW', 134772.28 + 10, 53766.11 + 10, PZ + 766, 0, { USE, DOWN, MANAGE })
+    -- and one on a square floor beside it: by that square's own grid (the squares of this base are turned to 20, 50 and -130 degrees), not the car's
+    local callS = piece('WC_Elevator_CallConsole', 'Mix_A_callS', 133085.41 + 40, 54268.56 + 30, PZ + 766, 0, { USE, DOWN, MANAGE })
+    scan()
+    local m = at(callW.model)
+    check(near(math.sqrt((m.X - 134772.28) ^ 2 + (m.Y - 53766.11) ^ 2), D, 0.1), 'a call console on a triangle floor beside the car: at one of the triangle\'s corners, 83 cm from its middle')
+    local own = floorsMod.consoleSpot({ x = 133085.41 + 40, y = 54268.56 + 30 }, 0, { x = 133085.41, y = 54268.56, yaw = 50 }, 512, 256)
+    local car = floorsMod.consoleSpot({ x = 133085.41 + 40, y = 54268.56 + 30 }, 0, { x = 134462.95, y = 54025.66, yaw = -130 }, 512, 256)
+    m = at(callS.model)
+    check(math.abs(own.x - car.x) + math.abs(own.y - car.y) > 5, 'the square\'s grid and the car\'s would put the console on different spots')
+    check(near(m.X, own.x, 0.1) and near(m.Y, own.y, 0.1), 'a call console on a square floor beside the car: on that square\'s own grid')
+    -- the build preview of a call console beside the car gives the spot the scan then puts it on
+    now = now + 5
+    local function aimAt(x, y) return previewOpts.target('call', { x = x, y = y, z = PZ + 766 }, previewOpts.grid({ x = x, y = y, z = PZ + 766 }, pawn, {}), 0) end
+    local previewW, previewS = aimAt(134772.28 + 10, 53766.11 + 10), aimAt(133085.41 + 40, 54268.56 + 30)
+    local modelW, modelS = at(callW.model), at(callS.model)
+    check(near(previewW.x, modelW.X, 0.1) and near(previewW.y, modelW.Y, 0.1), 'the preview of a call console on a triangle floor beside the car shows the triangle\'s corner it will stand on')
+    check(near(previewS.x, modelS.X, 0.1) and near(previewS.y, modelS.Y, 0.1), 'and one on a square floor, that square\'s own grid')
+    local z0 = firstOf(carTiles(0)).loc.z
+    use(UP, lift); ride(6)
+    check(near(firstOf(carTiles(0)).loc.z - z0, 764, 0.5), 'the car of squares and triangles rides up to the floor above (6312, the console\'s height)')
+    check(near(onTri.loc.z, PZ + 100 + 764, 0.5) and near(onSq.loc.z, PZ + 100 + 764, 0.5), 'a vehicle on one of its triangles rides with it, and one on a square')
+    check(near(away.loc.z, PZ + 100, 0.01) and near(hole.loc.z, PZ + 100, 0.01), 'one far from every piece stays, and so does one inside the car\'s bounding box, off all its pieces')
+    use(DOWN, lift); ride(6)
+
+    -- hold E: the next pair (Smuggler Floor and Smuggler Triangle Floor), each tile its own mesh and its own surface (0.69 and 1.48 over its pivot)
+    use(TILES, lift)
+    tiles = carTiles(0)
+    check(ringAt(tiles, 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2) and logged('tiles: Smuggler Floor %+ Smuggler Triangle Floor'), 'hold E: the next pair, a square style for the squares and its triangle one for the triangles, the walk surface level')
+    check(readFile(tilesFile):find('smuggler%-floor 134492%.95 54045%.66 5546%.00'), 'the square style is what tiles.txt keeps')
+    do
+        local self, line = look(TILES, lift)
+        check(hooks[CAN](self) == true and line.m_DisplayName:ToString() == 'Change tiles (Smuggler Floor + Smuggler Triangle Floor)', 'and the tile line names it')
+    end
+    -- the styles that have no partner are skipped: the cycle goes through the 14 pairs and back, never to Observer Floor
+    local from, labels, distinct = #logs, {}, {}
+    for _ = 1, 14 do use(TILES, lift) end
+    for i = from + 1, #logs do
+        local label = logs[i]:match('tiles: (.-)%s*$')
+        if label then labels[#labels + 1] = label distinct[label] = true end
+    end
+    local pairsOnly = #labels == 14
+    for _, l in ipairs(labels) do pairsOnly = pairsOnly and l:find(' + ', 1, true) ~= nil and not l:find('Observer') and not l:find('Water Shipper') end
+    local different = 0
+    for _ in pairs(distinct) do different = different + 1 end
+    check(pairsOnly and different == 14,
+        '14 more holds of E: 14 different pairs, all of a square style and a triangle one, never Observer Floor or the Water Shipper floors')
+    check(ringAt(carTiles(0), 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2), 'and the 14th brings the same pair again')
+
+    -- a reloaded world: the car comes back in its saved shape, each tile its kind and the style kept
+    world.addr = 0xA101
+    scan()
+    check(ringAt(carTiles(0), 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2)
+        and logged('13%-tile variable car at 1342%d%d 546%d%d 5548, Smuggler Floor %+ Smuggler Triangle Floor tiles, from its saved shape, keeps the shape it was built with'),
+        'a reloaded world: the 13 tiles come back, squares and triangles, in the style kept')
+
+    -- the same shaft with the platform on a triangle: the same car, the triangle's piece first; the ghost shows what the scan builds
+    local DX = 60000
+    sardaukar('Mix_B', DX)
+    now = now + 5
+    local spotB = { x = 134722.52 + DX + 12, y = 54335 - 9, z = PZ, yaw = 0 }
+    local ghost, plan = previewOpts.car(ROW, spotB, pawn, {})
+    check(ghost ~= nil and #ghost == 13 and plan.kind == 'mixed' and plan.how == 'fits its shaft', 'the build preview on a triangle: a ghost of the 13 pieces')
+    local meshes = {}
+    for _, g in ipairs(ghost or {}) do meshes[g.mesh] = (meshes[g.mesh] or 0) + 1 end
+    check(meshes['/Game/DLC/MTX/Environment/PlayerBuilt/Neut/DesertMechanicSet/Meshes/' .. DUNE_SQ .. '.' .. DUNE_SQ] == 5
+        and meshes['/Game/DLC/MTX/Environment/PlayerBuilt/Neut/DesertMechanicSet/Meshes/' .. DUNE_TRI .. '.' .. DUNE_TRI] == 8, 'the ghost has 5 squares and 8 triangles, each its own mesh')
+    local liftB = piece(ROW, 'Mix_B_lift', spotB.x, spotB.y, PZ, 0, { USE, DOWN, MANAGE })
+    scan()
+    local builtB = carTiles(DX)
+    check(ringAt(builtB, DX, DUNE_SQ, DUNE_TRI, 1.86, 1.85, PZ + 2), 'a platform on a triangle: the same 13 pieces')
+    check(near(firstOf(builtB).loc.x, 134722.52 + DX, 0.1) and near(firstOf(builtB).loc.y, 54335, 0.1), 'the platform\'s triangle is the first tile')
+    check(standsOnCar(liftB, DX), 'its console stands on the car, on the triangle')
+    local applied = count('settings applied')
+    shared['NBS/Settings/v1/Elevator/request'] = (shared['NBS/Settings/v1/Elevator/request'] or 0) + 1 -- a setting applied: every car's console is mounted again
+    scan()
+    scan()
+    check(count('settings applied') == applied + 1 and standsOnCar(liftB, DX) and standsOnCar(lift, 0),
+        'settings applied: both consoles are on their cars again, the triangle\'s and the square\'s')
+    local same = #ghost == #builtB
+    for _, g in ipairs(ghost or {}) do
+        same = same and hasTileAt(builtB, g.x, g.y, g.yaw)
+        for _, t in ipairs(builtB) do
+            if near(t.loc.x, g.x, 0.1) and near(t.loc.y, g.y, 0.1) then same = same and near(t.loc.z, g.z, 0.01) and meshOf(t) == g.mesh:match('%.([^.]+)$') end
+        end
+    end
+    check(same, 'the ghost is the car the scan builds: the same tiles, kinds and heights')
+    check(logged('13%-tile variable car at .-Duneman Floor %+ Duneman Triangle Floor tiles, on its squares and triangles, fits its shaft'), 'logged as before')
+
+    -- built through the preview, as in game: aim at a square of the ring (turned 170 degrees) and at a triangle of it. The preview's spot
+    -- is where the piece is built; the ghost is the car the scan then builds, and the console stays on the spot (nothing jumps after the click)
+    local function throughPreview(tag, dx, aimX, aimY, yaw, name)
+        now = now + 5 -- (the preview keeps its reads 4 seconds)
+        sardaukar(name, dx)
+        local aim = { x = aimX + dx, y = aimY, z = PZ }
+        local spot = previewOpts.target('variable', aim, previewOpts.grid(aim, pawn, {}), yaw)
+        local ghost, shape = previewOpts.car(ROW, { x = spot.x, y = spot.y, z = PZ, yaw = spot.yaw }, pawn, {})
+        check(ghost ~= nil and #ghost == 13 and shape.kind == 'mixed', tag .. ': the ghost is a car of the 13 pieces')
+        local built = piece(ROW, name .. '_lift', spot.x, spot.y, PZ, spot.yaw, { USE, DOWN, MANAGE })
+        scan()
+        local tiles = carTiles(dx)
+        local same = #tiles == #ghost
+        for _, g in ipairs(ghost) do
+            same = same and hasTileAt(tiles, g.x, g.y, g.yaw)
+            for _, t in ipairs(tiles) do
+                if near(t.loc.x, g.x, 0.1) and near(t.loc.y, g.y, 0.1) then same = same and near(t.loc.z, g.z, 0.01) and meshOf(t) == g.mesh:match('%.([^.]+)$') end
+            end
+        end
+        check(same, tag .. ': the ghost is the car the scan builds (tiles, meshes, heights)')
+        local m = at(built.model)
+        check(near(m.X, spot.x, 0.1) and near(m.Y, spot.y, 0.1) and near((built.model.cyaw - spot.yaw + 180) % 360 - 180, 0, 0.01), tag .. ': the console stays on the spot the preview showed')
+        check(standsOnCar(built, dx), tag .. ': and it stands on the car')
+    end
+    throughPreview('built through the preview on a turned square', 120000, 134223.75 + 40, 54682.89 + 25, 0, 'Mix_P1')
+    throughPreview('on a triangle', 180000, 134621.42 + 20, 54612.77 - 15, 20, 'Mix_P2')
+
+    -- a shaft of one kind whose neighbours are floors at its level too (a 2 x 2 of squares): found, it is squares only, so its lattice reads it as before
+    local XD = 7060000
+    local lattice = {}
+    for i = -2, 3 do
+        for j = -2, 3 do
+            lattice[#lattice + 1] = { X = XD + 512 * i, Y = 512 * j, Z = 1000 }
+            if not (i >= 0 and i <= 1 and j >= 0 and j <= 1) then lattice[#lattice + 1] = { X = XD + 512 * i, Y = 512 * j, Z = 1384 } end
+        end
+    end
+    local bD = register({ loc = { x = XD, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'Mix_D')
+    bD.components = { component(bD, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR, instances = lattice }) }
+    local lots = count('on its squares and triangles')
+    piece(ROW, 'Mix_D_lift', XD + 60, 40, 1000, 0, { USE, DOWN, MANAGE })
+    scan()
+    check(logged('4%-tile variable car at .-on the building grid, fits its shaft') and count('on its squares and triangles') == lots,
+        'a shaft of squares only, even with floors at its level all round: its lattice reads it (on the building grid), it is no car of squares and triangles')
+
+    -- moved to a base with a shaft of squares only (a C): the car takes that shape, a square one, and the tile style is a square's again
+    local XC = 7000000
+    local C = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 1 }, { 0, 2 }, { 1, 2 }, { 2, 2 } }
+    local isOpen = {}
+    for _, c in ipairs(C) do isOpen[c[1] .. ',' .. c[2]] = true end
+    local floorList = {}
+    for i = -2, 4 do for j = -2, 4 do floorList[#floorList + 1] = { X = XC + 512 * i, Y = 512 * j, Z = isOpen[i .. ',' .. j] and 1000 or 1384 } end end
+    local bC = register({ loc = { x = XC, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'Mix_C')
+    bC.components = { component(bC, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR, instances = floorList }) }
+    liftB.m_bBeingMoved = true
+    scan()
+    liftB:K2_SetActorLocation({ X = XC + 60, Y = 512 + 40, Z = 1000 })
+    liftB.m_bBeingMoved = nil
+    scan()
+    local nC = 0
+    for _, t in ipairs(byClass['StaticMeshActor'] or {}) do
+        if t.spawnedByMod and t.StaticMeshComponent.visible ~= false and t.loc.x > XC - 1500 and t.loc.x < XC + 4000 and t.loc.y > -1500 and t.loc.y < 4000 then nC = nC + 1 end
+    end
+    check(nC == 7 and #carTiles(DX) == 0 and logged('7%-tile variable car at .-on the building grid, fits its shaft'), 'moved into a shaft of squares only: 7 tiles of the square lattice, nothing left of the old car')
+    check(kept(XC + 60, 552) and kept(XC + 60, 552):find('^square ') and kept(134722.52 + DX + 12, 54335 - 9) == nil, 'its shape is a square one, and the old mixed one is forgotten')
 end)()
 
 end

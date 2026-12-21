@@ -647,6 +647,146 @@ function M.triShaft(base, above, side, max)
     return tris
 end
 
+-- ---- squares and triangles together -------------------------------------------------------------------------------
+-- A base may hold both, and then no lattice holds them: the squares stand turned to the angle of the triangles round them (on
+-- the user's Sardaukar base, 2026-12-21, 30 degrees from one another). So the pieces are joined side to side instead: a side's
+-- middle is half a tile from a square's middle and an inradius from a triangle's, and two pieces that touch share it, the
+-- normals opposite (58 joins measured on that shaft, every one to 0.02 cm). A piece here is { x, y, yaw, tri }: tri for a
+-- triangle, else a square.
+local TOUCH = 3    -- cm: how far apart the middles of two touching sides may be (measured 0.02)
+local WALL_AT = 20 -- cm: how far a wall's pivot may be from the middle of the side it stands on (measured 0.02)
+local POST_AT = 10 -- cm: how far a pillar's pivot may be from the corner it stands on
+
+-- The sides of a piece: { x, y, nx, ny } each, the middle of the side and its outward normal.
+local function sidesOf(t, side)
+    local list = {}
+    if t.tri then
+        for k = 0, 2 do
+            local nx, ny = edgeNormal(t, k)
+            list[#list + 1] = { x = t.x + inradius(side) * nx, y = t.y + inradius(side) * ny, nx = nx, ny = ny }
+        end
+    else
+        for k = 0, 3 do
+            local a = math.rad(t.yaw + 90 * k)
+            local nx, ny = math.cos(a), math.sin(a)
+            list[#list + 1] = { x = t.x + side / 2 * nx, y = t.y + side / 2 * ny, nx = nx, ny = ny }
+        end
+    end
+    return list
+end
+
+-- The corners of a piece, and the angle it makes at each (a triangle's 60 degrees, a square's 90).
+local function cornersOf(t, side)
+    if t.tri then return M.triVertices(t, side), 60 end
+    local list, r = {}, side / math.sqrt(2)
+    for k = 0, 3 do
+        local a = math.rad(t.yaw + 45 + 90 * k)
+        list[#list + 1] = { x = t.x + r * math.cos(a), y = t.y + r * math.sin(a) }
+    end
+    return list, 90
+end
+
+-- The farthest any corner of the pieces ({ x, y, yaw, tri }: squares and triangles) is from (x, y).
+function M.radius(pieces, x, y, side)
+    local far = 0
+    for _, t in ipairs(pieces) do
+        for _, v in ipairs((cornersOf(t, side))) do far = math.max(far, math.sqrt((v.x - x) ^ 2 + (v.y - y) ^ 2)) end
+    end
+    return far
+end
+
+-- How far p is beside a car of squares and triangles ({ x, y, yaw, tri } each): 0 on it.
+function M.piecesDistance(pieces, p, side)
+    local best = math.huge
+    for _, t in ipairs(pieces) do
+        best = math.min(best, t.tri and M.triDistance(t, p, side) or M.rectDistance(p, t, t.yaw, side / 2, side / 2))
+    end
+    return best
+end
+
+-- Items ({ x, y, ... } each) kept by place: find(x, y, r, ok) is the first within r (at most `cell`) of the point that ok accepts.
+local function spread(items, cell)
+    local at = {}
+    for _, it in ipairs(items) do
+        local k = math.floor(it.x / cell) .. ',' .. math.floor(it.y / cell)
+        at[k] = at[k] or {}
+        at[k][#at[k] + 1] = it
+    end
+    return function(x, y, r, ok)
+        local cx, cy = math.floor(x / cell), math.floor(y / cell)
+        for gx = cx - 1, cx + 1 do
+            for gy = cy - 1, cy + 1 do
+                for _, it in ipairs(at[gx .. ',' .. gy] or {}) do
+                    if (it.x - x) ^ 2 + (it.y - y) ^ 2 <= r * r and (not ok or ok(it)) then return it end
+                end
+            end
+        end
+        return nil
+    end
+end
+
+-- The shaft of squares and triangles around the piece `start` (the one the platform stands on, one of `level`): the pieces
+-- joined to it side to side that have no floor above their middle, with no wall on the side between, start first; or nil and
+-- the reason in words.
+-- - level: every piece at the platform's own height, { x, y, yaw, tri }; above: the floors over it (game.floorsAbove's format);
+--   walls and posts: the pivots { x, y } of the walls and pillars standing on that level.
+-- - A side is shut by a wall, or by a covered piece across it (the floor above it closes the shaft, as for triangles). A side
+--   with neither, nothing across it, is open: the shaft leaks out of the base, so there is none.
+-- - Nil too past `max` pieces (an open yard), and when a wall stands on a side between two of its pieces or a pillar on a
+--   corner that is inside it (the pieces round it fill the whole turn), where the car would hit them.
+function M.mixedShaft(start, level, above, walls, posts, side, max)
+    max = max or M.VARIABLE_MAX
+    local covered = M.coverIndex(above, side)
+    if covered(start) then return nil, 'a floor is above the platform' end
+    local near2, mine = ((max + 1) * side) ^ 2, {}
+    local sides = {}
+    for _, t in ipairs(level) do
+        if (t.x - start.x) ^ 2 + (t.y - start.y) ^ 2 <= near2 then
+            mine[t] = sidesOf(t, side)
+            for _, s in ipairs(mine[t]) do s.piece = t sides[#sides + 1] = s end
+        end
+    end
+    local touching, wallAt, postAt = spread(sides, 16), spread(walls, 40), spread(posts, 40)
+    local function across(t, s) -- the piece across side s of t
+        local o = touching(s.x, s.y, TOUCH, function(o) return o.piece ~= t and o.nx * s.nx + o.ny * s.ny < -0.98 end)
+        return o and o.piece
+    end
+    local region, seen, at, shut = { start }, { [start] = true }, 1, {}
+    while at <= #region do
+        local t = region[at]
+        at = at + 1
+        for _, s in ipairs(mine[t]) do
+            local n = across(t, s)
+            if wallAt(s.x, s.y, WALL_AT) then
+                if n then shut[#shut + 1] = n end
+            elseif not n then
+                return nil, 'a side of the shaft is open'
+            elseif not covered(n) and not seen[n] then
+                if #region >= max then return nil, 'more than ' .. max .. ' tiles' end
+                seen[n] = true
+                region[#region + 1] = n
+            end
+        end
+    end
+    for _, n in ipairs(shut) do
+        if seen[n] then return nil, 'a wall stands inside it' end
+    end
+    local turn = {}
+    for _, t in ipairs(region) do
+        local corners, angle = cornersOf(t, side)
+        for _, c in ipairs(corners) do
+            local post = postAt(c.x, c.y, POST_AT)
+            if post then
+                turn[post] = (turn[post] or 0) + angle
+                if turn[post] > 359 then return nil, 'a pillar stands inside it' end
+            end
+        end
+    end
+    local list = {}
+    for i, t in ipairs(region) do list[i] = { x = t.x, y = t.y, yaw = t.yaw, tri = t.tri } end
+    return list
+end
+
 -- 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st.
 function M.ordinal(n)
     local tens = n % 100

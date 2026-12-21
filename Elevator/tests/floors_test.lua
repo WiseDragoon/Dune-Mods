@@ -604,4 +604,133 @@ do
     check(agree, 'the cover index and floors.covered say the same at every point of a grid over 40 mixed pieces')
 end
 
+-- ---- squares and triangles together (mixedShaft) ----
+-- The real shaft of the user's Sardaukar base (2026-12-21): a ring of 5 squares and 8 triangles, the squares turned 30 degrees from the
+-- triangles. fixtures/sardaukar_shaft.lua holds every floor, wall and pillar within 30 m of it, read in the game: { kind, x, y, z, yaw }.
+do
+    local data = dofile(here .. '/fixtures/sardaukar_shaft.lua')
+    local PZ = 5546 -- the platform's height; the floor it stands on is 386 cm lower, the floors above 766 cm higher
+    local level, above, walls, posts = {}, {}, {}, {}
+    for _, e in ipairs(data) do
+        local kind, x, y, z, yaw = table.unpack(e)
+        local dz = z - PZ
+        local p = { x = x, y = y, yaw = yaw, tri = kind == 'wedge' }
+        if (kind == 'tile' or kind == 'wedge') and math.abs(z - 5160) < 60 then level[#level + 1] = p end
+        if (kind == 'tile' or kind == 'wedge') and dz > 100 and dz <= 1600 then above[#above + 1] = p end
+        if kind == 'wall' and dz >= -60 and dz <= 200 then walls[#walls + 1] = { x = x, y = y } end
+        if kind == 'pillar' and dz >= -60 and dz <= 200 then posts[#posts + 1] = { x = x, y = y } end
+    end
+    local function shaft(start, w, a, po, max) return floors.mixedShaft(start, level, a or above, w or walls, po or posts, 512, max or 60) end
+    local function kinds(list)
+        local sq, tr = 0, 0
+        for _, t in ipairs(list) do if t.tri then tr = tr + 1 else sq = sq + 1 end end
+        return sq, tr
+    end
+    local function key(t) return string.format('%.1f,%.1f', t.x, t.y) end
+    local levelAt = {} -- the platform's piece is one of the level's own tables
+    for _, t in ipairs(level) do levelAt[key(t)] = t end
+
+    -- found from any of its pieces: the same 13, the one the platform stands on first
+    local region, members
+    for _, t in ipairs(level) do
+        region = region or shaft(t)
+    end
+    check(region and #region == 13, 'the Sardaukar shaft: 13 pieces')
+    local sq, tr = kinds(region)
+    check(sq == 5 and tr == 8, 'the Sardaukar shaft: 5 squares and 8 triangles')
+    members = {}
+    for _, t in ipairs(region) do members[key(t)] = true end
+    local starts = 0
+    for _, t in ipairs(region) do
+        local found = shaft(levelAt[key(t)])
+        local same = found and #found == 13 and key(found[1]) == key(t) and found[1].tri == t.tri
+        for _, f in ipairs(found or {}) do same = same and members[key(f)] end
+        check(same, 'the Sardaukar shaft from its ' .. (t.tri and 'triangle' or 'square') .. ' at ' .. key(t) .. ': the same 13, the platform\'s own piece first')
+        starts = starts + 1
+    end
+    check(starts == 13, 'every one of the 13 pieces was tried as the platform\'s')
+    -- a piece of the base that is not in the shaft has a floor above it
+    local outside = 0
+    for _, t in ipairs(level) do
+        if not members[key(t)] then
+            local none, why = shaft(t)
+            check(none == nil and why and why:find('above', 1, true), 'the level piece at ' .. key(t) .. ' outside the shaft: no shaft, a floor above it')
+            outside = outside + 1
+        end
+    end
+    check(outside == #level - 13, 'every other piece at the level was tried')
+
+    local start = levelAt[key(region[1])]
+    -- no floors above: nothing shuts the sides that have a piece across, so the shaft leaks out
+    local none, why = shaft(start, nil, {})
+    check(none == nil and why == 'a side of the shaft is open', 'no floors above the shaft: a side of it is open')
+    -- the opening: 13 pieces, no more
+    local capped, whyCap = shaft(start, nil, nil, nil, 12)
+    check(capped == nil and whyCap == 'more than 12 tiles', 'a cap of 12: the 13 pieces are too many')
+    check(#shaft(start, nil, nil, nil, 13) == 13, 'a cap of 13: the 13 pieces are fine')
+    -- walls: those on the shaft's outside change nothing, one on a side between two of its pieces is a wall inside it
+    check(#shaft(start, {}) == 13, 'the walls round the shaft are not needed where a floor above shuts it')
+    local function side(a, b) -- the middle of the side where pieces a and b touch (a side is half a tile from a square's middle, an inradius from a triangle's)
+        local ra, rb = a.tri and 512 / (2 * math.sqrt(3)) or 256, b.tri and 512 / (2 * math.sqrt(3)) or 256
+        local d = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+        if math.abs(d - ra - rb) > 1 then return nil end
+        return { x = a.x + (b.x - a.x) * ra / (ra + rb), y = a.y + (b.y - a.y) * ra / (ra + rb) }
+    end
+    local joins, shown = 0, 0
+    for i, a in ipairs(region) do
+        for j = i + 1, #region do
+            local at = side(a, region[j])
+            if at then
+                joins = joins + 1
+                local w = { table.unpack(walls) }
+                w[#w + 1] = at
+                local res, reason = shaft(start, w)
+                if res == nil and reason == 'a wall stands inside it' then shown = shown + 1 end
+            end
+        end
+    end
+    check(joins >= 12 and shown == joins, 'a wall on any of the ' .. joins .. ' sides between two pieces of the shaft: a wall stands inside it (' .. shown .. ')')
+    -- pillars: one on a corner that the shaft's pieces fill the whole turn round is inside it, one on a corner at its edge is not
+    local corners = {}
+    for _, t in ipairs(region) do
+        local list, angle = {}, 60
+        if t.tri then
+            list = floors.triVertices(t, 512)
+        else
+            angle = 90
+            for k = 0, 3 do
+                local a = math.rad(t.yaw + 45 + 90 * k)
+                list[#list + 1] = { x = t.x + 512 / math.sqrt(2) * math.cos(a), y = t.y + 512 / math.sqrt(2) * math.sin(a) }
+            end
+        end
+        for _, c in ipairs(list) do
+            local hit
+            for _, k in ipairs(corners) do if (k.x - c.x) ^ 2 + (k.y - c.y) ^ 2 < 25 then hit = k end end
+            if not hit then hit = { x = c.x, y = c.y, sum = 0 } corners[#corners + 1] = hit end
+            hit.sum = hit.sum + angle
+        end
+    end
+    local inner, edge
+    for _, k in ipairs(corners) do
+        if k.sum >= 360 - 1e-6 then inner = inner or k else edge = edge or k end
+    end
+    check(inner and edge, 'the shaft has a corner inside it and corners at its edge')
+    local res, reason = shaft(start, nil, nil, { { x = inner.x + 3, y = inner.y - 4 } })
+    check(res == nil and reason == 'a pillar stands inside it', 'a pillar on a corner inside the shaft: it stands inside it')
+    check(#shaft(start, nil, nil, { { x = edge.x, y = edge.y } }) == 13, 'a pillar on a corner at the edge of the shaft: the shaft is as before')
+    check(#shaft(start, nil, nil, { { x = inner.x + 30, y = inner.y } }) == 13, 'a pillar 30 cm off a corner is not on it')
+
+    -- the distance to a car of squares and triangles, and how far it reaches
+    local x0, y0 = 1000, 2000
+    local car = { { x = x0, y = y0, yaw = 0 }, { x = x0 + 256 + 512 / (2 * math.sqrt(3)), y = y0, yaw = 90, tri = true } }
+    check(near(floors.piecesDistance(car, { x = x0, y = y0 }, 512), 0), 'the distance on a square of the car is 0')
+    check(near(floors.piecesDistance(car, { x = x0 + 256 + 100, y = y0 }, 512), 0), 'and on its triangle')
+    check(near(floors.piecesDistance(car, { x = x0, y = y0 + 256 + 120 }, 512), 120), '120 cm past a square\'s side: 120')
+    check(floors.piecesDistance(car, { x = x0 - 256 - 50, y = y0 }, 512) > 49.99 and floors.piecesDistance(car, { x = x0 - 256 - 50, y = y0 }, 512) < 50.01, '50 cm beyond the car\'s far side: 50')
+    check(near(floors.radius({ car[1] }, x0, y0, 512), 512 / math.sqrt(2)), 'a square reaches 362 cm from its middle (its corners)')
+    check(near(floors.radius({ { x = x0, y = y0, yaw = 45 } }, x0, y0, 512), 512 / math.sqrt(2)), 'turned or not')
+    check(near(floors.radius({ { x = x0, y = y0, yaw = 0, tri = true } }, x0, y0, 512), 512 / math.sqrt(3)), 'a triangle reaches 295 cm from its middle')
+    check(floors.radius(car, x0, y0, 512) > 512 / math.sqrt(2) + 100, 'the car\'s reach from the square\'s middle is farther than the square\'s own corners')
+end
+
 return passed .. ' checks passed'

@@ -272,30 +272,36 @@ local meshKind, instanceYaw = building.meshKind, building.instanceYaw
 -- they stand: a bigger floor's pivot is on a tile corner, like a pillar's. From every building within range of p:
 -- a base is several (15 around the user's 2x2 shaft, all on one grid, 2026-12-02); pieces off frame's grid are left
 -- out. Measured there: pillars, walls and windows on its outline, floors 766 cm up around it and none over it.
-local ABOVE_FROM, ABOVE_TO, LEVEL_FROM, LEVEL_TO, ON_GRID = 100, 1600, -60, 200, 0.02
+local ABOVE_FROM, ABOVE_TO, LEVEL_FROM, LEVEL_TO, ON_GRID, LEVEL_TOL = 100, 1600, -60, 200, 0.02, 60
 G.ABOVE_FROM, G.ABOVE_TO = ABOVE_FROM, ABOVE_TO
+-- The floor a platform stands on can be a foundation, its pivot far under the walk surface (the Sardaukar foundation's is 386 cm
+-- under it): a variable platform's read reaches LEVEL_MARGIN further down (shaftInstances' zMargin), and the pieces of one level
+-- share a pivot height to within LEVEL_TOL (measured 2026-12-21: foundation squares and triangles, 0.1 cm).
+G.LEVEL_MARGIN = 1000
 
--- The raw read behind shaftPieces: the tile-sized floor pieces, walls and pillars ({ kind = 'tile', 'wall' or 'pillar', x, y,
--- z }) of every building within range of p that stand within radius cm of p sideways and LEVEL_FROM to ABOVE_TO over it
--- (zMargin, default 0, widens that both ways). It knows no grid and no cell: shaftPick does that, from any height within
--- zMargin and any place within the radius, so one read serves a build preview's many spots (main.lua).
+-- The raw read behind shaftPieces: the tile-sized floor pieces, triangles, walls and pillars ({ kind = 'tile', 'wedge', 'wall' or
+-- 'pillar', x, y, z, yaw }, yaw for a tile or triangle: its own, as it stands in a base of squares and triangles) of every
+-- building within range of p that stand within radius cm of p sideways and LEVEL_FROM to ABOVE_TO over it (zMargin, default 0,
+-- widens that both ways). It knows no grid and no cell: shaftPick does that, from any height within zMargin and any place
+-- within the radius, so one read serves a build preview's many spots (main.lua), and the variable platform's every question.
 function G.shaftInstances(p, radius, range, zMargin)
     zMargin = zMargin or 0
     local list = {}
     for _, b in ipairs(FindAllOf('BP_DuneBuildingBase_C') or {}) do
         local l = valid(b) and call(function() return b:K2_GetActorLocation() end)
         if l and (l.X - p.x) ^ 2 + (l.Y - p.y) ^ 2 <= range * range then
+            local byaw = call(function() return b:K2_GetActorRotation().Yaw end) or 0
             for _, comp in ipairs(components(b, '/Script/DuneSandbox.DuneInstancedBuildingComponent')) do
                 local mesh = call(function() return comp.StaticMesh end)
                 local kind = valid(mesh) and meshKind(mesh)
-                if kind == 'tile' or kind == 'wall' or kind == 'pillar' then
+                if kind == 'tile' or kind == 'wedge' or kind == 'wall' or kind == 'pillar' then
                     for i = 0, (call(function() return comp:GetInstanceCount() end) or 0) - 1 do
                         local t = {}
                         if call(function() return comp:GetInstanceTransform(i, t, true) end) and t.Translation then
                             local w = t.Translation
                             local dz = w.Z - p.z
                             if dz >= LEVEL_FROM - zMargin and dz <= ABOVE_TO + zMargin and (w.X - p.x) ^ 2 + (w.Y - p.y) ^ 2 <= radius * radius then
-                                list[#list + 1] = { kind = kind, x = w.X, y = w.Y, z = w.Z }
+                                list[#list + 1] = { kind = kind, x = w.X, y = w.Y, z = w.Z, yaw = (kind == 'tile' or kind == 'wedge') and (instanceYaw(t) or byaw) or nil }
                             end
                         end
                     end
@@ -342,6 +348,45 @@ end
 
 function G.shaftPieces(frame, p, ci, cj, reach, range)
     return G.shaftPick(G.shaftInstances(p, G.shaftRadius(reach), range), frame, p, ci, cj, reach)
+end
+
+-- Pure: the floors above p within `reach` cm of it, as G.floorsAbove answers (each { x, y, z, yaw, tri }), from a G.shaftInstances list.
+function G.over(list, p, reach)
+    local out = {}
+    for _, e in ipairs(list) do
+        local dz = e.z - p.z
+        if (e.kind == 'tile' or e.kind == 'wedge') and dz > ABOVE_FROM and dz <= ABOVE_TO and (e.x - p.x) ^ 2 + (e.y - p.y) ^ 2 <= reach * reach then
+            out[#out + 1] = { x = e.x, y = e.y, z = e.z, yaw = e.yaw, tri = e.kind == 'wedge' }
+        end
+    end
+    return out
+end
+
+-- Pure: what floors.mixedShaft needs round a platform at p, from a G.shaftInstances list read at or around it (with LEVEL_MARGIN):
+-- { start, level, walls, posts }. f is G.grid's answer for p: the piece the platform stands on is the triangle f.tri, else the
+-- tile at f; start is that piece as it stands in the list, level every tile and triangle at its height ({ x, y, yaw, tri } each, start
+-- among them), walls and posts the walls and pillars at p's own level ({ x, y }). Nil when the list holds no such piece under
+-- the platform (a floor that is not tile-sized: foundations of other sizes).
+function G.levelAround(list, p, f)
+    local want, kind = f.tri or f, f.tri and 'wedge' or 'tile'
+    local base = nil -- the highest piece of that kind under the platform
+    for _, e in ipairs(list) do
+        if e.kind == kind and math.abs(e.x - want.x) < 5 and math.abs(e.y - want.y) < 5 and e.z <= p.z + 20 and (not base or e.z > base.z) then base = e end
+    end
+    if not base then return nil end
+    local around = { level = {}, walls = {}, posts = {} }
+    for _, e in ipairs(list) do
+        local dz = e.z - p.z
+        if (e.kind == 'tile' or e.kind == 'wedge') and math.abs(e.z - base.z) <= LEVEL_TOL then
+            local piece = { x = e.x, y = e.y, yaw = e.yaw, tri = e.kind == 'wedge' }
+            around.level[#around.level + 1] = piece
+            if e == base then around.start = piece end
+        elseif (e.kind == 'wall' or e.kind == 'pillar') and dz >= LEVEL_FROM and dz <= LEVEL_TO then
+            local into = e.kind == 'wall' and around.walls or around.posts
+            into[#into + 1] = { x = e.x, y = e.y }
+        end
+    end
+    return around
 end
 
 -- The floors above p, for a car of triangles (floors.triOpen): the footprints of every tile-sized and triangle piece

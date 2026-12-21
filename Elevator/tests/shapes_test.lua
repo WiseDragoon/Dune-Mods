@@ -85,6 +85,22 @@ local rest = shapes.load(file, 60)
 check(#rest == 2 and rest[1].kind == 'square' and rest[2].kind == 'triangle' and #rest[2].tiles == 2 and rest[2].tiles[2].yaw == 180,
     'only the lines that read are kept')
 
+-- a mixed car (squares and triangles): 4 numbers per tile, the last 1 for a triangle; the old kinds still read as before
+local mixed = {}
+shapes.remember(mixed, { x = 7, y = 8, z = 9 }, 'mixed', {
+    { x = 1, y = 2, yaw = 30 }, { x = 3, y = 4, yaw = 0, tri = true }, { x = 5, y = 6, yaw = 180, tri = true } })
+shapes.remember(mixed, { x = 70, y = 80, z = 90 }, 'square', { { x = 1, y = 2, yaw = 0, tri = true } }) -- (tri means nothing to a square car)
+check(mixed[1].tiles[2].tri == true and mixed[1].tiles[1].tri == nil, 'remember keeps which tiles of a mixed car are triangles')
+check(shapes.save(file, mixed), 'save with a mixed car answers true')
+check(readAll(file):find('\nmixed 7.00 8.00 9.00 3 1.00 2.00 30.00 0 3.00 4.00 0.00 1 5.00 6.00 180.00 1\n', 1, true)
+    and readAll(file):find('\nsquare 70.00 80.00 90.00 1 1.00 2.00 0.00\n', 1, true), 'the file: a mixed line has 4 numbers a tile, a square line 3')
+local back = shapes.load(file, 60)
+check(#back == 2 and back[1].kind == 'mixed' and #back[1].tiles == 3 and not back[1].tiles[1].tri and back[1].tiles[2].tri == true
+    and back[1].tiles[3].tri == true and back[1].tiles[3].yaw == 180 and back[2].tiles[1].tri == nil, 'a mixed car is read back, each tile\'s kind with it')
+write(file, 'mixed 0 0 0 1 10 10 0\nmixed 0 0 0 2 10 10 0 1\nmixed 0 0 0 1 10 10 0 1\nsquare 0 0 0 1 10 10 0 1\n')
+local partial = shapes.load(file, 60)
+check(#partial == 1 and partial[1].kind == 'mixed' and partial[1].tiles[1].tri == true, 'a mixed line with a number missing, or a square line with a number more, is left out')
+
 -- forget
 local forgotten = {}
 shapes.remember(forgotten, { x = 0, y = 0, z = 0 }, 'square', many)

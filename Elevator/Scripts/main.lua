@@ -186,16 +186,20 @@ do
     local TTL, MARGIN, Z_MARGIN = 4, 2000, 300 -- seconds, cm around the first spot, cm of height around it
     local c, shaft = nil, nil
     function previewRead.drop() c, shaft = nil, nil end
-    -- the pieces around cell (ci, cj) of frame, as game.shaftPieces: the raw list of the area is read once
-    function previewRead.shaftPieces(frame, p, ci, cj, reach, range)
-        local need = game.shaftRadius(reach)
-        local covered = shaft and shaft.range == range and shaft.radius >= need and os.clock() - shaft.at < TTL
-            and math.abs(p.z - shaft.z) <= Z_MARGIN and (p.x - shaft.x) ^ 2 + (p.y - shaft.y) ^ 2 <= (shaft.radius - need) ^ 2
+    -- game.shaftInstances: the raw list of the area, read once
+    function previewRead.shaftInstances(p, radius, range)
+        local covered = shaft and shaft.range == range and shaft.radius >= radius and os.clock() - shaft.at < TTL
+            and math.abs(p.z - shaft.z) <= Z_MARGIN and (p.x - shaft.x) ^ 2 + (p.y - shaft.y) ^ 2 <= (shaft.radius - radius) ^ 2
         if not covered then
-            shaft = { x = p.x, y = p.y, z = p.z, radius = need + MARGIN, range = range, at = os.clock() }
-            shaft.list = game.shaftInstances(p, shaft.radius, range, Z_MARGIN)
+            shaft = { x = p.x, y = p.y, z = p.z, radius = radius + MARGIN, range = range, at = os.clock() }
+            -- (a variable platform asks for game.LEVEL_MARGIN more, down to the floor it stands on, from any height within Z_MARGIN)
+            shaft.list = game.shaftInstances(p, shaft.radius, range, game.LEVEL_MARGIN + Z_MARGIN)
         end
-        return game.shaftPick(shaft.list, frame, p, ci, cj, reach)
+        return shaft.list
+    end
+    -- the pieces around cell (ci, cj) of frame, as game.shaftPieces
+    function previewRead.shaftPieces(frame, p, ci, cj, reach, range)
+        return game.shaftPick(previewRead.shaftInstances(p, game.shaftRadius(reach), range), frame, p, ci, cj, reach)
     end
     function previewRead.floorsAbove(p, reach, range)
         local covered = c and c.range == range and c.reach >= reach and os.clock() - c.at < TTL and math.abs(p.z - c.z) <= Z_MARGIN
@@ -243,6 +247,7 @@ end
 -- How far beside a car's edge (any size or shape) its call consoles, doors and hatches may stand: the Shaft reach setting, in tiles.
 local function reach() return floors.shaftReach(TILES, game.STEP) end
 local function beside(car, p)
+    if car.pieces then return floors.piecesDistance(car.pieces, p, game.STEP) end
     if car.tris then return floors.trisDistance(car.tris, p, game.STEP) end
     if car.cells then return floors.cellsDistance(car.cells, p, car.yaw, CELL_HALF) end
     return floors.rectDistance(p, car, car.yaw, car.hx, car.hy)
@@ -416,8 +421,12 @@ end
 -- Where the platform's console stands on the car right now.
 local function consoleSpot(car) return { x = car.x + car.mount.dx, y = car.y + car.mount.dy, z = car.z + SIT } end
 
--- The pivot height of the car's first tile: its style's walk surface at car.z (the other tiles ride on it).
-local function tileZ(car) return car.z - styles.get(car.style, car.shape).surface end
+-- The style of one of the car's tiles: its style, or for a triangle of a car of squares and triangles the partner's.
+local function styleOf(car, triangle) return styles.tile(styles.get(car.style, car.shape), car.shape, triangle) end
+
+-- The pivot height of a tile (a triangle of a mixed car, or not): its style's walk surface at car.z. The first tile's is where
+-- the car's height is set; the others ride on it, each at its own surface (the pairs' differ by up to 2 cm).
+local function tileZ(car, triangle) return car.z - styleOf(car, triangle).surface end
 
 -- The platform's console model stands on the car at its spot, and its prompt box follows the model. Both stay in the
 -- platform's own actor: attached to a tile (another actor), the game no longer offered the prompt (0.4.0). While the
@@ -436,23 +445,24 @@ end
 -- The console's spot on a placed car, worked out again (a setting changed) in its cell: the car stays where it is, and
 -- the next scan moves its console there.
 local function remount(car)
-    local spot = car.tris and floors.triMount(car.anchor, car.base, game.STEP) or floors.mount(car.anchor, car.cell, car.yaw, CELL_HALF)
+    local spot = car.base and floors.triMount(car.anchor, car.base, game.STEP) or floors.mount(car.anchor, car.cell, car.yaw, CELL_HALF)
     car.mount.dx, car.mount.dy = spot.x - car.x, spot.y - car.y
 end
 
--- Puts the car's tiles on `spots` ({ x, y, yaw } each: tile i on spot i), shown, in the car's style; the first is the
--- one that moves (the others ride on it). Returns the style.
+-- Puts the car's tiles on `spots` ({ x, y, yaw, tri } each: tile i on spot i, tri for a triangle of a mixed car), shown, in the
+-- car's style; the first is the one that moves (the others ride on it). Returns the style. The spots are kept: hold E lays
+-- the tiles again, each with its own mesh and surface.
 local function layTiles(car, spots)
-    local style = styles.get(car.style, car.shape)
-    car.firstX, car.firstY = spots[1].x, spots[1].y
+    car.spots = spots
+    car.firstX, car.firstY, car.firstTri = spots[1].x, spots[1].y, spots[1].tri
     for i, t in ipairs(car.tiles) do
         game.detachTile(t) -- a reused tile may still hang off another (left by an earlier start of the mod), even the first
-        game.setPartMesh(t, style.mesh) -- a reused tile may show another style
-        game.placePart(t, { x = spots[i].x, y = spots[i].y, z = tileZ(car) }, spots[i].yaw)
+        game.setPartMesh(t, styleOf(car, spots[i].tri).mesh) -- a reused tile may show another style
+        game.placePart(t, { x = spots[i].x, y = spots[i].y, z = tileZ(car, spots[i].tri) }, spots[i].yaw)
         game.showPart(t, true)
     end
     for i = 2, #car.tiles do game.attachTile(car.tiles[i], car.tiles[1]) end
-    return style
+    return styles.get(car.style, car.shape)
 end
 
 local function moved(a, b)
@@ -470,22 +480,40 @@ local function triBase(p, yaw, f)
     return { x = cell.x, y = cell.y, yaw = (floors.roundYawTo(yaw, frame.yaw, 30) + 180) % 360 }
 end
 
--- A variable platform's car: the shape of its shaft, or one tile where the building shows none. The floor under the platform
--- sets the lattice: a triangle floor, triangles (floors.triShaft: the opening cut in the floors above, no walls), else squares
--- (floors.shaftCells: an opening in the floors above, or a frame at the platform's level, whatever its shape). With `saved`
--- (the shape kept for this platform, shapes.lua) that shape is used as it is: a shaft taken apart or built after the car, or
--- not found yet as the world streams in, changes nothing. Answers like planCar, with `kind` ('square' or 'triangle') and, for
--- squares, `cells` (the tiles' middles { x, y }, turned by `yaw`). A square car's frame is the building grid, or one through
--- its first tile (a saved shape reads no building); its tiles are the first tile's grid, as a fixed car's.
+-- A variable platform's car: the shape of its shaft, or one tile where the building shows none. The pieces round the platform are
+-- read once (read.shaftInstances), and then:
+-- - a base of squares and triangles: the pieces at the platform's level joined side to side, the ones with no floor above them
+--   (floors.mixedShaft); used when that holds both kinds, so a shaft of one kind goes by its lattice as before;
+-- - else the floor under the platform sets the lattice: a triangle floor, triangles (floors.triShaft: the opening cut in the floors
+--   above, no walls), else squares (floors.shaftCells: an opening in the floors above, or a frame at the platform's level,
+--   whatever its shape).
+-- With `saved` (the shape kept for this platform, shapes.lua) that shape is used as it is: a shaft taken apart or built after the car,
+-- or not found yet as the world streams in, changes nothing. Answers like planCar, with `kind` ('square', 'triangle' or 'mixed') and,
+-- for squares, `cells` (the tiles' middles { x, y }, turned by `yaw`), for both kinds `pieces` (every tile, with its own yaw and
+-- tri). A square car's frame is the building grid, or one through its first tile (a saved shape reads no building); its tiles
+-- are the first tile's grid, as a fixed car's.
 local function planVariable(piece, f, read, saved)
     local kind, tiles, how, where
+    local list = not saved and f and read.shaftInstances(piece, game.shaftRadius(floors.VARIABLE_MAX), BUILDING_RANGE, game.LEVEL_MARGIN)
+    local mixed = nil
+    local around = list and game.levelAround(list, piece, f)
+    if around then
+        local found = floors.mixedShaft(around.start, around.level, game.over(list, piece, (floors.VARIABLE_MAX + 1) * game.STEP),
+            around.walls, around.posts, game.STEP, floors.VARIABLE_MAX)
+        local squares, triangles = 0, 0
+        for _, t in ipairs(found or {}) do
+            if t.tri then triangles = triangles + 1 else squares = squares + 1 end
+        end
+        if squares > 0 and triangles > 0 then mixed = found end
+    end
     if saved then
         kind, tiles = saved.kind, saved.tiles
         how, where = 'keeps the shape it was built with', 'from its saved shape'
+    elseif mixed then
+        kind, tiles, how, where = 'mixed', mixed, 'fits its shaft', 'on its squares and triangles'
     elseif f and f.tri then
         kind, where = 'triangle', 'on its triangle floor'
-        local above = read.floorsAbove(piece, math.ceil((floors.VARIABLE_MAX + 1) * game.STEP / math.sqrt(3)), BUILDING_RANGE)
-        local found, why = floors.triShaft(f.tri, above, game.STEP, floors.VARIABLE_MAX)
+        local found, why = floors.triShaft(f.tri, game.over(list, piece, math.ceil((floors.VARIABLE_MAX + 1) * game.STEP / math.sqrt(3))), game.STEP, floors.VARIABLE_MAX)
         tiles = found or { f.tri }
         how = found and 'fits its shaft' or ('no shaft found: ' .. why)
     else
@@ -494,7 +522,7 @@ local function planVariable(piece, f, read, saved)
         local ci, cj = floors.cellOf(piece, frame, game.STEP)
         local cells, why = nil, 'no building nearby'
         if f then
-            cells, why = floors.shaftCells(ci, cj, read.shaftPieces(frame, piece, ci, cj, floors.VARIABLE_MAX, BUILDING_RANGE), floors.VARIABLE_MAX)
+            cells, why = floors.shaftCells(ci, cj, game.shaftPick(list, frame, piece, ci, cj, floors.VARIABLE_MAX), floors.VARIABLE_MAX)
         end
         tiles = {}
         for i, c in ipairs(cells or { { i = ci, j = cj } }) do
@@ -506,16 +534,31 @@ local function planVariable(piece, f, read, saved)
             or 'not on a grid (no building nearby)'
     end
     local spots = {}
-    for i, t in ipairs(tiles) do spots[i] = { x = t.x, y = t.y, yaw = t.yaw } end
+    for i, t in ipairs(tiles) do spots[i] = { x = t.x, y = t.y, yaw = t.yaw, tri = t.tri } end
     local first = spots[1]
-    if kind == 'triangle' then
+    if kind == 'triangle' or kind == 'mixed' then
         local x, y = 0, 0
         for _, t in ipairs(spots) do x, y = x + t.x, y + t.y end
         x, y = x / #spots, y / #spots
-        local spot = floors.triConsoleSpot(piece, piece.yaw, first, game.STEP)
-        local hx = floors.triRadius(spots, x, y, game.STEP) / math.sqrt(2)
-        return { kind = kind, frame = f, yaw = first.yaw, x = x, y = y, tris = spots, base = first, hx = hx, hy = hx, -- a circle around the car (the pentashield test)
-            mount = { dx = spot.x - x, dy = spot.y - y, yaw = spot.yaw }, spots = spots, how = how, where = where }
+        if kind == 'triangle' then
+            local spot = floors.triConsoleSpot(piece, piece.yaw, first, game.STEP)
+            local hx = floors.triRadius(spots, x, y, game.STEP) / math.sqrt(2)
+            return { kind = kind, frame = f, yaw = first.yaw, x = x, y = y, tris = spots, base = first, hx = hx, hy = hx, -- a circle around the car (the pentashield test)
+                mount = { dx = spot.x - x, dy = spot.y - y, yaw = spot.yaw }, spots = spots, how = how, where = where }
+        end
+        -- squares and triangles: the console stands on the platform's own piece, a triangle's spot or a square's
+        local spot, yaw
+        if first.tri then
+            spot = floors.triConsoleSpot(piece, piece.yaw, first, game.STEP)
+            yaw = spot.yaw
+        else
+            spot = floors.mount(piece, first, first.yaw, CELL_HALF)
+            yaw = (f or saved) and floors.roundYaw(piece.yaw, first.yaw) or piece.yaw
+        end
+        local hx = floors.radius(spots, x, y, game.STEP) / math.sqrt(2)
+        return { kind = kind, frame = f or { x = first.x, y = first.y, yaw = first.yaw }, yaw = first.yaw, x = x, y = y, pieces = spots,
+            base = first.tri and first or nil, cell = not first.tri and { x = first.x, y = first.y } or nil, hx = hx, hy = hx, -- a circle around the car
+            mount = { dx = spot.x - x, dy = spot.y - y, yaw = yaw }, spots = spots, how = how, where = where }
     end
     local origin = { x = first.x, y = first.y, yaw = first.yaw } -- the first tile's grid: the same cells as the building's
     local i0, i1, j0, j1 = math.huge, -math.huge, math.huge, -math.huge
@@ -649,7 +692,7 @@ local function placeCar(car, piece, pawn)
     end
     if not fitTiles(car, #plan.spots, pawn, piece) then return false end
     car.frame, car.yaw, car.x, car.y, car.cell = plan.frame, plan.yaw, plan.x, plan.y, plan.cell
-    car.tris, car.base, car.cells = plan.tris, plan.base, plan.cells
+    car.tris, car.base, car.cells, car.pieces = plan.tris, plan.base, plan.cells, plan.pieces
     car.hx, car.hy = plan.hx, plan.hy
     car.home = piece.z + LIFT
     car.z = car.home
@@ -664,7 +707,7 @@ local function placeCar(car, piece, pawn)
     state.epoch = state.epoch + 1
     log(string.format('%s car at %.0f %.0f %.0f, %s tiles, %s%s',
         car.var and (#car.tiles .. '-tile variable') or car.tri and (car.tri .. '-triangle') or (car.w .. 'x' .. car.l),
-        car.x, car.y, car.z, style.label, plan.where, plan.how and (', ' .. plan.how) or ''))
+        car.x, car.y, car.z, styles.label(style, car.shape), plan.where, plan.how and (', ' .. plan.how) or ''))
     return true
 end
 
@@ -701,12 +744,10 @@ local function restyle(car)
     if car.moving then return end
     local style = styles.next(car.style, car.shape)
     car.style = style.id
-    for _, t in ipairs(car.tiles) do game.setPartMesh(t, style.mesh) end
-    local first = game.find(car.tiles[1])
-    if first then first:K2_SetActorLocation({ X = car.firstX, Y = car.firstY, Z = tileZ(car) }, false, {}, false) end
+    layTiles(car, car.spots)
     styles.remember(choices, car.anchor, style.id)
     local saved, err = styles.save(TILES_FILE, choices)
-    log('tiles: ' .. style.label .. (saved and '' or ' (not saved: ' .. tostring(err) .. ')'))
+    log('tiles: ' .. styles.label(style, car.shape) .. (saved and '' or ' (not saved: ' .. tostring(err) .. ')'))
 end
 
 local function retireCar(car)
@@ -784,7 +825,7 @@ end
 
 -- The car's tiles and console at its height car.z (first: its first tile, model: its console model, this frame's).
 local function putCar(car, first, model)
-    first:K2_SetActorLocation({ X = car.firstX, Y = car.firstY, Z = tileZ(car) }, false, {}, false)
+    first:K2_SetActorLocation({ X = car.firstX, Y = car.firstY, Z = tileZ(car, car.firstTri) }, false, {}, false)
     if model then
         local s = consoleSpot(car)
         model:K2_SetWorldLocationAndRotation({ X = s.x, Y = s.y, Z = s.z }, { Pitch = 0, Yaw = car.mount.yaw, Roll = 0 }, false, {}, true)
@@ -960,7 +1001,7 @@ end
 local function textFor(line, actor)
     local car = line == 'tiles' and state.cars[actor:GetAddress()]
     if not car then return nil end
-    return 'Change tiles (' .. styles.get(car.style).label .. ')'
+    return 'Change tiles (' .. styles.label(styles.get(car.style, car.shape), car.shape) .. ')' -- (the car's shape: a triangle style asked for as a square one gives Observer Floor)
 end
 
 -- The game polls the prompt of the piece the player looks at: remember a car's console.
@@ -992,14 +1033,14 @@ end
 local function snapConsole(piece)
     local car = carNear(piece)
     local own = frameFor(piece)
-    local f = car and not car.tris and car.frame or own -- (a triangle car has no square grid of its own)
+    local f = car and car.shape == 'square' and car.frame or own -- (a car of triangles, or of both, has no square grid of its own)
     local stop = { key = piece.key, x = piece.x, y = piece.y, z = piece.z, yaw = piece.yaw, custom = game.customName(piece.actor),
         grid = f and f.yaw or 0 } -- grid: the building grid's yaw, for the column's square
     local model = game.model(piece.actor)
     if model then game.fitConsole(piece.actor, model, 'call') end
     -- on a triangle floor, by no car or a triangle car: the triangle's own 3 corner spots; anywhere else its cell's 8 (a car's
     -- grid in its shaft: a console on a triangle floor beside a square car goes by that car, as before 1.1)
-    local onTri = own and own.tri and (not car or car.tris)
+    local onTri = own and own.tri and (not car or car.shape ~= 'square')
     local m = model and ((onTri and floors.triConsoleSpot(piece, piece.yaw, own.tri, game.STEP))
         or (f and floors.consoleSpot(piece, piece.yaw, f, game.STEP, CELL_HALF)))
     if m then
@@ -1226,12 +1267,12 @@ preview.install({
         end
         if kind == 'call' then
             local car = carNear(aim)
-            if frame.tri and (not car or car.tris) then -- as snapConsole
+            if frame.tri and (not car or car.shape ~= 'square') then -- as snapConsole
                 local m = floors.triConsoleSpot(aim, yaw, frame.tri, game.STEP)
                 m.step = 30
                 return m
             end
-            frame = car and not car.tris and car.frame or frame
+            frame = car and car.shape == 'square' and car.frame or frame
         end
         return floors.consoleSpot(aim, yaw, frame, game.STEP, CELL_HALF)
     end,
@@ -1255,10 +1296,13 @@ preview.install({
         for _, car in pairs(state.cars) do
             if car.anchor and not car.hidden and math.abs(car.anchor.z - spot.z) < 100 and math.abs(car.x - plan.x) < 30 and math.abs(car.y - plan.y) < 30 then return nil end
         end
-        local style = styles.get(styles.find(choices, spot), plan.tris and 'triangle' or 'square')
-        local z = spot.z + LIFT - style.surface -- as tileZ, for a car at home
+        local shape = plan.kind or (plan.tris and 'triangle' or 'square')
+        local style = styles.get(styles.find(choices, spot), shape)
         local tiles = {}
-        for i, t in ipairs(plan.spots) do tiles[i] = { mesh = style.mesh, x = t.x, y = t.y, z = z, yaw = t.yaw } end
+        for i, t in ipairs(plan.spots) do
+            local own = styles.tile(style, shape, t.tri) -- (a mixed car's triangles show their own style)
+            tiles[i] = { mesh = own.mesh, x = t.x, y = t.y, z = spot.z + LIFT - own.surface, yaw = t.yaw } -- z as tileZ, for a car at home
+        end
         return tiles, plan
     end,
     ghost = ghost,

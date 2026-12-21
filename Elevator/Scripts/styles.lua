@@ -77,19 +77,39 @@ S.TRIANGLES = {
     { id = 'smuggler-triangle-floor', label = 'Smuggler Triangle Floor', surface = 1.48,
       mesh = '/Game/DLC/B1C3/Player/PlayerBuilt/Smug/Meshes/SM_Player_PB_Smug_FloorWedge.SM_Player_PB_Smug_FloorWedge' },
 }
-S.DEFAULTS = { square = 'observer-floor', triangle = 'duneman-triangle-floor' }
+-- A car of squares and triangles (a variable platform in a base that has both) shows a square style and a triangle one that go
+-- with it: PAIRS gives each square style that has a partner its triangle style (the user, 2026-12-21: by the game's own names,
+-- Floor and FloorWedge, RoofTop_02 and RoofTopWedge; Caladan Palace Ceiling goes with the Atreides Triangle Floor). A style that
+-- has no partner in the other list, such as Observer Floor, is not offered to such a car. The pair is named by its square style.
+local PAIRS = {
+    ['choam-rooftop'] = 'choam-triangle-rooftop', ['choam-floor'] = 'choam-triangle-floor',
+    ['shelter-rooftop'] = 'shelter-triangle-rooftop', ['shelter-floor'] = 'shelter-triangle-floor',
+    ['harkonnen-rooftop'] = 'harkonnen-triangle-rooftop', ['harkonnen-floor'] = 'harkonnen-triangle-floor',
+    ['atreides-rooftop'] = 'atreides-triangle-rooftop', ['atreides-floor'] = 'atreides-triangle-floor',
+    ['caladan-ceiling'] = 'atreides-triangle-floor', ['duneman-floor'] = 'duneman-triangle-floor',
+    ['smuggler-floor'] = 'smuggler-triangle-floor', ['sardaukar-rooftop'] = 'sardaukar-triangle-rooftop',
+    ['sardaukar-floor'] = 'sardaukar-triangle-floor', ['sardaukar-floor-2'] = 'sardaukar-triangle-floor',
+}
+S.MIXED = {} -- the square styles of the pairs, in the squares' order
+for _, s in ipairs(S.LIST) do
+    if PAIRS[s.id] then S.MIXED[#S.MIXED + 1] = s end
+end
+S.DEFAULTS = { square = 'observer-floor', triangle = 'duneman-triangle-floor', mixed = 'duneman-floor' }
 
--- Every style by id: { style, shape, at (its place in its shape's list) }.
-local byId, lists = {}, { square = S.LIST, triangle = S.TRIANGLES }
-for shape, list in pairs(lists) do
+-- Every style by id: { style, shape, at (its place in its shape's list) }; the mixed shape's ids are its squares', placed in S.MIXED.
+local byId, lists, mixedAt = {}, { square = S.LIST, triangle = S.TRIANGLES, mixed = S.MIXED }, {}
+for shape, list in pairs({ square = S.LIST, triangle = S.TRIANGLES }) do
     for i, s in ipairs(list) do byId[s.id] = { style = s, shape = shape, at = i } end
 end
+for i, s in ipairs(S.MIXED) do mixedAt[s.id] = i end
 
--- The style with this id for cars of this shape ('square' or 'triangle'; a square car when none is given), or the
--- shape's default: an id of the other shape (a platform that was one shape and is now the other) gets the default.
+-- The style with this id for cars of this shape ('square', 'triangle' or 'mixed'; a square car when none is given), or the
+-- shape's default: an id of another shape (a platform that was one shape and is now the other) gets the default. A mixed car's
+-- style is the square one of its pair (S.tile gives each tile its own).
 function S.get(id, shape)
     shape = shape or 'square'
     local e = byId[id]
+    if shape == 'mixed' then return mixedAt[id] and e.style or byId[S.DEFAULTS.mixed].style end
     if e and e.shape == shape then return e.style end
     return byId[S.DEFAULTS[shape]].style
 end
@@ -97,9 +117,23 @@ end
 -- The style after this one in its shape's list (the last wraps to the first).
 function S.next(id, shape)
     shape = shape or 'square'
-    local list, e = lists[shape], byId[id]
-    local at = e and e.shape == shape and e.at or byId[S.DEFAULTS[shape]].at
+    local list = lists[shape]
+    local at = shape == 'mixed' and (mixedAt[id] or mixedAt[S.DEFAULTS.mixed])
+        or (byId[id] and byId[id].shape == shape and byId[id].at or byId[S.DEFAULTS[shape]].at)
     return list[at % #list + 1]
+end
+
+-- The style a tile of a car of this shape shows, from the car's style (S.get): a triangle of a mixed car shows its pair's triangle
+-- style, every other tile the style itself.
+function S.tile(style, shape, triangle)
+    if shape == 'mixed' and triangle then return byId[PAIRS[style.id]].style end
+    return style
+end
+
+-- What a car's tiles are called: the style's label, a mixed car's with its triangles' (Duneman Floor + Duneman Triangle Floor).
+function S.label(style, shape)
+    if shape == 'mixed' then return style.label .. ' + ' .. S.tile(style, shape, true).label end
+    return style.label
 end
 
 -- The mesh names of every style of both shapes (the car tiles' meshes), as a set.

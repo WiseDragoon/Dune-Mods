@@ -1,4 +1,4 @@
-# Elevator (1.3.3)
+# Elevator (1.4.0)
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -29,7 +29,8 @@ game's own interaction prompts and keys.
   the same as on the square platforms.
 - **Elevator Platform (variable)**: one platform for any shaft. Place it on the bottom floor of the shaft and its car takes
   the shape of the shaft: from one tile up to 60 (6×10, 4×14...), and not only rectangles: a C, an L or a ring of tiles all
-  work, on square floors or on triangle floors. With no shaft around it, the car is one tile. Once built, the car keeps its
+  work, on square floors, on triangle floors, or on a base that has both (a shaft of squares and triangles together). With no shaft
+  around it, the car is one tile. Once built, the car keeps its
   shape until the platform is demolished or moved (see [The variable platform](#the-variable-platform)). Prompt, number
   keys, vehicles and sound are the same as on the other platforms.
 - **Elevator Call Console**: put one on each floor beside the shaft, including the bottom floor. The car stops level
@@ -103,10 +104,35 @@ E, the prompt line names the current ones):
 | Sardaukar | Triangle Rooftop, Triangle Floor |
 | Smuggler | Triangle Rooftop, Triangle Floor |
 
+A variable platform whose shaft is made of squares and triangles together (see [The variable platform](#the-variable-platform))
+shows a square piece on each square and a triangle piece on each triangle, so it cycles through pairs. These 14 pairs are the
+ones that exist in both lists; the square piece names the pair:
+
+| Pair | Square | Triangle |
+|---|---|---|
+| CHOAM Facility Rooftop | Rooftop | Triangle Rooftop |
+| CHOAM Facility Floor | Floor | Triangle Floor |
+| CHOAM Shelter Rooftop | Rooftop | Triangle Rooftop |
+| CHOAM Shelter Floor | Floor | Triangle Floor |
+| Harkonnen Stronghold Rooftop | Rooftop | Triangle Rooftop |
+| Harkonnen Stronghold Floor | Floor | Triangle Floor |
+| Atreides Stronghold Rooftop | Rooftop | Triangle Rooftop |
+| Atreides Stronghold Floor | Floor | Triangle Floor |
+| Caladan Palace Ceiling | Caladan Palace Ceiling | Atreides Stronghold Triangle Floor |
+| Duneman (the default) | Floor | Triangle Floor |
+| Smuggler | Floor | Triangle Floor |
+| Sardaukar Rooftop | Rooftop | Triangle Rooftop |
+| Sardaukar Floor | Floor | Triangle Floor |
+| Sardaukar Floor 2 | Floor 2 | Triangle Floor |
+
+A piece with no partner in the other list is left out of that cycle: Observer Floor, Water Shipper Floor and Floor 2 (squares
+only), and Smuggler Triangle Rooftop (triangles only). A car of squares only cycles the 17 square pieces, and a car of
+triangles only the 13 triangle pieces, as before. The pair is saved in `tiles.txt` under its square piece's name.
+
 - Each piece's walk surface is set level with the floors, so you can change tiles while standing on the car.
 - The choice is per elevator and saved at once in `tiles.txt` in the mod's folder, by where the platform stands.
   The launcher keeps that file when it updates the mod.
-- To go back to the default (Observer Floor, or Duneman Triangle Floor on a triangle car), cycle round, or delete the
+- To go back to the default (Observer Floor; Duneman Triangle Floor on a triangle car; Duneman Floor with its Triangle Floor on a car of both), cycle round, or delete the
   elevator's line from `tiles.txt`.
 
 ## Where the car goes
@@ -164,8 +190,8 @@ says "not on a triangle floor".
 
 The **Elevator Platform (variable)** has no size of its own: its car is the shape of the shaft it stands in, from one
 tile up to 60 tiles. The floor under the platform decides the kind of tile: a square floor gives square tiles, a triangle
-floor gives triangle tiles. A car is made of one kind only. Its console stands on the platform's own tile, as on the other
-platforms.
+floor gives triangle tiles. In a base that has both, a shaft can be made of both: see **On squares and triangles together**
+below. Its console stands on the platform's own tile, as on the other platforms.
 
 **On a square floor,** the shaft is every tile joined to the platform's tile that has no floor above it and is closed on at
 least 3 of its 4 sides. Looking along one of a tile's 4 directions, that direction is closed when, within 60 tiles, you
@@ -177,6 +203,17 @@ a wall or a pillar inside it, a floor above the platform itself, or a shaft of m
 **On a triangle floor,** the shaft is the opening cut in the floors above: every triangle joined to the platform's across
 an edge that has no floor above it, closed all round by floors above. Walls are not looked at. An opening that is open all
 round (no floors above around it), or of more than 60 triangles, gives one triangle.
+
+**On squares and triangles together,** the squares of such a base stand turned to the angle of the triangles round them, so no
+grid holds them. The shaft is then found piece by piece: from the floor piece the platform stands on (a square or a triangle),
+every floor piece at the same level that touches it along a side, and so on, as long as no floor is above the piece. A side
+with a wall on it stops the car there, and so does a piece with a floor above it. Example 1: a ring of 5 squares and 8
+triangles in a Sardaukar base, with floors above all round it: the car is those 13 pieces, a square tile on each square and a
+triangle tile on each triangle, whichever of the 13 the platform stands on. This is tried first; it is used only when it finds
+both kinds, so a shaft of squares only or of triangles only is read as described above. The shaft is refused (and the other
+ways tried) when a side of it is open (no wall and no floor piece beyond it), when a wall stands on a side between two of its
+pieces or a pillar on a corner that is inside it, and for more than 60 pieces. The floor pieces of one level are told apart by
+their height: they must stand within 60 cm of the platform's floor piece (measured on that base: 0.1 cm).
 
 **With no shaft** (or no building at all) the car is one tile: the platform's own tile on its floor, or at the platform's
 own place off every building. The log says why ("no shaft found: ...").
@@ -355,9 +392,15 @@ was saved from its gear when it updates a mod. Replace that file with this versi
     closed within 60 cells (by a floor above the next cell, a wall on a side, or pillars at both ends of a side), stopped by
     walls on the sides between cells, and refused (one tile) for more than 60 cells, a floor above the platform, or a wall or
     pillar inside the region. Triangles: a flood over `floors.triNeighbour` through the triangles whose middle no floor above
-    covers (`floors.coverIndex` makes that lookup cheap for 60 triangles). The car's tiles are then `n` spawned tiles taken from
+    covers (`floors.coverIndex` makes that lookup cheap for 60 triangles). Squares and triangles together (`floors.mixedShaft`,
+    tried first; the other two stay for a shaft of one kind): a flood over the floor pieces at the platform's level, joined side to
+    side (a side's middle is 256 cm from a square's pivot and 147.8 from a triangle's, and two touching pieces share it, the
+    normals opposite, within 3 cm), through the pieces with no floor above their middle; a side with a wall (within 20 cm of its
+    middle) is shut, a side with neither a wall nor a piece across is open (no shaft). The pieces come from one raw read
+    (`game.shaftInstances`, now also with the triangles and each piece's own yaw, and reaching 1000 cm below the platform for the
+    foundation it stands on), turned into the pieces of a level by `game.levelAround`, and into the floors above by `game.over`. The car's tiles are then `n` spawned tiles taken from
     the hidden ones first, and shrinking hides the spare ones. The shape is saved at once in `shapes.txt` (`Scripts/shapes.lua`,
-    one line per platform: `square` or `triangle`, where the platform stands, and each tile's x, y and yaw; the by-position lookup
+    one line per platform: `square`, `triangle` or `mixed`, where the platform stands, and each tile's x, y and yaw (and for `mixed`, 1 for a triangle); the by-position lookup
     with a 5 cm tolerance is `Scripts/spots.lua`, which `tiles.txt` and `parked.txt` use too). A saved shape wins over reading the
     shaft: the plan is made from the line, so a world still streaming in, or a shaft taken apart, changes nothing. A platform that
     moves (the scan sees its place change, or a hidden car shown again at another place) forgets the old line and reads the shaft
@@ -460,13 +503,16 @@ was saved from its gear when it updates a mod. Replace that file with this versi
 - **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
   allows. The mod calls it once a second from its own loop.
 - Tests (`lua5.4`, from the repository root):
-  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 269 checks: the user's drawing of the
+  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 331 checks: the user's drawing of the
     console rule (all five squares), long cars, shafts found by floors above, pillars or railings, a wall inside, the
     user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there. Also the variable
     car's shafts: rectangles of 60 tiles (6×10, 4×14) and 61 (refused), a C, an L, a ring, walls and pillars on the outline and
-    inside, and for triangles an opening, a ring around a hub, and the open ground.
-  - `lua5.4 Elevator/tests/shapes_test.lua`: `spots.lua` and `shapes.lua`, 23 checks: the by-position lookup (5 cm), the files
-    written and read back, 60 tiles at most, lines that do not read left out, forgetting a shape.
+    inside, and for triangles an opening, a ring around a hub, and the open ground. And the shaft of squares and triangles
+    together, on the real pieces of the user's Sardaukar shaft (`tests/fixtures/sardaukar_shaft.lua`: 105 pieces read in game):
+    13 pieces (5 squares, 8 triangles) from each of them, a wall on any of the 16 sides between two of them, a pillar inside
+    and at the edge, the cap, an open side, and the distance and reach of a car of both kinds.
+  - `lua5.4 Elevator/tests/shapes_test.lua`: `spots.lua` and `shapes.lua`, 28 checks: the by-position lookup (5 cm), the files
+    written and read back (a mixed car's line has a fourth number a tile: 1 for a triangle), 60 tiles at most, lines that do not read left out, forgetting a shape.
   - `lua5.4 Elevator/tests/preview_test.lua`: the build preview against a fake build handler that glides and rounds
     like the game's, 53 checks (with the scan's own grid lookup, game.lua):
     - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid, and a triangle floor
@@ -483,11 +529,14 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   - `lua5.4 Elevator/tests/main_test.lua`: cars, tiles, sounds, prompts, riding vehicles, the player put back on
     the car, a 3×5 car filling its shaft (on a building whose origin is off its grid), a 3×4 placed by its console and the
     settings menu against a fake UE4SS and
-    a fake world made from in-game measurements, 304 checks (the triangle cars and the ghosts of every car among them, and the
+    a fake world made from in-game measurements, 345 checks (the triangle cars and the ghosts of every car among them, and the
     variable car: a C-shaped shaft, kept after the shaft is taken apart and after a reload, a Move cancelled and a Move to another
     shaft, demolished near and far, one tile with no shaft and growing to four when moved into one, 61 tiles refused, a triangle
     opening, its ghost equal to the built car, riders and doors on the squares and not in the notch, every piece gone at once with the player beside the platform, and the game
-    refusing to make tiles):
+    refusing to make tiles; and the car of squares and triangles on the real Sardaukar shaft: from a square and from a triangle,
+    each tile its own mesh and height, hold E through the 14 pairs, built through the build preview on a square and on a triangle (the ghost equal to the built car, the console staying on the previewed spot), a reload, riders, a vehicle
+    inside the car's box but off its pieces left alone, call consoles on a triangle and a square beside it, a setting applied,
+    and a shaft of squares only left to its lattice):
     also the car coming back where it stopped after a reload
     (its floor's console a scan late, or gone), a 3×5 platform on a big floor (its pivot on a tile corner) with its new
     tiles stacked on it, a vehicle riding through a pentashield across the shaft (only that shield ignored, and
@@ -551,11 +600,18 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
-- **Unreleased (dev build, no version yet)**: the **Elevator Platform (variable)**, a platform whose car takes the shape of its shaft (the
+- **1.4.0 (open, more is coming)**: a new platform, the **Elevator Platform (variable)**, whose car takes the shape of its shaft (the
   user, 2026-12-21: "using the technique we already have for detecting elevators shafts, add a new variable elevator ... up to 60
   tiles ... a C made of squares, or a ring made of triangles, anything goes ... if the shaft is destroyed or modified after the elevator is
-  built, the elevator maintains its shape until demolished or moved"). See [The variable platform](#the-variable-platform). Offline-tested
-  only; not yet tried in game. The pieces list gains a row, so the game must be restarted once after updating.
+  built, the elevator maintains its shape until demolished or moved"). See [The variable platform](#the-variable-platform). It reads
+  shafts of squares, of triangles and of both together (the user's Sardaukar shaft, a ring of 5 squares and 8 triangles: "if there are
+  triangles in the mix ... the tiles that are square only need to not show up on the tiles rotation"), so a car of both kinds has a
+  square tile on each square and a triangle tile on each triangle and cycles through 14 pairs of tiles (the table under
+  [Tiles](#tiles)). Tried in game by the user on 2026-12-21: shafts of squares only and of triangles only, from 3 to 60 tiles, and the
+  13-piece shaft of both kinds; the log of that session shows no Elevator error. Also fixed: the console's tile line (hold E) said
+  "Observer Floor", the square default, on every car of triangles, whatever triangle tiles it had; it now names the tiles the car
+  shows. The pieces list gains a row, so the game must be restarted once after updating. A platform whose shape was saved before
+  the shaft was understood keeps that shape: demolish it or move it to read the shaft again.
 - **1.3.3**: the Elevator no longer looks for the game's Manage window class in a map where no platform and no call console stands. That
   class is only loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about
   28 milliseconds each time, and in the Storage Sorter it showed as a stutter once a second. The Elevator did the same lookup in its
