@@ -6,6 +6,6 @@
   "id": "ImprovedMovement",
   "name": "Improved Movement",
   "type": "lua",
-  "description": "Singleplayer, early prototype: run at a low railing and your character vaults over it instead of stopping. The mod presses the game's own jump at the right moment and plays one of the game's climbing animations. It only does this for thin obstacles up to chest height that have floor behind them.",
+  "description": "Singleplayer, early prototype: run into a low railing and your character vaults over it instead of stopping, in a short arc close to the railing, with one of the game's climbing animations. It only does this for thin obstacles up to chest height that have floor behind them.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
 }

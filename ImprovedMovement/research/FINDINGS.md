@@ -3,8 +3,32 @@
 **Goal (user):** improve character movement. First milestone: when the player runs into something chest-high or lower
 (a railing, a low wall), play an animation and go over it instead of stopping.
 
-**Status:** vaulting is built as a prototype (`ImprovedMovement/`, 0.1.0) and works on the user's railing in game. How
-it looks has not been judged by eye yet.
+**Status:** the first prototype (0.1.0, the game's jump plus a clip) worked in game. The user found the motion too wide
+and high and the animation poor. The path is now a short scripted arc (below): offline tests pass, **not yet tried in
+game**.
+
+## The tight path (2026-12-21, evening)
+
+The user's drawing: stay on the ground until close, go round the obstacle tightly, land right behind it. The jump cannot
+do that (about 0.75 s in the air, 3.6 m at a run, about 6 m at a sprint of 790 cm/s). Now `main.lua` switches the
+character's movement off (`MOVE_None`), places the capsule each frame without collision along `vault.at`, then restores
+walking and the run speed. The arc starts 36 cm + 0.08 s of running before the obstacle, peaks 5 cm above it, takes
+0.45 to 0.6 s and is about 1.9 m long. The height limit went from 115 to 130 cm. Unchecked in game: how it looks, the
+camera, the animation blueprint while movement is off.
+
+## The user's animation (`~/Downloads/Mods/Dune/vaulting-test-1.fbx`, AI made, not in the repository)
+
+- Binary FBX 7.7, **SMPL-H** skeleton (52 joints: `Pelvis`, `L_Hip`, ... fingers), Y up, cm, 30 fps, 90 frames (2.97 s).
+- The action, about 0.8 to 2.2 s, is a **side vault**: torso tipped, left arm low, right arm up, legs swung to one side.
+- Its path is exaggerated: the pelvis rises from 89 to 254 cm and travels 3.3 m. Use the poses and drive the path here
+  (the left hand on the obstacle's top).
+
+Two ways to play it, neither tried:
+
+1. **Pose it from the mod.** The exe has `PoseableMeshComponent` (`SetBoneTransformByName`,
+   `CopyPoseFromSkeletalComponent`) and `SetLeaderPoseComponent`: a poseable copy of the body, the outfit parts following
+   it, with the rotations retargeted offline from SMPL-H to the game's skeleton. No signature bypass, no editor.
+2. **Cook it into a pak** (bypass and UE 5.2 editor, below).
 
 ## What the game does today (tested live, the character driven from Lua)
 
@@ -117,7 +141,7 @@ Check then whether cooking with versioned properties avoids it.
 
 Players of a published mod would need the bypass too.
 
-## The prototype (live results, 2026-12-21)
+## The first prototype, with the jump (live results, 2026-12-21)
 
 `vault.lua` decides, `world.lua` traces (profile `Pawn`, about 0.03 ms per sweep), `main.lua` presses jump through
 input injection and plays `A_Human_Climb_Mantle_Up_01` in `FullBody` with `SetRootMotionMode(IgnoreRootMotion)`.
@@ -134,11 +158,9 @@ input injection and plays `A_Human_Climb_Mantle_Up_01` in `FullBody` with `SetRo
 
 ## Plan
 
-1. **Look at it in game** and pick the clip, start point and speed.
-2. **Taller, deeper and smoother** (hands on the obstacle, no standing on it, the large chests): move the capsule along
-   a short scripted path instead of the jump.
-3. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails), stamina at zero, `Character:Jump()` as a
-   quicker take-off.
+1. **Try the tight path in game** and tune it by eye.
+2. **The user's animation:** test the poseable copy first.
+3. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails).
 
 ## Probes
 
