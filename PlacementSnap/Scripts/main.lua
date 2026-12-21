@@ -32,6 +32,11 @@
 --   forgets what was learned.
 -- - Left alone, as the game positions them itself: items the player may not rotate (banners, wall lamps), items
 --   aligned to the ground (thumpers, stilltents, probes), socket-only items (doors), and vehicles.
+-- - Snap to the grid (off until the player turns it on, F6): with no neighbour at all, the preview's own bounding box is put on
+--   the tile under the crosshair, by one of the tile's nine points (a corner, the middle of a side, the middle). The item's
+--   box is measured from the preview (visible meshes, the placement box when that fails) and moved by the sweeps of the
+--   placement box when something blocks the spot (snap.search); the game's verdict then confirms. While it is on, the
+--   same-item snap is off. Square tiles only (a triangle floor is left to the game).
 -- Settings: mod.ini, the launcher's gear, or the NBS Settings menu (F10), which applies them at once.
 -- Cost: with no placeable preview out, a player lookup 4 times a second (0.3 ms each). With one, per frame a few field
 -- reads and writes and two short line traces (0.02 ms each), and a listing of the item's class every 2 s.
@@ -52,6 +57,9 @@ do
     end
 end
 local snap = dofile(ROOT .. '/Scripts/snap.lua')
+-- The building grid code is the repository's shared/building_grid.lua (WiseCore carries the same file; this mod ships its own copy:
+-- tools/package.sh checks that they are identical). It finds the tile under a point.
+local building = dofile(ROOT .. '/Scripts/building_grid.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 
 local PLACEABLE_BRUSH = '/Script/DuneSandbox.PlaceableBrush'
@@ -60,6 +68,7 @@ local BUILDING = '/Script/DuneSandbox.BuildingBase'
 local BUILDING_SETTINGS = '/Script/DuneSandbox.Default__BuildingSettings'
 local KISMET = '/Script/Engine.Default__KismetSystemLibrary'
 local MESH = '/Script/Engine.StaticMeshComponent'
+local SKELETAL = '/Script/Engine.SkeletalMeshComponent'
 local PLACED = '/Script/DuneSandbox.BuildingPlayerCharacterComponent:OnPlaceableSpawned'
 -- The on-screen build indicator. The game calls these Blueprint events every frame with its placement verdict and
 -- the refusal's text; they are the mod's way to ask the game whether a snapped spot is placeable. (The handler's
@@ -80,6 +89,17 @@ local ALL_TYPES = {}
 for i = 0, 31 do ALL_TYPES[#ALL_TYPES + 1] = i end
 local PAWN_CHANNEL, BLOCK = 2, 2 -- ECC_Pawn, ECR_Block
 local STEP = 45              -- degrees: the Alt+wheel step while this mod turns the preview
+local QUARTER = 90           -- ... and while it puts an item on a corner or a side of a tile (those only turn by quarter turns)
+local SWEEPS = 25            -- placement-box sweeps made per frame while looking for a free spot beside the grid
+-- cm: how far the game's own verdict may push a grid spot further in (30: a big piece's corner probes may reach further past the box than
+-- a small one's). The game's logs of 2026-12-21 hold only two kinds: every nudge that worked there was the first, 5 cm, and the 41
+-- "Invalid Position" refusals that went on to 30 cm never cleared (that refusal covers whole stretches of floor), so 30 is not tested
+-- for other kinds and is kept.
+local VERDICT_STEP, VERDICT_CAP = 5, 30
+local NAMES_SHOWN = 10      -- objects named in one list of a report
+local ACCEPTED_REPORTS = 10 -- spots the game accepts that are written to the log in full, per kind (to set against the refused ones)
+local RESTARTS = 3           -- how often a grid spot may be searched again after the game found it blocked
+local KEY_NAME = '^[%w_]+$'  -- an Unreal key name, as the launcher stores it
 local LOOK_S = 0.25          -- the player is looked for this often while no preview is out
 local MENU_S = 0.25          -- the settings menu is answered this often
 local SIGHT_CM = 3000        -- the camera's line of sight is followed this far
@@ -135,7 +155,7 @@ local function readIni(path)
     return values
 end
 
-local cfg = { rotation = true, same = true, reach = 75, key = 'LeftShift', fkey = nil }
+local cfg = { rotation = true, same = true, grid = false, reach = 75, key = 'LeftShift', gridKey = 'F6' }
 local function loadSettings()
     local ini = readIni(ROOT .. '/mod.ini')
     local function flag(name, default)
@@ -146,17 +166,44 @@ local function loadSettings()
     end
     cfg.rotation = flag('SnapRotation', true)
     cfg.same = flag('SnapToSame', true)
+    cfg.grid = flag('SnapToGrid', false)
     local reach = tonumber(ini['PlacementSnap.SnapDistance'])
     cfg.reach = reach and math.floor(math.max(10, math.min(500, reach))) or 75
     local key = ini['PlacementSnap.FreeKey'] or ''
-    cfg.key = key:match('^[%w_]+$') and key or 'LeftShift'   -- an Unreal key name, as the launcher stores it
-    cfg.fkey = nil
+    cfg.key = key:match(KEY_NAME) and key or 'LeftShift'
+    key = ini['PlacementSnap.GridKey'] or ''
+    cfg.gridKey = key:match(KEY_NAME) and key or 'F6'
+end
+-- A launcher keeps the user's mod.ini on an update, so a new version's settings reach it only through this (settings_upgrade.lua; the
+-- package ships the untouched file as mod.ini.default).
+do
+    local added, why = dofile(ROOT .. '/Scripts/settings_upgrade.lua').apply(ROOT .. '/mod.ini', ROOT .. '/mod.ini.default')
+    if added and #added > 0 then
+        log('settings added to mod.ini by this version: ' .. table.concat(added, ', '))
+    elseif not added and not why:find('^no ') then
+        log('mod.ini could not be updated with this version\'s settings: ' .. why)
+    end
 end
 loadSettings()
 
 local function settingsText()
-    return string.format('45-degree rotation %s, same-item snap %s within %d cm, free key %s',
-        cfg.rotation and 'on' or 'off', cfg.same and 'on' or 'off', cfg.reach, cfg.key)
+    return string.format('45-degree rotation %s, same-item snap %s within %d cm, free key %s, grid snap %s (key %s)',
+        cfg.rotation and 'on' or 'off', cfg.same and 'on' or 'off', cfg.reach, cfg.key, cfg.grid and 'on' or 'off', cfg.gridKey)
+end
+
+-- Writes one setting's value into mod.ini, keeping the rest of the file as it is. Returns whether the line was there.
+local function writeSetting(name, value)
+    local f = io.open(ROOT .. '/mod.ini', 'rb')
+    if not f then return false end
+    local text = f:read('a')
+    f:close()
+    local changed, n = text:gsub('(\n[ \t]*' .. name .. '[ \t]*=[ \t]*)[^\r\n]*', function(head) return head .. value end, 1)
+    if n == 0 then return false end
+    f = io.open(ROOT .. '/mod.ini', 'wb')
+    if not f then return false end
+    f:write(changed)
+    f:close()
+    return true
 end
 
 -- The mod's version and author, from mod.json.
@@ -169,41 +216,59 @@ end
 
 -- ---- state -------------------------------------------------------------------------------------------------------
 -- handlerPath: the build handler's path while a placeable preview is out (it is then looked up by path), else nil.
--- rot = { intent, written }: see snap.follow. pos = { ours, wrote, brush }: this mod's share of the game's position
+-- rot = { intent, written, step }: see snap.follow; step: the grid snap's angle step the pass before (QUARTER or STEP), nil when it was off. pos = { ours, wrote, brush }: this mod's share of the game's position
 --   offset, the offset as last written, and the address of the preview it was written for.
 -- speed: the game's own Alt+wheel step while ours is in place, else nil.
 -- kinds: per class address { at, name, row, allowed, box, model, spacing }; kind: the preview's.
 -- items: placed items of the kind near the aim, as plain numbers ({ x, y, z, yaw }). spot: the spot snapped to.
 -- grid: the building under the preview ({ at, t, yaw }).
+-- g: the grid snap (see gridPlan): the search for the spot of the point of the tile under the aim.
+-- pcPath: the player controller's path, so the grid key is seen every frame; gridWas: that key was down the frame before.
 -- kinds[at].sides: per side of the item (snap.spots' order), { extra, confirmed, start } (see snap.judge).
 -- refused: spots the game would not take, skipped until the aim moves away. settled: passes the preview has stood on
 -- its spot. verdict: the game's latest placement verdict ({ can, reason, t }), once its events are hooked.
 local S = {
     handlerPath = nil, nextLook = 0, nextMenu = 0,
-    rot = { intent = 0, written = nil },
+    rot = { intent = 0, written = nil, step = nil },
     pos = { ours = ZERO, wrote = nil, brush = nil },
     speed = nil,
     kinds = {}, kind = nil,
     items = {}, gathered = nil, gatheredAt = -math.huge, dirty = true,
     spot = nil, refused = {}, settled = 0, trying = nil,
     grid = { at = nil, t = -math.huge, yaw = nil },
+    pcPath = nil, nextPc = 0, gridWas = false,
+    g = { key = nil },
     verdict = { hooked = false, nextTry = -math.huge, can = nil, reason = '', t = -math.huge },
 }
 
 -- ---- the player's build handler and preview ----------------------------------------------------------------------
 local function pathOf(o) return call(function() return o:GetFullName():match('^%S+ (.+)$') end) end
 
-local function lookForHandler()
+-- The player controller: by path every frame (0.01 ms; the grid key must not miss a tap), else with FindFirstOf (0.3 ms) at
+-- most every LOOK_S. A path is only looked up while its object was there the pass before (a lookup that misses costs tens
+-- of ms).
+local function controller(now)
+    if S.pcPath then
+        local pc = call(function() return StaticFindObject(S.pcPath) end)
+        if valid(pc) then return pc end
+        S.pcPath = nil
+    end
+    if now < S.nextPc then return nil end
+    S.nextPc = now + LOOK_S
     local pc = call(function() return FindFirstOf('DunePlayerController') end)
+    if valid(pc) then S.pcPath = pathOf(pc) return pc end
+end
+
+local function lookForHandler(pc)
     local pawn = valid(pc) and call(function() return pc.Pawn end)
     local comp = valid(pawn) and call(function() return pawn.m_DuneBuildSystemComponent end)
     local h = valid(comp) and call(function() return comp.m_BrushHandler end)
     if valid(h) then return h end
 end
 
--- By path while a preview is out (0.01 ms), else with FindFirstOf (0.3 ms) at most every LOOK_S. A path is only
--- looked up while its object was there the pass before: a lookup that misses costs tens of ms.
-local function handler(now)
+-- By path while a preview is out (0.01 ms), else from the player controller at most every LOOK_S. A path is only looked
+-- up while its object was there the pass before: a lookup that misses costs tens of ms.
+local function handler(now, pc)
     if S.handlerPath then
         local h = call(function() return StaticFindObject(S.handlerPath) end)
         if valid(h) then return h end
@@ -211,7 +276,7 @@ local function handler(now)
     end
     if now < S.nextLook then return nil end
     S.nextLook = now + LOOK_S
-    return lookForHandler()
+    return lookForHandler(pc)
 end
 
 -- The preview of a placeable (not a building piece, not a vehicle): its brush and its hologram actor.
@@ -241,7 +306,14 @@ local function placementBox(row)
     if not e or e.x <= 0 or e.y <= 0 then return nil end
     local q = call(function() return box.m_LocalRotation end)
     local yaw = q and call(function() return snap.quatYaw({ X = q.X, Y = q.Y, Z = q.Z, W = q.W }) end) or 0
-    return { off = vec(call(function() return box.m_LocalOffset end)) or ZERO, ext = e, yaw = yaw }
+    -- the four corner probes (the game's support check: small boxes at the base that reach into the floor)
+    local corners, list = {}, call(function() return row.m_PlaceableBoxesData.m_Corners end)
+    for i = 1, list and call(function() return list:GetArrayNum() end) or 0 do
+        local c = call(function() return list[i] end)
+        local o, x = vec(c and call(function() return c.m_LocalOffset end)), vec(c and call(function() return c.m_Extent end))
+        if o and x then corners[#corners + 1] = { off = o, ext = x } end
+    end
+    return { off = vec(call(function() return box.m_LocalOffset end)) or ZERO, ext = e, yaw = yaw, corners = corners }
 end
 
 -- An actor's kind: its class (by address) and its building type, "address/row" ("address/" for actors with no row).
@@ -286,37 +358,75 @@ local function components(actor, path)
     return list
 end
 
--- The widths of a placed item's model along its own X and Y: its visible static meshes' bounds, in its axes.
-local function modelWidths(actor)
+-- A mesh component's own box (cm, around its pivot) as min and max corners, and a word for the log (the mesh's name and kind): a
+-- static mesh's bounding box, or the bounds of a skeletal mesh (the animated models: wind turbines, the spice refinery). The
+-- skeletal mesh's imported bounds come first: its other bounds can carry padding. Nil when it has no mesh.
+local function meshBox(c, skeletal)
+    local function nameOf(mesh) return call(function() return mesh:GetFName():ToString() end) or '?' end
+    if not skeletal then
+        local mesh = call(function() return c.StaticMesh end)
+        if not valid(mesh) then return nil end
+        local box = call(function() return mesh:GetBoundingBox() end)
+        return vec(box and call(function() return box.Min end)), vec(box and call(function() return box.Max end)), nameOf(mesh) .. ', static'
+    end
+    local mesh = call(function() return c.SkeletalMesh end) or call(function() return c.SkeletalMeshAsset end)
+        or call(function() return c.SkinnedAsset end)
+    if not valid(mesh) then return nil end
+    local b, how = call(function() return mesh:GetImportedBounds() end), 'skeletal, imported bounds'
+    if not b then b, how = call(function() return mesh:GetBounds() end), 'skeletal, padded bounds' end
+    local o, e = vec(b and call(function() return b.Origin end)), vec(b and call(function() return b.BoxExtent end))
+    if not (o and e) then return nil end
+    return { x = o.x - e.x, y = o.y - e.y, z = o.z - e.z }, { x = o.x + e.x, y = o.y + e.y, z = o.z + e.z }, nameOf(mesh) .. ', ' .. how
+end
+
+-- The box { x0, x1, y0, y1 } of an actor's model in its own axes (cm from its origin): its visible static meshes' bounds, and with
+-- opts.skeletal the skeletal ones too (the grid snap's: on the animated models, wind turbines and the spice refinery, the model is
+-- skeletal). With opts.minArea (cm2) a mesh smaller than that is left out: the orange direction arrow on a preview is a static mesh
+-- of its own, 24 x 24 cm. Second result: every visible mesh as a sentence for the log, with its size and whether it was left out.
+local function modelBox(actor, opts)
+    opts = opts or {}
     local l = vec(call(function() return actor:K2_GetActorLocation() end))
     local yaw = call(function() return actor:K2_GetActorRotation().Yaw end)
     if not l or type(yaw) ~= 'number' then return nil end
     local ca, sa = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
     local lo, hi = { x = math.huge, y = math.huge }, { x = -math.huge, y = -math.huge }
-    for _, c in ipairs(components(actor, MESH)) do
-        local mesh = call(function() return c.StaticMesh end)
-        if valid(mesh) and call(function() return c:IsVisible() end) == true then
-            local box = call(function() return mesh:GetBoundingBox() end)
-            local mn, mx = vec(box and call(function() return box.Min end)), vec(box and call(function() return box.Max end))
+    local parts, seen = {}, {}
+    for _, c in ipairs(components(actor, MESH)) do parts[#parts + 1] = { c = c, skeletal = false } end
+    if opts.skeletal then
+        for _, c in ipairs(components(actor, SKELETAL)) do parts[#parts + 1] = { c = c, skeletal = true } end
+    end
+    for _, part in ipairs(parts) do
+        local c = part.c
+        local mn, mx, what = meshBox(c, part.skeletal)
+        if mn and mx and call(function() return c:IsVisible() end) == true then
             local wl = vec(call(function() return c:K2_GetComponentLocation() end))
             local wyaw = call(function() return c:K2_GetComponentRotation().Yaw end)
             local ws = vec(call(function() return c:K2_GetComponentScale() end))
-            if mn and mx and wl and type(wyaw) == 'number' and ws then
+            if wl and type(wyaw) == 'number' and ws then
                 local cc, cs = math.cos(math.rad(wyaw)), math.sin(math.rad(wyaw))
+                local plo, phi = { x = math.huge, y = math.huge }, { x = -math.huge, y = -math.huge }
                 for _, px in ipairs({ mn.x, mx.x }) do
                     for _, py in ipairs({ mn.y, mx.y }) do
                         local sx, sy = px * ws.x, py * ws.y
                         local dx, dy = wl.x + sx * cc - sy * cs - l.x, wl.y + sx * cs + sy * cc - l.y
                         local ax, ay = dx * ca + dy * sa, -dx * sa + dy * ca
-                        lo.x, lo.y = math.min(lo.x, ax), math.min(lo.y, ay)
-                        hi.x, hi.y = math.max(hi.x, ax), math.max(hi.y, ay)
+                        plo.x, plo.y = math.min(plo.x, ax), math.min(plo.y, ay)
+                        phi.x, phi.y = math.max(phi.x, ax), math.max(phi.y, ay)
                     end
+                end
+                local small = opts.minArea and (phi.x - plo.x) * (phi.y - plo.y) < opts.minArea
+                seen[#seen + 1] = string.format('%s (%s, %.0f x %.0f cm%s)', call(function() return c:GetFName():ToString() end) or '?', what,
+                    phi.x - plo.x, phi.y - plo.y, small and ', too small to be the model, left out' or '')
+                if not small then
+                    lo.x, lo.y = math.min(lo.x, plo.x), math.min(lo.y, plo.y)
+                    hi.x, hi.y = math.max(hi.x, phi.x), math.max(hi.y, phi.y)
                 end
             end
         end
     end
-    if lo.x == math.huge then return nil end
-    return { x = hi.x - lo.x, y = hi.y - lo.y }
+    local report = table.concat(seen, '; ')
+    if lo.x == math.huge then return nil, report end
+    return { x0 = lo.x, x1 = hi.x, y0 = lo.y, y1 = hi.y }, report
 end
 
 -- ---- placed items of the kind near the aim -----------------------------------------------------------------------
@@ -336,7 +446,10 @@ local function gather(k, aim, skip)
             local yaw = call(function() return a:K2_GetActorRotation().Yaw end)
             if l and type(yaw) == 'number' and (l.x - aim.x) ^ 2 + (l.y - aim.y) ^ 2 <= GATHER_CM ^ 2 then
                 items[#items + 1] = { x = l.x, y = l.y, z = l.z, yaw = yaw }
-                if not k.model then k.model = modelWidths(a) end -- once per kind, from a placed one
+                if not k.model then -- once per kind, from a placed one
+                    local box = modelBox(a)
+                    k.model = box and snap.widths(box)
+                end
             end
         end
     end
@@ -359,6 +472,47 @@ local function refreshItems(k, aim, h, brush, now)
     S.gathered, S.gatheredAt, S.dirty = aim, now, false
 end
 
+-- The box of the kind that is put on the tile grid, in its own axes: its model's, measured on the preview (what the player sees
+-- is what lines up), or the game's placement box until the preview shows a model. The model is kept per kind. A mesh under
+-- PART_SHARE of the placement box's area is not part of the model (the direction arrow); a measured box that can't be the model
+-- (snap.believable) is not believed. The preview is measured again every FOOT_S, and after FOOT_TRIES such tries the placement
+-- box is kept for the kind. The log gives every mesh seen on the preview, once.
+local FOOT_S, FOOT_TRIES, PART_SHARE = 1, 5, 0.05
+local function footprint(k, preview, now)
+    if k.fp then return k.fp end
+    local placed = k.pbox and snap.boxFrom(k.pbox.off, k.pbox.ext.x, k.pbox.ext.y, k.pbox.yaw)
+    if not k.fpAt or now - k.fpAt >= FOOT_S then
+        k.fpAt, k.fpTries = now, (k.fpTries or 0) + 1
+        local wide = placed and snap.widths(placed)
+        local box, seen = modelBox(preview, { skeletal = true, minArea = wide and PART_SHARE * wide.x * wide.y or nil })
+        local parts = seen ~= '' and ('; on the preview: ' .. seen) or ''
+        if box and snap.believable(box, placed) then
+            k.fp = box
+            log(string.format('%s: %.0f x %.0f cm for the grid (its model, from %.0f to %.0f along its front and %.0f to %.0f along its side)%s',
+                k.name, box.x1 - box.x0, box.y1 - box.y0, box.x0, box.x1, box.y0, box.y1, parts))
+            return box
+        end
+        if box and not k.fpWarned then
+            k.fpWarned = true
+            log(string.format('%s: its model measures %.0f x %.0f cm on the preview, which is not its size (the placement box is %s): measuring again%s',
+                k.name, box.x1 - box.x0, box.y1 - box.y0, placed and string.format('%.0f x %.0f cm', wide.x, wide.y) or 'unknown', parts))
+        end
+        if k.fpTries >= FOOT_TRIES and placed then
+            k.fp = placed
+            log(k.name .. ': no model that fits measured on the preview, the placement box is kept for the grid' .. parts)
+            return placed
+        end
+        k.fpSeen = parts
+    end
+    if placed then
+        if not k.fpNoted then
+            k.fpNoted = true
+            log(k.name .. ': no model to measure on the preview yet, the placement box stands in for it' .. (k.fpSeen or ''))
+        end
+        return placed
+    end
+end
+
 -- ---- line traces -------------------------------------------------------------------------------------------------
 local function trace(pawn, from, to, ignore)
     local kismet, hit = permanent(KISMET), {}
@@ -370,7 +524,7 @@ local function trace(pawn, from, to, ignore)
 end
 
 -- The point the player looks at (the camera's line of sight, through the preview): { x, y, z, nz (the surface
--- normal's Z), at (the class address of the actor hit) }.
+-- normal's Z), at (the class address of the actor hit), floor (it is a building piece), cam (the camera's yaw) }.
 local function sight(pc, pawn, ignore)
     local cam = call(function() return pc.PlayerCameraManager end)
     if not valid(cam) then return nil end
@@ -388,6 +542,9 @@ local function sight(pc, pawn, ignore)
     local actor = call(function() return hit.HitObjectHandle.Actor:Get() end)
     at.nz = normal and normal.z or 0
     at.at = identity(actor)
+    local buildingClass = permanent(BUILDING)
+    at.floor = valid(actor) and buildingClass ~= nil and call(function() return actor:IsA(buildingClass) end) == true
+    at.cam = yaw
     return at
 end
 
@@ -417,15 +574,17 @@ local function gridUnder(pawn, p, ignore, now)
 end
 
 -- ---- writing to the game's preview -------------------------------------------------------------------------------
--- The game's Alt+wheel step: 45 degrees while this mod turns the preview, the game's own otherwise.
+-- The game's Alt+wheel step: `step` degrees (45, or 90 on a corner or a side of a tile) while this mod turns the preview, the
+-- game's own otherwise.
 -- The game's value is read once, at start, before any mod changes it: the Elevator steers its own pieces' previews
--- the same way, and two mods each putting back whatever they found could leave 45 behind. While on, 45 is set again
--- whenever something else changed it.
-local function alignStep(on)
+-- the same way, and two mods each putting back whatever they found could leave ours behind. While on, the step is set
+-- again whenever something else changed it.
+local function alignStep(on, step)
     local bs = permanent(BUILDING_SETTINGS)
     if not (bs and type(S.ownStep) == 'number') then return end
+    step = step or STEP
     if on then
-        if call(function() return bs.m_FreeRotateSpeed end) ~= STEP then pcall(function() bs.m_FreeRotateSpeed = STEP end) end
+        if call(function() return bs.m_FreeRotateSpeed end) ~= step then pcall(function() bs.m_FreeRotateSpeed = step end) end
         S.speed = S.ownStep
     elseif S.speed ~= nil then
         local own = S.ownStep
@@ -466,7 +625,8 @@ local function letGo(h)
     release(h)
     alignStep(false)
     stopTrying()
-    S.rot.written, S.spot, S.settled = nil, nil, 0
+    S.rot.written, S.rot.step, S.spot, S.settled = nil, nil, nil, 0
+    S.g = { key = nil, first = S.g.first }
 end
 
 -- Whether the game's overlap check applies to the kind now (No Placement Block switches it off and on).
@@ -492,30 +652,142 @@ local function overlapChecked(k, now)
     return found
 end
 
--- What blocks the spot, when it is not an item of the kind: its class name, or nil.
-local function blockerAt(pawn, k, spot, ignore)
-    local kismet, box = permanent(KISMET), k.pbox
-    if not (kismet and box) then return nil end
+-- What a box of half extent `half` (cm, {X, Y, Z}) turned to yaw, centred on c, stands in: the hits of a trace over all object types.
+local function boxHits(pawn, c, half, yaw, ignore)
+    local kismet, hits = permanent(KISMET), {}
+    if kismet then
+        call(function()
+            return kismet:BoxTraceMultiForObjects(pawn, V(c), { X = c.x, Y = c.y, Z = c.z + 0.1 }, half,
+                { Pitch = 0, Yaw = yaw, Roll = 0 }, ALL_TYPES, false, ignore, 0, hits, true, NO_COLOUR, NO_COLOUR, 0)
+        end)
+    end
+    return hits
+end
+
+-- A hit's part and its actor, as { part, actor } ({} for a hit that is gone).
+local function hitOf(e)
+    local hit = call(function() return e:get() end) or e
+    return { part = call(function() return hit.Component:Get() end), actor = call(function() return hit.HitObjectHandle.Actor:Get() end) }
+end
+
+local function className(actor)
+    local cls = valid(actor) and call(function() return actor:GetClass() end)
+    return valid(cls) and call(function() return cls:GetFName():ToString() end) or 'something'
+end
+
+-- An actor's own name, which is its class name and which of them it is ("BP_DuneBuildingBase_C_2147482345"): two floors of one class
+-- can belong to two different buildings, and the game's check may treat them differently.
+local function actorName(actor)
+    return valid(actor) and call(function() return actor:GetFName():ToString() end) or className(actor)
+end
+
+-- Everything the game's placement box touches with the item at the spot: the hits of a trace over all object types (empty when the
+-- box is not known).
+local function placementHits(pawn, k, spot, ignore)
+    local box = k.pbox
+    if not box then return {} end
     local r = math.rad(spot.yaw)
     local c = { x = spot.x + box.off.x * math.cos(r) - box.off.y * math.sin(r),
         y = spot.y + box.off.x * math.sin(r) + box.off.y * math.cos(r), z = spot.z + box.off.z }
-    local hits = {}
     local half = { X = math.max(1, box.ext.x - 2), Y = math.max(1, box.ext.y - 2), Z = math.max(1, box.ext.z - 2) }
-    call(function()
-        return kismet:BoxTraceMultiForObjects(pawn, V(c), { X = c.x, Y = c.y, Z = c.z + 0.1 }, half,
-            { Pitch = 0, Yaw = spot.yaw + box.yaw, Roll = 0 }, ALL_TYPES, false, ignore, 0, hits, true, NO_COLOUR, NO_COLOUR, 0)
-    end)
-    for _, e in ipairs(hits) do
-        local hit = call(function() return e:get() end) or e
-        local part = call(function() return hit.Component:Get() end)
-        if valid(part) and call(function() return part:GetCollisionResponseToChannel(PAWN_CHANNEL) end) == BLOCK then
-            local actor = call(function() return hit.HitObjectHandle.Actor:Get() end)
-            local cls = valid(actor) and call(function() return actor:GetClass() end)
-            if identity(actor) ~= k.id then
-                return valid(cls) and call(function() return cls:GetFName():ToString() end) or 'something'
+    return boxHits(pawn, c, half, spot.yaw + box.yaw, ignore)
+end
+
+local function blocksPlayer(part) return valid(part) and call(function() return part:GetCollisionResponseToChannel(PAWN_CHANNEL) end) == BLOCK end
+
+-- What blocks the spot: the actors with a part that blocks the player inside the game's placement box there, each once, as a
+-- list of { actor, at (its address, if it is a live object), name (its class name) } (empty when the box is not known).
+local function blockersAt(pawn, k, spot, ignore)
+    local found, seen = {}, {}
+    for _, e in ipairs(placementHits(pawn, k, spot, ignore)) do
+        local hit = hitOf(e)
+        if blocksPlayer(hit.part) then
+            local at = valid(hit.actor) and addressOf(hit.actor)
+            if not (at and seen[at]) then
+                if at then seen[at] = true end
+                found[#found + 1] = { actor = hit.actor, at = at or nil, name = className(hit.actor) }
             end
         end
     end
+    return found
+end
+
+-- Where the floor is under p, as cm above p and the class name of what it is, looking 100 cm up to 200 cm down; nil when there is none.
+local function floorUnder(pawn, p, ignore)
+    local hit = trace(pawn, { x = p.x, y = p.y, z = p.z + 100 }, { x = p.x, y = p.y, z = p.z - 200 }, ignore)
+    local at = hit and vec(call(function() return hit.ImpactPoint end))
+    if at then return at.z - p.z, actorName(call(function() return hit.HitObjectHandle.Actor:Get() end)) end
+end
+
+-- A list of names for the log: the first NAMES_SHOWN, then how many more there are ("nothing" when there are none).
+local function listOf(names)
+    if #names == 0 then return 'nothing' end
+    local shown = { table.unpack(names, 1, NAMES_SHOWN) }
+    if #names > NAMES_SHOWN then shown[#shown + 1] = string.format('and %d more', #names - NAMES_SHOWN) end
+    return table.concat(shown, ', ')
+end
+
+-- What the game's check looks at with the item at the spot, as a sentence for the log: what its placement box touches (a class
+-- marked with * blocks the player), and for each corner probe the floor under it (cm above the probe's base) and what it touches.
+local function surroundings(pawn, k, spot, ignore)
+    local names, seen = {}, {}
+    for _, e in ipairs(placementHits(pawn, k, spot, ignore)) do
+        local hit = hitOf(e)
+        local name = actorName(hit.actor) .. (blocksPlayer(hit.part) and '*' or '')
+        if not seen[name] then seen[name] = true names[#names + 1] = name end
+    end
+    local corners = k.pbox and k.pbox.corners or {}
+    if #corners == 0 then return 'its corner probes are not known' end
+    local r, parts = math.rad(spot.yaw), {}
+    for i, c in ipairs(corners) do
+        local at = { x = spot.x + c.off.x * math.cos(r) - c.off.y * math.sin(r), y = spot.y + c.off.x * math.sin(r) + c.off.y * math.cos(r),
+            z = spot.z + c.off.z }
+        local touched, tseen = {}, {}
+        for _, e in ipairs(boxHits(pawn, at, { X = c.ext.x, Y = c.ext.y, Z = c.ext.z }, spot.yaw, ignore)) do
+            local name = actorName(hitOf(e).actor)
+            if not tseen[name] then tseen[name] = true touched[#touched + 1] = name end
+        end
+        local up, floor = floorUnder(pawn, at, ignore)
+        parts[#parts + 1] = string.format('%d at %.0f, %.0f: floor %s, touches %s', i, c.off.x, c.off.y,
+            up and string.format('%+.0f cm (%s)', up, floor) or 'not within 2 m', listOf(touched))
+    end
+    return string.format('its box touches %s, corner probes (%s)', listOf(names), table.concat(parts, '; '))
+end
+
+-- Where the item's pivot is against the crosshair and the player, what the check looks at there, and the same at the spot the game
+-- would have chosen without this mod's offset: the game judges the surface under the crosshair, not under the offset preview, and
+-- may judge more of it there than we know. The game refuses a spot the sweep found free ("Invalid Position" is its support check at
+-- the probes), and a spot it accepts gets the same sentence, so the two can be set side by side.
+local function probeReport(pawn, k, spot, ignore, aim)
+    local me = vec(call(function() return pawn:K2_GetActorLocation() end))
+    local ours = S.pos.ours or ZERO
+    local head = {}
+    if aim then
+        head[#head + 1] = string.format('its pivot is %.0f cm from where the crosshair points, and %+.0f cm higher than that floor',
+            math.sqrt((aim.x - spot.x) ^ 2 + (aim.y - spot.y) ^ 2), spot.z - aim.z)
+    end
+    head[#head + 1] = me and string.format('the player is %.0f cm from it', math.sqrt((me.x - spot.x) ^ 2 + (me.y - spot.y) ^ 2))
+        or 'the player is somewhere'
+    local bare = { x = spot.x - ours.x, y = spot.y - ours.y, z = spot.z - ours.z, yaw = spot.yaw }
+    return string.format('%s; %s; without this mod\'s offset of %.0f cm, %s', table.concat(head, ', '), surroundings(pawn, k, spot, ignore),
+        math.sqrt(ours.x ^ 2 + ours.y ^ 2), surroundings(pawn, k, bare, ignore))
+end
+
+-- What blocks the spot, when it is not an item of the kind: its class name, or nil.
+local function blockerAt(pawn, k, spot, ignore)
+    for _, b in ipairs(blockersAt(pawn, k, spot, ignore)) do
+        if identity(b.actor) ~= k.id then return b.name end
+    end
+end
+
+-- The same for the grid snap, where an item of the kind blocks like anything else: returns the class name of what blocks the
+-- spot besides the player (or nil), and whether the player's own character is in it.
+local function gridBlockers(pawn, k, spot, ignore)
+    local other, player, mine = nil, false, addressOf(pawn)
+    for _, b in ipairs(blockersAt(pawn, k, spot, ignore)) do
+        if mine and b.at == mine then player = true else other = other or b.name end
+    end
+    return other, player
 end
 
 -- The game's placement verdict, from the build indicator's events (hooked once their Blueprint is loaded: tried while
@@ -597,14 +869,175 @@ local function forgetRefused(aim)
     S.refused = keep
 end
 
-local function freeHeld(pc)
-    cfg.fkey = cfg.fkey or { KeyName = FName(cfg.key) }
-    return call(function() return pc:IsInputKeyDown(cfg.fkey) end) == true
+local keys = {} -- Unreal key name -> the key struct the game's IsInputKeyDown takes
+local function keyDown(pc, name)
+    keys[name] = keys[name] or { KeyName = FName(name) }
+    return call(function() return pc:IsInputKeyDown(keys[name]) end) == true
+end
+
+local function freeHeld(pc) return keyDown(pc, cfg.key) end
+
+-- ---- the grid key ------------------------------------------------------------------------------------------------------
+-- A Communinet message on screen (the same call Better Building's flight message makes; the notification row's text is its
+-- argument). This mod does not need WiseCore, so it carries its own copy of these few lines.
+local function say(text)
+    log(text)
+    local comm = call(function() return FindFirstOf('CommuninetComponent') end)
+    if not valid(comm) then return end
+    call(function()
+        comm:ClientCommuninetMessage({ Name = FName('DACNotification') }, { Name = FName('WeatherChannel') }, {},
+            os.time(), {}, { text })
+    end)
+end
+
+local menu -- the NBS Settings link, made at the end (the key below tells it the file changed)
+
+-- The grid key was pressed: the setting flips, in mod.ini too (so the menus show it and it stays after a restart).
+local function toggleGrid()
+    cfg.grid = not cfg.grid
+    if not writeSetting('SnapToGrid', cfg.grid and 'true' or 'false') then log('mod.ini has no SnapToGrid line to keep this in') end
+    if menu then pcall(menu.fileChanged, menu) end
+    stopTrying()
+    S.spot, S.refused, S.settled, S.g = nil, {}, 0, { key = nil, first = S.g.first }
+    if cfg.grid then
+        say(string.format('Placement Snap: snapping to the grid is on. Aim at a corner, the middle of a side or the middle of a tile. '
+            .. 'Press %s to turn it off. Snapping to the same items is paused until then.', cfg.gridKey))
+    else
+        say(string.format('Placement Snap: snapping to the grid is off. %s turns it on.', cfg.gridKey))
+    end
+end
+
+-- Seen every frame, even with no preview out: a tap is a few frames long.
+local function watchGridKey(pc)
+    local down = keyDown(pc, cfg.gridKey)
+    if down and not S.gridWas then toggleGrid() end
+    S.gridWas = down
+end
+
+-- ---- snapping to the grid, with no neighbour -----------------------------------------------------------------------------
+-- S.g, for the tile under the aim and the point of it the aim is nearest to (snap.zone), at the angle the preview will have:
+--   key: those, and the preview's, which the search below is for (a new key starts it again).
+--   tile, i, j, first: the tile, its point, and the tile axis the character's top and bottom run along (what the search comes back along first).
+--   state: 'search' (sweeping the placement box, a few offsets a frame), 'settle' (at the spot found, waiting for the game's
+--   verdict), 'done', or 'skip' (nothing free: placed freely there).
+--   step, asked: snap.search's stepper and the offset it waits for an answer on. off: the offset found. extra: cm further in that
+--   the game's verdict asked for (a corner probe past the box that the sweep does not see). settled: passes the preview stood on the spot.
+--   redo: the game refused a spot the sweep found free because something else is in it now: search again, at most RESTARTS times.
+local function startGrid(g, key, tile, i, j, camYaw)
+    g.key, g.tile, g.i, g.j, g.redo = key, tile, i, j, false
+    g.first = snap.forwardAxis(camYaw, tile.yaw, g.first)
+    g.off, g.extra, g.settled, g.asked, g.explained = nil, 0, 0, nil, false
+    if i == 0 and j == 0 then -- the middle: where it goes, with no search; blocked, the game says so and nothing moves
+        g.state, g.off, g.step = 'done', { x = 0, y = 0 }, nil
+    else
+        g.state, g.step = 'search', snap.search(i, j, g.first)
+    end
+end
+
+-- The spot of the point: c = { k, tile, i, j, box, yaw (want), pawn, ignore, p (the preview) }, an offset in the tile's frame.
+local function gridSpotAt(c, off)
+    local sp = snap.gridSpot(c.tile, c.i, c.j, c.box, c.yaw, building.STEP, off)
+    sp.z = c.p.z
+    return sp
+end
+
+local function pointText(g, camYaw) return snap.pointName(g.i, g.j, camYaw, g.tile.yaw) end
+
+-- Where a grid spot is and what the preview does there, for the log: the spot with its angle, the tile and the zone of it, how far
+-- the brush stands from the spot and which angle it faces (and the preview, and the free rotation written for it), and how old the
+-- game's verdict is. Spots that match in every other number may differ in one of these (the box turns with the angle: a few degrees
+-- move the corner of a box 13 m wide by tens of centimetres).
+local function spotReport(c, g, spot, now)
+    local function yawOf(a) local y = valid(a) and call(function() return a:K2_GetActorRotation().Yaw end) return type(y) == 'number' and y end
+    local function text(y) return y and string.format('%.1f', y) or '?' end
+    local brushYaw, previewYaw = yawOf(c.brush), yawOf(c.preview)
+    local age = S.verdict.t > -math.huge and string.format('%.0f ms', (now - S.verdict.t) * 1000) or 'never set'
+    return string.format('the spot is at %.0f, %.0f, %.0f facing %.1f (the tile at %.0f, %.0f facing %.1f, zone %d, %d); the brush stands %.0f cm '
+        .. 'from it and faces %s (the preview %s, the free rotation %s); the verdict is %s old', spot.x, spot.y, spot.z, spot.yaw,
+        c.tile.x, c.tile.y, c.tile.yaw, c.i, c.j, math.sqrt((c.p.x - spot.x) ^ 2 + (c.p.y - spot.y) ^ 2), text(brushYaw), text(previewYaw),
+        text(c.free), age)
+end
+
+-- Moves the search on by this frame's share, and returns the spot to put the preview on (nil: leave it to the game).
+local function gridTarget(g, c, now, camYaw)
+    if g.state == 'skip' then return nil end
+    if g.state == 'search' then
+        for _ = 1, SWEEPS do
+            local kind, v
+            if g.asked then
+                kind, v = g.step(gridBlockers(c.pawn, c.k, gridSpotAt(c, g.asked), c.ignore) ~= nil)
+            else
+                kind, v = g.step()
+            end
+            if kind == 'ask' then
+                g.asked = v
+            else
+                g.asked, g.step = nil, nil
+                if v then
+                    g.off, g.state = v, 'settle'
+                    if v.x == 0 and v.y == 0 then
+                        log(string.format('%s: grid snap, %s of the tile: flush', c.k.name, pointText(g, camYaw)))
+                    else
+                        log(string.format('%s: grid snap, %s of the tile: something blocks it, moved %.0f along the tile\'s x and %.0f along its y',
+                            c.k.name, pointText(g, camYaw), v.x, v.y))
+                    end
+                else
+                    g.state = 'skip'
+                    log(string.format('%s: grid snap, %s of the tile: nothing free within %d cm, placing freely there', c.k.name,
+                        pointText(g, camYaw), snap.SEARCH_CAP))
+                    return nil
+                end
+                break
+            end
+        end
+        if g.state == 'search' then return gridSpotAt(c, ZERO) end -- held on the point itself meanwhile
+    end
+    local spot = gridSpotAt(c, { x = g.off.x - g.i * g.extra, y = g.off.y - g.j * g.extra })
+    if g.state == 'settle' then
+        if math.sqrt((c.p.x - spot.x) ^ 2 + (c.p.y - spot.y) ^ 2) > 1 then
+            g.settled = 0
+            return spot
+        end
+        g.settled = g.settled + 1
+        if g.settled < 2 then return spot end
+        local verdict = verdictNow(now)
+        if verdict == true then
+            g.state = 'done'
+            c.k.reported = (c.k.reported or 0) + 1
+            if c.k.reported <= ACCEPTED_REPORTS then
+                log(string.format('%s: grid snap, %s of the tile: the game accepts it: %s; %s', c.k.name, pointText(g, camYaw),
+                    spotReport(c, g, spot, now), probeReport(c.pawn, c.k, spot, c.ignore, c.aim)))
+            end
+        elseif verdict == false then
+            local other, player = gridBlockers(c.pawn, c.k, spot, c.ignore)
+            if other then -- the sweep found this spot free: something came since
+                g.redo = true
+            elseif not player then -- nothing the sweep sees, and not the character: a probe past the box, or the surface
+                if not g.explained then
+                    g.explained = true
+                    log(string.format('%s: grid snap, %s of the tile: the game refuses it (%s) and the sweep sees nothing in it: %s; %s', c.k.name,
+                        pointText(g, camYaw), S.verdict.reason, spotReport(c, g, spot, now), probeReport(c.pawn, c.k, spot, c.ignore, c.aim)))
+                end
+                if g.extra >= VERDICT_CAP then
+                    g.state = 'skip'
+                    log(string.format('%s: grid snap, %s of the tile: the game refuses it (%s), placing freely there', c.k.name,
+                        pointText(g, camYaw), S.verdict.reason))
+                    return nil
+                end
+                g.extra, g.settled = g.extra + VERDICT_STEP, 0
+                log(string.format('%s: grid snap: the game refuses it (%s) and nothing is in the way: trying %d cm further in', c.k.name,
+                    S.verdict.reason, g.extra))
+            end
+        end
+    end
+    return spot
 end
 
 -- ---- one pass per frame ------------------------------------------------------------------------------------------
 local function pass(now)
-    local h = handler(now)
+    local pc0 = controller(now)
+    if pc0 then watchGridKey(pc0) end
+    local h = handler(now, pc0)
     if not h then return end
     local brush, preview = placeablePreview(h)
     if not brush then
@@ -624,19 +1057,70 @@ local function pass(now)
     S.kind = k
     local pawn = call(function() return h:GetOwner() end)
     local pc = valid(pawn) and call(function() return pawn.Controller end)
-    if not (k and k.allowed and valid(pc) and (cfg.rotation or cfg.same)) or freeHeld(pc) then return letGo(h) end
+    if not (k and k.allowed and valid(pc) and (cfg.rotation or cfg.same or cfg.grid)) or freeHeld(pc) then return letGo(h) end
     local p = vec(call(function() return brush:K2_GetActorLocation() end))
     local rot = call(function() return h.m_FreeRotation end)
     local f = call(function() return rot.Yaw end)
     if not p or type(f) ~= 'number' then return letGo(h) end
     local ignore = { brush, preview }
-
-    -- 1. beside a placed item of the kind, picked by where the player looks. Only with the crosshair on a floor: the
-    --    game judges the surface under the crosshair, so on another item (its side, its top) the preview is the game's.
-    local spot = nil
-    if cfg.same then
+    local intent = snap.follow(S.rot, f) -- the angle the player is turning the preview to (once a pass)
+    local aim = nil
+    if cfg.grid or cfg.same then
         hookVerdict(now)
-        local aim = sight(pc, pawn, ignore)
+        aim = sight(pc, pawn, ignore)
+    end
+
+    -- 1a. the grid snap, on the tile under the crosshair (only a square tile, with the crosshair on a floor): the point of the
+    --     tile the crosshair is nearest to, and that point of the item on it. It turns the item to a step of that tile's grid:
+    --     45 degrees on the middle, quarter turns on a corner or a side. While it is on there is no same-item snap.
+    local gridYaw, gridStep, target = nil, STEP, nil
+    if cfg.grid then
+        local g = S.g
+        local tile = nil
+        if aim and aim.floor and aim.nz >= FLOOR_NZ then
+            local t = building.grid(aim, pawn, ignore)
+            if t and not t.tri then tile = t end
+        end
+        if not tile then
+            S.g = { key = nil, first = g.first }
+        else
+            local same = g.tile and math.abs(g.tile.x - tile.x) < 1 and math.abs(g.tile.y - tile.y) < 1
+                and math.abs(snap.diff(g.tile.yaw, tile.yaw)) < 0.5
+            local i, j = snap.zone(snap.toTile(tile, aim), building.STEP, same and { i = g.i, j = g.j } or nil)
+            gridStep = (i == 0 and j == 0) and STEP or QUARTER
+            gridYaw = snap.roundYaw(intent, tile.yaw, gridStep)
+            -- from the middle's 45 degree steps on to a corner or a side, the angle the player aims for is on none of the quarter turns
+            -- half the time (exactly between two of them it flips with the next degree turned): turning counts from the one taken
+            if gridStep == QUARTER and S.rot.step ~= QUARTER then S.rot.intent = gridYaw end
+            S.rot.step = gridStep
+            g.cam = aim.cam
+            local box = footprint(k, preview, now)
+            if box then
+                local key = string.format('%s|%.1f,%.1f,%.1f|%d,%d|%.0f', S.kind.id or '?', tile.x, tile.y, tile.yaw, i, j, gridYaw)
+                if key ~= g.key then
+                    g.restarts = 0
+                    startGrid(g, key, tile, i, j, aim.cam)
+                elseif g.redo then
+                    g.restarts = (g.restarts or 0) + 1
+                    startGrid(g, key, tile, i, j, aim.cam)
+                    if g.restarts > RESTARTS then
+                        g.state = 'skip'
+                        log(string.format('%s: grid snap: the game keeps refusing the spot the sweep finds free, placing freely there', k.name))
+                    end
+                end
+                target = gridTarget(g, { k = k, tile = tile, i = i, j = j, box = box, yaw = gridYaw, pawn = pawn, ignore = ignore, p = p, aim = aim,
+                    brush = brush, preview = preview, free = f },
+                    now, aim.cam)
+            end
+        end
+    end
+
+    if not gridYaw then S.rot.step = nil end
+
+    -- 1b. beside a placed item of the kind, picked by where the player looks. Only with the crosshair on a floor: the
+    --     game judges the surface under the crosshair, so on another item (its side, its top) the preview is the game's.
+    local spot = nil
+    if cfg.same and not cfg.grid then
         forgetRefused(aim)
         if aim and aim.nz >= FLOOR_NZ and aim.at ~= k.id then
             refreshItems(k, aim, h, brush, now)
@@ -657,22 +1141,25 @@ local function pass(now)
     end
     S.spot = spot
 
-    -- 2. the angle: that item's, or the 45-degree step of the grid under the preview nearest to the player's own
-    local grid = (spot == nil and cfg.rotation) and gridUnder(pawn, p, ignore, now) or nil
-    local intent = snap.follow(S.rot, f)
-    local want = spot and spot.yaw or (grid and snap.roundYaw(intent, grid)) or nil
+    -- 2. the angle: that item's, the grid snap's, or the 45-degree step of the grid under the preview nearest to the player's own
+    local want = spot and spot.yaw or gridYaw
+    if want == nil and cfg.rotation then
+        local grid = gridUnder(pawn, p, ignore, now)
+        want = grid and snap.roundYaw(intent, grid) or nil
+    end
     if want and math.abs(snap.diff(f, want)) > 0.01 and not pcall(function() rot.Yaw = want end) then want = nil end
     S.rot.written = want
-    alignStep(want ~= nil)
+    alignStep(want ~= nil, gridYaw and gridStep or STEP)
 
     -- 3. the position: onto the spot, or this mod's share of the offset out again
-    if not spot then return release(h) end
+    local goal = spot or target
+    if not goal then return release(h) end
     local t = call(function() return h.m_FreeTranslate end)
     local cur = vec(t)
     if not cur then return end
     local id = addressOf(brush)
     if S.pos.brush ~= id then S.pos.ours, S.pos.brush = ZERO, id end -- a new preview starts from the game's own offset
-    local d = snap.steer(p, spot)
+    local d = snap.steer(p, goal)
     local nextT = add(cur, d)
     if pcall(function() t.X, t.Y, t.Z = nextT.x, nextT.y, nextT.z end) then
         S.pos.ours, S.pos.wrote = add(S.pos.ours, d), nextT
@@ -687,8 +1174,10 @@ local function onPlaced(_, param)
     local l = vec(call(function() return placed:K2_GetActorLocation() end))
     local yaw = call(function() return placed:K2_GetActorRotation().Yaw end)
     if not l or type(yaw) ~= 'number' then return end
-    local how = S.spot and 'beside one of its kind' or (S.rot.written and S.grid.yaw)
-        and string.format('on a 45-degree step of grid %.0f', S.grid.yaw) or 'free'
+    local g = S.g
+    local how = S.spot and 'beside one of its kind' or (g.key and g.state ~= 'skip')
+        and string.format('on the grid, %s of the tile (%s)', snap.pointName(g.i, g.j, g.cam or g.tile.yaw, g.tile.yaw), g.state)
+        or (S.rot.written and S.grid.yaw) and string.format('on a 45-degree step of grid %.0f', S.grid.yaw) or 'free'
     log(string.format('built %s at %.1f, %.1f, %.1f, yaw %.1f (%s)', call(function() return placed:GetClass():GetFName():ToString() end) or '?',
         l.x, l.y, l.z, yaw, how))
 end
@@ -698,13 +1187,17 @@ local about = manifest()
 -- mod.ini changed (the NBS Settings menu or Mod Settings wrote it): read it again and apply it.
 local function applySettings()
     loadSettings()
-    -- a reset by hand: the distances learned for each kind's sides are forgotten
+    -- a reset by hand: the distances learned for each kind's sides, and the box measured for the grid, are forgotten
     stopTrying()
-    for _, k in pairs(S.kinds) do k.sides = { { extra = 0 }, { extra = 0 }, { extra = 0 }, { extra = 0 } } end
+    S.g = { key = nil, first = S.g.first }
+    for _, k in pairs(S.kinds) do
+        k.sides = { { extra = 0 }, { extra = 0 }, { extra = 0 }, { extra = 0 } }
+        k.fp, k.fpAt, k.fpWarned, k.fpNoted, k.fpTries, k.fpSeen = nil, nil, nil, nil, nil, nil
+    end
     log('settings applied: ' .. settingsText())
     return true
 end
-local menu = NBS.new({
+menu = NBS.new({
     id = 'PlacementSnap', name = 'Placement Snap', version = about.version, author = about.author,
     folder = ROOT:match('([^/]+)$'), ini = 'mod.ini', onApply = applySettings,
 })

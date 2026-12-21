@@ -125,4 +125,155 @@ for _, alpha in ipairs({ 0.25, 0.44, 0.6 }) do
     check(worst < 30, 'overshoots less than 30 cm of 100 (glide ' .. alpha .. ')')
 end
 
+-- ---- the building grid, with no neighbour ---------------------------------------------------------------------------
+check(angle(snap.roundYaw(100, 170, 90), 80) and angle(snap.roundYaw(130, 170, 90), 170) and angle(snap.roundYaw(-30, 170, 90), -10),
+    'the nearest 90-degree step of the grid')
+check(angle(snap.roundYaw(33, 170, 45), 35) and angle(snap.roundYaw(33, 170), 35), 'the step is 45 degrees unless told')
+
+-- the tile's frame: x along the grid's yaw, y a quarter turn left of it
+local tile = { x = 1000, y = -300, yaw = 170 }
+local q = snap.toTile(tile, { x = 1000 + 100 * math.cos(math.rad(170)), y = -300 + 100 * math.sin(math.rad(170)) })
+check(near(q.x, 100) and near(q.y, 0), 'a point along the grid yaw is on the tile\'s x')
+q = snap.toTile(tile, { x = 1000 - 40 * math.sin(math.rad(170)), y = -300 + 40 * math.cos(math.rad(170)) })
+check(near(q.x, 0) and near(q.y, 40), 'a point a quarter turn left is on the tile\'s y')
+local back = snap.fromTile(tile, { x = 123, y = -45 })
+q = snap.toTile(tile, back)
+check(near(q.x, 123) and near(q.y, -45), 'to the tile and back')
+
+-- the nine points: a quarter of the tile for each corner, half for the sides, a quarter for the middle
+local function z(x, y, prev) local i, j = snap.zone({ x = x, y = y }, 512, prev) return i .. ',' .. j end
+check(z(0, 0) == '0,0' and z(100, -100) == '0,0' and z(127, 127) == '0,0', 'the middle: within 128 cm of it on both axes')
+check(z(200, 0) == '1,0' and z(-200, 100) == '-1,0' and z(50, 250) == '0,1' and z(-120, -256) == '0,-1', 'the middles of the sides')
+check(z(250, 250) == '1,1' and z(-250, 250) == '-1,1' and z(250, -250) == '1,-1' and z(-250, -250) == '-1,-1', 'the corners')
+check(z(129, 129) == '1,1' and z(129, 127) == '1,0', 'the lines between points are at 128 cm')
+-- a shaking aim on a line does not flicker: the point it was on is kept for 12 cm more
+check(z(120, 0, { i = 1, j = 0 }) == '1,0' and z(100, 0, { i = 1, j = 0 }) == '0,0', 'leaving a point takes 12 cm past the line')
+check(z(135, 0, { i = 0, j = 0 }) == '0,0' and z(141, 0, { i = 0, j = 0 }) == '1,0', 'entering one takes 12 cm past the line')
+check(z(-200, 0, { i = 1, j = 0 }) == '-1,0', 'a jump across the tile is not held')
+
+-- an item in all nine points, at every quarter turn, with its origin off its middle (the small chest's model: x -69..60,
+-- y -128..2): its bounding box, found independently from its corners in the world, has its own point on the tile's
+local size = 512
+local chest = { x0 = -69.1, x1 = 60.2, y0 = -127.9, y1 = 1.6 }
+local bigL = { x0 = -300, x1 = 900, y0 = -50, y1 = 450 } -- bigger than the tile (an L-shaped refinery's bounding box)
+local function worldBox(spot, box)
+    local r = math.rad(spot.yaw)
+    local lo, hi = { x = math.huge, y = math.huge }, { x = -math.huge, y = -math.huge }
+    for _, px in ipairs({ box.x0, box.x1 }) do
+        for _, py in ipairs({ box.y0, box.y1 }) do
+            local w = snap.toTile(tile, { x = spot.x + px * math.cos(r) - py * math.sin(r), y = spot.y + px * math.sin(r) + py * math.cos(r) })
+            lo.x, lo.y, hi.x, hi.y = math.min(lo.x, w.x), math.min(lo.y, w.y), math.max(hi.x, w.x), math.max(hi.y, w.y)
+        end
+    end
+    return lo, hi
+end
+for _, box in ipairs({ chest, bigL }) do
+    for _, rel in ipairs({ 0, 90, 180, 270 }) do
+        for i = -1, 1 do
+            for j = -1, 1 do
+                local yaw = (tile.yaw + rel) % 360
+                local spot = snap.gridSpot(tile, i, j, box, yaw, size)
+                local lo, hi = worldBox(spot, box)
+                local function on(axis, k, a, b)
+                    if k == 1 then return near(b, size / 2, 0.001) elseif k == -1 then return near(a, -size / 2, 0.001) end
+                    return near((a + b) / 2, 0, 0.001)
+                end
+                check(on('x', i, lo.x, hi.x) and on('y', j, lo.y, hi.y) and angle(spot.yaw, yaw),
+                    string.format('point %d,%d turned %d: the item\'s own point is on the tile\'s', i, j, rel))
+            end
+        end
+    end
+end
+-- the middle of the item goes on the tile's middle at 45 degrees too (the middle of a rotated box is the box's middle)
+for _, rel in ipairs({ 45, 135, 225, 315 }) do
+    local spot = snap.gridSpot(tile, 0, 0, chest, (tile.yaw + rel) % 360, size)
+    local r = math.rad(spot.yaw)
+    local cx, cy = (chest.x0 + chest.x1) / 2, (chest.y0 + chest.y1) / 2
+    local m = snap.toTile(tile, { x = spot.x + cx * math.cos(r) - cy * math.sin(r), y = spot.y + cx * math.sin(r) + cy * math.cos(r) })
+    check(near(m.x, 0, 0.001) and near(m.y, 0, 0.001), 'the middle of the item on the middle of the tile at ' .. rel .. ' degrees')
+end
+-- a corner is the item's top and right sides on the tile's, and a smaller item is inside the tile, a bigger one past it
+local spot = snap.gridSpot(tile, 1, 1, chest, tile.yaw, size)
+local lo, hi = worldBox(spot, chest)
+check(near(hi.x, 256, 0.001) and near(hi.y, 256, 0.001) and lo.x > -256 and lo.y > -256, 'a small item in the corner sits inside the tile')
+spot = snap.gridSpot(tile, 1, 1, bigL, tile.yaw, size)
+lo, hi = worldBox(spot, bigL)
+check(near(hi.x, 256, 0.001) and lo.x < -256, 'a big item in the corner reaches past the tile on the far sides')
+-- the offset is in the tile's frame
+local a, b = snap.gridSpot(tile, 1, 1, chest, tile.yaw, size), snap.gridSpot(tile, 1, 1, chest, tile.yaw, size, { x = -20, y = -5 })
+q = snap.toTile(tile, { x = b.x, y = b.y })
+local q0 = snap.toTile(tile, { x = a.x, y = a.y })
+check(near(q.x - q0.x, -20, 0.001) and near(q.y - q0.y, -5, 0.001), 'the search offset moves the item along the tile\'s axes')
+
+-- the character's top and bottom: the tile axis the camera looks along
+check(snap.forwardAxis(170, 170) == 'x' and snap.forwardAxis(260, 170) == 'y' and snap.forwardAxis(350, 170) == 'x' and snap.forwardAxis(80, 170) == 'y',
+    'the camera looks along a tile axis')
+check(snap.forwardAxis(215, 170, 'y') == 'y' and snap.forwardAxis(215, 170, 'x') == 'x', 'on the diagonal the last axis is kept')
+check(snap.forwardAxis(222, 170, 'x') == 'y' and snap.forwardAxis(208, 170, 'y') == 'x', 'a few degrees past the diagonal changes it')
+
+-- the names the player knows the points by
+check(snap.pointName(1, 1, 170, 170) == 'top right' and snap.pointName(1, 0, 170, 170) == 'top' and snap.pointName(0, 1, 170, 170) == 'right',
+    'looking along the tile\'s x: x is the top, y the right')
+check(snap.pointName(-1, -1, 170, 170) == 'bottom left' and snap.pointName(0, -1, 170, 170) == 'left' and snap.pointName(0, 0, 170, 170) == 'middle',
+    '... and the opposite points')
+check(snap.pointName(1, 1, 260, 170) == 'top left' and snap.pointName(-1, 0, 260, 170) == 'right' and snap.pointName(0, 1, 260, 170) == 'top',
+    'looking along y: y is the top, and x is on the left')
+check(snap.pointName(1, 0, 350, 170) == 'bottom' and snap.pointName(1, 1, 350, 170) == 'bottom left', 'looking back along x: x is the bottom')
+
+-- the search for a free spot: asked offsets, in order
+local function run(i, j, first, isBlocked)
+    local step, asked = snap.search(i, j, first), {}
+    local kind, v = step()
+    while kind == 'ask' do
+        asked[#asked + 1] = string.format('%d,%d', v.x, v.y)
+        kind, v = step(isBlocked(v))
+    end
+    return v, asked
+end
+local function same(off, x, y) return off and near(off.x, x) and near(off.y, y) end
+local off, asked = run(1, 1, 'x', function() return false end)
+check(same(off, 0, 0) and #asked == 1, 'a free spot: nothing moves')
+-- a wall on the right side blocks until 15 cm in, one on the top until 10 cm in
+off, asked = run(1, 1, 'x', function(o) return o.x > -15 or o.y > -10 end)
+check(same(off, -15, -10), 'the corner steps in diagonally to 15 cm, then back up to the first free spot of each side')
+check(table.concat(asked, ' ', 1, 5) == '0,0 -5,-5 -10,-10 -15,-15 -10,-15', 'it goes diagonally in 5 cm steps, then the first side step')
+-- the first side comes back as far as it can, the other then finds what is left
+local corner = function(o) return o.x > -20 and o.y > -20 end -- one obstacle in the corner itself
+off = run(1, 1, 'y', corner)
+check(same(off, -20, 0), 'top first (y): all the way back up, then right is blocked')
+off = run(1, 1, 'x', corner)
+check(same(off, 0, -20), 'right first (x): all the way back, then up is blocked')
+off = run(-1, 1, 'y', function(o) return o.x < 20 and o.y > -20 end)
+check(same(off, 0, -20) or same(off, 20, 0), 'the other corners are the same, mirrored')
+off = run(-1, 1, 'y', function(o) return o.x < 20 and o.y > -20 end)
+check(same(off, 20, 0), 'top-left, top first: back up to the edge, the left stays 20 cm in')
+off = run(1, -1, 'x', function(o) return o.x > -20 and o.y < 20 end)
+check(same(off, 0, 20), 'bottom-right, right first: back to the right edge, the bottom stays 20 cm in')
+-- the step that is blocked is undone: the answer is never a blocked offset
+local wall = function(o) return o.x > -17 end
+off = run(1, 0, 'x', wall)
+check(same(off, -20, 0), 'a side steps straight in and stops at the first free step (20 for a wall to 17)')
+off = run(0, -1, 'x', function(o) return o.y < 12 end)
+check(same(off, 0, 15), 'the bottom steps in along y')
+off = run(0, 0, 'x', function() return false end)
+check(same(off, 0, 0), 'the middle asks once')
+-- nothing free within the cap: it gives up
+off, asked = run(1, 1, 'x', function() return true end)
+check(off == false and #asked == math.floor(256 / 5) + 1, 'blocked all the way: gives up after ' .. #asked .. ' offsets (256 cm)')
+off = run(-1, 0, 'x', function() return true end)
+check(off == false, 'a side gives up too')
+
+-- a measured model that can be the item's model
+local function rect(w, d, x, y) return { x0 = (x or 0) - w / 2, x1 = (x or 0) + w / 2, y0 = (y or 0) - d / 2, y1 = (y or 0) + d / 2 } end
+local turbine = rect(180, 230)
+check(snap.believable(rect(180, 230), turbine), 'a model of the placement box\'s size')
+check(snap.believable(rect(304, 373), rect(296, 390)), 'a little bigger or smaller is fine (the Medium Storage Container)')
+check(snap.believable(rect(963, 963), rect(760, 760)), 'a model bigger than its box (the Water Tower, 1.6 times the area)')
+check(not snap.believable(rect(24, 24, 18, 118), turbine), 'the direction arrow alone, 24 x 24 cm, is not a wind turbine')
+check(not snap.believable(rect(24, 24, 22, 185), rect(260, 300)), '... nor the spice refinery')
+check(not snap.believable(rect(900, 900), turbine), 'a box many times the placement box is not believed')
+check(snap.believable(rect(180, 230), nil), 'with no placement box known, a model of a sane size is believed')
+check(not snap.believable(rect(0.5, 40), nil) and not snap.believable(rect(2500, 100), nil), '... and a sliver or 25 m is not')
+check(snap.believable(rect(180, 115), turbine) and not snap.believable(rect(180, 55), turbine), 'a quarter of the area is the lowest believed')
+
 print(passed .. ' checks passed')
