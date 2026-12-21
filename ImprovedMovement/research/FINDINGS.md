@@ -157,6 +157,17 @@ count, `SequenceLength`, the export size and bulk offset; round-trip with retoc.
 `GetAsset` before the vault, looks it up each time and falls back to the mantle clip. `tools/package.sh` must also copy
 `Paks/`. Swap files in `~mods` only with the game closed, and remove `ImprovedMovementTest_P.*` then.
 
+For the build after that:
+
+- Our header flags may differ from `0x3f` in the scale bits (no scaling in our motion): check which bits differ.
+- `main.lua`: the clip length it divides by (`CLIP_S` 0.75) and the blend-out trigger become per clip. Ours is 1.4 s,
+  and the trigger must be `0.0`, not `-1.0`: with `-1.0` the fade-out starts 0.2 s before the end, which at a sprint is
+  before the hand lets go. `finish()` already fades it after landing. The mantle clip stays as the fallback.
+- Run the clearance check at about 65 and 130 cm too (only 108 so far).
+- Check in the launcher's code that a `lua` mod's `Paks/` is deployed, then ship 0.1.2 through it.
+- Before anything plays the clip in game, load it and read its length and skeleton; warn the user that a bad block can
+  crash.
+
 ## The signature bypass
 
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
