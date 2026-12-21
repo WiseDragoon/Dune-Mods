@@ -102,6 +102,29 @@ groups were lost is not known: the table may have been freed and loaded again, o
 replaced or loses our rows, WiseCore finds the table the game reads now and adds the pieces again, so such a refusal
 lasts a few seconds at most.
 
+**Row files** (added after 1.1.5): a mod that changes rows of the game's own data tables, with no piece to hang them on,
+ships `<YourMod>/WiseCore/rows.lua`, a list of row edits that WiseCore applies at game start with the pieces, keeps the tables
+alive for, and puts back if the game rebuilds a table (a copy of a row named like the piece is what a piece's `tables` does; a row
+file does it for any row name). Dropship uses it: its vehicle parts are rows of the item and the vehicle-module tables.
+
+```lua
+return {
+    -- a new item: a copy of Engine_6 in the composite items table, with its own name (a row name may end in _<digits>)
+    { tables = { '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems' },
+      row = 'OrnithopterTransportEngine_7', from = 'OrnithopterTransportEngine_6',
+      text = { ['StaticData.Name'] = 'Dropship Drive' } },
+    -- an existing row edited in two tables (the game keeps a copy in each): a soft reference to an asset
+    { tables = { '/Game/.../DT_TransportOrnithopter_Modules.DT_TransportOrnithopter_Modules', '/Game/.../CDT_BaseVehicleModules.CDT_BaseVehicleModules' },
+      row = 'OrnithopterTransportEngine_7', soft = { m_StaticMesh = '/Game/.../SM_Thing.SM_Thing' } },
+}
+```
+
+An edit has `tables` (1 to 4 paths: each found, else loaded), `row`, and any of `from` (the row copied when the table has none),
+`values` (numbers and booleans), `text` (a dotted path into the row's structs) and `soft` (an asset path, loaded and kept alive by
+WiseCore). List the composite table alone to add a row to it, a plain table with its composite to edit a row that exists in both.
+The format is documented at the top of `Scripts/pieces.lua`; the log says what happened to each row once, and an edit that
+failed (a table or row not there yet) is tried again every few seconds.
+
 Your mod's own Lua finds its pieces as actors of the base's class whose building type is your row:
 `FindAllOf('BP_SpiceSiloContainer_C')`, then `actor.m_BuildingType.Name:ToString() == 'WC_ATM'` (skip
 `m_bIsHologram`, the build preview). WiseCore dresses each placed piece (model, hidden parts) once, when it appears;
@@ -139,6 +162,10 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods
   ship keep working. The Elevator, Model Viewer, Storage Sorter and Portals read the files they use from here and ship no copy (ATM uses only
   `prompt_title.lua`); a mod that does not keeps shipping its own.
+  `floor.lua` (added after 1.1.5): the height of the floor under a point, one line trace straight down, `floor.under(ctx, x, y, z)`; the Dropship's landing gear
+  uses it. **To do, at the next change of each mod (no release just for this):** DragBuild (`Scripts/game.lua`, two places), Elevator (`Scripts/preview.lua` and
+  `Scripts/game.lua`), Placement Snap (`Scripts/main.lua`), Portals (`Scripts/main.lua`) and WiseCore's own debug build (`debug/debug.lua`) still carry a local copy of
+  the same `LineTraceSingle` call, and should read this file instead. `building_grid.lua` has a variant that keeps only a building's surface (`floorAt`).
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
 - `Scripts/tables.lua`: the rows (placeable, build group with its cost, the section, the unlock set, the tab, rows in
   other tables, whose tables it keeps loaded).

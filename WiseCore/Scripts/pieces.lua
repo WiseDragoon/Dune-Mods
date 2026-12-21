@@ -42,6 +42,21 @@
 --   tables     { { path = '/Game/...DT_X.DT_X', from = 'GameRow', values = { m_Field = ... } }, ... }: rows of the
 --              piece in other data tables the game reads by the piece's row name (the Blood Tank's
 --              DT_PlaceableBlood_Settings row): a copy of `from` named like the piece, with these values
+--
+-- The row file (added after 1.1.5): <Mod>/WiseCore/rows.lua returns a list of row edits, for a mod that changes rows of the game's own data
+-- tables and has no piece of its own to hang them on (Dropship: its vehicle parts are rows of the item and vehicle-module tables).
+-- It runs like a piece file (no globals but `setting`) and WiseCore applies it at game start with the pieces, keeps the tables alive
+-- and puts the rows back if the game rebuilds a table. An edit (fields marked * are required):
+--   tables*    { '/Game/...DT_X.DT_X', ... } (1 to 4): the tables that get the row; each is found by path, else loaded
+--   row*       the row's name, as the game spells it ('OrnithopterTransportEngine_7': a name ending in _<digits> is fine here)
+--   from       a row of the same table copied as `row` when the table has no such row (the engine's AddRow); without it the row
+--              must exist already and is only edited
+--   values     { m_Field = number or boolean, ... }: plain fields of the row
+--   text       { ['StaticData.Name'] = 'Text', ... }: text fields (a dotted path into the row's structs), 1 to 200 characters
+--   soft       { m_StaticMesh = '/Game/...Mesh.Mesh', ... }: soft object references, the asset loaded and kept alive by WiseCore
+-- An edit with none of from, values, text or soft does nothing and is skipped. Which tables to list is the mod's decision: the
+-- composite table alone to add a row to it (the game reads its rows from there), a plain table together with its composite to
+-- edit a row that exists in both (the game keeps a copy of it in each).
 local P = {}
 
 local function vector(v, n)
@@ -133,6 +148,38 @@ function P.check(p)
     return bad
 end
 
+local GAME_PATH = '^/Game/[%w_/]+%.[%w_]+$'
+
+-- Problems with one row edit of a row file (a list of strings, empty when it is fine).
+function P.checkRow(r)
+    local bad = {}
+    local function need(ok, what) if not ok then bad[#bad + 1] = what end end
+    if type(r) ~= 'table' then return { 'not a table' } end
+    local ok = type(r.tables) == 'table' and #r.tables >= 1 and #r.tables <= 4
+    for _, path in ipairs(ok and r.tables or {}) do if type(path) ~= 'string' or not path:match(GAME_PATH) then ok = false end end
+    need(ok, "tables: a list of 1 to 4 '/Game/...DT.DT' paths")
+    need(type(r.row) == 'string' and r.row:match('^[%a_][%w_]*$') ~= nil, 'row: a row name (letters, digits, _)')
+    need(r.from == nil or (type(r.from) == 'string' and r.from:match('^[%a_][%w_]*$') ~= nil and r.from ~= r.row), 'from: another row name')
+    local function map(m, keyOk, valueOk, what)
+        if m == nil then return end
+        local good = type(m) == 'table'
+        for k, v in pairs(good and m or {}) do
+            if type(k) ~= 'string' or not keyOk(k) or not valueOk(v) then good = false end
+        end
+        need(good, what)
+    end
+    local function field(k) return k:match('^m_[%w_]+$') ~= nil end
+    local function dotted(k) -- 'Struct.Field': every step a name
+        for step in (k .. '.'):gmatch('([^.]*)%.') do if not step:match('^[%w_]+$') then return false end end
+        return true
+    end
+    map(r.values, field, function(v) return type(v) == 'number' or type(v) == 'boolean' end, 'values: { m_Field = number or boolean, ... }')
+    map(r.text, dotted, function(v) return type(v) == 'string' and #v >= 1 and #v <= 200 end, "text: { ['Struct.Field'] = 1 to 200 characters, ... }")
+    map(r.soft, field, function(v) return type(v) == 'string' and v:match(GAME_PATH) ~= nil end, "soft: { m_Field = '/Game/...Asset.Asset', ... }")
+    need(r.from ~= nil or r.values ~= nil or r.text ~= nil or r.soft ~= nil, 'nothing to do: give from, values, text or soft')
+    return bad
+end
+
 -- The enabled mods, in load order: the launcher's State/active-mods.txt (or UE4SS's Mods/mods.txt), "<id> : 1".
 function P.enabledMods(modsDir, read)
     local launcher = modsDir:match('^(.*)/[^/]+$') or modsDir
@@ -168,17 +215,17 @@ function P.settings(iniText, section)
     end
 end
 
--- Loads <mod>/WiseCore/pieces.lua with no globals but `setting` (the mod's id is its section of <mod>/mod.ini; without one every
+-- Loads <mod>/WiseCore/pieces.lua (or rows.lua) with no globals but `setting` (the mod's id is its section of <mod>/mod.ini; without one every
 -- setting gives its default). Returns the list, or nil and why.
 function P.loadFile(path, read, mod)
     local text = read(path)
     if not text then return nil end
-    local ini = mod and read((path:gsub('/WiseCore/pieces%.lua$', '/mod.ini')))
+    local ini = mod and read((path:gsub('/WiseCore/%w+%.lua$', '/mod.ini')))
     local chunk, err = load(text, '@' .. path, 't', { setting = P.settings(ini, mod) })
     if not chunk then return nil, 'syntax: ' .. tostring(err) end
     local ok, list = pcall(chunk)
     if not ok then return nil, 'error: ' .. tostring(list) end
-    if type(list) ~= 'table' then return nil, 'it must return a list of pieces' end
+    if type(list) ~= 'table' then return nil, 'it must return a list of pieces (of row edits in rows.lua)' end
     return list
 end
 
@@ -201,6 +248,25 @@ function P.collect(modsDir, read)
             else
                 seen[piece.row] = mod
                 found[#found + 1] = { mod = mod, dir = dir, piece = piece }
+            end
+        end
+    end
+    return found, notes
+end
+
+-- Every valid row edit of every enabled mod's row file: { { mod, edit }... }, and the log lines about what was skipped.
+function P.collectRows(modsDir, read)
+    local found, notes = {}, {}
+    for _, mod in ipairs((P.enabledMods(modsDir, read))) do
+        local list, err = P.loadFile(modsDir .. '/' .. mod .. '/WiseCore/rows.lua', read, mod)
+        if err then notes[#notes + 1] = mod .. '/WiseCore/rows.lua: ' .. err end
+        for i, edit in ipairs(list or {}) do
+            local bad = P.checkRow(edit)
+            local label = mod .. ' row edit ' .. i .. (type(edit) == 'table' and type(edit.row) == 'string' and (' (' .. edit.row .. ')') or '')
+            if #bad > 0 then
+                notes[#notes + 1] = label .. ' skipped: ' .. table.concat(bad, '; ')
+            else
+                found[#found + 1] = { mod = mod, edit = edit }
             end
         end
     end

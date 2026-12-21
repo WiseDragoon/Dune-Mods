@@ -40,6 +40,20 @@ local function key(text)
 end
 local function vec(v) return { X = v[1], Y = v[2], Z = v[3] } end
 
+-- A row name as the engine keeps it: FName splits a name that ends in _<digits> (no leading zero, nine digits at most) into the
+-- name before it and a number, the digits plus one ('OrnithopterTransportEngine_7' is 'OrnithopterTransportEngine' number 8). The
+-- natives look a row up by that pair, so a row named like that is found by its split name and its number, never by the whole text.
+function T.splitName(text)
+    local base, digits = text:match('^(.+)_(%d+)$')
+    if base and #digits < 10 and (digits:sub(1, 1) ~= '0' or #digits == 1) then return base, tonumber(digits) + 1 end
+    return text, 0
+end
+-- The pair the natives take: the name's index (asked of the game once) and its number.
+function T.rowKey(name)
+    local base, number = T.splitName(name)
+    return key(base), number
+end
+
 -- The five tables, found by listing data tables (no lookup that can miss: a miss costs 35 ms). Returns them once
 -- they are all loaded and the placeables table has its rows, else nil and what is missing.
 function T.find()
@@ -169,23 +183,24 @@ end
 
 -- The row `source` of `tbl` (its address) for a copy to start from, or an error.
 local function sourceRow(tbl, source)
-    local src = WC_FindRow(tbl:GetAddress(), key(source), 0)
+    local src = WC_FindRow(tbl:GetAddress(), T.rowKey(source))
     if not src then error('no row ' .. source .. ' to copy', 0) end
     return src
 end
 
 -- Errors as T.clone would, and writes nothing: `name` is not in `tbl` and `source` is not either.
 function T.checkClone(tbl, source, name)
-    if WC_FindRow(tbl:GetAddress(), key(name), 0) then return end
+    if WC_FindRow(tbl:GetAddress(), T.rowKey(name)) then return end
     sourceRow(tbl, source)
 end
 
 -- Copies row `source` of `tbl` as `name` (the engine's AddRow); nothing if `name` is there already.
 function T.clone(tbls, tbl, source, name)
     local at = tbl:GetAddress()
-    if WC_FindRow(at, key(name), 0) then return 'there' end
+    local index, number = T.rowKey(name)
+    if WC_FindRow(at, index, number) then return 'there' end
     local src = sourceRow(tbl, source)
-    local ok, why = WC_AddRow(at, key(name), 0, src, tbls.tabs:GetAddress()) -- tabs: a plain table (AddRow's donor)
+    local ok, why = WC_AddRow(at, index, number, src, tbls.tabs:GetAddress()) -- tabs: a plain table (AddRow's donor)
     if not ok then error('copying ' .. source .. ' as ' .. name .. ': ' .. tostring(why), 0) end
     return 'added'
 end
@@ -241,14 +256,61 @@ function T.modelMesh(path, pc)
 end
 
 local function setSoft(tbl, rowName, field, object)
-    local row = WC_FindRow(tbl:GetAddress(), key(rowName), 0)
+    local index, number = T.rowKey(rowName)
+    local row = WC_FindRow(tbl:GetAddress(), index, number)
+    if not row then error('no row ' .. rowName .. ' to set ' .. field .. ' in', 0) end
     local ok, why = WC_SetSoftObject(row + T.offset(tbl.RowStruct, field), object:GetAddress())
     if not ok then error(field .. ': ' .. tostring(why), 0) end
 end
 
--- The pieces' rows in other tables (a piece's `tables`), for T.present: path|row -> { at = the table's address (it
--- is kept alive, so the address stays good), row }. Updated when a piece is applied again.
+-- The rows made or edited in tables other than the five (a piece's `tables`, a mod's row file), for T.present: path|row ->
+-- { at = the table's address (it is kept alive, so the address stays good), row }. Updated when they are applied again.
 local extraRows = {}
+
+-- A game asset by path, loaded when it is not yet and kept alive; the object. (A soft reference needs the object once, to take its path.)
+local assets = {}
+function T.asset(path)
+    if valid(assets[path]) then return assets[path] end
+    local asset = StaticFindObject(path)
+    if not valid(asset) then asset = call(function() local a = LoadAsset(path) return a end) end
+    if not valid(asset) then error('asset not found: ' .. path, 0) end
+    local kept, why = WC_Root(asset:GetAddress())
+    if not kept then error(path .. ' could not be kept: ' .. tostring(why), 0) end
+    assets[path] = asset
+    return asset
+end
+
+-- A text field in a row, by its dotted path ('StaticData.Name').
+local function setText(row, dotted, text)
+    local steps = {}
+    for step in dotted:gmatch('[^.]+') do steps[#steps + 1] = step end
+    local at = row
+    for i = 1, #steps - 1 do
+        at = at[steps[i]]
+        if at == nil then error('no field ' .. dotted, 0) end
+    end
+    at[steps[#steps]] = FText(text)
+end
+
+-- One row edit (pieces.lua: the row file) in one table: the row copied from `edit.from` when the table has none, then its values,
+-- texts and soft references; the table kept alive and the row noted for T.present. Returns what happened to the row ('added', 'there'
+-- when it was in the table already, 'edited' when there is nothing to copy).
+-- Why kept: nothing holds such a table at the main menu, so a world load's garbage collection freed it and the game loaded it again
+-- from its package, without our row. Before 0.2.3 the Blood Tank's DT_PlaceableBlood_Settings row was gone at every world load (21
+-- "requested row 'WC_BloodTank' not in DataTable" warnings each time, on builds 26983797 and 27097626).
+function T.editRow(tbls, path, edit)
+    local tbl = loadTable(path)
+    local state = edit.from and T.clone(tbls, tbl, edit.from, edit.row) or 'edited'
+    local row = tbl:FindRow(edit.row)
+    if not row then error('no ' .. edit.row .. ' row in ' .. path .. (edit.from and ' after copying' or ''), 0) end
+    for field, value in pairs(edit.values or {}) do row[field] = value end
+    for dotted, text in pairs(edit.text or {}) do setText(row, dotted, text) end
+    for field, assetPath in pairs(edit.soft or {}) do setSoft(tbl, edit.row, field, T.asset(assetPath)) end
+    local kept, why = WC_Root(tbl:GetAddress())
+    if not kept then error(path .. ' could not be kept: ' .. tostring(why), 0) end
+    extraRows[path .. '|' .. edit.row] = { at = tbl:GetAddress(), row = edit.row }
+    return state
+end
 
 -- Puts one piece in the tables. Returns its base class's short name (for looks.lua) and a summary.
 function T.apply(tbls, entry, tab)
@@ -348,18 +410,7 @@ function T.apply(tbls, entry, tab)
     end
     if icon then setSoft(placeables, p.row, 'm_BuildableIcon', icon) end
     for _, t in ipairs(p.tables or {}) do
-        local tbl = loadTable(t.path)
-        local state2 = T.clone(tbls, tbl, t.from, p.row)
-        local extra = tbl:FindRow(p.row)
-        if not extra then error('no ' .. p.row .. ' row in ' .. t.path .. ' after copying', 0) end
-        for field, value in pairs(t.values or {}) do extra[field] = value end
-        -- Kept alive: nothing holds such a table at the main menu (the game's pieces look it up by path as they
-        -- start), so a world load's garbage collection freed it and the game loaded it again from its package, without
-        -- our row. Before 0.2.3 the Blood Tank's DT_PlaceableBlood_Settings row was gone at every world load (21
-        -- "requested row 'WC_BloodTank' not in DataTable" warnings each time, on builds 26983797 and 27097626).
-        local kept, why = WC_Root(tbl:GetAddress())
-        if not kept then error(t.path .. ' could not be kept: ' .. tostring(why), 0) end
-        extraRows[t.path .. '|' .. p.row] = { at = tbl:GetAddress(), row = p.row }
+        local state2 = T.editRow(tbls, t.path, { from = t.from, row = p.row, values = t.values })
         costText = costText .. '; ' .. t.path:match('%.([%w_]+)$') .. ' row ' .. state2
     end
     -- The row's own model (m_StaticMesh) is left as the base's: the piece's model is changed on each placed piece
@@ -426,7 +477,8 @@ function T.presence(tbls, rows)
                 local e = extras[cursor - 2 * #rows]
                 at, row, what = e.at, e.row, ' is not in one of the other tables'
             end
-            if not WC_FindRow(at, key(row), 0) then
+            local index, number = T.rowKey(row)
+            if not WC_FindRow(at, index, number) then
                 local more = ''
                 if cursor > #rows and cursor <= 2 * #rows then -- (the groups the game lacks, counted once, when one is missing)
                     local missing = T.groupStatus(tbls, rows).missing
