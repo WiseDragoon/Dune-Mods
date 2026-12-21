@@ -20,9 +20,9 @@ local played, stopped, placed = {}, 0, {}
 local anim = object({ RootMotionMode = 3 })
 function anim:SetRootMotionMode(v) self.RootMotionMode = v end
 local broken = false
-function anim:PlaySlotAnimationAsDynamicMontage(asset, slot)
+function anim:PlaySlotAnimationAsDynamicMontage(asset, slot, _, _, rate, _, trigger)
     if broken then error('the montage call failed') end
-    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset }
+    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset, rate = rate, trigger = trigger }
 end
 function anim:StopSlotAnimation() stopped = stopped + 1 end
 local run = { X = 485, Y = 0, Z = 0 }
@@ -59,8 +59,14 @@ local objects = {
     ['/Script/DuneSandbox.DunePlayerCharacter'] = object(),
     ['/Map.Map:Level.Controller'] = object({ Pawn = pawn }),
 }
-local loaded
-function LoadAsset(path) loaded = path objects[path] = object() end
+local missing = {} -- the packages the fake game does not have
+local helpers = object()
+function helpers:GetAsset(data)
+    local path = data.PackageName .. '.' .. data.AssetName
+    if not missing[data.AssetName] then objects[path] = object({ name = data.AssetName }) end
+    return objects[path]
+end
+objects['/Script/AssetRegistry.Default__AssetRegistryHelpers'] = helpers
 function StaticFindObject(path) return objects[path] end
 function FindFirstOf()
     local pc = objects['/Map.Map:Level.Controller']
@@ -83,7 +89,8 @@ pawn.bIsCrouched = false tick()
 check(errored() == 'none', 'no errors: ' .. errored())
 check(move.MovementMode == 0, "the character's own movement is switched off for the vault")
 check(#played == 1 and played[1].slot == 'FullBody' and played[1].mode == 1, 'the clip plays with root motion ignored')
-check(loaded and loaded:find('Mantle_Up_01', 1, true), 'the clip is loaded when it was not there')
+check(played[1].asset.name == 'A_IM_Vault_Side_LeftHand01', 'our clip is loaded and played')
+check(math.abs(played[1].rate * 0.6 - 1.4) < 0.01 and played[1].trigger == 0, 'all of it in the time of the vault, fading at the end')
 tick(0.1)
 local mid = placed[#placed]
 check(mid and mid.X > 10 and mid.Z > 92 + 30, 'it is up and forward a tenth of a second in')
@@ -113,5 +120,12 @@ move.MovementMode, move.Velocity = 1, run tick(1)
 check(errored() ~= 'none' and move.MovementMode == 0, 'a clip that fails to start still leaves a vault to finish')
 tick(0.7)
 check(move.MovementMode == 1 and anim.RootMotionMode == 3, 'and movement and root motion come back')
+
+broken, missing.A_IM_Vault_Side_LeftHand01 = false, true
+for path, o in pairs(objects) do if o.name == 'A_IM_Vault_Side_LeftHand01' then objects[path] = nil end end
+move.MovementMode, move.Velocity = 1, run tick(1)
+local fallback = played[#played]
+check(fallback.asset.name == 'A_Human_Climb_Mantle_Up_01', "without our file the game's climbing clip plays")
+check(math.abs(fallback.rate * 0.6 - 0.75) < 0.01 and fallback.trigger == -1, 'at its own speed and fade')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

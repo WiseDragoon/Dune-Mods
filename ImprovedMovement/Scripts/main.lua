@@ -1,11 +1,11 @@
 -- Improved Movement (single-player), first piece: vaulting. A player running into a thin, chest-high obstacle with
 -- floor behind it (vault.lua decides, from world.lua's traces) is carried over it along a short arc that stays close to
--- it, while one of the game's climbing clips plays; then the run goes on. For that moment the character's movement is
+-- it, while our side vault clip plays; then the run goes on. For that moment the character's movement is
 -- switched off and the mod places the capsule each frame, without collision: the traces have already found the room.
 -- Nothing is saved.
 --
--- The clip has root motion (it would drag the character its own way), so the animation instance is told to ignore root
--- motion while it plays, and is put back after. No UObject is kept between frames except class objects.
+-- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
+-- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
 --
 -- RULE (from the Elevator): check valid(o) before using any object from a property or a lookup. UE4SS's own methods
 -- on a null object crash the game, and pcall cannot catch that.
@@ -15,8 +15,13 @@ local vault = dofile(ROOT .. '/Scripts/vault.lua')
 local worldAt = dofile(ROOT .. '/Scripts/world.lua')
 
 local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
-local CLIP = '/Game/Dune/Animations/Humans/Common/NoWeapon/A_Human_Climb_Mantle_Up_01.A_Human_Climb_Mantle_Up_01'
-local CLIP_S = 0.75                     -- the part of the clip a vault shows, whatever time it takes
+-- The clips, the first one that loads: our side vault (anim/build.py makes it, Paks/ carries it), else the game's
+-- climbing clip. length = the part of the clip a vault shows, whatever time it takes; trigger = how long before the
+-- clip's end the fade-out starts (-1: the fade-out's own length; ours waits for the end, its hand is down that late).
+local CLIPS = {
+    { folder = '/Game/ImprovedMovement/Animations/VaultClips/', name = 'A_IM_Vault_Side_LeftHand01', length = 1.4, trigger = 0.0 },
+    { folder = '/Game/Dune/Animations/Humans/Common/NoWeapon/', name = 'A_Human_Climb_Mantle_Up_01', length = 0.75, trigger = -1.0 },
+}
 local SLOT = 'FullBody'
 local BLEND_IN, BLEND_OUT = 0.1, 0.2
 local NONE, WALKING = 0, 1              -- EMovementMode
@@ -71,20 +76,30 @@ local function animOf(pawn)
     if valid(anim) then return anim end
 end
 
+-- The clip to play and what goes with it. UE4SS's LoadAsset does not find a package that is not in the game's list, as
+-- ours is not: the asset registry's helper loads it. What it returns is not used; the object is looked up again.
 local function clip()
-    local asset = find(CLIP)
-    if asset then return asset end
-    call(function() LoadAsset(CLIP) end)
-    return find(CLIP)
+    for _, c in ipairs(CLIPS) do
+        local package = c.folder .. c.name
+        local path = package .. '.' .. c.name
+        local helpers = not find(path) and find('/Script/AssetRegistry.Default__AssetRegistryHelpers')
+        if helpers then
+            call(function() helpers:GetAsset({ PackageName = FName(package), AssetName = FName(c.name) }) end)
+        end
+        local asset = find(path)
+        if asset then return asset, c end
+    end
 end
 
 local function play(pawn, v)
-    local anim, asset = animOf(pawn), clip()
+    local anim = animOf(pawn)
+    local asset, c = clip()
     if not anim or not asset then log('no animation to play') return end
+    log('clip: ' .. c.name)
     v.rootMode = anim.RootMotionMode
     anim:SetRootMotionMode(IGNORE_ROOT_MOTION)
     v.playing = true -- from here finish() puts root motion back, whatever happens next
-    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, CLIP_S / v.plan.duration, 1, -1.0, 0.0)
+    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, c.length / v.plan.duration, 1, c.trigger, 0.0)
 end
 
 local function place(pawn, v, t)

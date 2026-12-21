@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packages Lua mods for the launcher: tools/package.sh <Id> [<Id>...] runs each mod's tests and the shared-file test,
-# syntax-checks its scripts, then writes ~/Downloads/Mods/Dune/<Name>-<version>.zip (tools/zip_mod.sh) with the mod's
-# runtime parts only (mod.json, mod.ini, README.md, Scripts, WiseCore, NBS, Icons, dlls, and native sources when
+# syntax-checks its scripts, builds its animation files when it has any (<Id>/anim/build.py), then writes ~/Downloads/Mods/Dune/<Name>-<version>.zip (tools/zip_mod.sh) with the mod's
+# runtime parts only (mod.json, mod.ini, README.md, Scripts, Paks, WiseCore, NBS, Icons, dlls, and native sources when
 # present; no tests, no research) and the LICENSE.
 # ATM and BloodTanks keep their own package.sh.
 set -euo pipefail
@@ -27,9 +27,10 @@ for id in "$@"; do
             cmp -s "$shared" "$id/Scripts/$name" || { echo "$id: stale $name (copy shared/$name over it)" >&2; exit 1; }
         fi
     done
+    if [ -f "$id/anim/build.py" ]; then python3 "$id/anim/build.py"; fi
     stage="$(mktemp -d)"
     mkdir -p "$stage/$id"
-    for part in mod.json mod.ini README.md Scripts WiseCore NBS Icons dlls native; do
+    for part in mod.json mod.ini README.md Scripts Paks WiseCore NBS Icons dlls native; do
         [ -e "$id/$part" ] && cp -r "$id/$part" "$stage/$id/"
     done
     # the settings file again, untouched, for the settings upgrade (a launcher keeps the user's mod.ini on updates): a mod that ships

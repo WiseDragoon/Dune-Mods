@@ -134,39 +134,25 @@ install the bypass as `d3d9.dll`, restart, read the length (do not play the clip
 
 The game's assets use **tagged properties** (their names are in the header).
 
-**Gate 2, our own clip: the motion is converted, not yet compressed or in game.** No Unreal editor: the animation data is
+**Gate 2, our own clip: built, shipped in 0.1.2, not yet tried in game.** No Unreal editor: the animation data is
 replaced inside a copy of a game clip.
 
 - **The cooked clip after its properties:** object guid flag, 16 byte guid, strip flags, "compressed" int, raw size,
   `int32[]` track to bone map (360 tracks; 561 and 562 are the virtual bones root to foot), curve name count 0, byte
-  count, bulk flag 0, the **ACL `compressed_tracks`** (version 10 = ACL 2.1.0, 30 fps, header flags `0x3f`), the bone
-  codec name `AnimBoneCompressionCodec_ACL_0`, the curve codec path, curve byte count 0, the number of keys, an int 1.
+  count, bulk flag 0, the **ACL `compressed_tracks`** (version 10 = ACL 2.1.0, 30 fps, header flags `0x3f`, ours `0x3e`
+  because it has no scaling), the bone codec name `AnimBoneCompressionCodec_ACL_0`, the curve codec path, curve byte
+  count 0, the number of keys, an int 1.
+- **A track equal to its default is left out of the block**, and the game keeps the character's own rest there. Ours use
+  each bone's rest as default, as the game's clips do.
 - **Skeleton:** 560 bones (UE mannequin names, many corrective bones), Z up, facing +Y, left +X.
-- **`anim/`** (dev tools, not shipped; game files are unpacked with retoc outside the repository): `rig.py` reads the
-  skeleton, the template's rest pose and its track map; `retarget.py` puts an SMPL-H motion on it; `vault_clip.py` cuts
-  the vault (0.7 to 2.1 s of the user's file), rolls the hips 45 degrees at the crest so the legs go over to the right,
-  and pins the left hand to the obstacle's top by IK; `preview.py` draws it over the railing along `vault.lua`'s path.
-  As made, the file's legs hang below its hands, so without those two changes they pass through the railing.
-- **Checked by numbers only:** at a run the legs clear a 108 cm railing (one toe dips 1 cm early on) and the wrist is
-  within 5 cm of its spot on average; at a sprint 10 cm.
-
-**Still to do:** compress with the real ACL library (needs the user's yes to download `nfrechette/acl` v2.1.0 and its
-`rtm` at `d7982f2b`); first decode the game's own block to see whether it strips rest or identity values, and write ours
-so nothing is stripped; require `is_valid(true)` and compare a decode with the input. Then update the block length, key
-count, `SequenceLength`, the export size and bulk offset; round-trip with retoc. The mod loads the clip with
-`GetAsset` before the vault, looks it up each time and falls back to the mantle clip. `tools/package.sh` must also copy
-`Paks/`. Swap files in `~mods` only with the game closed, and remove `ImprovedMovementTest_P.*` then.
-
-For the build after that:
-
-- Our header flags may differ from `0x3f` in the scale bits (no scaling in our motion): check which bits differ.
-- `main.lua`: the clip length it divides by (`CLIP_S` 0.75) and the blend-out trigger become per clip. Ours is 1.4 s,
-  and the trigger must be `0.0`, not `-1.0`: with `-1.0` the fade-out starts 0.2 s before the end, which at a sprint is
-  before the hand lets go. `finish()` already fades it after landing. The mantle clip stays as the fallback.
-- Run the clearance check at about 65 and 130 cm too (only 108 so far).
-- Check in the launcher's code that a `lua` mod's `Paks/` is deployed, then ship 0.1.2 through it.
-- Before anything plays the clip in game, load it and read its length and skeleton; warn the user that a bad block can
-  crash.
+- **`anim/`** (dev tools, not shipped): `build.py` makes `ImprovedMovement/Paks/` (kept out of git, holds game data) from
+  the user's FBX and the installed game; `tools/package.sh` runs it. It needs retoc 0.1.5 and `acl_tool` (build
+  `acl_tool.cpp` against ACL 2.1.0 and rtm `d7982f2b`; downloaded to `~/Downloads/Mods/Dune/tools/`). `vault_clip.py`
+  cuts 0.7 to 2.1 s of the file, rolls the hips 45 degrees at the crest and pins the left hand to the obstacle's top.
+- **Checked offline:** the block passes ACL's full check, decodes within 0.06 cm, and unpacks again from the built
+  container with 43 keys, 1.4 s and the game's skeleton.
+- **Clearance (bones, path of `vault.lua`):** legs clear 50 to 130 cm obstacles, except 15 cm into a 130 cm one at a run
+  (1 cm into the 108 cm railing). The hand is 0 to 19 cm above the top, further off the lower the obstacle.
 
 ## The signature bypass
 

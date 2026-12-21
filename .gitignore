@@ -6,3 +6,6 @@ luac.out
 *~
 # third-party code ("All rights reserved", local edits only: MODDING-NOTES "Licenses")
 tools/patches/
+
+# Improved Movement: built from the game's files by anim/build.py
+ImprovedMovement/Paks/

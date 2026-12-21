@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "27483329" ] } ] },
   "id": "ImprovedMovement",
   "name": "Improved Movement",
-  "type": "lua",
-  "description": "Singleplayer, early prototype: run into a low railing and your character vaults over it instead of stopping, in a short arc close to the railing, with one of the game's climbing animations. It only does this for thin obstacles up to chest height that have floor behind them.",
+  "type": "hybrid",
+  "description": "Singleplayer, early prototype: run into a low railing and your character vaults over it instead of stopping, in a short arc close to the railing, with its own side vault animation. That animation needs a signature bypass installed in the game. It only does this for thin obstacles up to chest height that have floor behind them.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
 }
