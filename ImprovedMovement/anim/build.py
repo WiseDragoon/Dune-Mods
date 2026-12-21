@@ -76,6 +76,9 @@ def worst_error(rig, values, rest, block):
             poses.append(rig.pose(local))
         for i, (meant, got) in enumerate(zip(*poses)):
             worst = max(worst, (float(np.linalg.norm(meant[1] - got[1])), rig.bones[i]))
+    for t, bone in enumerate(rig.tracks):  # the virtual bones are not in the pose
+        if bone in rig.virtual and not left[t] & 2:
+            worst = max(worst, (float(np.abs(decoded[:, t, 4:7] - values[:, t, 4:7]).max()), f'virtual {bone}'))
     return worst
 
 

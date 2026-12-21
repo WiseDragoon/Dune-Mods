@@ -118,14 +118,17 @@ class Retarget:
         then the virtual bones, each its target as seen from its source."""
         rig = self.rig
 
-        def follow(bone, target):
+        def follow(bone, target, offset=np.eye(3)):
             i = rig.index[bone]
             p = rig.parent[i]
             turn, position = pose[rig.index[target]]
+            turn = turn @ offset
             local[i] = (pose[p][0].T @ turn, pose[p][0].T @ (position - pose[p][1]))
             pose[i] = (turn, position)
-        for bone, target in (('ik_foot_l', 'foot_l'), ('ik_foot_r', 'foot_r'), ('ik_hand_gun', 'hand_r'),
-                             ('ik_hand_r', 'hand_r'), ('ik_hand_l', 'hand_l')):
+        for bone, target in (('ik_foot_l', 'foot_l'), ('ik_foot_r', 'foot_r')):
+            # the IK feet keep their rest turn against the feet (9 degrees), as in the game's clips
+            follow(bone, target, self.rest[rig.index[target]][0].T @ self.rest[rig.index[bone]][0])
+        for bone, target in (('ik_hand_gun', 'hand_r'), ('ik_hand_r', 'hand_r'), ('ik_hand_l', 'hand_l')):
             follow(bone, target)
         del local[len(rig.bones):]
         for k in sorted(rig.virtual):
