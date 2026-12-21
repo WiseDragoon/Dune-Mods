@@ -67,6 +67,7 @@ local LIFT = 2.0      -- the car rests this much above its home floor, over that
 local CELL_HALF = 256 -- half a building-grid cell
 local BUILDING_RANGE = 20000
 local FADE_OUT_MS, HOLD_MS, FADE_IN_S = 250, 150, 0.4
+local RAIL_S = 0.5    -- the railings rise out of the floor over this long as a ride starts, and sink into it over this long before it ends
 local LOOK_S = 0.3    -- the player looks at a console while the game polled its prompt this recently (10+ times a second)
 local ASSIST_S = 5    -- after the game's last poll of a console, the crosshair is checked this long for the same console (see assistLook)
 local AIM_CM = 1000   -- how far that check looks (it only continues a look the game itself reported)
@@ -128,7 +129,7 @@ local function flag(key, default)
 end
 
 -- Every setting is read where it is used, so the NBS Settings menu can change them while the game runs.
-local TILES, GAP, SPEED, FADE, DOORS
+local TILES, GAP, SPEED, FADE, DOORS, RAILS
 local function loadSettings()
     ini = readIni(ROOT .. '/mod.ini')
     TILES = number('Elevator.ShaftTiles', 1, 1, 9)
@@ -136,14 +137,15 @@ local function loadSettings()
     SPEED = number('Elevator.Speed', 250, 50, 2000)
     FADE = flag('Elevator.Fade', true)
     DOORS = flag('Elevator.Doors', true)
+    RAILS = flag('Elevator.Rails', true)
     floors.CORNER_IN = number('Elevator.CornerInset', 110, 30, 200) -- every corner spot is worked out from it
 end
 dofile(ROOT .. '/Scripts/settings.lua').start(ROOT, function(cm) return floors.shaftTiles(cm, game.STEP) end, log) -- an update's new settings, and the old Shaft radius in tiles
 loadSettings()
 
 local function settingsText()
-    return string.format('shaft reach %d tile%s, floor gap %d cm, car speed %d cm/s, corner inset %d cm, fade %s, doors %s', TILES,
-        TILES == 1 and '' or 's', GAP, SPEED, floors.CORNER_IN, tostring(FADE), DOORS and 'on' or 'off')
+    return string.format('shaft reach %d tile%s, floor gap %d cm, car speed %d cm/s, corner inset %d cm, fade %s, doors %s, rails %s', TILES,
+        TILES == 1 and '' or 's', GAP, SPEED, floors.CORNER_IN, tostring(FADE), DOORS and 'on' or 'off', RAILS and 'on' or 'off')
 end
 
 -- The mod's version and author, from mod.json.
@@ -172,7 +174,7 @@ local savedShapes = shapes.load(SHAPES_FILE, floors.VARIABLE_MAX)
 --         placed), moving }
 -- consoles = call consoles as stops: { key, x, y (snapped spot), z (piece pivot), yaw, custom (Manage name or '') },
 --            refreshed each scan
-local state = { world = nil, cars = {}, tiles = {}, frames = {}, consoles = {}, epoch = 0 } -- epoch: counts the cars built, moved and gone
+local state = { world = nil, cars = {}, tiles = {}, rails = {}, railMesh = {}, frames = {}, consoles = {}, epoch = 0 } -- epoch: counts the cars built, moved and gone
 local shaftDoors = {} -- the shaft's doors and hatches (filled in below, after carNear)
 
 -- What the build preview reads of the building around a spot (the floors above, the shaft's pieces): it asks at every new spot,
@@ -227,6 +229,8 @@ local function reset(world)
     game.forgetGrids()
     state.tiles = game.leftovers(styles.meshNames())
     if #state.tiles > 0 then log('took back ' .. #state.tiles .. ' hidden car tile(s) left in this world') end
+    state.rails, state.railMesh = game.leftovers(styles.railNames()), {}
+    if #state.rails > 0 then log('took back ' .. #state.rails .. ' hidden railing(s) left in this world') end
 end
 
 -- The building grid a piece stands on ({ x, y, yaw }: through the middle of the tiles; game.grid), found once per
@@ -449,6 +453,90 @@ local function remount(car)
     car.mount.dx, car.mount.dy = spot.x - car.x, spot.y - car.y
 end
 
+-- ---- railings round a moving car (Elevator.Rails) -------------------------------------------------------------------
+-- A railing stands on every side of the car's tiles that no other tile touches (floors.railSpots), of the set the tile's style belongs
+-- to (styles.RAILS), with its outside face away from the car, and is shown only while the car moves. They are made when the car is laid
+-- (hidden, attached to its first tile, so a ride only shows them); a car with fewer sides than it had gives its spare ones back to
+-- state.rails, with the hidden ones. state.railMesh remembers the mesh each shows (a railing taken back from the world has none noted).
+local function railPieces(car) -- the car's tiles as floors.railSpots reads them
+    local list = {}
+    for i, s in ipairs(car.spots) do list[i] = { x = s.x, y = s.y, yaw = s.yaw, tri = car.shape == 'triangle' or s.tri } end
+    return list
+end
+
+local function giveBackRails(car, keep)
+    while #car.rails > keep do
+        local r = table.remove(car.rails)
+        game.detachTile(r)
+        game.showPart(r, false)
+        state.rails[#state.rails + 1] = r
+    end
+end
+
+-- Lays the car's railings hidden where its tiles' sides are (the tiles laid first: layTiles). With the setting off the car has none.
+-- car.railed: its railings are all laid for its tiles as they are, so a ride has nothing to make.
+local function layRails(car)
+    car.railed = false
+    if not RAILS then return giveBackRails(car, 0) end
+    local spots = floors.railSpots(railPieces(car), game.STEP)
+    car.railSpot = {} -- [i] = { x, y, tri, height } where railing i stands: what railPose needs to lift it
+    giveBackRails(car, #spots)
+    local _, pawn = game.player()
+    local made = 0
+    for i, s in ipairs(spots) do
+        local tri = car.spots[s.piece].tri
+        local style = styleOf(car, tri)
+        local mesh = styles.railMesh(style)
+        local reach = styles.railReach(style)
+        -- it stands on its tile: its outer face on the edge, not half out of it (a shaft's walls would hide it)
+        local at = { x = s.x - s.nx * reach.y, y = s.y - s.ny * reach.y, z = tileZ(car, tri) }
+        car.railSpot[i] = { x = at.x, y = at.y, tri = tri, height = reach.z }
+        local r = car.rails[i]
+        if r == nil then
+            r = table.remove(state.rails)
+            if r == nil and pawn then
+                r = game.spawnRail(pawn, mesh, at, s.yaw)
+                if r then
+                    state.railMesh[r] = mesh
+                    made = made + 1
+                end
+            end
+            if r == nil then break end -- one cannot be made yet: the ride tries again
+            car.rails[i] = r
+        end
+        if state.railMesh[r] ~= mesh and game.setPartMesh(r, mesh) then state.railMesh[r] = mesh end
+        game.detachTile(r)
+        game.placePart(r, at, s.yaw)
+        game.showPart(r, false)
+    end
+    for _, r in ipairs(car.rails) do game.attachTile(r, car.tiles[1]) end
+    car.railed = #car.rails == #spots
+    log(string.format('railings: %d of %d laid%s', #car.rails, #spots, made > 0 and (', ' .. made .. ' of them new') or ''))
+end
+
+-- Puts the found railings (game.findParts of car.rails) rise e of the way up (0 to 1) at the car's height car.z: at 0 the top of
+-- each is level with the car's floor, so it is out of sight under it; at 1 it stands where layRails put it.
+local function railPose(car, found, e)
+    for i, a in ipairs(found) do
+        local s = car.railSpot[i]
+        if s then
+            local rest = tileZ(car, s.tri)
+            game.movePart(a, { x = s.x, y = s.y, z = rest - (s.height - styleOf(car, s.tri).surface) * (1 - e) })
+        end
+    end
+end
+
+-- The car's railings shown (it starts: made first when it lacks some, sunk out of sight, and the found ones returned for the ride
+-- to raise) or hidden (it stops, or goes away).
+local function showRails(car, on)
+    if on and RAILS and not car.railed then layRails(car) end
+    if on and not RAILS then giveBackRails(car, 0) end
+    local found = on and game.findParts(car.rails) or {}
+    railPose(car, found, 0)
+    for _, r in ipairs(car.rails) do game.showPart(r, on) end
+    return found
+end
+
 -- Puts the car's tiles on `spots` ({ x, y, yaw, tri } each: tile i on spot i, tri for a triangle of a mixed car), shown, in the
 -- car's style; the first is the one that moves (the others ride on it). Returns the style. The spots are kept: hold E lays
 -- the tiles again, each with its own mesh and surface.
@@ -462,6 +550,7 @@ local function layTiles(car, spots)
         game.showPart(t, true)
     end
     for i = 2, #car.tiles do game.attachTile(car.tiles[i], car.tiles[1]) end
+    layRails(car)
     return styles.get(car.style, car.shape)
 end
 
@@ -725,7 +814,7 @@ local function newCar(key, pawn, piece, size)
             return nil
         end
     end
-    local car = { key = key, w = size.w, l = size.l, tri = size.tri, var = size.var, shape = shape, tiles = tiles, moving = false, style = style.id }
+    local car = { key = key, w = size.w, l = size.l, tri = size.tri, var = size.var, shape = shape, tiles = tiles, rails = {}, moving = false, style = style.id }
     if not placeCar(car, piece, pawn) then
         for _, t in ipairs(car.tiles) do
             game.showPart(t, false)
@@ -751,6 +840,7 @@ local function restyle(car)
 end
 
 local function retireCar(car)
+    giveBackRails(car, 0)
     for i, t in ipairs(car.tiles) do
         if i > 1 then game.detachTile(t) end
         game.showPart(t, false)
@@ -764,6 +854,7 @@ end
 local function hideCar(car)
     if car.hidden then return end
     for _, t in ipairs(car.tiles) do game.showPart(t, false) end
+    showRails(car, false)
     car.hidden = true
     state.epoch = state.epoch + 1
     log('a platform is being moved with the build tool: its car is hidden until it is put down')
@@ -836,6 +927,7 @@ local function moveCar(car, toZ, what)
     local fromZ = car.z
     if car.moving or math.abs(toZ - fromZ) < 1 then return end
     car.moving, car.restore = true, nil
+    local rails = showRails(car, true)
     shaftDoors.leave(car, fromZ)
     local duration = math.max(1.0, math.abs(toZ - fromZ) / SPEED)
     -- The arrival sound is centred on the stop: half of it plays before the car stops, half after.
@@ -862,6 +954,9 @@ local function moveCar(car, toZ, what)
             local was = car.z
             car.z = fromZ + (toZ - fromZ) * floors.ease(t)
             putCar(car, first, model)
+            if t < 1 and (elapsed < RAIL_S or elapsed > duration - RAIL_S) then
+                railPose(car, rails, floors.railRise(elapsed, duration, RAIL_S)) -- they rise at the start and sink before the stop
+            end
             carry(riders, car.z - was, shields)
             catchPlayer(car, pcPath, car.z - was)
             if not sounded and elapsed >= soundAt then
@@ -876,6 +971,8 @@ local function moveCar(car, toZ, what)
         shaftDoors.tick()
         if first == nil or t >= 1 then
             done, car.moving = true, false
+            if first then railPose(car, rails, 1) end -- back where layRails put them, hidden, for the next ride
+            showRails(car, false)
             shaftDoors.finish(car)
             pcall(CancelDelayedAction, handle)
             for _, r in ipairs(riders) do game.vehicleIgnores(r.path, shields, false) end

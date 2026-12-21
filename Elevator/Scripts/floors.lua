@@ -686,6 +686,37 @@ local function cornersOf(t, side)
     return list, 90
 end
 
+-- Where railings go round a car of squares and triangles ({ x, y, yaw, tri } each): on every side that no other piece of the car
+-- touches (a ring's hole and a C's gap get theirs too). A railing's pivot is the middle of its side and its +Y face is the outside,
+-- turned the way the side faces (measured on the game's own railings, 2026-12-21: all of them stand with +Y away from their floor).
+-- Returns { x, y (the side's middle), nx, ny (its outward unit normal), yaw, piece (the index of the piece the side belongs to) }
+-- per side, in the pieces' order.
+function M.railSpots(pieces, side)
+    local sides = {}
+    for i, t in ipairs(pieces) do sides[i] = sidesOf(t, side) end
+    local list = {}
+    for i, mine in ipairs(sides) do
+        for _, s in ipairs(mine) do
+            local shared = false
+            for j, theirs in ipairs(sides) do
+                if j ~= i and math.abs(pieces[j].x - s.x) < side and math.abs(pieces[j].y - s.y) < side then
+                    for _, o in ipairs(theirs) do
+                        if math.abs(o.x - s.x) <= TOUCH and math.abs(o.y - s.y) <= TOUCH and o.nx * s.nx + o.ny * s.ny < -0.98 then
+                            shared = true
+                            break
+                        end
+                    end
+                    if shared then break end
+                end
+            end
+            if not shared then
+                list[#list + 1] = { x = s.x, y = s.y, nx = s.nx, ny = s.ny, yaw = (math.deg(math.atan(s.ny, s.nx)) - 90) % 360, piece = i }
+            end
+        end
+    end
+    return list
+end
+
 -- The farthest any corner of the pieces ({ x, y, yaw, tri }: squares and triangles) is from (x, y).
 function M.radius(pieces, x, y, side)
     local far = 0
@@ -810,6 +841,14 @@ function M.ease(t)
     if t <= 0 then return 0 end
     if t >= 1 then return 1 end
     return t * t * (3 - 2 * t)
+end
+
+-- How far up a car's railings are, 0 (level with the floor, out of sight under it) to 1 (standing), `elapsed` s into a ride of
+-- `duration` s: they rise over the first `span` s and sink over the last `span` s, so they are down before the car stops.
+function M.railRise(elapsed, duration, span)
+    local up = math.min(1, elapsed / span)
+    local down = math.min(1, math.max(0, (duration - elapsed) / span))
+    return M.ease(math.min(up, down))
 end
 
 return M

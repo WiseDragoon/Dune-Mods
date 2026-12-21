@@ -733,4 +733,92 @@ do
     check(floors.radius(car, x0, y0, 512) > 512 / math.sqrt(2) + 100, 'the car\'s reach from the square\'s middle is farther than the square\'s own corners')
 end
 
+-- railings round a car (1.4.0): one on every side of a piece that no other piece touches, pivot on the side's middle, +Y face outward
+do
+    local SIDE, R = 512, 512 / (2 * math.sqrt(3))
+    local function around(pieces) -- every railing's outside is off the car and its inside on it: 40 cm either way of its pivot
+        for _, r in ipairs(floors.railSpots(pieces, SIDE)) do
+            local a = math.rad(r.yaw + 90)
+            local out = floors.piecesDistance(pieces, { x = r.x + 40 * math.cos(a), y = r.y + 40 * math.sin(a) }, SIDE)
+            local inn = floors.piecesDistance(pieces, { x = r.x - 40 * math.cos(a), y = r.y - 40 * math.sin(a) }, SIDE)
+            if not (out > 5 and inn == 0 and floors.piecesDistance(pieces, { x = r.x, y = r.y }, SIDE) < 0.01) then return false end
+        end
+        return true
+    end
+    local function lattice(w, h, x0, y0, yaw, skip) -- w x h squares turned by yaw, the first at (x0, y0), without the ones skip says
+        local list, c, s = {}, math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
+        for i = 0, w - 1 do
+            for j = 0, h - 1 do
+                if not (skip and skip(i, j)) then list[#list + 1] = { x = x0 + SIDE * (i * c - j * s), y = y0 + SIDE * (i * s + j * c), yaw = yaw } end
+            end
+        end
+        return list
+    end
+    local function has(list, x, y, yaw)
+        for _, r in ipairs(list) do
+            if near(r.x, x) and near(r.y, y) and near((r.yaw - yaw + 180) % 360 - 180, 0) then return true end
+        end
+        return false
+    end
+
+    -- one square: its four sides, the +Y face of each pointing out (yaw = the side's outward direction - 90)
+    local one = floors.railSpots({ { x = 1000, y = 2000, yaw = 0 } }, SIDE)
+    check(#one == 4 and has(one, 1256, 2000, 270) and has(one, 1000, 2256, 0) and has(one, 744, 2000, 90) and has(one, 1000, 1744, 180),
+        'a square gets 4 railings, on its side middles, turned so their +Y faces out')
+    check(one[1].piece == 1, 'each railing says which piece it stands on')
+    check(around({ { x = 1000, y = 2000, yaw = 0 } }), 'the outside of a square\'s railings is off it, the inside on it')
+    -- squares side by side share a side: 2x2 has 8
+    check(#floors.railSpots(lattice(2, 2, 0, 0, 0), SIDE) == 8 and around(lattice(2, 2, 0, 0, 0)), 'a 2x2 car: 8 railings, none between its tiles')
+    do -- railRise: how far up the railings are, over a ride (they rise over the first span, sink over the last)
+        local up, down = floors.railRise(0, 4, 0.5), floors.railRise(4, 4, 0.5)
+        check(up == 0 and down == 0, 'railRise: down at the start and at the stop')
+        check(floors.railRise(0.5, 4, 0.5) == 1 and floors.railRise(2, 4, 0.5) == 1 and floors.railRise(3.5, 4, 0.5) == 1, 'railRise: standing from the end of the rise to the start of the sink')
+        check(near(floors.railRise(0.25, 4, 0.5), 0.5) and near(floors.railRise(3.75, 4, 0.5), 0.5), 'railRise: eased, half way up at a quarter second, and half way down at the same distance from the stop')
+        local rising, sinking = true, true
+        for k = 1, 50 do
+            rising = rising and floors.railRise(k * 0.01, 4, 0.5) >= floors.railRise((k - 1) * 0.01, 4, 0.5)
+            sinking = sinking and floors.railRise(3.5 + k * 0.01, 4, 0.5) <= floors.railRise(3.5 + (k - 1) * 0.01, 4, 0.5)
+        end
+        check(rising and sinking, 'railRise: never goes the wrong way')
+        check(floors.railRise(1, 1, 0.5) == 0 and floors.railRise(0.5, 1, 0.5) == 1 and near(floors.railRise(0.3, 1, 0.5), floors.railRise(0.7, 1, 0.5)),
+            'railRise: a ride of 1 s (the shortest): up at the middle, symmetric')
+        check(floors.railRise(-1, 4, 0.5) == 0 and floors.railRise(9, 4, 0.5) == 0, 'railRise: before the start and after the stop it is down')
+    end
+    do -- each spot carries its side's outward unit normal (the railing is moved in against it), and yaw is that normal turned 90 degrees
+        local ok = true
+        for _, r in ipairs(floors.railSpots({ { x = 1000, y = 2000, yaw = 30 }, { x = 1000, y = 2512, yaw = 30, tri = true } }, SIDE)) do
+            ok = ok and math.abs(r.nx ^ 2 + r.ny ^ 2 - 1) < 1e-9
+                and math.abs(((math.deg(math.atan(r.ny, r.nx)) - 90) - r.yaw + 180) % 360 - 180) < 1e-6
+        end
+        check(ok, 'railSpots: nx, ny is a unit outward normal and yaw = its angle - 90')
+        local sq = floors.railSpots({ { x = 1000, y = 2000, yaw = 0 } }, SIDE)
+        check(near(sq[1].nx, 1) and near(sq[1].ny, 0) and near(sq[3].nx, -1) and near(sq[3].ny, 0), 'a square at yaw 0: its sides face +X, +Y, -X, -Y')
+    end
+    check(#floors.railSpots(lattice(6, 10, 500, -300, 0), SIDE) == 32 and around(lattice(6, 10, 500, -300, 0)), 'a 6x10 car: 32')
+    check(#floors.railSpots(lattice(3, 5, 0, 0, 30), SIDE) == 16 and around(lattice(3, 5, 0, 0, 30)), 'turned 30 degrees: the same 16, still outward')
+    check(has(floors.railSpots({ { x = 0, y = 0, yaw = 30 } }, SIDE), 256 * math.cos(math.rad(30)), 256 * math.sin(math.rad(30)), -60),
+        'a square turned 30 degrees: its +X side is at 30 degrees and its railing is turned to -60')
+    -- a ring (a hole in the middle) and a C: the sides round the hole get railings too
+    local ring = lattice(3, 3, 0, 0, 0, function(i, j) return i == 1 and j == 1 end)
+    check(#floors.railSpots(ring, SIDE) == 16 and around(ring), 'a ring of 8 squares: 12 outside and 4 round the hole, the hole\'s faces out of the car')
+    local C = lattice(3, 3, 0, 0, 0, function(i, j) return i == 2 and j == 1 end)
+    check(#floors.railSpots(C, SIDE) == 14 and around(C), 'a C of 8 squares: 14')
+    -- a triangle (apex toward -Y at yaw 0): its base faces +Y, the other two sides 210 and 330 degrees
+    local tri = floors.railSpots({ { x = 0, y = 0, yaw = 0, tri = true } }, SIDE)
+    check(#tri == 3 and has(tri, 0, R, 0) and has(tri, R * math.cos(math.rad(210)), R * math.sin(math.rad(210)), 120)
+        and has(tri, R * math.cos(math.rad(330)), R * math.sin(math.rad(330)), 240), 'a triangle gets 3 railings, at 147.8 cm from its middle, facing out')
+    check(around({ { x = 0, y = 0, yaw = 0, tri = true } }), 'the outside of a triangle\'s railings is off it')
+    -- the big triangle of 4 (the triangle's neighbours across its three sides, as game.lua lays them): 3 x 2 sides
+    local T = 2 * R
+    local big = { { x = 0, y = 0, yaw = 0, tri = true }, { x = 0, y = T, yaw = 180, tri = true },
+        { x = -256, y = -R, yaw = 180, tri = true }, { x = 256, y = -R, yaw = 180, tri = true } }
+    check(#floors.railSpots(big, SIDE) == 6 and around(big), '4 triangles making a bigger one: 6 railings, none between them')
+    -- a square with a triangle on one side (the join the mixed shafts make): 4 + 3 - 2 = 5
+    local pair = { { x = 0, y = 0, yaw = 0 }, { x = 256 + R, y = 0, yaw = 90, tri = true } }
+    check(#floors.railSpots(pair, SIDE) == 5 and around(pair), 'a square and a triangle sharing a side: 5 railings, none on the shared side')
+    local split = { { x = 0, y = 0, yaw = 0 }, { x = 2000, y = 0, yaw = 0 } }
+    check(#floors.railSpots(split, SIDE) == 8, 'two pieces far apart: 4 each')
+    check(#floors.railSpots({}, SIDE) == 0, 'no piece, no railing')
+end
+
 return passed .. ' checks passed'

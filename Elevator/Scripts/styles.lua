@@ -10,39 +10,39 @@ local spots = dofile(HERE .. '/spots.lua')
 local S = {}
 
 S.LIST = {
-    { id = 'choam-rooftop', label = 'CHOAM Facility Rooftop', surface = 2.34,
+    { id = 'choam-rooftop', label = 'CHOAM Facility Rooftop', rail = 'choam-facility', surface = 2.34,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Level2/Meshes/SM_Env_PB_Choam_Level2_RoofTop_02.SM_Env_PB_Choam_Level2_RoofTop_02' },
-    { id = 'choam-floor', label = 'CHOAM Facility Floor', surface = 1.11,
+    { id = 'choam-floor', label = 'CHOAM Facility Floor', rail = 'choam-facility', surface = 1.11,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Level2/Meshes/SM_Env_PB_Choam_Level2_Floor.SM_Env_PB_Choam_Level2_Floor' },
-    { id = 'observer-floor', label = 'Observer Floor', surface = 1.81,
+    { id = 'observer-floor', label = 'Observer Floor', rail = 'observer', surface = 1.81,
       mesh = '/Game/DLC/MTX/Environment/PlayerBuilt/Choam/TwitchReward/Meshes/SM_MTX_Env_PB_Choam_TwitchReward_Floor.SM_MTX_Env_PB_Choam_TwitchReward_Floor' },
-    { id = 'shelter-rooftop', label = 'CHOAM Shelter Rooftop', surface = 2.78,
+    { id = 'shelter-rooftop', label = 'CHOAM Shelter Rooftop', rail = 'choam-shelter', surface = 2.78,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Shelter/Meshes/SM_Env_PB_Choam_Shelter_RoofTop_02.SM_Env_PB_Choam_Shelter_RoofTop_02' },
-    { id = 'shelter-floor', label = 'CHOAM Shelter Floor', surface = 0.97,
+    { id = 'shelter-floor', label = 'CHOAM Shelter Floor', rail = 'choam-shelter', surface = 0.97,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Shelter/Meshes/SM_Env_PB_Choam_Shelter_Floor.SM_Env_PB_Choam_Shelter_Floor' },
-    { id = 'harkonnen-rooftop', label = 'Harkonnen Rooftop', surface = 2.00,
+    { id = 'harkonnen-rooftop', label = 'Harkonnen Rooftop', rail = 'harkonnen', surface = 2.00,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Hark/Level3/Meshes/SM_Env_PB_Hark_Level3_RoofTop_02.SM_Env_PB_Hark_Level3_RoofTop_02' },
-    { id = 'harkonnen-floor', label = 'Harkonnen Floor', surface = 1.92,
+    { id = 'harkonnen-floor', label = 'Harkonnen Floor', rail = 'harkonnen', surface = 1.92,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Hark/Level3/Meshes/SM_Env_PB_Hark_Level3_Floor.SM_Env_PB_Hark_Level3_Floor' },
-    { id = 'atreides-rooftop', label = 'Atreides Rooftop', surface = 16.55,
+    { id = 'atreides-rooftop', label = 'Atreides Rooftop', rail = 'atreides', surface = 16.55,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Atre/Outpost/Meshes/SM_Env_PB_Atre_Outpost_Rooftop_02.SM_Env_PB_Atre_Outpost_Rooftop_02' },
-    { id = 'atreides-floor', label = 'Atreides Floor', surface = 2.03,
+    { id = 'atreides-floor', label = 'Atreides Floor', rail = 'atreides', surface = 2.03,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Atre/Outpost/Meshes/SM_Env_PB_Atre_Outpost_Floor.SM_Env_PB_Atre_Outpost_Floor' },
-    { id = 'caladan-ceiling', label = 'Caladan Palace Ceiling', surface = 2.03,
+    { id = 'caladan-ceiling', label = 'Caladan Palace Ceiling', rail = 'atreides', surface = 2.03,
       mesh = '/Game/DLC/MTX/Environment/PlayerBuilt/Atre/Misc/Meshes/SM_MTX_Env_PB_Atre_FloorLight.SM_MTX_Env_PB_Atre_FloorLight' },
-    { id = 'duneman-floor', label = 'Duneman Floor', surface = 1.86,
+    { id = 'duneman-floor', label = 'Duneman Floor', rail = 'duneman', surface = 1.86,
       mesh = '/Game/DLC/MTX/Environment/PlayerBuilt/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_PB_Neut_DesertMechanic_Floor.SM_MTX_Env_PB_Neut_DesertMechanic_Floor' },
-    { id = 'smuggler-floor', label = 'Smuggler Floor', surface = 0.69,
+    { id = 'smuggler-floor', label = 'Smuggler Floor', rail = 'smuggler', surface = 0.69,
       mesh = '/Game/DLC/B1C3/Player/PlayerBuilt/Smug/Meshes/SM_Player_PB_Smug_Floor.SM_Player_PB_Smug_Floor' },
-    { id = 'watershipper-floor', label = 'Water Shipper Floor', surface = 1.48,
+    { id = 'watershipper-floor', label = 'Water Shipper Floor', rail = 'watershipper', surface = 1.48,
       mesh = '/Game/DLC/B1C4/Player/PlayerBuilt/WaterS/Meshes/SM_Player_PB_WaterS_Floor_01.SM_Player_PB_WaterS_Floor_01' },
-    { id = 'watershipper-floor-2', label = 'Water Shipper Floor 2', surface = 1.48,
+    { id = 'watershipper-floor-2', label = 'Water Shipper Floor 2', rail = 'watershipper', surface = 1.48,
       mesh = '/Game/DLC/B1C4/Player/PlayerBuilt/WaterS/Meshes/SM_Player_PB_WaterS_Floor_02.SM_Player_PB_WaterS_Floor_02' },
-    { id = 'sardaukar-rooftop', label = 'Sardaukar Rooftop', surface = 52.98,
+    { id = 'sardaukar-rooftop', label = 'Sardaukar Rooftop', rail = 'sardaukar', surface = 52.98,
       mesh = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_RoofTop_02.SM_Player_PB_Sard_RoofTop_02' },
-    { id = 'sardaukar-floor', label = 'Sardaukar Floor', surface = 3.55,
+    { id = 'sardaukar-floor', label = 'Sardaukar Floor', rail = 'sardaukar', surface = 3.55,
       mesh = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_Floor.SM_Player_PB_Sard_Floor' },
-    { id = 'sardaukar-floor-2', label = 'Sardaukar Floor 2', surface = 3.55,
+    { id = 'sardaukar-floor-2', label = 'Sardaukar Floor 2', rail = 'sardaukar', surface = 3.55,
       mesh = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_Floor_02.SM_Player_PB_Sard_Floor_02' },
 }
 
@@ -50,32 +50,56 @@ S.LIST = {
 -- triangle's middle and its apex toward -Y (measured, 2026-12-09, with the walk surfaces), so they are placed by a
 -- triangle's middle and yaw (floors.lua). Their ids are kept apart from the squares' in tiles.txt only by name.
 S.TRIANGLES = {
-    { id = 'duneman-triangle-floor', label = 'Duneman Triangle Floor', surface = 1.85,
+    { id = 'duneman-triangle-floor', label = 'Duneman Triangle Floor', rail = 'duneman', surface = 1.85,
       mesh = '/Game/DLC/MTX/Environment/PlayerBuilt/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_PB_Neut_DesertMechanic_FloorWedge.SM_MTX_Env_PB_Neut_DesertMechanic_FloorWedge' },
-    { id = 'atreides-triangle-rooftop', label = 'Atreides Triangle Rooftop', surface = 15.11,
+    { id = 'atreides-triangle-rooftop', label = 'Atreides Triangle Rooftop', rail = 'atreides', surface = 15.11,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Atre/Outpost/Meshes/SM_Env_PB_Atre_Outpost_RoofTopWedge.SM_Env_PB_Atre_Outpost_RoofTopWedge' },
-    { id = 'atreides-triangle-floor', label = 'Atreides Triangle Floor', surface = 2.00,
+    { id = 'atreides-triangle-floor', label = 'Atreides Triangle Floor', rail = 'atreides', surface = 2.00,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Atre/Outpost/Meshes/SM_Env_PB_Atre_Outpost_FloorWedge.SM_Env_PB_Atre_Outpost_FloorWedge' },
-    { id = 'choam-triangle-rooftop', label = 'CHOAM Facility Triangle Rooftop', surface = 2.34,
+    { id = 'choam-triangle-rooftop', label = 'CHOAM Facility Triangle Rooftop', rail = 'choam-facility', surface = 2.34,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Level2/Meshes/SM_Env_PB_Choam_Level2_RoofTopWedge.SM_Env_PB_Choam_Level2_RoofTopWedge' },
-    { id = 'choam-triangle-floor', label = 'CHOAM Facility Triangle Floor', surface = 1.94,
+    { id = 'choam-triangle-floor', label = 'CHOAM Facility Triangle Floor', rail = 'choam-facility', surface = 1.94,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Level2/Meshes/SM_Env_PB_Choam_Level2_FloorWedge.SM_Env_PB_Choam_Level2_FloorWedge' },
-    { id = 'shelter-triangle-rooftop', label = 'CHOAM Shelter Triangle Rooftop', surface = 2.16,
+    { id = 'shelter-triangle-rooftop', label = 'CHOAM Shelter Triangle Rooftop', rail = 'choam-shelter', surface = 2.16,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Shelter/Meshes/SM_Env_PB_Choam_Shelter_RoofTopWedge.SM_Env_PB_Choam_Shelter_RoofTopWedge' },
-    { id = 'shelter-triangle-floor', label = 'CHOAM Shelter Triangle Floor', surface = 2.00,
+    { id = 'shelter-triangle-floor', label = 'CHOAM Shelter Triangle Floor', rail = 'choam-shelter', surface = 2.00,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Choam/Shelter/Meshes/SM_Env_PB_Choam_Shelter_FloorWedge.SM_Env_PB_Choam_Shelter_FloorWedge' },
-    { id = 'harkonnen-triangle-rooftop', label = 'Harkonnen Triangle Rooftop', surface = 1.90,
+    { id = 'harkonnen-triangle-rooftop', label = 'Harkonnen Triangle Rooftop', rail = 'harkonnen', surface = 1.90,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Hark/Level3/Meshes/SM_Env_PB_Hark_Level3_RoofTopWedge.SM_Env_PB_Hark_Level3_RoofTopWedge' },
-    { id = 'harkonnen-triangle-floor', label = 'Harkonnen Triangle Floor', surface = 1.90,
+    { id = 'harkonnen-triangle-floor', label = 'Harkonnen Triangle Floor', rail = 'harkonnen', surface = 1.90,
       mesh = '/Game/Dune/Environment/PlayerBuilt/Hark/Level3/Meshes/SM_Env_PB_Hark_Level3_FloorWedge.SM_Env_PB_Hark_Level3_FloorWedge' },
-    { id = 'sardaukar-triangle-rooftop', label = 'Sardaukar Triangle Rooftop', surface = 52.98,
+    { id = 'sardaukar-triangle-rooftop', label = 'Sardaukar Triangle Rooftop', rail = 'sardaukar', surface = 52.98,
       mesh = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_RoofTopWedge.SM_Player_PB_Sard_RoofTopWedge' },
-    { id = 'sardaukar-triangle-floor', label = 'Sardaukar Triangle Floor', surface = 1.84,
+    { id = 'sardaukar-triangle-floor', label = 'Sardaukar Triangle Floor', rail = 'sardaukar', surface = 1.84,
       mesh = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_FloorWedge.SM_Player_PB_Sard_FloorWedge' },
-    { id = 'smuggler-triangle-rooftop', label = 'Smuggler Triangle Rooftop', surface = 19.12,
+    { id = 'smuggler-triangle-rooftop', label = 'Smuggler Triangle Rooftop', rail = 'smuggler', surface = 19.12,
       mesh = '/Game/DLC/B1C3/Player/PlayerBuilt/Smug/Meshes/SM_Player_PB_Smug_RoofTopWedge.SM_Player_PB_Smug_RoofTopWedge' },
-    { id = 'smuggler-triangle-floor', label = 'Smuggler Triangle Floor', surface = 1.48,
+    { id = 'smuggler-triangle-floor', label = 'Smuggler Triangle Floor', rail = 'smuggler', surface = 1.48,
       mesh = '/Game/DLC/B1C3/Player/PlayerBuilt/Smug/Meshes/SM_Player_PB_Smug_FloorWedge.SM_Player_PB_Smug_FloorWedge' },
+}
+-- The railing each style gets (the user's matching, 2026-12-21): the game's own railing of the same set, put round a car while it
+-- moves (Elevator.Rails). Its pivot is on the middle of the piece's edge, its length runs along the edge and its +Y face is the
+-- outside (measured on railings the game placed: Atreides, Sardaukar, Water Shipper; the others are the same piece group). The
+-- game's own stand on the edge line; the car's are moved in by S.RAIL_REACH.y, so each stands on its tile, its outer face on the edge.
+S.RAILS = {
+    ['choam-facility'] = '/Game/Dune/Environment/PlayerBuilt/Choam/Level2/Meshes/SM_Env_PB_Choam_Level2_Railing.SM_Env_PB_Choam_Level2_Railing',
+    ['choam-shelter'] = '/Game/Dune/Environment/PlayerBuilt/Choam/Shelter/Meshes/SM_Env_PB_Choam_Shelter_Railing.SM_Env_PB_Choam_Shelter_Railing',
+    ['harkonnen'] = '/Game/Dune/Environment/PlayerBuilt/Hark/Level3/Meshes/SM_Env_PB_Hark_Level3_Railing.SM_Env_PB_Hark_Level3_Railing',
+    ['atreides'] = '/Game/Dune/Environment/PlayerBuilt/Atre/Outpost/Meshes/SM_Env_PB_Atre_Outpost_Railing.SM_Env_PB_Atre_Outpost_Railing',
+    ['duneman'] = '/Game/DLC/MTX/Environment/PlayerBuilt/Neut/DesertMechanicSet/Meshes/SM_MTX_Env_PB_Neut_DesertMechanic_Railing.SM_MTX_Env_PB_Neut_DesertMechanic_Railing',
+    ['smuggler'] = '/Game/DLC/B1C3/Player/PlayerBuilt/Smug/Meshes/SM_Player_PB_Smug_Railing.SM_Player_PB_Smug_Railing',
+    ['sardaukar'] = '/Game/DLC/B1C5/Player/PlayerBuilt/Sard/Meshes/SM_Player_PB_Sard_Railing.SM_Player_PB_Sard_Railing',
+    ['watershipper'] = '/Game/DLC/B1C4/Player/PlayerBuilt/WaterS/Meshes/SM_Player_PB_WaterS_Railing.SM_Player_PB_WaterS_Railing',
+    ['observer'] = '/Game/DLC/MTX/Environment/PlayerBuilt/Choam/TwitchReward/Meshes/SM_MTX_Env_PB_Choam_TwitchReward_Railing_01.SM_MTX_Env_PB_Choam_TwitchReward_Railing_01',
+}
+-- How far each railing's mesh reaches from its pivot, in cm: y toward its +Y face (its outside), z up (its bounds, read in game
+-- 2026-12-21, y then z: choam-facility -29.3..29.3, -22.3..116.3; shelter -29.4..29.4, -20.6..133.6; harkonnen -35.8..35.8,
+-- -28.2..112.0; atreides -30.4..31.3, -24.1..111.9; duneman -16.8..83.9, -17.9..123.2; smuggler -14.0..60.9, -34.7..120.1;
+-- sardaukar -46.2..46.2, -18.0..113.3; watershipper -28.6..52.7, -33.8..113.4; observer -56.6..56.6, -2.0..113.5).
+S.RAIL_REACH = {
+    ['choam-facility'] = { y = 29.3, z = 116.3 }, ['choam-shelter'] = { y = 29.4, z = 133.6 }, ['harkonnen'] = { y = 35.8, z = 112.0 },
+    ['atreides'] = { y = 31.3, z = 111.9 }, ['duneman'] = { y = 83.9, z = 123.2 }, ['smuggler'] = { y = 60.9, z = 120.1 },
+    ['sardaukar'] = { y = 46.2, z = 113.3 }, ['watershipper'] = { y = 52.7, z = 113.4 }, ['observer'] = { y = 56.6, z = 113.5 },
 }
 -- A car of squares and triangles (a variable platform in a base that has both) shows a square style and a triangle one that go
 -- with it: PAIRS gives each square style that has a partner its triangle style (the user, 2026-12-21: by the game's own names,
@@ -142,6 +166,20 @@ function S.meshNames()
     for _, list in pairs(lists) do
         for _, s in ipairs(list) do set[s.mesh:match('%.([^.]+)$')] = true end
     end
+    return set
+end
+
+-- The railing mesh of a style (S.get / S.tile give the style).
+function S.railMesh(style) return S.RAILS[style.rail] end
+
+-- How far a style's railing mesh reaches from its pivot: { y = toward its outside face (the car's railing stands that far in from the
+-- tile's edge, so that face is on the edge), z = up (it starts out of sight with that much under the floor) }, in cm.
+function S.railReach(style) return S.RAIL_REACH[style.rail] end
+
+-- The mesh names of the railings, as a set (like S.meshNames: to take back the ones left in a world).
+function S.railNames()
+    local set = {}
+    for _, mesh in pairs(S.RAILS) do set[mesh:match('%.([^.]+)$')] = true end
     return set
 end
 

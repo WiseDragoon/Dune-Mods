@@ -442,6 +442,19 @@ function G.spawnPart(pawn, meshPath, p, yaw)
     return G.pathOf(a)
 end
 
+-- A part that only stops the player on foot: a railing round a moving car. Every collision channel ignores it but Pawn (2, the
+-- player's capsule is of that type; measured 2026-12-21), so a vehicle at the car's edge is never pushed by it, and the build
+-- tool's and the console's looks go through it.
+function G.spawnRail(pawn, meshPath, p, yaw)
+    local path = G.spawnPart(pawn, meshPath, p, yaw)
+    local a = path and G.find(path)
+    local c = a and call(function() return a.StaticMeshComponent end)
+    if not valid(c) then return path end
+    call(function() c:SetCollisionResponseToAllChannels(0) end) -- ECR_Ignore
+    call(function() c:SetCollisionResponseToChannel(2, 2) end) -- ECC_Pawn: ECR_Block
+    return path
+end
+
 -- Shows the mesh at meshPath on a part. False when the part or the mesh is missing (the part keeps its mesh).
 function G.setPartMesh(path, meshPath)
     local a = G.find(path)
@@ -473,6 +486,19 @@ end
 function G.placePart(path, p, yaw)
     local a = G.find(path)
     if a then a:K2_SetActorLocationAndRotation({ X = p.x, Y = p.y, Z = p.z }, { Pitch = 0, Yaw = yaw, Roll = 0 }, false, {}, true) end
+end
+
+-- The parts at these paths, found once for a loop that moves them every frame (false for one that is gone: a find costs
+-- more than a move, so the loop does not look again).
+function G.findParts(paths)
+    local list = {}
+    for i, path in ipairs(paths) do list[i] = G.find(path) or false end
+    return list
+end
+
+-- Moves a found part to p, keeping its turn. Nothing when it is gone since.
+function G.movePart(a, p)
+    if a and valid(a) then a:K2_SetActorLocation({ X = p.x, Y = p.y, Z = p.z }, false, {}, false) end
 end
 
 function G.showPart(path, on)

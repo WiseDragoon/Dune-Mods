@@ -22,6 +22,13 @@ redirect['Elevator/parked.txt'] = parkedFile
 redirect['Elevator/shapes.txt'] = os.tmpname() -- the variable cars' kept shapes: empty at first (a field, not a local: the chunk is at Lua's limit of 200 locals)
 local DF = { file = os.tmpname(), doors = {}, events = {}, hops = {}, noHelper = false, WIDE = 'BP_Atreides_DoorWide_C' } -- the fake doors (below); file: doors.txt
 redirect['Elevator/doors.txt'] = DF.file
+-- the run's mod.ini: the real one with the railings off (they spawn actors of their own; the tests of the cars' tiles count spawned ones),
+-- turned on for their own section (DF.rails)
+DF.iniOff = os.tmpname()
+DF.realIni = readFile('Elevator/mod.ini')
+assert(DF.realIni:find('Rails=true', 1, true), 'mod.ini: the railings are on by default')
+writeFile(DF.iniOff, (DF.realIni:gsub('Rails=true', 'Rails=false')))
+redirect['Elevator/mod.ini'] = DF.iniOff
 writeFile(tilesFile, '# saved before\nharkonnen-floor 300000.00 0.00 1000.00\nno-such-style 1 2 3\n')
 
 -- ---- the NBS Settings menu's side: UE4SS shared variables --------------------------------------------------------
@@ -181,6 +188,8 @@ function Obj:SetMobility(m) self.Mobility = m end
 function Obj:K2_SetRelativeLocationAndRotation(l) self.rel = { x = l.X, y = l.Y, z = l.Z } return true end
 function Obj:SetBoxExtent(e) self.extent = { x = e.X, y = e.Y, z = e.Z } end
 function Obj:SetCollisionProfileName(n) self.profile = n end
+function Obj:SetCollisionResponseToAllChannels(r) self.response = { all = r } end
+function Obj:SetCollisionResponseToChannel(channel, r) self.response = self.response or {}; self.response[channel] = r end
 function Obj:GetCollisionProfileName() return self.profile end
 function Obj:SetStaticMesh(m) self.StaticMesh = m return true end
 function Obj:SetVisibility(v) self.visible = v end
@@ -1184,7 +1193,7 @@ check(spawned == count and tile.StaticMeshComponent.visible == true, 'a new plat
 check(shared['NBS/Settings/v1/mods'] == 'Elevator;' and shared['NBS/Settings/v1/Elevator/info']:find('"version":"' .. VERSION .. '"', 1, true)
     and shared['NBS/Settings/v1/Elevator/status']:find('"state":"on"', 1, true), 'listed in the NBS Settings menu, version and status')
 local iniFile = os.tmpname()
-writeFile(iniFile, (readFile('Elevator/mod.ini'):gsub('Speed=250', 'Speed=500'):gsub('CornerInset=110', 'CornerInset=150')))
+writeFile(iniFile, (readFile('Elevator/mod.ini'):gsub('Speed=250', 'Speed=500'):gsub('CornerInset=110', 'CornerInset=150'):gsub('Rails=true', 'Rails=false')))
 local bigBefore = at(big.model)
 redirect['Elevator/mod.ini'] = iniFile
 shared['NBS/Settings/v1/Elevator/request'] = 1
@@ -2117,10 +2126,136 @@ end)()
     check(near(away.loc.z, PZ + 100, 0.01) and near(hole.loc.z, PZ + 100, 0.01), 'one far from every piece stays, and so does one inside the car\'s bounding box, off all its pieces')
     use(DOWN, lift); ride(6)
 
+    -- railings (1.4.0): on every side of the car that no other tile touches, their outside face out, shown only while the car rides
+    local pieces13, railCount = {}, 0
+    for i, r in ipairs(RING) do pieces13[i] = { x = r[1], y = r[2], yaw = r[3], tri = r[4] } railCount = railCount + (r[4] and 3 or 4) end
+    for i = 1, #pieces13 do -- the sides two pieces share (found by their middles' distance: 512 two squares, 295.6 two triangles, 403.8 a square and a triangle)
+        for j = i + 1, #pieces13 do
+            local a, b = pieces13[i], pieces13[j]
+            local want = (a.tri and b.tri) and 295.6 or (not a.tri and not b.tri) and 512 or 403.8
+            if math.abs(math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) - want) < 1.5 then railCount = railCount - 2 end
+        end
+    end
+    local function railActors()
+        local list = {}
+        for _, a in ipairs(byClass['StaticMeshActor'] or {}) do
+            if a.spawnedByMod and not a.gone and meshOf(a):find('Railing') then list[#list + 1] = a end
+        end
+        return list
+    end
+    local function allRails(f)
+        local list = railActors()
+        for _, a in ipairs(list) do if not f(a) then return false end end
+        return #list > 0
+    end
+    local function setRails(on)
+        writeFile(iniFile, (DF.realIni:gsub('Speed=250', 'Speed=500'):gsub('CornerInset=110', 'CornerInset=150'):gsub('Rails=true', 'Rails=' .. tostring(on))))
+        shared['NBS/Settings/v1/Elevator/request'] = (shared['NBS/Settings/v1/Elevator/request'] or 0) + 1
+        scan()
+        scan()
+    end
+    local function shown(a) return a.StaticMeshComponent.visible == true and a.collision ~= false end
+    check(#railActors() == 0, 'the setting was off: no railing was made')
+    setRails(true)
+    check(#railActors() == 0 and logged('settings applied: .-rails on'), 'the setting on: nothing is made until a ride (the cars were laid with it off)')
+    local firstTile = firstOf(carTiles(0))
+    use(UP, lift)
+    tick(1 / 60)
+    do -- a railing just made starts out of sight: its top level with the car's floor, 123.2 cm (Duneman) up from its pivot, which is 2.3 cm under the surface
+        local sunk = true
+        for _, a in ipairs(railActors()) do
+            local drop = firstOf(carTiles(0)).loc.z - a.loc.z
+            sunk = sunk and shown(a) and drop > 120 and drop < 123.2
+        end
+        check(#railActors() == railCount and sunk, 'a ride starts: the railings just made are shown, and sunk with their top level with the floor')
+    end
+    ride(0.5)
+    check(railCount == 12 and #railActors() == railCount and logged('railings: ' .. railCount .. ' of ' .. railCount .. ' laid, ' .. railCount .. ' of them new'),
+        'the first ride makes a railing for each of the ' .. railCount .. ' sides of the 13 pieces that no other piece touches')
+    check(allRails(shown), 'while the car moves every railing is shown, and solid')
+    -- a railing stands on its tile with its outer face on the edge: the mesh reaches `reach` cm toward its +Y face from the pivot
+    -- (the Duneman one 83.9, read in game), so the pivot is that far in from the edge and the point `reach` out is on the edge
+    local function standsOnEdge(a, reach)
+        local r = math.rad(a.yaw + 90) -- the railing's +Y face, its outside
+        local function at(d) return floorsMod.piecesDistance(pieces13, { x = a.loc.x + d * math.cos(r), y = a.loc.y + d * math.sin(r) }, 512) end
+        return at(0) == 0 and at(reach - 1) == 0 and at(reach + 1) > 0.5 and at(reach + 1) < 1.5 and at(reach + 40) > 30
+    end
+    local DUNEMAN_REACH = 83.9
+    check(allRails(function(a) return standsOnEdge(a, DUNEMAN_REACH) end),
+        "every railing stands on the car: its outer face (+Y, 83.9 cm from the pivot) on the edge, away from the car (ring, hole and triangles)")
+    check(allRails(function(a) return meshOf(a) == 'SM_MTX_Env_PB_Neut_DesertMechanic_Railing' and a.parentActor == firstTile end),
+        'Duneman tiles get Duneman railings, riding on the first tile')
+    check(allRails(function(a) local c = a.StaticMeshComponent.response return c and c.all == 0 and c[2] == 2 end),
+        'a railing blocks the player only: every channel ignores it but Pawn')
+    ride(6)
+    check(allRails(function(a) return not shown(a) and near(a.loc.z - firstTile.loc.z, 0, 0.05) end),
+        'when the car stops the railings are hidden and without collision, level with the tiles')
+    local made, layings = spawned, count('railings:')
+    local rest, t0, rides = {}, now, count('car: down')
+    for _, a in ipairs(railActors()) do rest[a] = a.loc.z - firstTile.loc.z end
+    use(DOWN, lift)
+    do -- before the first frame: shown, and already sunk (not popping up at their resting height first)
+        local sunk = allRails(shown)
+        for _, a in ipairs(railActors()) do sunk = sunk and rest[a] - (a.loc.z - firstTile.loc.z) > 120 end
+        check(sunk, 'the ride starts: the railings are put out of sight under the floor before they are shown')
+    end
+    local line = {} -- every frame of the ride: when, how far under its resting height the lowest and the highest railing are, shown
+    for _ = 1, 600 do
+        tick(1 / 60)
+        local lo, hi = math.huge, -math.huge
+        for _, a in ipairs(railActors()) do
+            local d = rest[a] - (a.loc.z - firstTile.loc.z)
+            lo, hi = math.min(lo, d), math.max(hi, d)
+        end
+        line[#line + 1] = { at = now - t0, lo = lo, hi = hi, shown = allRails(shown), none = allRails(function(a) return not shown(a) end) }
+        if count('car: down') > rides then break end
+    end
+    local stopAt = line[#line].at
+    check(spawned == made and #railActors() == railCount and count('railings:') == layings, 'the next ride uses the same railings: none new, and none laid again')
+    check(stopAt > 1.2 and line[1].shown and line[1].lo > 120 and line[1].hi < 123.2, 'the next ride starts with them sunk, top level with the floor')
+    local mid = line[15] -- 15 frames in (0.25 s): the rise is eased, a little over half
+    local full = line[1].hi / (1 - floorsMod.railRise(line[1].at, 100, 0.5)) -- the whole way down: the mesh's 123.2 cm less the surface above the pivot
+    local want = full * (1 - floorsMod.railRise(mid.at, 100, 0.5))
+    check(near(full, 120.9, 0.5) and near(mid.lo, want, 1.5) and near(mid.hi, want, 1.5),
+        'a quarter second in they are as far up as the eased rise says (' .. string.format('%.1f of %.1f cm down', mid.hi, full) .. ')')
+    local standing, sinkFrom = false, nil
+    for _, f in ipairs(line) do
+        if f.at > 0.55 and f.hi < 0.05 then standing = true end
+        if standing and not sinkFrom and f.hi > 0.05 then sinkFrom = f.at end
+    end
+    check(standing, 'then they stand, back at their resting height')
+    check(sinkFrom and sinkFrom >= stopAt - 0.55 and sinkFrom <= stopAt - 0.4, 'they start to sink half a second before the stop (the car stops at ' .. string.format('%.2f', stopAt) .. ', they sink from ' .. tostring(sinkFrom) .. ')')
+    check(line[#line - 1].lo > 115, 'a frame before the stop they are almost all the way down')
+    check(line[#line].none and near(line[#line].hi, 0, 0.05) and near(line[#line].lo, 0, 0.05), 'at the stop they are hidden, at their resting height again')
+    do -- a ride so short that the rise and the sink meet: the rise never reaches the top and never goes below the floor
+        check(floorsMod.railRise(0.5, 1, 0.5) == 1 and floorsMod.railRise(0.25, 1, 0.5) == floorsMod.railRise(0.75, 1, 0.5), 'a ride of one second: up at its middle, the same rise either side')
+    end
+    ride(6)
+    check(allRails(function(a) return not shown(a) end), 'and they stay hidden')
+    do -- a demolished platform gives its railings back, and the next car uses them
+        local lone = piece('WC_Elevator_Lift1x1', 'Rail_lone', 880000, 0, 1000, 0, { USE, DOWN, MANAGE })
+        scan()
+        check(logged('railings: 4 of 4 laid, %d of them new'), 'a 1x1 car laid with the setting on gets its 4 railings at once')
+        lone.gone = true
+        scan()
+        piece('WC_Elevator_Lift1x1', 'Rail_next', 882000, 0, 1000, 0, { USE, DOWN, MANAGE })
+        local before = spawned
+        scan()
+        check(spawned == before, 'the platform demolished: its tile and its 4 railings wait hidden, and the next car (another place) uses them, none new')
+    end
+
     -- hold E: the next pair (Smuggler Floor and Smuggler Triangle Floor), each tile its own mesh and its own surface (0.69 and 1.48 over its pivot)
     use(TILES, lift)
     tiles = carTiles(0)
     check(ringAt(tiles, 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2) and logged('tiles: Smuggler Floor %+ Smuggler Triangle Floor'), 'hold E: the next pair, a square style for the squares and its triangle one for the triangles, the walk surface level')
+    local own = {}
+    for _, a in ipairs(railActors()) do if a.parentActor == firstOf(carTiles(0)) then own[#own + 1] = a end end
+    local smuggler = true
+    for _, a in ipairs(own) do smuggler = smuggler and meshOf(a) == 'SM_Player_PB_Smug_Railing' and not shown(a) end
+    check(#own == railCount and smuggler, 'hold E: the car\'s railings take the new pair\'s set (Smuggler), the same ones, still hidden')
+    local fits = true
+    for _, a in ipairs(own) do fits = fits and standsOnEdge(a, 60.9) end
+    check(fits, 'and each stands in by its own railing\'s depth (Smuggler: 60.9 cm), not the Duneman one\'s')
     check(readFile(tilesFile):find('smuggler%-floor 134492%.95 54045%.66 5546%.00'), 'the square style is what tiles.txt keeps')
     do
         local self, line = look(TILES, lift)
@@ -2143,10 +2278,29 @@ end)()
 
     -- a reloaded world: the car comes back in its saved shape, each tile its kind and the style kept
     world.addr = 0xA101
+    local reloadFrom = #logs + 1
     scan()
     check(ringAt(carTiles(0), 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2)
         and logged('13%-tile variable car at 1342%d%d 546%d%d 5548, Smuggler Floor %+ Smuggler Triangle Floor tiles, from its saved shape, keeps the shape it was built with'),
         'a reloaded world: the 13 tiles come back, squares and triangles, in the style kept')
+
+    local carRails = 0
+    for _, a in ipairs(railActors()) do if a.parentActor == firstOf(carTiles(0)) then carRails = carRails + 1 end end
+    check(logged('took back %d+ hidden railing') and carRails == railCount and allRails(function(a) return not shown(a) end),
+        'a reloaded world: the railings left in it are taken back, this car has its ' .. railCount .. ', all hidden')
+    local laid, fresh, pool = 0, 0, 0
+    for i = reloadFrom, #logs do
+        local n, new = logs[i]:match('railings: %d+ of (%d+) laid, (%d+) of them new')
+        n = n or logs[i]:match('railings: %d+ of (%d+) laid%s*$')
+        laid, fresh = laid + (tonumber(n) or 0), fresh + (tonumber(new) or 0)
+        pool = pool + (tonumber(logs[i]:match('took back (%d+) hidden railing')) or 0)
+    end
+    check(pool > 0 and laid - fresh == pool, 'every railing taken back is used again before a new one is made (' .. pool .. ' reused, ' .. fresh .. ' new)')
+    setRails(false)
+    use(UP, lift); ride(0.5)
+    check(allRails(function(a) return not shown(a) end), 'the setting off: a ride shows no railing')
+    ride(6)
+    use(DOWN, lift); ride(6)
 
     -- the same shaft with the platform on a triangle: the same car, the triangle's piece first; the ghost shows what the scan builds
     local DX = 60000
@@ -2259,5 +2413,6 @@ os.remove(parkedFile)
 os.remove(redirect['Elevator/shapes.txt'])
 os.remove(DF.file)
 os.remove(iniFile)
+os.remove(DF.iniOff)
 print = io.write
 io.write(passed .. ' checks passed\n')

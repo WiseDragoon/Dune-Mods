@@ -313,6 +313,36 @@ Doors in the walls of the shaft and hatches over it work with the car, on the fl
 - The log (`UE4SS.log`) lists each stop's doors, how far each is from the car, and when each one is open or closed. A
   door the mod cannot work (or whose state it cannot read) is skipped with one line saying why.
 
+## Railings
+
+While a car moves, the game's own railings stand round it: they rise out of the floor as the car sets off, and sink back into it in
+the last half second before the car stops. A railing stands on every side of
+the car's tiles that has no other tile of the car beside it, so a 3x3 car gets 12, a ring or a C also gets railings round its hole
+or its gap, and a car of squares and triangles gets one on each outer side of either kind. Each railing's outside face points
+away from the car, the way the game's own railings stand along the edge of a floor. A railing stands on its tile, with its outside
+face on the tile's edge line, so it is on the car and not half out of it: the walls of a shaft do not hide it.
+
+Every set of tiles has the railing of its own set:
+
+| Tiles | Railing |
+|---|---|
+| CHOAM Facility (Rooftop, Floor, and their triangles) | CHOAM Facility Railing |
+| Observer Floor | CHOAM Facility Observer Railing |
+| CHOAM Shelter (Rooftop, Floor, and their triangles) | CHOAM Shelter Railing |
+| Harkonnen (Rooftop, Floor, and their triangles) | Harkonnen Railing |
+| Atreides (Rooftop, Floor, their triangles, and Caladan Palace Ceiling) | Atreides Railing |
+| Duneman (Floor and Triangle Floor) | Duneman Railing |
+| Smuggler (Floor, Triangle Floor, Triangle Rooftop) | Smuggler Railing |
+| Sardaukar (Rooftop, Floor, Floor 2, and their triangles) | Sardaukar Railing |
+| Water Shipper (Floor, Floor 2) | Water Shipper Railing |
+
+Example 1: a 2x2 car with Atreides Floor tiles starts a ride. Eight Atreides Railings rise out of the floor round it, two on each side, ride up
+with it, and sink back into the floor before it stops. Example 2: you hold E and change the car's tiles to Smuggler Floor. The next ride shows
+Smuggler Railings. A railing is set to be solid only to a player on foot; every other kind of object is set to ignore it, so the build tool
+and the console's own look should go through it. Not tried in game: a vehicle whose root counts as a pawn would be stopped by a
+railing too. Turn them off with the **Railings** setting and the
+car moves bare, as it did before 1.4.0.
+
 ## Saves
 
 - A world loaded without this mod or WiseCore still loads: placed pieces come back as Small Storage Containers, their
@@ -346,6 +376,7 @@ menu apply at once.
 | Corner spot inset | 110 cm | How far in from both sides of its tile a console snapped to a corner stands. 110 clears the corner columns of most sets (up to 80 cm into the tile); Observer columns reach 112–220 cm and need about 160. On a triangle, a corner spot is as far from its corner as on a square tile (the inset times 1.41), but never nearer the triangle's middle than 74 cm. Live in NBS Settings: consoles move at once. |
 | Fade | on | Fades the screen while teleporting. |
 | Open shaft doors | on | Opens the doors and hatches of the shaft when a car stops at their floor and closes them when it leaves (see [Shaft doors](#shaft-doors)). |
+| Railings | on | Puts the game's railings round a car while it moves, and takes them away when it stops (see [Railings](#railings)). |
 
 If the gear still shows **Up** and **Down** keys, it is showing 0.1's settings: the launcher keeps a `mod.ini` that
 was saved from its gear when it updates a mod. Replace that file with this version's `mod.ini`.
@@ -500,6 +531,29 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   2026-12-09). Hiding only turns the visibility off and keeps the mesh (setting a mesh again is far dearer); when the
   preview is gone the ghost is released, with no mesh left, so the start-up pass that takes back left-over car tiles
   cannot take it.
+- **Railings** (`floors.railSpots`, `main.lua` layRails/showRails, `game.spawnRail`, `styles.RAILS`): every side of every tile
+  (`sidesOf`, the same sides the mixed shaft joins) that no other tile of the car touches (the middles within 3 cm, the outward
+  normals opposed) is a railing's spot: its yaw is the side's outward direction minus 90, so its +Y face is the outside, and its pivot is
+  the side's middle moved in against the outward normal by how far its mesh reaches toward +Y (`styles.RAIL_REACH`.y, the mesh bounds read in
+  game: 29.3 CHOAM Facility, 29.4 Shelter, 35.8 Harkonnen, 31.3 Atreides, 83.9 Duneman, 60.9 Smuggler, 46.2 Sardaukar, 52.7 Water
+  Shipper, 56.6 Observer), so the outer face is on the edge line. (The game's own stand on the edge line, half out of it; the first
+  build did the same, and a shaft's walls hid the railings from the car.) That is how the game's railings stand along a floor: of the 488 plain railings read in the game
+  (2026-12-21), the ones along a floor edge (Atreides Outpost, Sardaukar, Water Shipper, CHOAM Facility) have +Y away from the
+  floor, at the floor tile's pivot height and exactly on its side's middle, scale 1 (only a far-off Atreides rooftop has them
+  turned in). The other five (CHOAM Shelter, Harkonnen, Observer, Duneman, Smuggler) had no sample beside a floor to measure; they
+  are assumed to stand the same, and the Duneman, Smuggler and Water Shipper meshes extend toward +Y from the pivot, which fits an
+  outside face there. Their meshes are the nine plain `..._Railing` pieces (`styles.RAILS`, named by the pattern of the floors' paths
+  and all loaded in game), and each tile style names one. They are made when the car is laid (and again when its tiles change),
+  hidden, attached to the car's first tile, so a ride only has to raise them; the spare ones of a car that needs fewer, and the ones left
+  in a world by an earlier run, wait in a pool (`state.rails`, found by their mesh names like the tiles). A car laid with the
+  setting off makes them at its next ride. They come and go by rising and sinking, not by showing and hiding: when a ride starts each
+  is put with its top level with the car's floor (the mesh's height above its pivot, `styles.RAIL_REACH`.z, 112 to 134 cm by set, less
+  the 1 to 2 cm the pivot stands under the floor surface), so it is out of sight under it, shown, and lifted by the ride's loop every
+  frame to the place `layRails` put it, over `RAIL_S` (0.5 s) with the same ease as the car. Over the last `RAIL_S` of the ride
+  (`floors.railRise` gives both) the same loop lowers it, so the railings are down when the car stops, and then hides them at their
+  resting place. In a ride of the shortest length, 1 s, the rise and the sink meet: fully up for an instant at the middle. The loop works
+  on the actors it found when the ride started (a find costs more than a move) and only in those two spans. Collision: every channel ignores a railing but Pawn (2, what the player's capsule is;
+  the tiles are BlockAll), so a player on foot meets it. A vehicle's root object type was not read: if it is Pawn, a vehicle hanging over the edge is stopped too.
 - **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
   allows. The mod calls it once a second from its own loop.
 - Tests (`lua5.4`, from the repository root):
@@ -600,7 +654,7 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
-- **1.4.0 (open, more is coming)**: a new platform, the **Elevator Platform (variable)**, whose car takes the shape of its shaft (the
+- **1.4.0**: a new platform, the **Elevator Platform (variable)**, whose car takes the shape of its shaft (the
   user, 2026-12-21: "using the technique we already have for detecting elevators shafts, add a new variable elevator ... up to 60
   tiles ... a C made of squares, or a ring made of triangles, anything goes ... if the shaft is destroyed or modified after the elevator is
   built, the elevator maintains its shape until demolished or moved"). See [The variable platform](#the-variable-platform). It reads
@@ -611,7 +665,17 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   13-piece shaft of both kinds; the log of that session shows no Elevator error. Also fixed: the console's tile line (hold E) said
   "Observer Floor", the square default, on every car of triangles, whatever triangle tiles it had; it now names the tiles the car
   shows. The pieces list gains a row, so the game must be restarted once after updating. A platform whose shape was saved before
-  the shaft was understood keeps that shape: demolish it or move it to read the shaft again.
+  the shaft was understood keeps that shape: demolish it or move it to read the shaft again. Also in this version (the user,
+  2026-12-21: "rails that spawn around the car when moving, and go away when it stops ... behind a on/off setting (default on)"):
+  **railings** round a moving car, the game's railing of each tile set (see [Railings](#railings)), with their outside face out,
+  on a new **Railings** setting (on by default; the settings file gets the new line by itself). The railings rise out of the floor as the ride
+  starts and sink into it half a second before the stop (the user, 2026-12-21: "instead of popping in and out of existence, can we
+  animate them? ... they spawn with their top part at ground level and move upwards until their bottom part reaches the position
+  they spawn at today, then when the car is stopping, before it fully stops, it does the reverse animation"). They stand on their tile, their
+  outside face on the tile's edge (the user, 2026-12-21, after trying the first build, whose railings stood on the edge line: "they
+  need to be moved inward, sitting on top of the tile edge, because if a shaft exists you can't even see them"). Tried in game by the
+  user on 2026-12-21: the railings of the first build, then moved inward, then rising and sinking ("love it"). The Rails line is added to
+  an older `mod.ini` by the settings upgrade, so the setting shows in the menus; nothing needs WiseCore newer than 1.1.3.
 - **1.3.3**: the Elevator no longer looks for the game's Manage window class in a map where no platform and no call console stands. That
   class is only loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about
   28 milliseconds each time, and in the Storage Sorter it showed as a stutter once a second. The Elevator did the same lookup in its
