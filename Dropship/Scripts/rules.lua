@@ -17,7 +17,7 @@ M.DRESSING = false
 -- The build of this prototype. The crash guard's trail.log carries it: a trail of another build is ignored (a new build is a new try).
 -- 1: everything in BeginPlay, the game thread spun for minutes inside the ship step. 2: shapes in BeginPlay, looks 2 s later.
 -- 3: the plate under the hull, solid copies for the player, the ship's animation controller, the seat in the cockpit.
-M.BUILD = '23' -- 23: the menu's reach is 35 m, not 70; 22: Refuel and Manage show from as far as Enter does (the ship's reach and the player's reach for the menu's lines are raised, the player's only near a dropship); 21: the hull stays open while the ship is on the ground (closing it pushed the landing gear through it) and no longer follows the player; the hidden wing previews stop blocking the player once the legs' colliders are made; the wide hulls of the drive are split in two halves, one per pod; 20: the player's collision is one collider per kit hull on the bone that carries it (they follow the animation), the menu's detection box beside the trigger shape; 19: the seat's exit ground check reaches the floor from the Mesh in the cockpit (the pilot could not get out); 18: the pilot in the cockpit (the Mesh's driver socket), the camera arm and the camera set where the game does not rewrite them, feet 5 cm higher, the colliders in the parked pose, the prompt at the ship's middle, the floor trace is WiseCore's; 17: feet on the floor by a trace, colliders follow the looks, the Scout's own small collisions off, the boxes of a dropship size, cruise 300, camera back; 16: the Hull is the game's own `Body` (a wing needs its sockets), with a hidden kit copy for its collision; 15: the Scout ornithopter is the base (the wing goes into any of the four slots, the pilot's seat and camera arm move to the cockpit, no seats and no crane to remove); 14: vulture mode off, no wing previews on a complete ship, the boost row (400 km/h); 13: the pilot's seat only, cruise 300 and boost 400, no ground blast dust, the crane refused; 12: the looks' animations (gears, drives, hull, exits) on the native route; the ship leaves assembly state when all seven parts are on. 11: the enter interactions of a dropship Carrier are allowed (the game says no while mandatory slots are empty). 10: 10: a look the game hid is shown again (the Body look came out hidden after a load); the chassis row experiment of 9 dropped (no result). 8: 8: the parts' components lowered to the ship's place (nativeShift). 7: every look at the finest detail level, the Chassis part gets a collision copy and the Carrier's chassis lets the player through. 6: 6: the Hull on the front-left slot (the wings hang on it), the chassis row names read right. 4: the parts as modules (WiseCore/rows.lua), the dressing route off. 5: all seven parts (the chassis from the module list), handles hidden with their children
+M.BUILD = '29' -- 29: the Mesh catcher of 28 is gone again (a grown `Mesh` is found by the game's aim test in 2 of 141 aim points at x4 and in none at x10, KNOWLEDGE.md F3e): the ship is as in 27. 27: a line of the mod's own that strikes the game's `Mesh` or `Body` (no collider in front of them) is the Chassis or the Hull, not nothing. 26: the hidden copy of the kit Hull the mod makes for the player's collision is no Hull handle (only the Chassis was left out of the static handle search): the Hull's torch-off was never seen, its look stayed shown, the next `Body` stayed visible (the Scout's hull) and the Chassis was refused for a Hull that was gone; a torched-off part's copy stops colliding. 25: a lookup the game makes with one of the ship's own colliders (its trace struck it) is answered with that collider's part, so the Hull and the Chassis are aimed anywhere on the ship, not only at the small spots of the game's own `Body` and `Mesh`; the catcher is announced once; 24: the torch aims at the visible parts (the bone colliders block the torch's trace and decide which part the lookup gets; the Roof's handle is an invisible catcher box so the game's own test finds the ship); 23: the menu's reach is 35 m, not 70; 22: Refuel and Manage show from as far as Enter does (the ship's reach and the player's reach for the menu's lines are raised, the player's only near a dropship); 21: the hull stays open while the ship is on the ground (closing it pushed the landing gear through it) and no longer follows the player; the hidden wing previews stop blocking the player once the legs' colliders are made; the wide hulls of the drive are split in two halves, one per pod; 20: the player's collision is one collider per kit hull on the bone that carries it (they follow the animation), the menu's detection box beside the trigger shape; 19: the seat's exit ground check reaches the floor from the Mesh in the cockpit (the pilot could not get out); 18: the pilot in the cockpit (the Mesh's driver socket), the camera arm and the camera set where the game does not rewrite them, feet 5 cm higher, the colliders in the parked pose, the prompt at the ship's middle, the floor trace is WiseCore's; 17: feet on the floor by a trace, colliders follow the looks, the Scout's own small collisions off, the boxes of a dropship size, cruise 300, camera back; 16: the Hull is the game's own `Body` (a wing needs its sockets), with a hidden kit copy for its collision; 15: the Scout ornithopter is the base (the wing goes into any of the four slots, the pilot's seat and camera arm move to the cockpit, no seats and no crane to remove); 14: vulture mode off, no wing previews on a complete ship, the boost row (400 km/h); 13: the pilot's seat only, cruise 300 and boost 400, no ground blast dust, the crane refused; 12: the looks' animations (gears, drives, hull, exits) on the native route; the ship leaves assembly state when all seven parts are on. 11: the enter interactions of a dropship Carrier are allowed (the game says no while mandatory slots are empty). 10: 10: a look the game hid is shown again (the Body look came out hidden after a load); the chassis row experiment of 9 dropped (no result). 8: 8: the parts' components lowered to the ship's place (nativeShift). 7: every look at the finest detail level, the Chassis part gets a collision copy and the Carrier's chassis lets the player through. 6: 6: the Hull on the front-left slot (the wings hang on it), the chassis row names read right. 4: the parts as modules (WiseCore/rows.lua), the dressing route off. 5: all seven parts (the chassis from the module list), handles hidden with their children
 -- the Scout ornithopter's blueprint (BP_LightOrnithopter_Choam_C); the Carrier and the Medium ornithopter share the base class and are left alone
 M.CLASS_PREFIX = 'BP_LightOrnithopter'
 -- the blueprint function every ornithopter runs when it starts (its class loads with the first one)
@@ -370,7 +370,11 @@ function M.solidsOn(pilotIn) return pilotIn ~= true end
 -- were made in): there they land where the kit has them, and wherever the bone goes they go (tried in game 2026-12-16 on the roof's hull: "spot on").
 local HERE = debug.getinfo(1, 'S').source:sub(2):match('^(.*)/[^/]+$') or '.'
 M.BONES = dofile(HERE .. '/bones.lua') -- bone = { x, y, z, qx, qy, qz, qw }, generated (tools/dropship_bones.lua)
-M.BLOCK = 2 -- the collision response "block" (0 is ignore); the collider blocks the player's channel only, so the torch's and the camera's traces pass through it
+M.BLOCK = 2 -- the collision response "block" (0 is ignore)
+-- The channels the game's stand-ins (the parts' handles) block besides the player's: the visibility and camera traces, the physics body, and the game's own (read
+-- in game 2026-12-17 on every handle). The bone colliders block the player's channel and these, so the ship is solid to the same traces it was, in the right
+-- places; the stand-ins let all of them through once their part's colliders are all made (the torch's aim below is a visibility trace, 3).
+M.TRACE_CHANNELS = { 3, 4, 5, 9, 10, 11, 12, 17, 18, 20, 25, 26 }
 M.HULL_BUDGET = 10 -- colliders made per pass: a hundred convex meshes cooked at once would be a hitch at the load
 
 -- The bones whose parts' hulls they may carry: a part's own bones (the Roof look's skeleton has all 133, but only these move that part's pieces).
@@ -513,6 +517,44 @@ end
 
 -- Does a part's collider stop the player? It does while the part is on the ship (its look shown) and nobody drives (as the solid copies, solidsOn).
 function M.hullsOn(shown, pilotIn) return shown == true and M.solidsOn(pilotIn) end
+
+-- ---- the torch's aim ---------------------------------------------------------------------------------------------------
+-- The torch finds a part in two steps (read and tried in game 2026-12-17). The game tests the aim against the collision shapes of the parts' handles (whatever
+-- channels they block) to see whether a ship is aimed at, and then asks the vehicle which module the handle it found belongs to (GetVehicleModuleFromComponent).
+-- The handles are the kit's OPEN ship, standing where one shift per part puts them: the roof's is 60 to 340 cm off the closed roof's pieces and covers the
+-- cockpit instead, so the torch aimed at the roof "hit and miss", at the cockpit's place when the roof was on, and at the open pose's empty places. So the mod
+-- answers that question itself: the bone collider the player's own aim strikes (a line from the camera, on the visibility channel the colliders block) names the
+-- part, and the lookup is given that part's handle. Where the aim strikes no collider the lookup is given a component that is no module, and the torch aims
+-- at nothing. The game's test must still find some handle on the aim, or no lookup is made: the Roof's handle is made a catcher (below).
+M.MODULE_LOOKUP = '/Script/DuneSandbox.DuneVehicle:GetVehicleModuleFromComponent'
+M.AIM_REACH = 3000 -- cm along the camera's line
+
+-- The end of the aim line: `reach` cm from the camera's place `from` along its turn `rot` (pitch and yaw in degrees, the engine's own).
+function M.aimEnd(from, rot, reach)
+    local p, y = math.rad(rot.Pitch), math.rad(rot.Yaw)
+    return { X = from.X + math.cos(p) * math.cos(y) * reach, Y = from.Y + math.cos(p) * math.sin(y) * reach, Z = from.Z + math.sin(p) * reach }
+end
+
+-- What the lookup is given. `ready`: every part on the ship has all its colliders (a part that lost one keeps its old copy, which the aim line cannot tell from
+-- the ship's), `handle`: the game gave one of the ship's handles or colliders (a collider is what the game's own trace struck, the handle what its geometry test
+-- found; no other component asks as the torch does), `part`: the part whose collider the mod's line (for a handle) or the game's trace (for a collider)
+-- struck, or nil, `others`: some other part than the Chassis is on the
+-- ship. The Chassis is the base the others are welded on: the game lets it be torched off only when nothing else is on the ship (the user, on the vanilla Scout), so
+-- while other parts are on, the Chassis is not offered. 'part' = give that part's handle, 'nothing' = give a component that is no module, nil = leave the game's choice.
+function M.torchChoice(ready, handle, part, others)
+    if not (ready and handle) then return nil end
+    if part == 'Chassis' and others then part = nil end
+    return part and 'part' or 'nothing'
+end
+
+-- The catcher: the game asks only when its test finds a handle on the aim, and the open-pose handles leave most of the closed ship out. So, on foot and once
+-- the Roof's colliders are all made (the handle lets everything through by then), the Roof's handle is scaled up and moved until its shapes cover the whole ship
+-- (CATCH: found by hand in game 2026-12-17, "a really good fit", the scaled hulls hold the colliders' bones). `at` is where its origin goes, from the ship's
+-- place (the base the handles are counted from) plus the lift, the way the poses (PARKED) are. While somebody drives it is put back: its size is the ship's, but
+-- the game caps a vehicle's bounds, and the boost's exhaust hangs under it. Its own part is still told by the colliders.
+M.CATCH = { scale = { X = 3.2, Y = 3.2, Z = 5.0 }, at = { X = -3404.69, Y = -713.8, Z = -4842.0 } }
+function M.catcherAt(base, lift) return { X = base.X + M.CATCH.at.X, Y = base.Y + M.CATCH.at.Y, Z = base.Z + M.CATCH.at.Z + lift } end
+function M.isCatching(scale) return type(scale) == 'table' and type(scale.X) == 'number' and math.abs(scale.X - M.CATCH.scale.X) < 0.01 end
 
 -- Where the player is put when the pilot's seat lets go of them. The game places the pilot at the seat's socket, which is the cockpit
 -- inside the hull (the Carrier's own Mesh is moved there, see MESH_AT): with the solid copies on that is inside the ship. So the player

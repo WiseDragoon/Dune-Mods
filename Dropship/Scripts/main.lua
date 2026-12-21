@@ -638,7 +638,9 @@ local function handlesOf(v)
         local cname = call(function() return c:GetFName():ToString() end)
         local mesh = call(function() return c.StaticMesh end)
         local part = valid(mesh) and rules.partOfStatic(call(function() return mesh:GetFName():ToString() end)) or nil
-        if cname and part and part ~= 'Chassis' and not rules.isProxy(cname) then -- (no static handle for the Chassis: its own collision copy carries the kit mesh)
+        -- (no static handle for the Chassis and the Hull, the parts whose handle is the game's own skeletal component: a static mesh with their kit mesh is the hidden
+        -- copy this mod made for the player's collision, which stays on the ship when the part is torched off; taken for the handle it kept the look shown, 2026-12-17)
+        if cname and part and not rules.OWN[part] and not rules.isProxy(cname) then
             local parent = call(function() return c:GetAttachParent() end)
             if valid(parent) then
                 local h = { c = c, name = cname, part = part, parent = parent, place = placeOf(c), decals = {}, propagate = true, solid = true }
@@ -1057,6 +1059,7 @@ local function makeCollider(v, look, group, part)
         c:SetCollisionProfileName(FName(rules.SOLID_PROFILE), true)
         c:SetCollisionResponseToAllChannels(0)
         c:SetCollisionResponseToChannel(rules.PAWN_CHANNEL, rules.BLOCK)
+        for _, channel in ipairs(rules.TRACE_CHANNELS) do c:SetCollisionResponseToChannel(channel, rules.BLOCK) end
         c:SetCollisionEnabled(0) -- (the profile put it on: switched by the seat's rules, below)
     end)
     if not ok then call(function() c:SetCollisionEnabled(0) end) return nil end
@@ -1064,23 +1067,26 @@ local function makeCollider(v, look, group, part)
 end
 
 -- The colliders of every part that has a look shown, at most rules.HULL_BUDGET new ones a pass, and what they and the old copies do: mine.hulls[part] = { look,
--- groups, made, comps, finished, lost, on }. A part's colliders stop the player while the part is on the ship and nobody drives (rules.hullsOn); when all of a
--- part's are made the old copy of that part (the handle, or the Chassis' and Hull's hidden copy) lets the player's channel through, and keeps being the torch's
--- target. A part that lost one keeps its old copy as it was. The game's previews of the empty wing slots are old copies too: each is the whole kit Locomotion
+-- groups, made, comps, keys, finished, lost, on }. A part's colliders stop the player while the part is on the ship and nobody drives (rules.hullsOn), and block
+-- the traces its old copies did (rules.TRACE_CHANNELS); when all of a part's are made the old copies of that part (the handle, the Chassis' and Hull's hidden copy,
+-- the previews) let those through: the static ones all, the game's own `Mesh` and `Body` (they are the vehicle's physics) the player's channel only. The old copy
+-- of a part stays what the torch's lookup is told (the part's handle); the colliders tell which part (torchLookup). A part that lost one keeps its old copy as
+-- it was. mine.colliderPart: a collider's address -> its part, for the torch; mine.torchReady: every part with a handle has all its colliders. The game's previews of the empty wing slots are old copies too: each is the whole kit Locomotion
 -- (60 hulls, the open pose), hidden but solid (read in game 2026-12-17: three of them stopped the player beside the ship), so they are `extras` of the part
 -- and let the player through together with the handle.
 local function hullColliders(mine, v, handles, extras, pilotIn)
-    mine.hulls = mine.hulls or {}
+    mine.hulls, mine.colliderPart = mine.hulls or {}, mine.colliderPart or {}
     local budget = rules.HULL_BUDGET
     for _, part in ipairs(rules.PARTS) do
         local look, h, hc = mine.looks[part], handles[part], mine.hulls[part]
         if hc and (not look or hc.look ~= look) then
             -- the look is gone or made again: its colliders hang on a dead look, switched off for good
             for _, c in ipairs(hc.comps) do if valid(c) then call(function() c:SetCollisionEnabled(0) end) end end
+            for _, key in ipairs(hc.keys) do mine.colliderPart[key] = nil end
             mine.hulls[part], hc = nil, nil
         end
         if h and look and valid(look.c) and not hc then
-            hc = { look = look, comps = {}, made = 0 }
+            hc = { look = look, comps = {}, keys = {}, made = 0 }
             mine.hulls[part] = hc
         end
         if hc and h and not hc.finished and budget > 0 then
@@ -1092,7 +1098,14 @@ local function hullColliders(mine, v, handles, extras, pilotIn)
                 while budget > 0 and hc.made < #hc.groups do
                     hc.made, budget = hc.made + 1, budget - 1
                     local c = makeCollider(v, look.c, hc.groups[hc.made], part)
-                    if c then hc.comps[#hc.comps + 1] = c hc.on = nil else hc.lost = (hc.lost or 0) + 1 end
+                    if c then
+                        hc.comps[#hc.comps + 1] = c
+                        hc.on = nil
+                        local key = call(function() return c:GetAddress() end)
+                        if key then hc.keys[#hc.keys + 1] = key mine.colliderPart[key] = part end
+                    else
+                        hc.lost = (hc.lost or 0) + 1
+                    end
                 end
                 if hc.made >= #hc.groups then
                     hc.finished = true
@@ -1110,14 +1123,68 @@ local function hullColliders(mine, v, handles, extras, pilotIn)
                 hc.on = want
             end
             if h and hc.finished and not hc.lost then
-                local olds = { h.c }
-                if mine.solids[part] then olds[#olds + 1] = mine.solids[part] end
-                for _, e in ipairs(extras) do if e.part == part then olds[#olds + 1] = e.c end end
+                local olds = { { c = h.c, quiet = h.solid } }
+                if mine.solids[part] then olds[#olds + 1] = { c = mine.solids[part], quiet = true } end
+                for _, e in ipairs(extras) do if e.part == part then olds[#olds + 1] = { c = e.c, quiet = true } end end
                 for _, old in ipairs(olds) do
-                    if valid(old) then call(function() old:SetCollisionResponseToChannel(rules.PAWN_CHANNEL, 0) end) end
+                    if valid(old.c) then
+                        call(function()
+                            if old.quiet then old.c:SetCollisionResponseToAllChannels(0) else old.c:SetCollisionResponseToChannel(rules.PAWN_CHANNEL, 0) end
+                        end)
+                    end
                 end
             end
         end
+    end
+    -- what the torch's lookup needs: the part's handle to give, a component that is no module to give for nothing (a collider is none), and whether every part's
+    -- colliders are all there to tell a part by
+    local ready = next(handles) ~= nil
+    mine.handleOf, mine.nothing = {}, nil
+    for part, h in pairs(handles) do
+        mine.handleOf[part] = h.c
+        local hc = mine.hulls[part]
+        if not (hc and hc.finished and not hc.lost) then ready = false end
+        if hc and not valid(mine.nothing) then
+            for _, c in ipairs(hc.comps) do if valid(c) then mine.nothing = c break end end
+        end
+    end
+    mine.torchReady = ready
+end
+
+-- The torch's catcher (rules.CATCH): the Roof's handle, scaled up and moved so that the game's aim test finds the ship wherever the player aims at it, while the
+-- Roof's colliders are all made and nobody drives; put back to the Roof's pose (and size) otherwise. What the handle was before is kept (mine.catch), because
+-- the handles' places are read each pass and a look made while the handle is the catcher would be made at its size.
+local function catcher(mine, handles, pilotIn)
+    local h, hc, look = handles.Roof, mine.hulls.Roof, mine.looks.Roof
+    local c = h and h.solid and h.c
+    local lv, at = mine.level, mine.base
+    if not (valid(c) and hc and hc.finished and not hc.lost and look and lv and at) then return end
+    local turn = call(function() return c.RelativeRotation end)
+    local scale = call(function() return c.RelativeScale3D end)
+    if not (turn and type(turn.Yaw) == 'number' and scale and type(scale.X) == 'number') then return end
+    local on = rules.isCatching(scale)
+    if rules.hullsOn(look.shown, pilotIn) then
+        local want = rules.catcherAt(at, lv.lift)
+        local rel = call(function() return c.RelativeLocation end)
+        if not on then
+            mine.catch = { c = c, place = h.place }
+            event('the Roof of ' .. (instanceName(mine.v) or '?') .. ' is the torch\'s catcher now') -- (once: the live log of 2026-12-17 had 114 of them in two minutes, one per move with the level)
+        end
+        if not on or not (rel and math.abs(rel.X - want.X) < 0.5 and math.abs(rel.Y - want.Y) < 0.5 and math.abs(rel.Z - want.Z) < 0.5) then
+            step('catcher on', function()
+                c:SetRelativeScale3D(rules.CATCH.scale)
+                c:K2_SetRelativeLocationAndRotation(want, { Pitch = lv.pitch, Yaw = turn.Yaw, Roll = lv.roll }, false, {}, false)
+            end)
+        end
+    elseif on then
+        local pose = rules.PARKED.Roof
+        local was = mine.catch and mine.catch.place.scale or { X = 1, Y = 1, Z = 1 }
+        event('the Roof of ' .. (instanceName(mine.v) or '?') .. ' is back to its own size')
+        step('catcher off', function()
+            c:SetRelativeScale3D(was)
+            c:K2_SetRelativeLocationAndRotation({ X = at.X + pose.X, Y = at.Y + pose.Y, Z = at.Z + pose.Z + lv.lift }, { Pitch = lv.pitch, Yaw = turn.Yaw, Roll = lv.roll }, false, {}, false)
+        end)
+        mine.catch = nil
     end
 end
 
@@ -1134,6 +1201,9 @@ local function nativeParts(v)
     -- the Mesh goes to the cockpit first: the parts' places are counted from where it stands
     if not cockpit(mine) then return end
     exitCheck(mine)
+    -- (the Roof's handle is read as it was before it became the catcher: a look made now stands at that place and size)
+    if mine.catch and handles.Roof and valid(handles.Roof.c) and valid(mine.catch.c)
+        and call(function() return handles.Roof.c:GetAddress() == mine.catch.c:GetAddress() end) then handles.Roof.place = mine.catch.place end
     -- the parts' places: each handle, and the previews of the empty slots (they show where a part would go), to the ship's place before a look is made
     local shift = rules.nativeShift()
     for _, h in pairs(handles) do
@@ -1192,13 +1262,26 @@ local function nativeParts(v)
     -- would meet the hidden Scout part, not the ship. A hidden copy of the kit's part (its own convex hulls) takes the player's place, and the game's own
     -- component lets the player's channel through (only that one: the torch's trace still hits it, which is how the part is targeted and welded off; read and
     -- tried in game 2026-12-16 on the Chassis).
-    mine.solids, mine.solidTries = mine.solids or {}, mine.solidTries or {}
+    mine.solids, mine.solidTries, mine.copyAway = mine.solids or {}, mine.solidTries or {}, mine.copyAway or {}
     for _, part in ipairs(rules.OWN_PARTS) do
         local h = handles[part]
         if h and mine.solids[part] == nil and (mine.solidTries[part] or 0) < 3 then
             mine.solidTries[part] = (mine.solidTries[part] or 0) + 1
             mine.solids[part] = makeSolid(v, part, h.parent, h.place.at, nil, h.place.socket)
             if valid(mine.solids[part]) then step(part .. ' lets the player through', function() h.c:SetCollisionResponseToChannel(rules.PAWN_CHANNEL, 0) end) end
+        end
+        -- a part torched off leaves its hidden copy standing as an invisible wall: it collides again when the part is welded again (the pilot rule decides which;
+        -- the game's `Body` of a new weld is let through by hullColliders, as every pass)
+        local copy = mine.solids[part]
+        if valid(copy) then
+            if not h and not mine.copyAway[part] then
+                mine.copyAway[part] = true
+                step(part .. ' copy off', function() copy:SetCollisionEnabled(0) end)
+            elseif h and mine.copyAway[part] then
+                mine.copyAway[part] = nil
+                local piloted = call(function() return v.m_bIsPossessed end) == true
+                step(part .. ' copy collides again', function() copy:SetCollisionEnabled(rules.solidsOn(piloted) and 3 or 0) end)
+            end
         end
     end
     -- what the player collides with: { the component, its part }
@@ -1220,7 +1303,83 @@ local function nativeParts(v)
     interactionBoxes(mine, v)
     assembly(v, name, handles)
     hullColliders(mine, v, handles, extras, pilotIn)
+    catcher(mine, handles, pilotIn)
     if #solids > 0 then seatRules(mine, v, pilotIn, solids) end
+end
+
+-- ---- the torch's aim -----------------------------------------------------------------------------------------------------
+-- The game asks the vehicle which module a component belongs to when its aim finds the component (rules.MODULE_LOOKUP). On foot, with every part's colliders
+-- made, a ship of this mod answers with the part under the aim (rules.torchChoice): the lookup's component is replaced, before the game reads it, by that
+-- part's handle, or by a collider (none is a module) when the aim strikes no part. The component the game asks about is one of two kinds:
+--   * one of the ship's handles (the game's own geometry test found it, which is how the small Chassis and Hull spots and the catcher work): the part is the one
+--     whose collider the mod's own line from the camera strikes;
+--   * one of the ship's colliders (the game's own trace struck it: they block the torch's channel since 0.1.24, 2026-12-17 live log: the lookup was handed a
+--     collider while the aim was on the ship away from the Chassis' small spot, and nothing was offered): the part is that collider's, no line needed.
+-- Anything else is left as the game has it.
+local viewer -- the player's controller, found once and again when it is gone
+
+-- The part the player's aim strikes: false when the aim cannot be read (nobody on foot, no camera), else true and the part (nil: none of the ship's colliders).
+local function aimedPart(mine)
+    if not valid(viewer) then
+        viewer = nil
+        for _, pc in ipairs(FindAllOf('PlayerController') or {}) do if valid(pc) then viewer = pc break end end
+    end
+    local pawn = valid(viewer) and call(function() return viewer:K2_GetPawn() end) or nil
+    local camera = valid(pawn) and call(function() return viewer.PlayerCameraManager end) or nil
+    if not valid(camera) then return false end
+    local from, turn = call(function() return camera:GetCameraLocation() end), call(function() return camera:GetCameraRotation() end)
+    if not (from and turn) then return false end
+    local struck = floor.along(pawn, from, rules.aimEnd(from, turn, rules.AIM_REACH), { pawn })
+    if not valid(struck) then return true, nil end
+    local key = call(function() return struck:GetAddress() end)
+    local part = mine.colliderPart[key]
+    if not part then
+        -- the line strikes the game's own `Mesh` or `Body` (the Chassis' and the Hull's handle, which block the line where no collider stands in front of them):
+        -- the aim is on that part itself, not on nothing (live, 2026-12-17: with the ray on `Mesh` the answer was "nothing" and only the spot where a collider
+        -- stands in front of `Mesh` was offered)
+        for p, c in pairs(mine.handleOf or {}) do
+            if rules.OWN[p] and valid(c) and call(function() return c:GetAddress() end) == key then part = p end
+        end
+    end
+    return true, part
+end
+
+local function torchLookup(self, component)
+    local v = call(function() return self:get() end)
+    local name = valid(v) and instanceName(v) or nil
+    local mine = name and natives[name]
+    if not mine or call(function() return v.m_bIsPossessed end) == true then return end
+    local passed = call(function() return component:get() end)
+    if not valid(passed) then return end
+    local ready = mine.torchReady == true and valid(mine.nothing)
+    local key, handle = call(function() return passed:GetAddress() end), false
+    for _, c in pairs(mine.handleOf or {}) do
+        if valid(c) and call(function() return c:GetAddress() end) == key then handle = true end
+    end
+    local struck = key ~= nil and mine.colliderPart[key] or nil -- (the part of a collider the game's own trace struck)
+    local seen, part = false, nil
+    if ready and handle then
+        seen, part = aimedPart(mine)
+    elseif ready and struck then
+        seen, part = true, struck
+    end
+    if not seen then return end
+    local others = false
+    for p, c in pairs(mine.handleOf or {}) do if p ~= 'Chassis' and valid(c) then others = true end end
+    local choice = rules.torchChoice(ready, handle or struck ~= nil, part, others)
+    if choice == 'part' and valid(mine.handleOf[part]) then
+        component:set(mine.handleOf[part])
+    elseif choice == 'nothing' then
+        component:set(mine.nothing)
+    end
+end
+local torchFailures = 0
+local function torchHook(self, component)
+    local ok, err = pcall(torchLookup, self, component)
+    if not ok and torchFailures < 3 then
+        torchFailures = torchFailures + 1
+        event('FAILED torch lookup: ' .. tostring(err))
+    end
 end
 
 -- ---- getting in ------------------------------------------------------------------------------------------------------
@@ -1317,6 +1476,7 @@ if not disabled then
     else
         log('ready: the parts welded onto a Carrier get their Sardaukar look')
     end
+    step('torch hook', function() RegisterHook(rules.MODULE_LOOKUP, torchHook) end)
     step('enter hook', function()
         RegisterHook(rules.CAN_ACTIVATE, function() end, function(self)
             local ok, answer = pcall(enterAllowed, self)

@@ -147,6 +147,39 @@ do
     check(rules.PARKED.Roof.Z < -350 and rules.PARKED.Roof.Z > -420 and rules.PARKED.Roof.X < -150, 'the roof is the one that moves most: 3.9 m down, 2.2 m back (measured on the parked ship, 2026-12-16)')
 end
 
+-- ---- the torch's aim -----------------------------------------------------------------------------------------------------
+do
+    local from = { X = 100, Y = -50, Z = 20 }
+    local ahead = rules.aimEnd(from, { Pitch = 0, Yaw = 0, Roll = 0 }, 3000)
+    check(near(ahead.X, 3100) and near(ahead.Y, -50) and near(ahead.Z, 20), 'yaw 0, pitch 0: straight along x')
+    local left = rules.aimEnd(from, { Pitch = 0, Yaw = 90, Roll = 5 }, 1000)
+    check(near(left.X, 100) and near(left.Y, 950) and near(left.Z, 20), 'yaw 90 turns toward +y (the roll does not matter)')
+    local up = rules.aimEnd(from, { Pitch = 30, Yaw = 0, Roll = 0 }, 1000)
+    check(near(up.X, 100 + 1000 * math.cos(math.rad(30))) and near(up.Y, -50) and near(up.Z, 520), 'pitch 30 looks up: half the reach in z')
+    local down = rules.aimEnd(from, { Pitch = -90, Yaw = 40, Roll = 0 }, 200)
+    check(near(down.X, 100) and near(down.Y, -50) and near(down.Z, -180), 'straight down')
+    check(rules.AIM_REACH >= 2000 and rules.AIM_REACH <= 6000, 'the aim reaches farther than the torch does and not past the ship\'s surroundings')
+
+    check(rules.torchChoice(true, true, 'Roof') == 'part', 'ready, a handle, a part struck: that part\'s handle')
+    check(rules.torchChoice(true, true, nil) == 'nothing', 'ready, a handle, nothing struck: a component that is no module')
+    check(rules.torchChoice(false, true, 'Roof') == nil and rules.torchChoice(false, true, nil) == nil, 'not ready: the game\'s choice')
+    check(rules.torchChoice(true, false, 'Roof') == nil and rules.torchChoice(true, false, nil) == nil, 'no handle (some other query): the game\'s choice')
+    check(rules.torchChoice(nil, nil, 'Roof') == nil, 'nothing known: the game\'s choice')
+    check(rules.torchChoice(true, true, 'Chassis', true) == 'nothing' and rules.torchChoice(true, true, 'Chassis', false) == 'part' and rules.torchChoice(true, true, 'Chassis') == 'part',
+        'the Chassis is offered only when no other part is on the ship')
+    check(rules.torchChoice(true, true, 'Roof', true) == 'part' and rules.torchChoice(true, true, 'Hull', true) == 'part', 'the other parts are offered whatever else is on')
+
+    local seen = {}
+    for _, ch in ipairs(rules.TRACE_CHANNELS) do check(not seen[ch] and ch ~= rules.PAWN_CHANNEL and ch >= 0 and ch <= 31, 'trace channel ' .. ch .. ' is once in the list, not the player\'s, a real channel') seen[ch] = true end
+    check(seen[3] == true and #rules.TRACE_CHANNELS == 12, 'the visibility channel (the aim line\'s) is in it; twelve channels')
+
+    local at = rules.catcherAt({ X = 10, Y = 20, Z = 30 }, 7)
+    check(near(at.X, 10 - 3404.69) and near(at.Y, 20 - 713.8) and near(at.Z, 30 - 4842 + 7), 'the catcher stands at its place from the ship\'s, plus the level\'s lift')
+    check(rules.isCatching({ X = 3.2, Y = 3.2, Z = 5 }) and rules.isCatching({ X = 3.205, Y = 1, Z = 1 }), 'a scale of 3.2 is the catcher\'s')
+    check(not rules.isCatching({ X = 1, Y = 1, Z = 1 }) and not rules.isCatching({ X = 3.3, Y = 3.2, Z = 5 }) and not rules.isCatching(nil) and not rules.isCatching({}), 'the Roof\'s own scale (1), another one, none, an unreadable one are not')
+    check(rules.CATCH.scale.X * 1 <= 10 and rules.CATCH.scale.Z <= 10, 'the catcher is a few times the Roof\'s size, not an unbounded one')
+end
+
 -- ---- the player's collision on the bones ----------------------------------------------------------------------------
 do
     check(rules.hullsOn(true, false) == true and rules.hullsOn(true, true) == false and rules.hullsOn(false, false) == false and rules.hullsOn(nil, nil) == false,
@@ -253,6 +286,7 @@ local function name(n) return { ToString = function() return n end } end
 local function component(class, n)
     local c = { class = class, n = n, bUseInImmediatePhysics = false }
     c.IsValid = function() return true end
+    c.GetAddress = function(self) return tonumber(tostring(self):match('0x(%x+)'), 16) end -- (a number of its own, as the engine's)
     c.GetFName = function() return name(n) end
     c.K2_AttachToComponent = function(self, parent, socket) self.parent = parent self.socket = socket end
     c.K2_SetRelativeLocationAndRotation = function(self, loc, rot) self.loc = loc self.rot = rot self.RelativeLocation = loc self.RelativeRotation = rot end
@@ -261,7 +295,7 @@ local function component(class, n)
     c.GetCollisionEnabled = function(self) return self.collision or 3 end
     c.SetCollisionProfileName = function(self, p) self.profile = p end
     c.SetCollisionEnabled = function(self, v) self.collision = v end
-    c.SetCollisionResponseToAllChannels = function(self, r) self.allResponse = r self.responses = {} end
+    c.SetCollisionResponseToAllChannels = function(self, r) self.allResponse = r self.responses = {} for ch = 0, 31 do self.responses[ch] = r end end
     c.ClearCollisionConvexMeshes = function(self) self.hullsAdded = {} end
     c.AddCollisionConvexMesh = function(self, verts) -- (the flag for complex collision must be off before any hull goes in, or the component has no body)
         if self.flagOffAtHull == nil then self.flagOffAtHull = true end
@@ -271,8 +305,8 @@ local function component(class, n)
     end
     c.SetCollisionResponseToChannel = function(self, ch, r) self.responses = self.responses or {} self.responses[ch] = r end
     c.SetSkeletalMeshAsset = function(self, m) self.collisionBeforeMesh = self.collision == 0 self.mesh = m end
-    c.SetRelativeScale3D = function(self, s) self.scale = s end
-    c.SetStaticMesh = function(self, m) self.staticMesh = m end
+    c.SetRelativeScale3D = function(self, s) self.scale = s self.RelativeScale3D = s end
+    c.SetStaticMesh = function(self, m) self.staticMesh = m self.StaticMesh = m end -- (the property the game reads back)
     c.SetForcedLOD = function(self, l) self.forcedLod = l end
     c.SetVisibility = function(self, v, propagate)
         self.visible, self.propagated = v, propagate
@@ -307,7 +341,7 @@ local wingAsset = { IsValid = function() return true end, m_ForwardSpeedModifier
 
 local function carrier(instance, class, id, opts)
     opts = opts or {}
-    local v = { class = class, list = {}, added = {} }
+    local v = { class = class, list = {}, added = {}, opts = opts } -- (the switches stay readable: a test can set one later)
     local function add(cls, n, flagged)
         local c = component(cls, n)
         c.bUseInImmediatePhysics = flagged or false
@@ -347,7 +381,13 @@ local function carrier(instance, class, id, opts)
     else
         v.m_VehiclePersistenceComponent = NULL
     end
-    v.K2_GetComponentsByClass = function() return v.list end
+    -- (the real game lists every component the vehicle has, the ones the mod adds included: the Hull's hidden copy was taken for its handle, 2026-12-17)
+    v.K2_GetComponentsByClass = function()
+        local all = {}
+        for _, c in ipairs(v.list) do all[#all + 1] = c end
+        if FAKE_LISTS_ADDED then for _, c in ipairs(v.added) do all[#all + 1] = c end end -- (set by run(): the parts-as-modules route, which ships; the dressing route is off)
+        return all
+    end
     v.AddComponentByClass = function(_, cls)
         if opts.noSkeletal and cls.path:find('SkeletalMeshComponent') then return NULL end
         if opts.noProcedural and cls.path:find('ProceduralMeshComponent') then return NULL end
@@ -367,6 +407,7 @@ os.remove(home)
 -- Loads a fresh copy of the mod into a temporary folder against a fresh fake game; returns what the fake game saw.
 local function run(vehicles, opts)
     opts = opts or {}
+    FAKE_LISTS_ADDED = opts.dressing == false
     local dir = home .. '_' .. tostring(math.random(1e9))
     os.execute('mkdir -p ' .. dir .. '/Dropship && cp -r Dropship/Scripts ' .. dir .. '/Dropship/')
     -- The shipped build has the dressing route OFF (rules.DRESSING); its tests run with the switch on in this copy, the parts-as-modules
@@ -378,12 +419,20 @@ local function run(vehicles, opts)
         local f = io.open(dir .. '/Dropship/trail.log', 'w')
         f:write(opts.trail) f:close()
     end
-    local game = { logs = {}, hooks = {}, notify = {}, loops = {}, classLoaded = false, vehicles = vehicles, hookCalls = 0 }
+    local game = { logs = {}, hooks = {}, notify = {}, loops = {}, classLoaded = false, vehicles = vehicles, hookCalls = 0, aimCalls = 0 }
     function print(s) game.logs[#game.logs + 1] = s end
     function StaticFindObject(path)
         if path:find('Default__KismetSystemLibrary', 1, true) then
             -- a line trace straight down: the floor is what game.floorAt(x, y) says; nil: nothing is hit
-            return { IsValid = function() return true end, path = path, LineTraceSingle = function(_, _, from, _, _, _, _, _, hit)
+            return { IsValid = function() return true end, path = path, LineTraceSingle = function(_, ctx, from, to, _, _, ignore, _, hit)
+                if game.aimHit and not (from.X == to.X and from.Y == to.Y) then -- (a trace along the player's aim: what game.aimHit says it strikes)
+                    game.aimCalls = game.aimCalls + 1
+                    game.lastAim = { ctx = ctx, from = from, to = to, ignore = ignore }
+                    local struck = game.aimHit(from, to)
+                    if struck == nil then return false end
+                    hit.Component = { Get = function() return struck end }
+                    return true
+                end
                 local z = game.floorAt and game.floorAt(from.X, from.Y)
                 if z == nil then return false end
                 hit.ImpactPoint = { X = from.X, Y = from.Y, Z = z }
@@ -397,7 +446,7 @@ local function run(vehicles, opts)
         end
         return { IsValid = function() return true end, path = path }
     end
-    function LoadAsset(path) return { IsValid = function() return true end, path = path } end
+    function LoadAsset(path) return { IsValid = function() return true end, path = path, GetFName = function() return name(path:match('([^./]+)$')) end } end
     function FName(s) return s end
     NAME_None = 'None'
     function FindAllOf(class)
@@ -408,6 +457,7 @@ local function run(vehicles, opts)
     end
     function RegisterHook(path, pre, post)
         if path == rules.CAN_ACTIVATE then game.canActivate = post return 1, 2 end -- (a native class, always loaded: the interaction poll)
+        if path == rules.MODULE_LOOKUP then game.moduleLookup = pre return 1, 2 end -- (so is the vehicle's: which module a component is)
         local fn = pre
         game.hookCalls = game.hookCalls + 1
         if not game.classLoaded then error('class not loaded') end
@@ -426,6 +476,18 @@ local function run(vehicles, opts)
     end
     game.trail = function() return read('trail.log') end
     game.events = function() return read('events.log') end
+    -- the rules table the mod loaded (its own copy, not this file's): found through the upvalues of a function of the mod
+    local function find(fn, seen)
+        if seen[fn] then return nil end
+        seen[fn] = true
+        for i = 1, 255 do
+            local n, v = debug.getupvalue(fn, i)
+            if not n then break end
+            if n == 'rules' and type(v) == 'table' then return v end
+            if type(v) == 'function' then local r = find(v, seen) if r then return r end end
+        end
+    end
+    game.modRules = function() return find(game.loops[1], {}) end
     dofile(dir .. '/Dropship/Scripts/main.lua')
     return game
 end
@@ -872,7 +934,7 @@ do
     local function remove(v, c) for i, x in ipairs(v.list) do if x == c then table.remove(v.list, i) break end end end
     local function looksOf(v) local out = {} for _, c in ipairs(v.added) do if c.class == 'SkeletalMeshComponent' then out[#out + 1] = c end end return out end
     local function at3(c, p) return c.loc ~= nil and near(c.loc.X, p.X) and near(c.loc.Y, p.Y) and near(c.loc.Z, p.Z) end
-    local DRIVE, HULL = 'SM_Env_Prop_Veh_SDS_Drive_01', 'SM_Env_Prop_Veh_SDS_Hull_01'
+    local DRIVE, SECOND = 'SM_Env_Prop_Veh_SDS_Drive_01', 'SM_Env_Prop_Veh_SDS_Cockpit_01' -- (the Hull has no static handle: its row has no kit mesh)
 
     local plain = carrier('BP_LightOrnithopter_Choam_C_N1', 'BP_LightOrnithopter_Choam_C', 59999)
     local ship = carrier('BP_LightOrnithopter_Choam_C_N2', 'BP_LightOrnithopter_Choam_C', 59998)
@@ -918,9 +980,9 @@ do
     check(look.visible == true, 'and it stays shown')
 
     -- two parts, each its own look; a part whose look component was lost is made again
-    local tail = handle(ship, 'TailL', HULL)
+    local tail = handle(ship, 'Cockpit', SECOND)
     g.loops[1]()
-    check(#looksOf(ship) == 2 and looksOf(ship)[2].mesh.path:find('SK_SDS_Hull', 1, true) and tail.visible == false, 'a second part (the Hull on the tail slot) gets its own look')
+    check(#looksOf(ship) == 2 and looksOf(ship)[2].mesh.path:find('SK_SDS_Cockpit', 1, true) and tail.visible == false, 'a second part (the Cockpit) gets its own look')
     local lostLook = looksOf(ship)[2]
     lostLook.IsValid = function() return false end
     g.loops[1]()
@@ -1332,14 +1394,15 @@ do
 
     -- ---- a complete ship: the animations of the looks, and the assembly state ------------------------------------------------------------
     local full = carrier('BP_LightOrnithopter_Choam_C_N10', 'BP_LightOrnithopter_Choam_C', 59985)
-    modules(full, 3, 2)
+    modules(full, 3, 2, 4) -- Engine_6, Chassis_7 and HullBack_7
+    gameBody(full) -- (the Hull is the game's own `Body`: its row has no kit mesh, so no static handle)
     local function weld(slot, mesh) -- (as the game hangs a module: at its socket's origin, no turn; the mod lowers it to the ship's place)
         local c, d, p, kids = handle(full, slot, KIT .. mesh)
         c.RelativeLocation, c.RelativeRotation, c.RelativeScale3D = { X = 0, Y = 0, Z = 0 }, { Pitch = 0, Yaw = 0, Roll = 0 }, { X = 1, Y = 1, Z = 1 }
         return c, d, p, kids
     end
     local hBoost = weld('BoostModule', 'Roof_01')
-    weld('PSU', 'Body_01') weld('Cockpit', 'Cockpit_01') weld('Engine', 'Drive_01') weld('BodyL', 'Hull_01')
+    weld('PSU', 'Body_01') weld('Cockpit', 'Cockpit_01') weld('Engine', 'Drive_01')
     -- the ground blast of the wings (Niagara), and one effect that is not that
     local function effect(n, asset)
         local c = component('NiagaraComponent', n)
@@ -1354,7 +1417,7 @@ do
     local previewL = component('SkeletalMeshComponent', 'Locomotion3_Preview')
     previewL.parent, previewL.RelativeLocation, previewL.RelativeRotation = full.mesh, SHIFT, { Pitch = 0, Yaw = 0, Roll = 0 }
     full.list[#full.list + 1] = previewL
-    local g4 = run({ full }, { dressing = false })
+    local g4 = run({ full }, { dressing = false, hulls = true })
     g4.classLoaded = true
     g4.tables = { moduleTable }
     local function on(c, k) return c.instance ~= nil and c.instance[k] == true end
@@ -1365,6 +1428,8 @@ do
     local moveSeat = full.pilot.K2_SetRelativeLocation
     full.pilot.K2_SetRelativeLocation = function(...) seatMoves = seatMoves + 1 return moveSeat(...) end
     g4.loops[1]()
+    check(not rules.isCatching(hBoost.RelativeScale3D) and hBoost.RelativeScale3D.X == 1,
+        'the first pass: no level is known yet, the Roof\'s handle is not the catcher')
     check(#looksOf(full) == 6, 'six of the seven parts are welded: six looks')
     check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and allOn('bOpenHull'), 'on the ground, nobody in: every look has its gears out, its exits open, its drives closed and its hull open')
     check(allRates(rules.CLOCK.fast), 'the first setting runs fast, so the ship does not open and lower its gear in front of the player')
@@ -1438,19 +1503,28 @@ do
     -- the colliders stand where the looks stand: the static handles take the lift and the turn of the levelling, and stay at the ship's place in x and y, in the
     -- pose the looks are in (the kit's meshes are the open ship's: rules.PARKED)
     local function named(v2, n) for _, c in ipairs(v2.list) do if c.n == n then return c end end end
-    for n, part in pairs({ Engine = 'Drive', Cockpit = 'Cockpit', PSU = 'Body', BoostModule = 'Roof', WingsFL = 'Locomotion', BodyL = 'Hull' }) do
+    for n, part in pairs({ Engine = 'Drive', Cockpit = 'Cockpit', PSU = 'Body', WingsFL = 'Locomotion' }) do -- (the Hull's handle is the game's own `Body`: not moved)
         local c, pose = named(full, n), rules.PARKED[part]
         check(near(c.loc.X, SHIFT.X + pose.X) and near(c.loc.Y, SHIFT.Y) and near(c.loc.Z, loco.loc.Z + pose.Z) and near(c.rot.Pitch, loco.rot.Pitch) and near(c.rot.Roll, loco.rot.Roll) and c.rot.Yaw == 0,
             'the ' .. n .. ' handle (the ' .. part .. ') has the looks\' lift and turn, in the parked pose')
     end
+    -- the Roof's handle is the torch's catcher while nobody drives and the Roof's colliders are all made: the size and place of rules.CATCH, with the level's lift
     local roof = named(full, 'BoostModule')
-    check(near(roof.loc.Z, loco.loc.Z - 389) and near(roof.loc.X, SHIFT.X - 222), 'the roof\'s collider is 3.9 m under and 2.2 m behind where the kit has it: where the closed roof is')
+    local catcherAt = rules.catcherAt(SHIFT, loco.loc.Z - SHIFT.Z)
+    check(rules.isCatching(roof.RelativeScale3D) and near(roof.loc.X, catcherAt.X) and near(roof.loc.Y, catcherAt.Y) and near(roof.loc.Z, catcherAt.Z) and near(roof.rot.Pitch, loco.rot.Pitch),
+        'the Roof\'s handle is the torch\'s catcher: scaled up and moved to cover the ship, with the level\'s lift and turn')
+    check(roof.responses and roof.responses[rules.PAWN_CHANNEL] == 0 and roof.responses[3] == 0 and roof.allResponse == 0, 'and it blocks nothing (the Roof\'s colliders took over before it grew)')
+    check(g4.events():find('the Roof of BP_LightOrnithopter_Choam_C_N10 is the torch\'s catcher now', 1, true) ~= nil, 'the events say it became the catcher')
     local calls = 0
     local boost = named(full, 'BoostModule')
     local move = boost.K2_SetRelativeLocationAndRotation
     boost.K2_SetRelativeLocationAndRotation = function(...) calls = calls + 1 return move(...) end
     g4.loops[1]() g4.loops[1]()
     check(calls == 0, 'and they are not moved again while the level stays')
+    do
+        local _, became = g4.events():gsub('the Roof of BP_LightOrnithopter_Choam_C_N10 is the torch\'s catcher now', '')
+        check(became == 1, 'the catcher is announced once, not at every pass (the live log had 114 in two minutes)')
+    end
     boost.K2_SetRelativeLocationAndRotation = move
     local elsewhere = named(full, 'PSU')
     elsewhere.RelativeLocation = { X = 10, Y = 20, Z = 30 } -- (the game moved it somewhere else)
@@ -1463,6 +1537,9 @@ do
     full.m_bIsPossessed = true
     now = now + 1 g4.loops[1]()
     check(noneOn('bExtendGears') and noneOn('bOpenExit_L') and noneOn('bOpenExit_R') and allOn('bOpenDrives') and allOn('bOpenHull'), 'flying with the pilot in: gears in, exits closed, drives open, hull open')
+    check(g4.events():find('the Roof of BP_LightOrnithopter_Choam_C_N10 is back to its own size', 1, true) ~= nil, 'the events say the catcher was put back when the pilot got in')
+    check(not rules.isCatching(roof.RelativeScale3D) and roof.RelativeScale3D.X == 1 and near(roof.loc.Z, loco.loc.Z - 389) and near(roof.loc.X, SHIFT.X - 222),
+        'a pilot is in: the catcher is put back to the Roof\'s own size and pose (3.9 m under and 2.2 m behind where the kit has it: where the closed roof is)')
     check(allRates(rules.CLOCK.play), 'the clock plays')
     check(near(wingAsset.m_ForwardSpeedModifier, rules.FORWARD), 'with a pilot in, the shared wing data gives the dropship\'s cruise')
     check(g4.events():find('camera arm of BP_LightOrnithopter_Choam_C_N10: length 1271.9, target offset 110, -428, 400', 1, true) ~= nil, 'the pilot-in writes the game\'s arm length and target offset to the events')
@@ -1482,6 +1559,7 @@ do
     now = now + 1 g4.loops[1]()
     check(allOn('bExtendGears') and allOn('bOpenExit_L') and allOn('bOpenExit_R') and noneOn('bOpenDrives') and allOn('bOpenHull'), 'landed: gears out, drives closed, exits open, hull open')
     check(wingAsset.m_ForwardSpeedModifier == rules.WING_NORMAL, 'the pilot is out: the shared wing data is the game\'s again')
+    check(rules.isCatching(roof.RelativeScale3D) and near(roof.loc.Z, catcherAt.Z), 'the pilot is out: the Roof\'s handle is the catcher again')
 
     -- a part is torched off: its look is hidden and the ship is back in assembly state
     remove(full, hBoost)
@@ -1493,9 +1571,45 @@ do
     check(full.onRepCalls == 2, 'once')
     -- a Carrier that cannot say whether it is in assembly state is not touched
     full.IsInAssemblyState = function() return nil end
-    weld('BoostModule', 'Roof_01')
+    hBoost.again = weld('BoostModule', 'Roof_01') -- (a field, not a local: the main chunk has no more room)
     g4.loops[1]()
     check(full.onRepCalls == 2, 'a state that cannot be read is left alone')
+    check(rules.isCatching(hBoost.again.RelativeScale3D) and near(hBoost.again.loc.Z, catcherAt.Z), 'a Roof welded again: its new handle is the catcher too (the look and the colliders were kept)')
+    do
+        local function lastLook(part) local out for _, c in ipairs(looksOf(full)) do if c.mesh and c.mesh.path:find('SK_SDS_' .. part, 1, true) then out = c end end return out end
+        -- the Roof is torched off and welded again with its look lost: the look and its colliders are made again, two a pass, and until all are made the new handle
+        -- is the game's own (it still blocks the player: a giant box that blocks would trap them), then the catcher
+        local modRules = g4.modRules()
+        remove(full, hBoost.again)
+        for _, d in ipairs(hBoost.again.children) do remove(full, d) end
+        local hBoost3 = weld('BoostModule', 'Roof_01')
+        lastLook('Roof').IsValid = function() return false end
+        local keep = modRules.HULL_BUDGET
+        modRules.HULL_BUDGET = 2
+        g4.loops[1]()
+        check(not rules.isCatching(hBoost3.RelativeScale3D) and hBoost3.RelativeScale3D.X == 1 and hBoost3.allResponse == nil,
+            'the Roof\'s look is made again with two colliders: the new handle is not the catcher yet, and blocks as the game has it')
+        modRules.HULL_BUDGET = keep
+        for _ = 1, 8 do g4.loops[1]() end
+        check(rules.isCatching(hBoost3.RelativeScale3D) and near(hBoost3.loc.Z, catcherAt.Z) and hBoost3.allResponse == 0,
+            'all its colliders are made: the handle lets everything through, and is the catcher')
+        -- the look is lost while the handle is the catcher: the new look is made at the Roof's size, not the catcher's (the handle's place is read each pass)
+        lastLook('Roof').IsValid = function() return false end
+        g4.loops[1]()
+        local roofLook = lastLook('Roof')
+        check(roofLook ~= nil and roofLook.IsValid() and not (roofLook.scale and rules.isCatching(roofLook.scale)) and rules.isCatching(hBoost3.RelativeScale3D),
+            'a look made while the handle is the catcher is not made at the catcher\'s size, and the handle stays the catcher')
+        for _ = 1, 8 do g4.loops[1]() end
+        -- a collider that cannot be made (the engine gave none): the Roof keeps its old copy as it is, and no catcher is made of it
+        remove(full, hBoost3)
+        for _, d in ipairs(hBoost3.children) do remove(full, d) end
+        local hBoost4 = weld('BoostModule', 'Roof_01')
+        lastLook('Roof').IsValid = function() return false end
+        full.opts.noProcedural = true
+        g4.loops[1]() g4.loops[1]()
+        full.opts.noProcedural = nil
+        check(not rules.isCatching(hBoost4.RelativeScale3D) and hBoost4.RelativeScale3D.X == 1, 'a Roof collider that could not be made: the handle is not made the catcher (it still blocks the player)')
+    end
     check(previewL.visible == false, 'on a complete ship the previews of the empty slots are hidden')
     previewL.visible = true
     g4.loops[1]()
@@ -1530,10 +1644,19 @@ do
             check(#c.hullsAdded == #g2.shapes and same(c.hullsAdded[1][1], g2.shapes[1][1]), c.socket .. ' carries its hulls, the vertices in the bone\'s frame')
             check(c.loc and c.loc.X == 0 and c.loc.Y == 0 and c.loc.Z == 0, c.socket .. '\'s collider sits on the bone, no offset')
             check(c.flagOffAtHull == true and c.bUseComplexAsSimpleCollision == false, c.socket .. ': the flag for complex collision was off before the first hull')
-            check(c.profile == rules.SOLID_PROFILE and c.allResponse == 0 and c.responses[rules.PAWN_CHANNEL] == rules.BLOCK, c.socket .. ' blocks the player\'s channel and nothing else')
+            local blocks, right = { [rules.PAWN_CHANNEL] = true }, c.profile == rules.SOLID_PROFILE
+            for _, ch in ipairs(rules.TRACE_CHANNELS) do blocks[ch] = true end
+            for ch = 0, 31 do if c.responses[ch] ~= (blocks[ch] and rules.BLOCK or 0) then right = false end end
+            check(right, c.socket .. ' blocks the player\'s channel and the traces the stand-ins blocked (the visibility one, the camera\'s...), and nothing else')
             check(c.collision == 3, c.socket .. ' collides while nobody drives and the part is on the ship')
         end
+        local function lets(c, all)
+            if not c.responses then return false end
+            for ch = 0, 31 do if c.responses[ch] ~= (all and 0 or nil) and ch ~= rules.PAWN_CHANNEL then return false end end
+            return c.responses[rules.PAWN_CHANNEL] == 0
+        end
         check(roofHandle.responses and roofHandle.responses[rules.PAWN_CHANNEL] == 0, 'all the Roof\'s colliders are made: its old copy (the handle) lets the player through')
+        check(lets(roofHandle, true) and roofHandle.allResponse == 0, 'and every other trace: the colliders have the handle\'s place now (the aim line must strike them, not the open ship\'s stand-in)')
         check(gh.events():find('colliders on its bones (12 hulls)', 1, true) ~= nil and gh.events():find('FAILED', 1, true) == nil, 'the events say how many, and no step failed')
         gh.loops[1]()
         check(#procsOf(rv) == 6, 'the next pass makes no more')
@@ -1585,6 +1708,7 @@ do
         for _ = 1, math.ceil(total / rules.HULL_BUDGET) do gl.loops[1]() end
         check(#procsOf(lv) == total and legs.responses and legs.responses[rules.PAWN_CHANNEL] == 0, 'the last pass makes the rest, and then the old copy lets the player through')
         check(preview.responses and preview.responses[rules.PAWN_CHANNEL] == 0, 'and so does the preview of an empty wing slot (it was a second, invisible set of open-pose legs)')
+        check(legs.allResponse == 0 and preview.allResponse == 0 and legs.responses[3] == 0 and preview.responses[3] == 0, 'both let every trace through, not only the player')
     end
 
     -- a collider that cannot be made: the part keeps its old copy as it was
@@ -1610,7 +1734,211 @@ do
         local nHull = #rules.hullGroups('Hull', hullsOfKit('Hull_01'))
         check(copy ~= nil and #procsOf(hv) == nHull and nHull <= rules.HULL_BUDGET, 'the Hull gets its colliders')
         check(copy.responses and copy.responses[rules.PAWN_CHANNEL] == 0 and hullBody2.responses[rules.PAWN_CHANNEL] == 0, 'its hidden copy and the game\'s `Body` both let the player through')
+        check(copy.allResponse == 0 and copy.responses[3] == 0 and hullBody2.allResponse == nil and hullBody2.responses[3] == nil,
+            'the hidden copy lets every trace through; the game\'s `Body` (the vehicle\'s own physics) keeps all its other responses')
         check(procsOf(hv)[1].parent == looksOf(hv)[1], 'the colliders hang on the Hull look')
+    end
+
+    -- ---- the torch's lookup: which module the game's handle is. The part the player's own aim strikes decides (rules.torchChoice) -----------------------------
+    do
+        local tv = carrier('BP_LightOrnithopter_Choam_C_T1', 'BP_LightOrnithopter_Choam_C', 59950)
+        local roofH = handle(tv, 'BoostModule', 'SM_Env_Prop_Veh_SDS_Roof_01')
+        local cockH = handle(tv, 'Cockpit', 'SM_Env_Prop_Veh_SDS_Cockpit_01')
+        local gt = run({ tv }, { dressing = false, hulls = true })
+        local pawn = character(0, 0, 0)
+        local camera = { IsValid = function() return true end, GetCameraLocation = function() return { X = 100, Y = 200, Z = 300 } end,
+            GetCameraRotation = function() return { Pitch = 10, Yaw = 90, Roll = 0 } end }
+        local pc = controllerOf(pawn)
+        pc.PlayerCameraManager = camera
+        gt.controllers = { pc }
+        local struck -- what the player's aim strikes: set by each case
+        gt.aimHit = function() return struck end
+        -- the game's lookup: `given` is the component it asks about; the answer is what it holds after the hook
+        local function lookup(given, vehicle)
+            local held = given
+            local component = { get = function() return held end, set = function(_, c) held = c end }
+            gt.moduleLookup({ get = function() return vehicle or tv end }, component)
+            return held
+        end
+        local function partOfCollider(c) return c.parent and c.parent.mesh and c.parent.mesh.path:match('SK_SDS_(%w+)') end
+        local function colliderOf(part) for _, c in ipairs(procsOf(tv)) do if partOfCollider(c) == part then return c end end end
+        local stranger = component('StaticMeshComponent', 'SomeoneElse')
+
+        gt.loops[1]()
+        check(#procsOf(tv) == rules.HULL_BUDGET, 'the first pass makes HULL_BUDGET colliders: the ship is not ready for the torch')
+        struck = colliderOf('Cockpit')
+        check(lookup(roofH) == roofH and gt.aimCalls == 0, 'not every part has all its colliders: the game\'s choice stands, and no line is traced')
+        local early = procsOf(tv)[1]
+        check(lookup(early) == early and gt.aimCalls == 0, 'and so it does for a collider the game\'s trace struck')
+        gt.loops[1]()
+        check(#procsOf(tv) == 13, 'the second pass makes the rest')
+
+        struck = colliderOf('Cockpit')
+        check(lookup(roofH) == cockH, 'the aim strikes a Cockpit collider while the game found the Roof\'s handle: the lookup is about the Cockpit\'s handle')
+        local aim = gt.lastAim
+        local from = camera.GetCameraLocation()
+        local to = rules.aimEnd(from, camera.GetCameraRotation(), rules.AIM_REACH)
+        check(aim.ctx == pawn and aim.ignore[1] == pawn and #aim.ignore == 1 and near(aim.from.X, from.X) and near(aim.to.X, to.X) and near(aim.to.Y, to.Y) and near(aim.to.Z, to.Z),
+            'the line goes from the camera along its turn, the player\'s character ignored')
+        struck = colliderOf('Roof')
+        check(lookup(cockH) == roofH, 'the aim strikes a Roof collider while the game found the Cockpit\'s: the Roof\'s handle')
+        struck = nil
+        local nothing = lookup(roofH)
+        check(nothing ~= roofH and nothing ~= cockH and nothing.class == 'ProceduralMeshComponent' and nothing.parent ~= nil, 'the aim strikes nothing: the lookup is about a collider of the ship, which is no module')
+        struck = stranger
+        check(lookup(cockH) == nothing, 'the aim strikes something that is no part of the ship (a wall): nothing')
+
+        local calls = gt.aimCalls
+        -- the game's own trace struck a collider of the ship (they block its torch channel): that collider's part, whatever the mod's own line would find
+        struck = colliderOf('Cockpit')
+        check(lookup(colliderOf('Roof')) == roofH and gt.aimCalls == calls, 'the game\'s trace struck a Roof collider: the lookup is about the Roof\'s handle, and no line of ours is traced')
+        struck = nil
+        check(lookup(colliderOf('Cockpit')) == cockH and gt.aimCalls == calls, 'a Cockpit collider: the Cockpit\'s handle, whatever our own line would strike')
+        check(lookup(stranger) == stranger and gt.aimCalls == calls, 'a component that is no handle and no collider of the ship is some other query: left as it is, no line traced')
+        struck = colliderOf('Cockpit')
+        local other = carrier('BP_LightOrnithopter_Choam_C_T2', 'BP_LightOrnithopter_Choam_C', 59951)
+        check(lookup(roofH, other) == roofH and gt.aimCalls == calls, 'and one for a vehicle that is not a dropship')
+        tv.m_bIsPossessed = true
+        check(lookup(roofH) == roofH and gt.aimCalls == calls, 'a pilot is in: the game\'s choice')
+        check(lookup(colliderOf('Roof')) == colliderOf('Roof'), 'and for a collider too')
+        tv.m_bIsPossessed = false
+        local alive = pc.IsValid
+        pc.IsValid = function() return false end
+        gt.controllers = {}
+        check(lookup(roofH) == roofH, 'no player controller to read the aim from: the game\'s choice')
+        pc.IsValid, gt.controllers = alive, { pc }
+        pc.PlayerCameraManager = NULL
+        check(lookup(roofH) == roofH, 'no camera: the game\'s choice')
+        pc.PlayerCameraManager = camera
+        check(lookup(roofH) == cockH, 'and the aim is read again when they are back')
+
+        -- the Roof is torched off: its handle is gone, so a lookup about it cannot be given
+        remove(tv, roofH)
+        gt.loops[1]()
+        struck = colliderOf('Roof')
+        check(lookup(cockH) == cockH, 'the aim strikes a Roof collider but the Roof\'s handle is gone: the game\'s choice')
+        check(lookup(colliderOf('Roof')) == colliderOf('Roof'), 'a Roof collider asked about by the game, the handle gone: left as it is')
+        struck = colliderOf('Cockpit')
+        check(lookup(cockH) == cockH, 'and the Cockpit\'s own stays')
+        check(gt.events():find('FAILED', 1, true) == nil, 'no step failed')
+    end
+
+    -- the Chassis is the base of the others: its collider is not offered while another part is on, as the game does not let it be torched off then
+    do
+        local cv = carrier('BP_LightOrnithopter_Choam_C_T4', 'BP_LightOrnithopter_Choam_C', 59953)
+        local croof = handle(cv, 'BoostModule', 'SM_Env_Prop_Veh_SDS_Roof_01')
+        modules(cv, 2) -- the tier-7 chassis row: the Chassis is the game's own `Mesh`
+        local gc = run({ cv }, { dressing = false, hulls = true })
+        gc.tables = { otherTable, moduleTable }
+        local pawn3 = character(0, 0, 0)
+        local pc3 = controllerOf(pawn3)
+        pc3.PlayerCameraManager = { IsValid = function() return true end, GetCameraLocation = function() return { X = 0, Y = 0, Z = 0 } end, GetCameraRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end }
+        gc.controllers = { pc3 }
+        local struck3
+        gc.aimHit = function() return struck3 end
+        for _ = 1, 6 do gc.loops[1]() end
+        local function colliderFor(part)
+            for _, c in ipairs(cv.added) do
+                if c.class == 'ProceduralMeshComponent' and c.parent and c.parent.mesh and c.parent.mesh.path:find('SK_SDS_' .. part, 1, true) then return c end
+            end
+        end
+        local function ask(given)
+            local held = given
+            gc.moduleLookup({ get = function() return cv end }, { get = function() return held end, set = function(_, c) held = c end })
+            return held
+        end
+        check(colliderFor('Chassis') ~= nil and colliderFor('Roof') ~= nil, 'the Chassis and the Roof have colliders')
+        struck3 = cv.mesh
+        local onMesh = ask(croof)
+        check(onMesh ~= cv.mesh and onMesh ~= croof and onMesh.class == 'ProceduralMeshComponent', 'the aim strikes the Chassis\' own `Mesh` while the Roof is on: no module either')
+        struck3 = colliderFor('Chassis')
+        local answer = ask(croof)
+        check(answer ~= cv.mesh and answer ~= croof and answer.class == 'ProceduralMeshComponent', 'the aim strikes the Chassis while the Roof is on: no module (the Chassis is not offered)')
+        struck3 = colliderFor('Roof')
+        check(ask(cv.mesh) == croof, 'the aim strikes the Roof: the Roof\'s handle')
+        local viaTrace = ask(colliderFor('Chassis'))
+        check(viaTrace ~= cv.mesh and viaTrace ~= croof and viaTrace.class == 'ProceduralMeshComponent', 'the game\'s trace struck a Chassis collider while the Roof is on: the Chassis is not offered')
+        check(ask(colliderFor('Roof')) == croof, 'the game\'s trace struck a Roof collider: the Roof\'s handle')
+        remove(cv, croof)
+        for _, d in ipairs(croof.children) do remove(cv, d) end
+        gc.loops[1]()
+        struck3 = colliderFor('Chassis')
+        check(ask(cv.mesh) == cv.mesh, 'the Roof is off, the aim strikes the Chassis: the Chassis\' own mesh is offered')
+        -- the line strikes the game's own `Mesh` (where no collider stands in front of it): that is the Chassis too (live, 2026-12-17: it was answered "nothing")
+        struck3 = cv.mesh
+        check(ask(cv.mesh) == cv.mesh, 'the Roof is off, the aim strikes the Chassis\' own `Mesh`: the Chassis is offered')
+        struck3 = nil
+        check(ask(colliderFor('Chassis')) == cv.mesh, 'the Roof is off, the game\'s trace struck a Chassis collider (anywhere on the ship): the Chassis\' own mesh is offered')
+    end
+
+    -- the Hull and the Chassis are what is left (every other part torched off): the game's own test finds only the small spots of `Body` and `Mesh`
+    -- (user, 2026-12-17: "really small in the center of the ship"), but its trace strikes the colliders all over the ship
+    do
+        local sv = carrier('BP_LightOrnithopter_Choam_C_H5', 'BP_LightOrnithopter_Choam_C', 59944)
+        local sBody = gameBody(sv)
+        modules(sv, 4, 2)
+        local gs = run({ sv }, { dressing = false, hulls = true })
+        gs.tables = { otherTable, moduleTable }
+        for _ = 1, 8 do gs.loops[1]() end
+        local function colliderFor(part)
+            for _, c in ipairs(sv.added) do
+                if c.class == 'ProceduralMeshComponent' and c.parent and c.parent.mesh and c.parent.mesh.path:find('SK_SDS_' .. part, 1, true) then return c end
+            end
+        end
+        local function ask(given)
+            local held = given
+            gs.moduleLookup({ get = function() return sv end }, { get = function() return held end, set = function(_, c) held = c end })
+            return held
+        end
+        check(colliderFor('Hull') ~= nil and colliderFor('Chassis') ~= nil, 'the Hull and the Chassis have colliders')
+        check(ask(colliderFor('Hull')) == sBody, 'the game\'s trace struck a Hull collider: the Hull\'s own `Body` is offered')
+        local answer = ask(colliderFor('Chassis'))
+        check(answer ~= sv.mesh and answer ~= sBody and answer.class == 'ProceduralMeshComponent', 'a Chassis collider while the Hull is on: the Chassis is not offered')
+        modules(sv, 2) -- the Hull is torched off
+        remove(sv, sBody)
+        for _ = 1, 3 do gs.loops[1]() end
+        check(ask(colliderFor('Chassis')) == sv.mesh, 'the Hull is off: a Chassis collider the game\'s trace struck gives the Chassis\' own mesh')
+        -- the Hull torched off: the game lists the mod's hidden copy of the kit Hull among the static meshes, and that copy is no handle (live, 2026-12-17: it kept the
+        -- Hull's look shown after the torch, left the Hull colliders' guard on the Chassis, and the next `Body` was never hidden: the Scout's hull showed)
+        local function hullCopy() for _, c in ipairs(sv.added) do if c.class == 'StaticMeshComponent' and c.staticMesh and c.staticMesh.path:find('SDS_Hull_01', 1, true) then return c end end end
+        local lookOfHull = colliderFor('Hull').parent
+        check(gs.events():find('hidden Hull on BP_LightOrnithopter_Choam_C_H5', 1, true) ~= nil and lookOfHull.visible == false, 'the Hull is torched off: its look is hidden and the log says so')
+        check(hullCopy() ~= nil and hullCopy().collision == 0, 'and its hidden copy no longer collides (no invisible wall where the Hull was)')
+        local sBody2 = gameBody(sv) -- the Hull welded again: the game makes a new `Body`
+        modules(sv, 4, 2)
+        for _ = 1, 3 do gs.loops[1]() end
+        check(sBody2.visible == false and sBody2.propagated == true and lookOfHull.visible == true, 'the Hull is welded again: the new `Body` is hidden, the look is shown again')
+        check(sBody2.responses and sBody2.responses[2] == 0 and hullCopy().collision == 3, 'the new `Body` lets the player through, and the copy collides again')
+        check(ask(colliderFor('Hull')) == sBody2, 'a Hull collider the game\'s trace struck gives the new `Body`')
+        -- the mod's own line strikes the game's `Body` or `Mesh` itself (no collider in front of it): that is the Hull, and the Chassis is not offered while the Hull is on
+        local pawnH = character(0, 0, 0)
+        local pcH = controllerOf(pawnH)
+        pcH.PlayerCameraManager = { IsValid = function() return true end, GetCameraLocation = function() return { X = 0, Y = 0, Z = 0 } end, GetCameraRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end }
+        gs.controllers = { pcH }
+        local onShape
+        gs.aimHit = function() return onShape end
+        onShape = sBody2
+        check(ask(sBody2) == sBody2, 'the line strikes the Hull\'s own `Body`: the Hull is offered')
+        onShape = sv.mesh
+        local onMeshHull = ask(sBody2)
+        check(onMeshHull ~= sv.mesh and onMeshHull ~= sBody2 and onMeshHull.class == 'ProceduralMeshComponent', 'the line strikes the Chassis\' own `Mesh` while the Hull is on: the Chassis is not offered')
+        check(gs.events():find('FAILED', 1, true) == nil, 'no step failed')
+    end
+
+    -- a part whose colliders could not all be made keeps its old copy: the aim line cannot tell it, so the game decides
+    do
+        local lv2 = carrier('BP_LightOrnithopter_Choam_C_T3', 'BP_LightOrnithopter_Choam_C', 59952, { noProcedural = true })
+        local lroof = handle(lv2, 'BoostModule', 'SM_Env_Prop_Veh_SDS_Roof_01')
+        local gl2 = run({ lv2 }, { dressing = false, hulls = true })
+        local pawn2 = character(0, 0, 0)
+        local pc2 = controllerOf(pawn2)
+        pc2.PlayerCameraManager = { IsValid = function() return true end, GetCameraLocation = function() return { X = 0, Y = 0, Z = 0 } end, GetCameraRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end }
+        gl2.controllers = { pc2 }
+        gl2.aimHit = function() return nil end
+        gl2.loops[1]() gl2.loops[1]()
+        local held = lroof
+        gl2.moduleLookup({ get = function() return lv2 end }, { get = function() return held end, set = function(_, c) held = c end })
+        check(held == lroof and gl2.aimCalls == 0, 'no collider could be made: the game\'s choice stands')
     end
 
     end)()
