@@ -389,4 +389,219 @@ do
     check(#list2 == 2, 'math.huge: every stop')
 end
 
+-- ---- variable cars: the shaft of squares ----------------------------------------------------------------------------------
+do
+    local function k(i, j) return i .. ',' .. j end
+    -- floors above every cell of the box i0..i1 x j0..j1 except the cells of `hole` (a list of { i, j })
+    local function floorsWithHole(i0, j0, i1, j1, hole)
+        local open, above = {}, {}
+        for _, c in ipairs(hole) do open[k(c[1], c[2])] = true end
+        for i = i0, i1 do
+            for j = j0, j1 do
+                if not open[k(i, j)] then above[k(i, j)] = true end
+            end
+        end
+        return { above = above, sides = {}, points = {} }
+    end
+    local function block(i0, j0, a, b)
+        local list = {}
+        for i = i0, i0 + a - 1 do for j = j0, j0 + b - 1 do list[#list + 1] = { i, j } end end
+        return list
+    end
+    local function set(cells)
+        local s2 = {}
+        for _, c in ipairs(cells) do s2[k(c.i, c.j)] = true end
+        return s2
+    end
+
+    -- a rectangular opening in the floors above is the whole rectangle, from any of its cells, the platform's cell first
+    local rect = floorsWithHole(-3, -3, 12, 12, block(0, 0, 3, 5))
+    local cells = floors.shaftCells(1, 2, rect)
+    check(cells and #cells == 15 and cells[1].i == 1 and cells[1].j == 2, 'a 3x5 opening in the floors above: 15 cells, the platform\'s first')
+    local got = set(cells)
+    local all15 = true
+    for _, c in ipairs(block(0, 0, 3, 5)) do all15 = all15 and got[k(c[1], c[2])] end
+    check(all15, 'and they are the opening\'s cells')
+    check(#floors.shaftCells(0, 0, rect) == 15 and #floors.shaftCells(2, 4, rect) == 15, 'the same from its corners')
+
+    -- 60 cells are the most: 6x10 and 4x14 (56) fit, 61 do not; the same limit is a parameter
+    check(#floors.shaftCells(2, 3, floorsWithHole(-3, -3, 14, 18, block(0, 0, 6, 10))) == 60, '6x10: 60 cells')
+    check(#floors.shaftCells(1, 5, floorsWithHole(-3, -3, 10, 20, block(0, 0, 4, 14))) == 56, '4x14: 56 cells')
+    local sixtyOne = block(0, 0, 6, 10)
+    sixtyOne[#sixtyOne + 1] = { 6, 0 }
+    local big, why = floors.shaftCells(2, 3, floorsWithHole(-3, -3, 14, 18, sixtyOne))
+    check(big == nil and why:find('60', 1, true), '61 cells: no shaft, and it says why')
+    check(floors.shaftCells(1, 1, floorsWithHole(-3, -3, 8, 8, block(0, 0, 3, 3)), 8) == nil, 'a smaller limit: 9 cells are too many for it')
+
+    -- any shape: a C, an L, a ring (a hub of floor in the middle)
+    local C = {}
+    for _, c in ipairs(block(0, 0, 5, 5)) do
+        if not (c[1] >= 1 and c[1] <= 4 and c[2] >= 1 and c[2] <= 3) then C[#C + 1] = c end -- a 5x5 box with the notch cut out of one side
+    end
+    local cShape = floorsWithHole(-3, -3, 8, 8, C)
+    cells = floors.shaftCells(0, 0, cShape)
+    check(cells and #cells == #C and #C == 25 - 12, 'a C of squares (' .. #C .. ' cells): all of it')
+    got = set(cells)
+    check(not got[k(2, 2)] and not got[k(3, 1)] and got[k(0, 2)] and got[k(4, 0)] and got[k(4, 4)], 'the notch is not in it, both arms are')
+    check(#floors.shaftCells(4, 4, cShape) == #C, 'from the end of an arm: the same C')
+    local ring = {}
+    for _, c in ipairs(block(0, 0, 5, 4)) do
+        if not (c[1] >= 1 and c[1] <= 3 and c[2] >= 1 and c[2] <= 2) then ring[#ring + 1] = c end
+    end
+    check(#floors.shaftCells(0, 0, floorsWithHole(-3, -3, 8, 8, ring)) == #ring and #ring == 14, 'a ring of squares around a hub of floor: 14 cells')
+    local L = block(0, 0, 2, 6)
+    for _, c in ipairs(block(2, 0, 3, 2)) do L[#L + 1] = c end
+    check(#floors.shaftCells(1, 5, floorsWithHole(-3, -3, 8, 9, L)) == 18, 'an L: 18 cells')
+
+    -- no shaft: nothing around, a floor over the platform, a yard walled on one side only
+    local why2
+    cells, why2 = floors.shaftCells(0, 0, { above = {}, sides = {}, points = {} })
+    check(cells == nil and why2, 'open ground: no shaft')
+    cells = floors.shaftCells(1, 1, floorsWithHole(-3, -3, 8, 8, block(3, 3, 2, 2)))
+    check(cells == nil, 'a platform under a floor: no shaft')
+    local oneWall = { above = {}, sides = {}, points = {} }
+    for i = 0, 3 do oneWall.sides['y' .. k(i, -1)] = true end
+    check(floors.shaftCells(1, 0, oneWall) == nil, 'a wall on one side only is not a shaft')
+    local two = floorsWithHole(-3, -3, 8, 8, block(0, 0, 8, 8))
+    check(floors.shaftCells(0, 0, two, 60) == nil, 'a big yard (64 cells) with floors around: too big')
+
+    -- a frame of walls at the platform's level, its 4th side open to drive in
+    local frame = { above = {}, sides = {}, points = {} }
+    for j = 0, 3 do frame.sides['x' .. k(-1, j)] = true frame.sides['x' .. k(2, j)] = true end
+    for i = 0, 2 do frame.sides['y' .. k(i, -1)] = true end
+    cells = floors.shaftCells(1, 1, frame)
+    got = set(cells or {})
+    check(cells and #cells == 12 and got[k(1, 3)] and not got[k(1, 4)], 'three walls and an open end: the 3x4 inside them, not the cells beyond the opening')
+    -- closed on all four: the same, and a wall across it cuts it in two
+    for i = 0, 2 do frame.sides['y' .. k(i, 3)] = true end
+    check(#floors.shaftCells(1, 1, frame) == 12, 'closed on 4 sides: the same 12')
+    local cut = { above = frame.above, sides = {}, points = {} }
+    for key2 in pairs(frame.sides) do cut.sides[key2] = true end
+    for i = 0, 2 do cut.sides['y' .. k(i, 1)] = true end -- a wall across between rows 1 and 2
+    check(#floors.shaftCells(1, 0, cut) == 6 and #floors.shaftCells(1, 3, cut) == 6, 'a wall right across: two shafts of 6, each the platform\'s side')
+
+    -- pillars at both ends of a side close it
+    local pillars = { above = {}, sides = {}, points = {} }
+    for _, c in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }) do pillars.points[k(c[1], c[2])] = true end
+    check(#(floors.shaftCells(0, 0, pillars) or {}) == 4, 'pillars on every corner round 2x2 cells: 4 cells')
+    -- something standing inside the shaft vetoes it: a wall between two cells joined another way, a pillar on an inner corner
+    local inner = floorsWithHole(-3, -3, 8, 8, block(0, 0, 3, 3))
+    inner.sides['x' .. k(0, 0)] = true
+    local vetoed, reason = floors.shaftCells(1, 1, inner)
+    check(vetoed == nil and reason:find('inside', 1, true), 'a wall inside the opening: no shaft')
+    local post = floorsWithHole(-3, -3, 8, 8, block(0, 0, 3, 3))
+    post.points[k(0, 0)] = true
+    check(floors.shaftCells(1, 1, post) == nil, 'a pillar on a corner between four of its cells: no shaft')
+    local edgePost = floorsWithHole(-3, -3, 8, 8, block(0, 0, 3, 3))
+    edgePost.points[k(2, 1)] = true -- on its outline (the corner of cells 2,1 / 3,1 / 2,2 / 3,2: two are floor)
+    check(#floors.shaftCells(1, 1, edgePost) == 9, 'a pillar on its outline does not matter')
+
+    -- cellsDistance: the distance to the nearest of the cells, 0 on one
+    local squares = { { x = 0, y = 0 }, { x = 512, y = 0 }, { x = 512, y = 512 } }
+    check(floors.cellsDistance(squares, { x = 700, y = 600 }, 0, 256) == 0, 'cellsDistance: on a cell is 0')
+    check(math.abs(floors.cellsDistance(squares, { x = 100, y = 512 }, 0, 256) - 156) < 1e-9, 'cellsDistance: in the notch of an L, 156 cm from the nearest cell')
+    check(floors.rectDistance({ x = 100, y = 512 }, { x = 256, y = 256 }, 0, 512, 512) == 0, 'whereas the L\'s bounding box would hold that point')
+end
+
+-- ---- variable cars: the shaft of triangles ----------------------------------------------------------------------------------
+do
+    local function id(t) return string.format('%.0f,%.0f', t.x, t.y) end
+    -- the triangles within `depth` edges of c0, each { t, depth }
+    local function lattice(c0, depth)
+        local list, seen = { { t = c0, depth = 0 } }, { [id(c0)] = true }
+        local at = 1
+        while at <= #list do
+            local e = list[at]
+            at = at + 1
+            if e.depth < depth then
+                for edge = 0, 2 do
+                    local n = floors.triNeighbour(e.t, edge, SIDE)
+                    if not seen[id(n)] then
+                        seen[id(n)] = true
+                        list[#list + 1] = { t = n, depth = e.depth + 1 }
+                    end
+                end
+            end
+        end
+        return list
+    end
+    local function footprint(t) return { x = t.x, y = t.y, yaw = t.yaw, tri = true } end
+    -- the floors above everything within `depth` edges of c0 that `keep` does not hold
+    local function above(c0, depth, keep)
+        local out = {}
+        for _, e in ipairs(lattice(c0, depth)) do
+            if not keep(e) then out[#out + 1] = footprint(e.t) end
+        end
+        return out
+    end
+
+    local c0 = { x = 3000, y = -2000, yaw = 40 }
+    -- an opening of one triangle and its three neighbours (4): the middle one's as well
+    local four = above(c0, 6, function(e) return e.depth <= 1 end)
+    local tris = floors.triShaft(c0, four, SIDE)
+    check(tris and #tris == 4 and tris[1] == c0, 'an opening of 4 triangles: 4, the platform\'s triangle first')
+    local sid = {}
+    for _, t in ipairs(tris) do sid[id(t)] = true end
+    for _, e in ipairs(lattice(c0, 1)) do check(sid[id(e.t)], 'the opening\'s triangle ' .. id(e.t)) end
+    local fromNeighbour = floors.triShaft(floors.triNeighbour(c0, 2, SIDE), four, SIDE)
+    check(fromNeighbour and #fromNeighbour == 4, 'from another of them: the same 4')
+
+    -- a ring of triangles around a hub of floor (the triangles within 1 edge of the platform's): the ones 2 to 4 edges
+    -- out stay open, floors above the rest; its size is what a flood of those open triangles reaches
+    local ringFloors = above(c0, 8, function(e) return e.depth >= 2 and e.depth <= 4 end)
+    local open2, ringStart = {}, nil
+    for _, e in ipairs(lattice(c0, 4)) do
+        if e.depth >= 2 then
+            open2[id(e.t)] = e.t
+            ringStart = ringStart or e.t
+        end
+    end
+    local reached, queue = { [id(ringStart)] = true }, { ringStart }
+    for _, t in ipairs(queue) do
+        for edge = 0, 2 do
+            local n = floors.triNeighbour(t, edge, SIDE)
+            if open2[id(n)] and not reached[id(n)] then
+                reached[id(n)] = true
+                queue[#queue + 1] = n
+            end
+        end
+    end
+    local expected = #queue
+    local ringShaft = floors.triShaft(ringStart, ringFloors, SIDE)
+    check(ringShaft and #ringShaft == expected and expected > 20, 'a ring of triangles around a hub of floor (' .. expected .. '): all of it')
+    local hubs = 0
+    for _, t in ipairs(ringShaft or {}) do for _, e in ipairs(lattice(c0, 1)) do if id(t) == id(e.t) then hubs = hubs + 1 end end end
+    check(hubs == 0, 'and none of the hub')
+
+    -- nothing closes it: open ground, a floor over the platform
+    local open, why = floors.triShaft(c0, {}, SIDE)
+    check(open == nil and why:find('60', 1, true), 'no floors above: it leaks, no shaft')
+    check(floors.triShaft(c0, { footprint(c0) }, SIDE) == nil, 'a floor over the platform: no shaft')
+    -- an opening of exactly 60 and of 61
+    local function opening(n) -- the first n triangles of the lattice from c0 stay open
+        local keep, count = {}, 0
+        for _, e in ipairs(lattice(c0, 12)) do
+            count = count + 1
+            if count <= n then keep[id(e.t)] = true end
+        end
+        return above(c0, 12, function(e) return keep[id(e.t)] end)
+    end
+    local sixty = floors.triShaft(c0, opening(60), SIDE)
+    check(sixty and #sixty == 60, 'an opening of 60 triangles: 60')
+    check(floors.triShaft(c0, opening(61), SIDE) == nil, 'of 61: none')
+
+    -- coverIndex answers as covered does, over tiles and triangles in any direction
+    local mixed = {}
+    for n = 1, 40 do
+        mixed[n] = { x = (n * 397) % 3000 - 1500, y = (n * 811) % 3000 - 1500, yaw = n * 37 % 360, tri = n % 3 == 0 }
+    end
+    local index, agree = floors.coverIndex(mixed, SIDE), true
+    for x = -1800, 1800, 130 do
+        for y = -1800, 1800, 130 do
+            if index({ x = x, y = y }) ~= floors.covered({ x = x, y = y }, mixed, SIDE) then agree = false end
+        end
+    end
+    check(agree, 'the cover index and floors.covered say the same at every point of a grid over 40 mixed pieces')
+end
+
 return passed .. ' checks passed'

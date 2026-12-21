@@ -40,4 +40,6 @@ return {
     piece('WC_Elevator_Lift1T', 'Elevator Platform 1 Triangle', 10, 'Icons/ElevatorPlatform1T.png'),
     piece('WC_Elevator_Lift2T', 'Elevator Platform 2 Triangles', 20, 'Icons/ElevatorPlatform2T.png'),
     piece('WC_Elevator_Lift4T', 'Elevator Platform 4 Triangles', 40, 'Icons/ElevatorPlatform4T.png'),
+    -- The variable platform: a car that takes the shape of its shaft, squares or triangles by the floor it stands on (the icon: tools/icons.py)
+    piece('WC_Elevator_LiftVariable', 'Elevator Platform (variable)', 250, 'Icons/ElevatorPlatformVariable.png'),
 }

@@ -5,6 +5,8 @@
 -- surface: the walk surface above the mesh's pivot, measured in game on 2026-11-27 by tracing down onto each mesh
 -- (simple and complex collision agree). It is not the top of the mesh's bounds: the Observer Floor's trims reach
 -- 3.66 cm, its floor is at 1.81.
+local HERE = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
+local spots = dofile(HERE .. '/spots.lua')
 local S = {}
 
 S.LIST = {
@@ -109,38 +111,23 @@ function S.meshNames()
     return set
 end
 
--- ---- the choices file: "<id> <x> <y> <z>" per elevator, '#' starts a comment -----------------------------------
-local SAME = 5 -- cm: a platform this close to a saved place is that elevator (placed positions are saved exactly)
-
+-- ---- the choices file: "<id> <x> <y> <z>" per elevator, '#' starts a comment (spots.lua reads and writes it) -------------
 function S.load(path)
-    local list = {}
-    local f = io.open(path, 'r')
-    if not f then return list end
-    for line in f:lines() do
+    return spots.load(path, function(line)
         local id, x, y, z = line:match('^%s*([%w-]+)%s+(%S+)%s+(%S+)%s+(%S+)')
         x, y, z = tonumber(x), tonumber(y), tonumber(z)
-        if id and byId[id] and x and y and z then list[#list + 1] = { id = id, x = x, y = y, z = z } end
-    end
-    f:close()
-    return list
+        if id and byId[id] and x and y and z then return { id = id, x = x, y = y, z = z } end
+    end)
 end
 
 function S.save(path, list)
-    local f, err = io.open(path, 'w')
-    if not f then return nil, err end
-    f:write('# Elevator: the floor tiles chosen for each elevator (hold E on its console). One line per elevator:\n',
-        '# <tiles> <x> <y> <z>, where its platform stands. Delete a line to go back to Observer Floor.\n')
-    for _, e in ipairs(list) do f:write(string.format('%s %.2f %.2f %.2f\n', e.id, e.x, e.y, e.z)) end
-    f:close()
-    return true
+    return spots.save(path, {
+        '# Elevator: the floor tiles chosen for each elevator (hold E on its console). One line per elevator:',
+        '# <tiles> <x> <y> <z>, where its platform stands. Delete a line to go back to Observer Floor.',
+    }, list, function(e) return string.format('%s %.2f %.2f %.2f', e.id, e.x, e.y, e.z) end)
 end
 
-local function entry(list, p)
-    for _, e in ipairs(list) do
-        if math.abs(e.x - p.x) < SAME and math.abs(e.y - p.y) < SAME and math.abs(e.z - p.z) < SAME then return e end
-    end
-    return nil
-end
+local entry = spots.entry
 
 -- The style id saved for the elevator whose platform stands at p, or nil.
 function S.find(list, p)

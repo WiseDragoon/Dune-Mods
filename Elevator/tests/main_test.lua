@@ -19,6 +19,7 @@ local tilesFile = os.tmpname()
 redirect['Elevator/tiles.txt'] = tilesFile
 local parkedFile = os.tmpname() -- where each car last stopped: empty at first
 redirect['Elevator/parked.txt'] = parkedFile
+redirect['Elevator/shapes.txt'] = os.tmpname() -- the variable cars' kept shapes: empty at first (a field, not a local: the chunk is at Lua's limit of 200 locals)
 local DF = { file = os.tmpname(), doors = {}, events = {}, hops = {}, noHelper = false, WIDE = 'BP_Atreides_DoorWide_C' } -- the fake doors (below); file: doors.txt
 redirect['Elevator/doors.txt'] = DF.file
 writeFile(tilesFile, '# saved before\nharkonnen-floor 300000.00 0.00 1000.00\nno-such-style 1 2 3\n')
@@ -877,15 +878,6 @@ do
         check(contexts.RadialShortcutsBlacklist == nil, 'the polls stop without a hop (the inventory opened): the crosshair is not asked, the lock goes as before')
         DF.aim = nil
     end
-    -- no native helper (an old WiseCore, or no restart yet): one line, the car rides on as before
-    DF.noHelper = true
-    use(UP, platform)
-    ride(5); scan(); scan()
-    check(logged('doors: the native helper of WiseCore is missing %(the shaft doors stay as the game has them%)'), 'without the helper: one line says so')
-    local count = 0
-    for _, l in ipairs(logs) do if l:find('the native helper of WiseCore is missing', 1, true) then count = count + 1 end end
-    check(count == 1 and near(tile.loc.z, 7744.75 - 2.78), 'said once, and the car still rode')
-    use(DOWN, platform); ride(6)
     pawn.loc = savedLoc
 end
 
@@ -1091,8 +1083,10 @@ bike.seated = nil
 bike.wedged = true
 local wedgedLogs = #logs
 use(UP, platform); ride(3.2)
+redirect.nonDoorLogs = 0 -- (the doors of the 1st Floor are worked on the way: their lines do not count)
+for k = wedgedLogs + 1, #logs do if not logs[k]:find('] doors:', 1, true) then redirect.nonDoorLogs = redirect.nonDoorLogs + 1 end end
 check(near(bike.loc.z, base + 98) and near(tile.loc.z, 7744.75 - 2.78) and logged('a vehicle on the car is stuck: it stays where it is')
-    and #logs - wedgedLogs == 2 and logs[#logs]:find('(floor 2 of 3)\n', 1, true),
+    and redirect.nonDoorLogs == 2 and logs[#logs]:find('(floor 2 of 3)\n', 1, true),
     "a vehicle wedged against something is let go once (logged), and the car rides on")
 bike.wedged = false
 use(DOWN, platform); ride(3.2)
@@ -1689,6 +1683,318 @@ check(styles_.next('smuggler-triangle-floor', 'triangle').id == 'duneman-triangl
     'a style of the other shape gives the default of the shape; triangles cycle among triangles')
 check(#styles_.LIST == 17 and #styles_.TRIANGLES == 13, '17 square and 13 triangle styles')
 
+-- ---- the variable platform (Elevator Platform (variable)) ------------------------------------------------------------
+-- Its car takes the shape of the shaft around it (one tile when there is none) and keeps that shape until the platform is
+-- demolished or moved: a shaft taken apart or changed after the car was built, a reloaded world, a Move cancelled change
+-- nothing; a platform put down elsewhere reads the shaft there. (A function of its own: the chunk has no locals to spare.)
+;(function()
+    local ROW = 'WC_Elevator_LiftVariable'
+    local SHAPES = redirect['Elevator/shapes.txt']
+    local VX = 5000000 -- clear of every building above; each case has its own, 60000 cm from the next (buildings are read within 20000)
+    local function count(pattern)
+        local n = 0
+        for _, l in ipairs(logs) do if l:find(pattern) then n = n + 1 end end
+        return n
+    end
+    local function floorAt(list, x0, i, j, z) list[#list + 1] = { X = x0 + 512 * i, Y = 512 * j, Z = z } end
+    -- a building of floor tiles on the lattice (x0 + 512 i, 512 j): the cells of `open` ({ i, j } each) are the shaft (a floor on
+    -- the platform's level, none above), every other cell of the area around has a floor 384 cm above that level. Returns the
+    -- instance list, so a case can change the shaft later.
+    local function shaftBuilding(name, x0, open)
+        local isOpen, mi, mj = {}, 0, 0
+        for _, c in ipairs(open) do
+            isOpen[c[1] .. ',' .. c[2]] = true
+            mi, mj = math.max(mi, c[1]), math.max(mj, c[2])
+        end
+        local list = {}
+        for i = -2, mi + 2 do
+            for j = -2, mj + 2 do floorAt(list, x0, i, j, isOpen[i .. ',' .. j] and 1000 or 1384) end
+        end
+        local b = register({ loc = { x = x0, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', name)
+        b.components = { component(b, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR, instances = list }) }
+        return list
+    end
+    local function rect(w, l)
+        local cells = {}
+        for i = 0, w - 1 do for j = 0, l - 1 do cells[#cells + 1] = { i, j } end end
+        return cells
+    end
+    local function lift(name, x0, i, j, yaw) -- a variable platform in cell (i, j), a little off its middle
+        return piece(ROW, name, x0 + 512 * i + 60, 512 * j + 40, 1000, yaw or 0, { USE, DOWN, MANAGE })
+    end
+    local function carTiles(x0) -- the car tiles shown over the building at x0
+        local list = {}
+        for _, t in ipairs(byClass['StaticMeshActor'] or {}) do
+            if t.spawnedByMod and t.StaticMeshComponent.visible ~= false and t.loc.x > x0 - 1500 and t.loc.x < x0 + 12000
+                and t.loc.y > -1500 and t.loc.y < 8000 then list[#list + 1] = t end
+        end
+        return list
+    end
+    local function hasCells(tiles, x0, cells) -- exactly one tile on each cell of the lattice, no other
+        if #tiles ~= #cells then return false end
+        for _, c in ipairs(cells) do
+            if not hasTileAt(tiles, x0 + 512 * c[1], 512 * c[2], 0) then return false end
+        end
+        return true
+    end
+    local function firstOf(tiles) -- the tile that moves (the others ride on it)
+        for _, t in ipairs(tiles) do if next(t.children or {}) then return t end end
+        return tiles[1]
+    end
+    local function kept(x, y) -- the line of shapes.txt for the platform at (x, y), or nil
+        return readFile(SHAPES):match('\n(%a+ ' .. string.format('%.2f %.2f', x, y):gsub('%.', '%%.') .. ' [^\n]*)')
+    end
+
+    -- a C of 7 squares, the platform in the middle of its back: one tile on each, the platform's the first one
+    local X1 = VX
+    local C = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 1 }, { 0, 2 }, { 1, 2 }, { 2, 2 } }
+    local floorsC = shaftBuilding('Var_C', X1, C)
+    local liftC = lift('Var_C_lift', X1, 0, 1)
+    scan()
+    local tiles = carTiles(X1)
+    check(hasCells(tiles, X1, C) and near(firstOf(tiles).loc.x, X1, 0.1) and near(firstOf(tiles).loc.y, 512, 0.1),
+        'a variable platform in a C-shaped shaft: a tile on each of its 7 squares, the platform\'s the first')
+    check(logged('7%-tile variable car at .-on the building grid, fits its shaft'), 'it says so in the log')
+    check(kept(X1 + 60, 552) and kept(X1 + 60, 552):find('^square [%d.]+ [%d.]+ 1000.00 7 '), 'its shape is kept (shapes.txt): square, 7 tiles')
+    check(near(at(liftC.model).Z, 1002 + 1.4, 0.5), 'its console stands on the car')
+
+    -- it rides like a fixed car: a call console on the floor above the notch of the C belongs to its shaft, a vehicle on any of
+    -- its squares goes up with it, one in the notch (inside the bounding box of the C, on none of its squares) stays
+    local callC = piece('WC_Elevator_CallConsole', 'Var_C_call', X1 + 512 + 100, 512 + 20, 1768, 0, { USE, DOWN, MANAGE })
+    local onArm = vehicle('BP_Sandbike_C_Var1', X1 + 1024 + 30, -20, 1100)
+    local onBack = vehicle('BP_Sandbike_C_Var2', X1 - 30, 1024 + 20, 1100)
+    local inNotch = vehicle('BP_Sandbike_C_Var3', X1 + 512, 512, 1100)
+    scan()
+    check(header(liftC):find('^Elevator %(Base%)\n2   1st Floor\n1   Base') and header(callC) == '1st Floor', 'the platform lists its floors, the console is named for its floor')
+    local z0 = firstOf(carTiles(X1)).loc.z
+    use(UP, liftC); ride(6)
+    check(near(firstOf(carTiles(X1)).loc.z - z0, 766, 0.5) and logged('car: up to 1st Floor'), 'its shaft has the call console beside it: the car rides up to its floor')
+    check(near(onArm.loc.z, 1100 + 766, 0.5) and near(onBack.loc.z, 1100 + 766, 0.5), 'vehicles on two of its squares ride up with it')
+    check(near(inNotch.loc.z, 1100, 0.01), 'a vehicle in the notch of the C, inside its bounding box and off its squares, stays')
+    use(DOWN, liftC); ride(6)
+    check(near(firstOf(carTiles(X1)).loc.z, z0, 0.5), 'and it rides down again')
+
+    -- the shaft is taken apart (every floor above gone): the car keeps its shape
+    for k = #floorsC, 1, -1 do if floorsC[k].Z == 1384 then table.remove(floorsC, k) end end
+    local built = count('variable car at')
+    scan()
+    check(hasCells(carTiles(X1), X1, C) and count('variable car at') == built, 'the shaft taken apart: the car stays as it was')
+
+    -- a reloaded world: the car comes back as its shape says, though there is no shaft to read any more
+    local file1 = readFile(SHAPES)
+    world.addr = 0xA001
+    scan()
+    check(hasCells(carTiles(X1), X1, C) and logged('7%-tile variable car at .-from its saved shape, keeps the shape it was built with'),
+        'a reloaded world, the shaft gone: the car comes back in its saved shape')
+    check(readFile(SHAPES) == file1, 'and the file is as it was')
+
+    -- picked up with the Move tool and put back (cancelled): the same car, still in its shape; the ghost shows it while carried
+    local hid = count('being moved with the build tool')
+    liftC.m_bBeingMoved = true
+    scan()
+    check(count('being moved with the build tool') == hid + 1 and #carTiles(X1) == 0, 'carried with the Move tool: its car is hidden')
+    now = now + 5
+    local shown, plan = previewOpts.car(ROW, { x = liftC.loc.x, y = liftC.loc.y, z = 1000, yaw = 0 }, pawn, {})
+    check(shown and #shown == 7 and plan.how == 'keeps the shape it was built with', 'the ghost at the platform\'s own place shows the shape it keeps')
+    local placed = count('variable car at')
+    liftC.m_bBeingMoved = nil
+    scan()
+    check(hasCells(carTiles(X1), X1, C) and count('variable car at') == placed + 1 and readFile(SHAPES) == file1,
+        'put back where it was: the same 7 tiles, the same shape kept')
+
+    -- put down in another shaft (2 x 3): the car takes the shape of that one, and the old shape is forgotten
+    local X2 = VX + 60000
+    shaftBuilding('Var_R', X2, rect(2, 3))
+    liftC.m_bBeingMoved = true
+    scan()
+    liftC:K2_SetActorLocation({ X = X2 + 60, Y = 40, Z = 1000 })
+    liftC.m_bBeingMoved = nil
+    scan()
+    check(#carTiles(X1) == 0 and hasCells(carTiles(X2), X2, rect(2, 3)) and near(firstOf(carTiles(X2)).loc.x, X2, 0.1),
+        'moved to a 2 x 3 shaft: the car fits it (7 tiles become 6, the platform\'s the first)')
+    check(kept(X1 + 60, 552) == nil and kept(X2 + 60, 40) and kept(X2 + 60, 40):find(' 6 ', 1, true), 'the shape of the old place is forgotten, the new one kept')
+
+    -- demolished: the shape goes only when the player is there (a platform gone from far away is out of the world's streaming)
+    local X3 = VX + 120000
+    local floors3 = shaftBuilding('Var_D', X3, rect(2, 2))
+    local lift3 = lift('Var_D_lift', X3, 0, 0)
+    scan()
+    check(#carTiles(X3) == 4 and kept(X3 + 60, 40), 'a 2 x 2 shaft: 4 tiles, shape kept')
+    local forgotten = count('shape forgotten')
+    lift3.gone = true
+    scan()
+    check(#carTiles(X3) == 0 and count('shape forgotten') == forgotten and kept(X3 + 60, 40),
+        'the platform gone with the player far away: the car is hidden, the shape stays')
+    lift3.gone = nil
+    scan()
+    check(hasCells(carTiles(X3), X3, rect(2, 2)) and logged('4%-tile variable car at .-from its saved shape'), 'it comes back in that shape')
+    pawn.loc = { x = X3 + 300, y = 100, z = 1000 }
+    lift3.gone = true
+    scan()
+    check(#carTiles(X3) == 0 and count('shape forgotten %(demolished%)') == forgotten + 1 and kept(X3 + 60, 40) == nil,
+        'demolished with the player beside it: the shape is forgotten too')
+    pawn.loc = { x = 0, y = 0, z = 0 }
+    for _, f in ipairs(floors3) do -- the shaft is made a row longer, and a new platform built where the old one stood: a new car
+        if f.Y == 1024 and f.X >= X3 and f.X <= X3 + 512 then f.Z = 1000 end
+    end
+    lift('Var_D_lift2', X3, 0, 0)
+    scan()
+    check(hasCells(carTiles(X3), X3, rect(2, 3)) and logged('6%-tile variable car at .-fits its shaft'), 'a platform built there again reads the shaft as it is now: 6 tiles')
+
+    -- no shaft: one tile; a shaft built later changes nothing; moved into it, the car takes its shape (one tile become four)
+    local X4 = VX + 180000
+    local b4 = register({ loc = { x = X4, y = 0, z = 1000 }, yaw = 0, world = world }, 'BP_DuneBuildingBase_C', 'Var_O')
+    local list4 = { { X = X4, Y = 0, Z = 1000 } }
+    b4.components = { component(b4, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = FLOOR, instances = list4 }) }
+    local lift4 = lift('Var_O_lift', X4, 0, 0)
+    scan()
+    check(hasCells(carTiles(X4), X4, { { 0, 0 } }) and logged('1%-tile variable car at .-no shaft found') and kept(X4 + 60, 40):find(' 1 ', 1, true),
+        'a platform with no shaft around it: one tile on its square, kept')
+    for i = -1, 2 do
+        for j = -1, 2 do
+            if not (i == 0 and j == 0) then floorAt(list4, X4, i, j, (i >= 0 and i <= 1 and j >= 0 and j <= 1) and 1000 or 1384) end
+        end
+    end
+    built = count('variable car at')
+    scan()
+    check(hasCells(carTiles(X4), X4, { { 0, 0 } }) and count('variable car at') == built, 'a shaft built round it afterwards: the car stays one tile')
+    lift4.m_bBeingMoved = true
+    scan()
+    lift4:K2_SetActorLocation({ X = X4 + 512 + 60, Y = 512 + 40, Z = 1000 })
+    lift4.m_bBeingMoved = nil
+    scan()
+    check(hasCells(carTiles(X4), X4, rect(2, 2)) and near(firstOf(carTiles(X4)).loc.x, X4 + 512, 0.1) and near(firstOf(carTiles(X4)).loc.y, 512, 0.1),
+        'moved into the shaft: the car takes its shape, 4 tiles, the platform\'s square the first')
+    check(kept(X4 + 60, 40) == nil and kept(X4 + 512 + 60, 552):find(' 4 ', 1, true), 'one shape kept, the new place\'s')
+
+    -- off every building: one tile at the platform's own place
+    local X8 = VX + 900000
+    piece(ROW, 'Var_N_lift', X8, 0, 1000, 0, { USE, DOWN, MANAGE })
+    scan()
+    check(hasCells(carTiles(X8), X8, { { 0, 0 } }) and logged('1%-tile variable car at .-not on a grid'), 'no building near: one tile, where the platform stands')
+
+    -- a shaft of 61 or more tiles is too big for a car: one tile, and the log says why
+    local XB = VX + 240000
+    shaftBuilding('Var_B', XB, rect(7, 9))
+    lift('Var_B_lift', XB, 0, 0)
+    scan()
+    check(hasCells(carTiles(XB), XB, { { 0, 0 } }) and logged('1%-tile variable car at .-more than 60 tiles'), 'a shaft of 63 tiles: only a tile, and why')
+
+    -- a triangle floor: the car fills the opening cut in the floors above (here the platform's triangle and the one across its base)
+    local XT = VX + 300000
+    local T0 = { x = XT, y = 0, yaw = 0 }
+    local T1 = { x = XT, y = R2, yaw = 180 }
+    local fenced = {}
+    local function fence(t, other) -- the neighbours of t but `other`: a floor above each
+        for k = 0, 2 do
+            local n = floorsMod.triNeighbour(t, k, 512)
+            if math.abs(n.x - other.x) + math.abs(n.y - other.y) > 1 then fenced[#fenced + 1] = { X = n.x, Y = n.y, Z = 1768, yaw = n.yaw } end
+        end
+    end
+    fence(T0, T1)
+    fence(T1, T0)
+    local bT = triangleBuilding('Var_T', XT, 0, 1000)
+    bT.components[#bT.components + 1] = component(bT, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE, instances = fenced })
+    piece(ROW, 'Var_T_lift', XT + 4, 20, 1000, 20, { USE, DOWN, MANAGE })
+    scan()
+    tiles = carTiles(XT)
+    check(#tiles == 2 and hasTileAt(tiles, XT, 0, 0) and hasTileAt(tiles, XT, R2, 180) and meshOf(tiles[1]) == 'SM_MTX_Env_PB_Neut_DesertMechanic_FloorWedge'
+        and logged('2%-tile variable car at .-on its triangle floor, fits its shaft') and kept(XT + 4, 20):find('^triangle '),
+        'on a triangle floor: the opening cut in the floors above, 2 triangles, kept as a triangle shape')
+
+    -- the preview's ghost is the car the scan builds, and keeps nothing: a square shaft and a triangle one
+    local function ghostThenBuild(tag, kind, x0, aimX, aimY, yaw, name)
+        local before = readFile(SHAPES)
+        now = now + 5 -- (the preview keeps its reads of the buildings 4 seconds)
+        local aim = { x = aimX, y = aimY, z = 1000 }
+        local spot = previewOpts.target(kind, aim, previewOpts.grid(aim, pawn, {}), yaw)
+        local ghost, shape = previewOpts.car(ROW, { x = spot.x, y = spot.y, z = 1000, yaw = spot.yaw }, pawn, {})
+        check(ghost ~= nil and shape.how == 'fits its shaft' and readFile(SHAPES) == before, tag .. ': a ghost in the shaft\'s shape, and nothing kept')
+        piece(ROW, name, spot.x, spot.y, 1000, spot.yaw, { USE, DOWN, MANAGE })
+        scan()
+        local built = carTiles(x0)
+        local same = #built == #ghost
+        for _, t in ipairs(ghost) do same = same and hasTileAt(built, t.x, t.y, t.yaw) and meshOf(built[1]) == t.mesh:match('%.([^.]+)$') end
+        check(same and #ghost > 1, tag .. ': the ghost is the car the scan builds (' .. #ghost .. ' tiles)')
+        check(readFile(SHAPES) ~= before, tag .. ': building it keeps the shape')
+    end
+    local XG = VX + 360000
+    shaftBuilding('Var_G', XG, C)
+    ghostThenBuild('C-shaped shaft', 'variable', XG, XG + 60, 512 + 40, 0, 'Var_G_lift')
+    local XH = VX + 420000
+    local fencedH = {}
+    for _, t in ipairs(fenced) do fencedH[#fencedH + 1] = { X = t.X - XT + XH, Y = t.Y, Z = t.Z, yaw = t.yaw } end
+    local bH = triangleBuilding('Var_H', XH, 0, 1000)
+    bH.components[#bH.components + 1] = component(bH, { classPath = '/Script/DuneSandbox.DuneInstancedBuildingComponent', StaticMesh = WEDGE, instances = fencedH })
+    ghostThenBuild('triangle opening', 'variable', XH, XH + 4, 20, 20, 'Var_H_lift')
+
+    -- a U of 17 squares (7 wide, 5 tall, open toward +X): doors and hatches belong to the car by its real outline, not by the box
+    -- around it. The ones beside the car or over one of its squares work with it, the ones in the middle of the U (inside the box,
+    -- more than the Shaft reach from every square) are left alone.
+    local XU = VX + 540000
+    local U = {}
+    for i = 0, 6 do U[#U + 1] = { i, 0 } U[#U + 1] = { i, 4 } end
+    for j = 1, 3 do U[#U + 1] = { 0, j } end
+    shaftBuilding('Var_U', XU, U)
+    local liftU = lift('Var_U_lift', XU, 0, 2)
+    piece('WC_Elevator_CallConsole', 'Var_U_call', XU + 512 + 100, 1024 + 20, 1768, 0, { USE, DOWN, MANAGE })
+    DF.new('U_beside', DF.WIDE, XU - 256 - 200, 1024, 1766)
+    DF.new('U_notch', DF.WIDE, XU + 3 * 512, 1024, 1766)
+    DF.new('U_hatch_on', 'BP_Atreides_HatchDoor_C', XU + 10, 1024 + 10, 1766)
+    DF.new('U_hatch_notch', 'BP_Atreides_HatchDoor_C', XU + 3 * 512, 1024 + 40, 1766)
+    scan()
+    check(hasCells(carTiles(XU), XU, U), 'a U-shaped shaft: 17 tiles')
+    use(UP, liftU); ride(6)
+    check(DF.count('^Open U_beside') == 1 and DF.count('^Open U_hatch_on') == 1,
+        'the door beside the U and the hatch over one of its squares open as the car arrives')
+    check(DF.count('U_notch') == 0 and DF.count('U_hatch_notch') == 0,
+        'the door and the hatch in the middle of the U, inside its bounding box but off its squares, are left alone')
+
+    -- no native helper (an old WiseCore, or no restart yet): one line, the car rides on as before (the doors stay off from then on)
+    DF.noHelper = true
+    use(DOWN, liftU); ride(6); scan(); scan()
+    check(logged('doors: the native helper of WiseCore is missing %(the shaft doors stay as the game has them%)'), 'without the helper: one line says so')
+    check(count('the native helper of WiseCore is missing') == 1 and near(firstOf(carTiles(XU)).loc.z, 1000 + 2.0 - 1.81, 3), 'said once, and the car still rode')
+
+    -- a quit or a trip takes every piece in one scan, with the player still standing beside the platform: that is no demolish
+    local forgot = count('shape forgotten')
+    pawn.loc = { x = XU, y = 1024, z = 1000 }
+    local all = {}
+    for _, o in ipairs(byClass['BP_SpiceSiloContainer_C']) do if not o.gone then o.gone = true all[#all + 1] = o end end
+    scan()
+    check(count('shape forgotten') == forgot and kept(XU + 60, 1064), 'every piece gone at once, the player beside the platform: the shape is kept')
+    for _, o in ipairs(all) do o.gone = nil end
+    pawn.loc = { x = 0, y = 0, z = 0 }
+    scan()
+    check(hasCells(carTiles(XU), XU, U) and logged('17%-tile variable car at .-from its saved shape'), 'the pieces are back: the same car, in its saved shape')
+
+    -- the preview and the scan cannot make a car bigger than the 60 tiles (6 x 10), and a tile the game will not make yet means no
+    -- car at all that scan (nothing kept), the whole car at the next. First the world is emptied: no platform, no tile left.
+    for _, o in ipairs(byClass['BP_SpiceSiloContainer_C']) do o.gone = true end
+    for _, o in ipairs(byClass['StaticMeshActor']) do if o.spawnedByMod then o.gone = true end end
+    world.addr = 0xA002
+    scan()
+    local XM = VX + 480000
+    shaftBuilding('Var_M', XM, rect(6, 10))
+    lift('Var_M_lift', XM, 0, 0)
+    local allowed, spawn = 0, world.SpawnActor
+    function world:SpawnActor(...)
+        if allowed <= 0 then return nil end
+        allowed = allowed - 1
+        return spawn(self, ...)
+    end
+    scan()
+    check(#carTiles(XM) == 0 and kept(XM + 60, 40) == nil, 'no tile can be made: no car, nothing kept')
+    allowed = 5
+    scan()
+    check(#carTiles(XM) == 0 and kept(XM + 60, 40) == nil, 'only 5 tiles of 60 can be made: none shown, nothing kept')
+    allowed = math.huge
+    scan()
+    check(hasCells(carTiles(XM), XM, rect(6, 10)) and logged('60%-tile variable car at .-fits its shaft') and kept(XM + 60, 40):find(' 60 ', 1, true),
+        'tiles can be made again: the whole car of 60 tiles, kept')
+    world.SpawnActor = spawn
+end)()
+
 end
 
 check(#nullTouches == 0, 'no UE4SS method is ever used on a null object (would crash the game)\n' .. (nullTouches[1] or ''))
@@ -1698,6 +2004,7 @@ check(#scanErrors == 0, 'no scan error in the whole run\n' .. table.concat(scanE
 
 os.remove(tilesFile)
 os.remove(parkedFile)
+os.remove(redirect['Elevator/shapes.txt'])
 os.remove(DF.file)
 os.remove(iniFile)
 print = io.write

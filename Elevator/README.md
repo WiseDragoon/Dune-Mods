@@ -27,6 +27,11 @@ game's own interaction prompts and keys.
   The triangle under the platform is always one of them (see
   [Where the car goes on triangles](#where-the-car-goes-on-triangles)). Prompt, number keys, vehicles and sound are
   the same as on the square platforms.
+- **Elevator Platform (variable)**: one platform for any shaft. Place it on the bottom floor of the shaft and its car takes
+  the shape of the shaft: from one tile up to 60 (6×10, 4×14...), and not only rectangles: a C, an L or a ring of tiles all
+  work, on square floors or on triangle floors. With no shaft around it, the car is one tile. Once built, the car keeps its
+  shape until the platform is demolished or moved (see [The variable platform](#the-variable-platform)). Prompt, number
+  keys, vehicles and sound are the same as on the other platforms.
 - **Elevator Call Console**: put one on each floor beside the shaft, including the bottom floor. The car stops level
   with the floor each console stands on.
   - Prompt: the floor's name, **E Call the elevator**, **hold F Manage**.
@@ -124,7 +129,8 @@ tile is always one of the car's. The car goes, in this order:
      corner facing diagonally, the length goes 45° to the right of its facing (turn the console straight to choose).
 
 The car is placed when it appears: when the platform is built, and every time the world loads. Building the shaft
-after the platform? Reload, or build the platform again.
+after the platform? Reload, or build the platform again. (The variable platform works differently: it keeps the shape it
+had when it was built, see [The variable platform](#the-variable-platform).)
 
 ## Where the car goes on triangles
 
@@ -153,6 +159,56 @@ you:
 If there is no triangle floor under the platform (a square floor, or no building), the car's first triangle is put on
 the platform's grid cell with its point toward where the console faces, and the rest follows the same rules. The log
 says "not on a triangle floor".
+
+## The variable platform
+
+The **Elevator Platform (variable)** has no size of its own: its car is the shape of the shaft it stands in, from one
+tile up to 60 tiles. The floor under the platform decides the kind of tile: a square floor gives square tiles, a triangle
+floor gives triangle tiles. A car is made of one kind only. Its console stands on the platform's own tile, as on the other
+platforms.
+
+**On a square floor,** the shaft is every tile joined to the platform's tile that has no floor above it and is closed on at
+least 3 of its 4 sides. Looking along one of a tile's 4 directions, that direction is closed when, within 60 tiles, you
+reach a floor above the next tile, a wall, railing, window or door along a side, or pillars at both ends of a side. So the
+shaft can be an opening cut in the floors above, or a frame of walls at the platform's level with one open side, and its
+shape is free: a rectangle, a C, an L, a ring. A wall along a side stops the car there. Nothing may stand inside the shaft:
+a wall or a pillar inside it, a floor above the platform itself, or a shaft of more than 60 tiles gives a car of one tile.
+
+**On a triangle floor,** the shaft is the opening cut in the floors above: every triangle joined to the platform's across
+an edge that has no floor above it, closed all round by floors above. Walls are not looked at. An opening that is open all
+round (no floors above around it), or of more than 60 triangles, gives one triangle.
+
+**With no shaft** (or no building at all) the car is one tile: the platform's own tile on its floor, or at the platform's
+own place off every building. The log says why ("no shaft found: ...").
+
+**The shape is kept.** The first time the car is placed, the mod reads the shaft once and writes the shape to `shapes.txt` in
+the mod's folder, by where the platform stands (like `tiles.txt`). From then on the car has those tiles whatever happens to
+the shaft: a floor above taken out, a wall built, the world loaded again. Only two things change it:
+
+- **Demolishing the platform** forgets the shape, when you are within about 60 metres of it as it goes. A platform built
+  there later is a new one and reads the shaft as it is then. A platform that vanishes while you are far away has only
+  streamed out of the world, and quitting the game or travelling takes every piece away at once: in both cases the shape
+  stays.
+- **Moving the platform** with the build tool (Move) forgets the shape of the old place. While you carry it the car is
+  hidden and the preview shows the ghost of the car it would have where you aim. Put down at the same place (a cancelled
+  move), the car keeps its shape. Put down elsewhere, it reads the shaft there, and its tiles grow or shrink to fit.
+
+Because of that, a platform built before its shaft stays one tile. To give it the shaft, pick it up with Move and put it down
+inside the shaft (even a tile away), or demolish it and build it again. To make one car read its shaft again by hand, close
+the game and delete that platform's line from `shapes.txt`.
+
+Example, a C of 7 squares:
+
+1. On the floor above, cut an opening in the shape of a C: 3 tiles wide and 3 tall, with the two tiles right of the middle
+   one left as floor.
+2. On the bottom floor, build the **Elevator Platform (variable)** on the middle tile of the C's back. The car appears, 7
+   tiles, one on each square of the C. The platform's tile is the car's first.
+3. Call consoles beside the shaft work as with any car, and a vehicle on any of the 7 squares rides with it. One parked in the
+   notch of the C, inside the C's bounding box but on none of its squares, stays. The same goes for doors and hatches: those
+   beside the car or over one of its squares open and close with it, those in the notch are left alone.
+4. Fill the opening with floor again, or knock it all down: the car keeps its 7 tiles.
+5. Pick the platform up with Move and put it down in a 2×3 shaft elsewhere: the car becomes 6 tiles there, and `shapes.txt`
+   keeps the new shape only.
 
 ## Building a shaft
 
@@ -229,8 +285,9 @@ Doors in the walls of the shaft and hatches over it work with the car, on the fl
   at the floor where it last stopped. That floor is written to `parked.txt` in the mod's folder whenever a car
   stops (the launcher keeps it when it updates the mod). If that floor's call console is gone, the car starts at its
   platform.
-- Tile choices and where the cars stopped are not in the game's save but in the mod's `tiles.txt` and `parked.txt`,
-  so a save backup does not include them: after loading an older backup, the cars are where they last stopped.
+- Tile choices, where the cars stopped and the shape of each variable car are not in the game's save but in the mod's
+  `tiles.txt`, `parked.txt` and `shapes.txt`, so a save backup does not include them: after loading an older backup, the
+  cars are where they last stopped, and a variable car keeps the shape it had when the mod last saved it.
 - The game saves a parked vehicle's place only every 5 minutes (a driven one every 10 s). Quit within a few minutes
   after a ride and a vehicle may come back where it was before the ride while the car comes back where it stopped:
   a vehicle above the car then hangs over the shaft until you get in. Not tested: whether quitting saves vehicles
@@ -260,7 +317,8 @@ was saved from its gear when it updates a mod. Replace that file with this versi
 
 - **Pieces** (`WiseCore/pieces.lua`; actors of the Small Storage Container's class `BP_SpiceSiloContainer_C`, told
   apart by their building type: `WC_Elevator_CallConsole`, `WC_Elevator_Lift1x1`, `..._Lift2x2`, `..._Lift3x3`,
-  `..._Lift3x4`, `..._Lift3x5`, `..._Lift5x9`, and for triangles `..._Lift1T`, `..._Lift2T`, `..._Lift4T`):
+  `..._Lift3x4`, `..._Lift3x5`, `..._Lift5x9`, for triangles `..._Lift1T`, `..._Lift2T`, `..._Lift4T`, and the variable
+  one, `..._LiftVariable`):
   - The call console is the game's **Small Storage Container**, because that kind can be renamed in General
     Settings. Its crate is swapped for the BeneT recruitment console (picked with the Model Viewer), and its
     storage has 0 slots.
@@ -292,6 +350,24 @@ was saved from its gear when it updates a mod. Replace that file with this versi
     pieces sit on the grid in the middle of a tile (floors, stairs), on a tile's side (walls, railings, windows,
     doors) or on its corner (pillars), so they are told apart by where they stand (measured on the user's 2×2
     shaft, 2026-12-02: pillars, walls and windows around it, floors 766 cm up around it and none over it).
+  - The variable car (`planVariable` in `main.lua`, `floors.shaftCells` and `floors.triShaft`, pure Lua): the same readings, but
+    the shape is what the shaft is. Squares: from the platform's cell, a flood over the cells with no floor above and 3 of 4 rays
+    closed within 60 cells (by a floor above the next cell, a wall on a side, or pillars at both ends of a side), stopped by
+    walls on the sides between cells, and refused (one tile) for more than 60 cells, a floor above the platform, or a wall or
+    pillar inside the region. Triangles: a flood over `floors.triNeighbour` through the triangles whose middle no floor above
+    covers (`floors.coverIndex` makes that lookup cheap for 60 triangles). The car's tiles are then `n` spawned tiles taken from
+    the hidden ones first, and shrinking hides the spare ones. The shape is saved at once in `shapes.txt` (`Scripts/shapes.lua`,
+    one line per platform: `square` or `triangle`, where the platform stands, and each tile's x, y and yaw; the by-position lookup
+    with a 5 cm tolerance is `Scripts/spots.lua`, which `tiles.txt` and `parked.txt` use too). A saved shape wins over reading the
+    shaft: the plan is made from the line, so a world still streaming in, or a shaft taken apart, changes nothing. A platform that
+    moves (the scan sees its place change, or a hidden car shown again at another place) forgets the old line and reads the shaft
+    where it stands; one that vanishes with the player within 60 m of it (`DEMOLISH_NEAR`) forgets its line too. A rider is on a
+    variable car by `floors.cellsDistance`, the distance to the nearest tile, so a notch of a C is not the car; the doors, hatches
+    and call consoles of a stop are measured the same way, because they all go through `beside` in `main.lua`. (The pentashields
+    a ride lets the vehicles through are looked for around the car's box, so one standing in the notch of a C is let through too:
+    harmless.) When the game refuses to make a tile, nothing is kept, and the next scan tries the whole car again. One piece
+    vanishing with the player near is a demolish; every piece of the mod vanishing in the same scan is a quit or a trip, and
+    the shapes stay.
   - Car tiles are spawned `StaticMeshActor`s (Movable, BlockAll), moved every frame while riding: one moves, the
     others ride on it (45 for a 5×9: 0.08 ms a frame, measured). The engine's based movement carries the player.
   - Vehicles on the car are moved with it every frame by the mod (`Scripts/game.lua`, measured in game 2026-12-02).
@@ -384,9 +460,13 @@ was saved from its gear when it updates a mod. Replace that file with this versi
 - **Settings menu**: `Scripts/nbs_settings_client.lua` is NBS Settings' client, shipped unchanged as its header
   allows. The mod calls it once a second from its own loop.
 - Tests (`lua5.4`, from the repository root):
-  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 223 checks: the user's drawing of the
+  - `lua5.4 -e 'print(dofile("Elevator/tests/floors_test.lua"))'`: the geometry, 269 checks: the user's drawing of the
     console rule (all five squares), long cars, shafts found by floors above, pillars or railings, a wall inside, the
-    user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there.
+    user's rooftop (one wall beside it: no shaft), and that a piece built at its console spot stays there. Also the variable
+    car's shafts: rectangles of 60 tiles (6×10, 4×14) and 61 (refused), a C, an L, a ring, walls and pillars on the outline and
+    inside, and for triangles an opening, a ring around a hub, and the open ground.
+  - `lua5.4 Elevator/tests/shapes_test.lua`: `spots.lua` and `shapes.lua`, 23 checks: the by-position lookup (5 cm), the files
+    written and read back, 60 tiles at most, lines that do not read left out, forgetting a shape.
   - `lua5.4 Elevator/tests/preview_test.lua`: the build preview against a fake build handler that glides and rounds
     like the game's, 53 checks (with the scan's own grid lookup, game.lua):
     - call consoles and a 2×2 platform, Alt+wheel, a rug, a wall under the crosshair, off the grid, and a triangle floor
@@ -403,7 +483,12 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   - `lua5.4 Elevator/tests/main_test.lua`: cars, tiles, sounds, prompts, riding vehicles, the player put back on
     the car, a 3×5 car filling its shaft (on a building whose origin is off its grid), a 3×4 placed by its console and the
     settings menu against a fake UE4SS and
-    a fake world made from in-game measurements, 186 checks (the triangle cars and the ghosts of every car among them): also the car coming back where it stopped after a reload
+    a fake world made from in-game measurements, 304 checks (the triangle cars and the ghosts of every car among them, and the
+    variable car: a C-shaped shaft, kept after the shaft is taken apart and after a reload, a Move cancelled and a Move to another
+    shaft, demolished near and far, one tile with no shaft and growing to four when moved into one, 61 tiles refused, a triangle
+    opening, its ghost equal to the built car, riders and doors on the squares and not in the notch, every piece gone at once with the player beside the platform, and the game
+    refusing to make tiles):
+    also the car coming back where it stopped after a reload
     (its floor's console a scan late, or gone), a 3×5 platform on a big floor (its pivot on a tile corner) with its new
     tiles stacked on it, a vehicle riding through a pentashield across the shaft (only that shield ignored, and
     only for the ride), and that the whole run logs no scan error. It
@@ -466,6 +551,11 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **Unreleased (dev build, no version yet)**: the **Elevator Platform (variable)**, a platform whose car takes the shape of its shaft (the
+  user, 2026-12-21: "using the technique we already have for detecting elevators shafts, add a new variable elevator ... up to 60
+  tiles ... a C made of squares, or a ring made of triangles, anything goes ... if the shaft is destroyed or modified after the elevator is
+  built, the elevator maintains its shape until demolished or moved"). See [The variable platform](#the-variable-platform). Offline-tested
+  only; not yet tried in game. The pieces list gains a row, so the game must be restarted once after updating.
 - **1.3.3**: the Elevator no longer looks for the game's Manage window class in a map where no platform and no call console stands. That
   class is only loaded in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about
   28 milliseconds each time, and in the Storage Sorter it showed as a stutter once a second. The Elevator did the same lookup in its

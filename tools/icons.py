@@ -307,6 +307,40 @@ def elevator_triangles(n):
     c.save(ROOT / 'Elevator' / 'Icons' / f'ElevatorPlatform{n}T.png')
 
 
+def elevator_variable():
+    """The variable Elevator Platform: a slab in the shape of a C, seen from a corner like the fixed ones'
+    (elevator_platform), with its console by a corner and the up/down arrow above: its car takes the shape of its shaft."""
+    c = Canvas()
+    side = (0x78, 0x62, 0x3C, 255)
+    cells = [(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 2), (2, 2)]    # the C: its notch opens toward +X (u)
+    n = 3
+    k = 440 / (n + n)
+    r = 0.43
+    eu, ev = (k, k * r), (-k, k * r)
+    top = (256, 245)
+
+    def at(u, v):
+        return top[0] + u * eu[0] + v * ev[0], top[1] + u * eu[1] + v * ev[1]
+
+    depth = 40
+    ground = set(cells)
+    for u, v in sorted(cells, key=lambda c: (c[0] + c[1], c[0])):        # far to near, so near cells cover the far ones' sides
+        right, bottom, left = at(u + 1, v), at(u + 1, v + 1), at(u, v + 1)
+        if (u, v + 1) not in ground:                                     # a side that faces the viewer's left
+            c.poly([left, bottom, (bottom[0], bottom[1] + depth), (left[0], left[1] + depth)], DARK, width=10)
+        if (u + 1, v) not in ground:
+            c.poly([bottom, right, (right[0], right[1] + depth), (bottom[0], bottom[1] + depth)], side, width=10)
+        c.poly([at(u, v), right, bottom, left], MID, width=14)
+    cx, cy = at(0.5, 0.5)                                                # the console, on the C's first tile
+    w, h = 26, 50
+    c.poly([(cx - w / 2, cy - h), (cx + w / 2, cy - h - 8), (cx + w / 2, cy - 8), (cx - w / 2, cy)], DARK, outline=MID, width=6)
+    arrow = (0xD9, 0xC2, 0x8E, 255)
+    c.poly([(208, 80), (256, 16), (304, 80)], LIGHT, outline=arrow, width=2)
+    c.poly([(208, 150), (256, 214), (304, 150)], LIGHT, outline=arrow, width=2)
+    c.rect(242, 78, 270, 152, LIGHT, outline=None)
+    c.save(ROOT / 'Elevator' / 'Icons' / 'ElevatorPlatformVariable.png')
+
+
 PORTAL = (0x4F, 0xAE, 0x86, 255)  # the Portals' one accent: the green of a working shield
 
 
@@ -405,7 +439,7 @@ ICONS = {'StorageSorter': storage_sorter, 'VehicleCrane': vehicle_crane, 'TrashB
          'ElevatorPlatform3x3': lambda: elevator_platform(3, 3), 'ElevatorPlatform3x4': lambda: elevator_platform(3, 4),
          'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9),
          'ElevatorPlatform1T': lambda: elevator_triangles(1), 'ElevatorPlatform2T': lambda: elevator_triangles(2),
-         'ElevatorPlatform4T': lambda: elevator_triangles(4), 'Portals': portal, 'PortalPillar': portal_pillar, 'PortalArc': portal_arc, 'PortalConsole': portal_console}
+         'ElevatorPlatform4T': lambda: elevator_triangles(4), 'ElevatorPlatformVariable': elevator_variable, 'Portals': portal, 'PortalPillar': portal_pillar, 'PortalArc': portal_arc, 'PortalConsole': portal_console}
 
 if __name__ == '__main__':
     names = sys.argv[1:] or list(ICONS)

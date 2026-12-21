@@ -447,16 +447,18 @@ function M.triPlaces(t, n, side)
     return list
 end
 
+-- Whether p is under the piece a ({ x, y, yaw, tri = true for a triangle, else a tile }), a footprint of `side` cm.
+local function under(a, p, side)
+    if a.tri then return M.triContains(a, p, side) end
+    local lx, ly = unturn(p.x - a.x, p.y - a.y, a.yaw)
+    return math.abs(lx) <= side / 2 and math.abs(ly) <= side / 2
+end
+
 -- Whether p is under a piece of `above`: a list of { x, y, yaw, tri = true for a triangle, else a tile }, each a
 -- footprint of `side` cm.
 function M.covered(p, above, side)
     for _, a in ipairs(above) do
-        if a.tri then
-            if M.triContains(a, p, side) then return true end
-        else
-            local lx, ly = unturn(p.x - a.x, p.y - a.y, a.yaw)
-            if math.abs(lx) <= side / 2 and math.abs(ly) <= side / 2 then return true end
-        end
+        if under(a, p, side) then return true end
     end
     return false
 end
@@ -512,6 +514,138 @@ function M.rectDistance(p, center, yaw, hx, hy)
     return math.sqrt(dx * dx + dy * dy)
 end
 function M.inRect(p, center, yaw, hx, hy) return M.rectDistance(p, center, yaw, hx, hy) == 0 end
+
+-- How far p is beside a car of square cells ({ x, y } middles, a cell `half` cm each way from it, turned by yaw): 0 on it.
+function M.cellsDistance(cells, p, yaw, half)
+    local best = math.huge
+    for _, c in ipairs(cells) do best = math.min(best, M.rectDistance(p, c, yaw, half, half)) end
+    return best
+end
+
+-- ---- variable cars -------------------------------------------------------------------------------------------------
+-- A variable platform's car takes the shape of the shaft around it: as many tiles as the shaft holds, up to VARIABLE_MAX,
+-- one tile where the building shows none. Squares and triangles are two lattices; a car is all of one.
+M.VARIABLE_MAX = 60
+
+-- The shaft of squares around cell (ci, cj), from the building pieces around it (game.lua's shaftPieces, by grid key:
+-- the same as M.fit's `pieces`): its cells { i, j }, the platform's cell first, or nil and the reason in words (the
+-- scan logs it) when there is none.
+-- - A cell is in a shaft when nothing is above it (no floor, no stairs) and it is closed on at least 3 of its 4 sides, as
+--   M.fit's rule for a block: walking from the cell straight out a side meets, within `max` cells, a wall or railing on
+--   a cell's side, or pillars at both ends of one, or a floor above the next cell. So an opening cut in the floors
+--   above is a shaft, and so is a frame at the platform's level whose 4th side stays open to drive in.
+-- - The shaft is the cells in a shaft that join the platform's through a side that no wall closes, whatever its shape (a
+--   C, a ring, an L). It is nil past `max` cells (an open yard), and when a wall or pillar stands inside it, where the car
+--   would hit it.
+function M.shaftCells(ci, cj, pieces, max)
+    local above, sides, points = pieces.above or {}, pieces.sides or {}, pieces.points or {}
+    max = max or M.VARIABLE_MAX
+    local DELTA = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } -- +X, -X, +Y, -Y
+    -- the side of cell (i, j) toward d: a wall on it, or pillars at both its ends
+    local function shut(i, j, d)
+        if d == 1 then return sides['x' .. key(i, j)] or (points[key(i, j - 1)] and points[key(i, j)]) end
+        if d == 2 then return sides['x' .. key(i - 1, j)] or (points[key(i - 1, j - 1)] and points[key(i - 1, j)]) end
+        if d == 3 then return sides['y' .. key(i, j)] or (points[key(i - 1, j)] and points[key(i, j)]) end
+        return sides['y' .. key(i, j - 1)] or (points[key(i - 1, j - 1)] and points[key(i, j - 1)])
+    end
+    local function closed(i, j, d) -- the way out of (i, j) toward d meets something within max cells
+        for _ = 1, max do
+            if shut(i, j, d) then return true end
+            i, j = i + DELTA[d][1], j + DELTA[d][2]
+            if above[key(i, j)] then return true end
+        end
+        return false
+    end
+    local memo = {}
+    local function inShaft(i, j)
+        local k = key(i, j)
+        if memo[k] == nil then
+            local n = 0
+            if not above[k] then
+                for d = 1, 4 do if closed(i, j, d) then n = n + 1 end end
+            end
+            memo[k] = n >= 3
+        end
+        return memo[k]
+    end
+    if above[key(ci, cj)] then return nil, 'a floor is above the platform' end
+    if not inShaft(ci, cj) then return nil, 'the platform is not enclosed on 3 sides' end
+    local cells, seen = { { i = ci, j = cj } }, { [key(ci, cj)] = true }
+    local at = 1
+    while at <= #cells do
+        local c = cells[at]
+        at = at + 1
+        for d = 1, 4 do
+            local ni, nj = c.i + DELTA[d][1], c.j + DELTA[d][2]
+            if not seen[key(ni, nj)] and not shut(c.i, c.j, d) and inShaft(ni, nj) then
+                if #cells >= max then return nil, 'more than ' .. max .. ' tiles' end
+                seen[key(ni, nj)] = true
+                cells[#cells + 1] = { i = ni, j = nj }
+            end
+        end
+    end
+    for _, c in ipairs(cells) do
+        local i, j = c.i, c.j
+        if (seen[key(i + 1, j)] and shut(i, j, 1)) or (seen[key(i, j + 1)] and shut(i, j, 3))
+            or (points[key(i, j)] and seen[key(i + 1, j)] and seen[key(i, j + 1)] and seen[key(i + 1, j + 1)]) then
+            return nil, 'a wall or pillar stands inside it'
+        end
+    end
+    return cells
+end
+
+-- A way to ask whether p is under any piece of `above` (as M.covered) that does not read them all: the pieces are kept
+-- by the side-long square their middle is in, and p looks at its square and the 8 around (a footprint reaches
+-- 0.71 side from its middle). Many asks over a base's floors need it.
+function M.coverIndex(above, side)
+    local at = {}
+    local function cell(v) return math.floor(v / side) end
+    for _, a in ipairs(above) do
+        local k = cell(a.x) .. ',' .. cell(a.y)
+        at[k] = at[k] or {}
+        at[k][#at[k] + 1] = a
+    end
+    return function(p)
+        local cx, cy = cell(p.x), cell(p.y)
+        for x = cx - 1, cx + 1 do
+            for y = cy - 1, cy + 1 do
+                for _, a in ipairs(at[x .. ',' .. y] or {}) do
+                    if under(a, p, side) then return true end
+                end
+            end
+        end
+        return false
+    end
+end
+
+-- The shaft of triangles around triangle `base`, from the floors above the platform (game.floorsAbove: { x, y, yaw, tri }):
+-- the triangles with nothing above their middle that join base's across their edges, base first; nil and the reason when
+-- the opening in the floors above does not close within `max` triangles (floors, not walls, close a triangle shaft).
+function M.triShaft(base, above, side, max)
+    max = max or M.VARIABLE_MAX
+    local covered = M.coverIndex(above, side)
+    if covered(base) then return nil, 'a floor is above the platform' end
+    local tris = { base }
+    local function known(t)
+        for _, q in ipairs(tris) do
+            if (q.x - t.x) ^ 2 + (q.y - t.y) ^ 2 < 400 then return true end
+        end
+        return false
+    end
+    local at = 1
+    while at <= #tris do
+        local t = tris[at]
+        at = at + 1
+        for k = 0, 2 do
+            local n = M.triNeighbour(t, k, side)
+            if not known(n) and not covered(n) then
+                if #tris >= max then return nil, 'more than ' .. max .. ' tiles' end
+                tris[#tris + 1] = n
+            end
+        end
+    end
+    return tris
+end
 
 -- 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st.
 function M.ordinal(n)
