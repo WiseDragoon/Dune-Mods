@@ -134,10 +134,28 @@ install the bypass as `d3d9.dll`, restart, read the length (do not play the clip
 
 The game's assets use **tagged properties** (their names are in the header).
 
-**Gate 2, our own clip.** Bone order must match the game's skeleton. Compare `AnimSequence`'s properties before trusting
-a stock cook (Funcom changed some engine classes). A new package path may need `AssetRegistryHelpers:GetAsset`, as
-UE4SS's BPModLoaderMod does. Either cook with UE 5.2 (the user's Epic account; check first that the Linux editor can
-cook for Windows) or replace the animation data inside a copy of a game clip.
+**Gate 2, our own clip: the motion is converted, not yet compressed or in game.** No Unreal editor: the animation data is
+replaced inside a copy of a game clip.
+
+- **The cooked clip after its properties:** object guid flag, 16 byte guid, strip flags, "compressed" int, raw size,
+  `int32[]` track to bone map (360 tracks; 561 and 562 are the virtual bones root to foot), curve name count 0, byte
+  count, bulk flag 0, the **ACL `compressed_tracks`** (version 10 = ACL 2.1.0, 30 fps, header flags `0x3f`), the bone
+  codec name `AnimBoneCompressionCodec_ACL_0`, the curve codec path, curve byte count 0, the number of keys, an int 1.
+- **Skeleton:** 560 bones (UE mannequin names, many corrective bones), Z up, facing +Y, left +X.
+- **`anim/`** (dev tools, not shipped; game files are unpacked with retoc outside the repository): `rig.py` reads the
+  skeleton, the template's rest pose and its track map; `retarget.py` puts an SMPL-H motion on it; `vault_clip.py` cuts
+  the vault (0.7 to 2.1 s of the user's file), rolls the hips 45 degrees at the crest so the legs go over to the right,
+  and pins the left hand to the obstacle's top by IK; `preview.py` draws it over the railing along `vault.lua`'s path.
+  As made, the file's legs hang below its hands, so without those two changes they pass through the railing.
+- **Checked by numbers only:** at a run the legs clear a 108 cm railing (one toe dips 1 cm early on) and the wrist is
+  within 5 cm of its spot on average; at a sprint 10 cm.
+
+**Still to do:** compress with the real ACL library (needs the user's yes to download `nfrechette/acl` v2.1.0 and its
+`rtm` at `d7982f2b`); first decode the game's own block to see whether it strips rest or identity values, and write ours
+so nothing is stripped; require `is_valid(true)` and compare a decode with the input. Then update the block length, key
+count, `SequenceLength`, the export size and bulk offset; round-trip with retoc. The mod loads the clip with
+`GetAsset` before the vault, looks it up each time and falls back to the mantle clip. `tools/package.sh` must also copy
+`Paks/`. Swap files in `~mods` only with the game closed, and remove `ImprovedMovementTest_P.*` then.
 
 ## The signature bypass
 
@@ -191,8 +209,8 @@ input injection and plays `A_Human_Climb_Mantle_Up_01` in `FullBody` with `SetRo
 
 ## Plan
 
-1. **Gate 1** (needs the user's yes: the retoc download, files in the game folder, a restart).
-2. **Gate 2**, with the user's side vault as the first clip.
+1. **Gate 1**: passed.
+2. **Gate 2**: compress the converted side vault with ACL and put it in the game.
 3. **Then** the next moves (roll, wall kick); split `main.lua` by move when the second one arrives.
 4. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails).
 
