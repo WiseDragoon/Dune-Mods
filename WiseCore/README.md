@@ -163,7 +163,7 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   ship keep working. The Elevator, Model Viewer, Storage Sorter and Portals read the files they use from here and ship no copy (ATM uses only
   `prompt_title.lua`); a mod that does not keeps shipping its own.
   `floor.lua` (added after 1.1.5): the height of the floor under a point, one line trace straight down, `floor.under(ctx, x, y, z)`; the Dropship's landing gear
-  uses it. **To do, at the next change of each mod (no release just for this):** DragBuild (`Scripts/game.lua`, two places), Elevator (`Scripts/preview.lua` and
+  uses it. `floor.along(ctx, from, to, ignore)` (added with it) is the same trace between two points and returns the component the line struck first, or nil; the Dropship's torch uses it to find the part the player aims at. **To do, at the next change of each mod (no release just for this):** DragBuild (`Scripts/game.lua`, two places), Elevator (`Scripts/preview.lua` and
   `Scripts/game.lua`), Placement Snap (`Scripts/main.lua`), Portals (`Scripts/main.lua`) and WiseCore's own debug build (`debug/debug.lua`) still carry a local copy of
   the same `LineTraceSingle` call, and should read this file instead. `building_grid.lua` has a variant that keeps only a building's surface (`floorAt`).
 - `Scripts/pieces.lua`: finds and checks the piece files of the enabled mods (`State/active-mods.txt`).
