@@ -1,0 +1,14 @@
+player 127614.9 51924.6 7064.0 (feet 6972.0)
+d  361  yaw 210  n  3  heights 55  BP_ComponentsContainer_Placeable_C  #-1 @2147446876
+d  364  yaw 210  n  5  heights 20,55,90  BP_ComponentsContainer_Placeable_C SM_Player_Prop_Choam_ComponentsContainer #-1 @2147446876
+d  391  yaw 260  n 14  heights 20,55,90  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_Railing #0 @2147476899
+d  393  yaw 300  n  5  heights 20,55  BP_ItemContainerBase_C  #-1 @2147446382
+d  901  yaw 260  n  6  heights 125,160  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_Wall_Half #0 @2147476899
+d  996  yaw  90  n  1  heights 20,55,90  BP_SpiceSiloContainer_C  #-1 @2147479092
+d 1091  yaw  85  n  3  heights 20,55,90,125,160,200,250,300  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_GarageDoorFrame #0 @2147476939
+d 1095  yaw  95  n  1  heights 20,55,90,125,160,200,250,300  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_Column #25 @2147476939
+d 1104  yaw  85  n  3  heights 20,55,90,125,160,200,250,300  BP_Atreides_DoorWide_C SM_CollisionBox #-1 @2147479382
+d 1123  yaw 100  n  1  heights 20,55,90,125  BP_WaterCistern_C SM_Env_Prop_Choam_WaterCistern_Small_01 #-1 @2147479105
+d 1243  yaw 165  n  1  heights 20,55,90,125,160,200,250,300  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_Column #26 @2147476939
+d 1291  yaw  45  n  1  heights 20,55,90,125,160,200,250,300  BP_DuneBuildingBase_C SM_Env_PB_Atre_Outpost_Column #18 @2147476939
+-- done in 33.0 ms

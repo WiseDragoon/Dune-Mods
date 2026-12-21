@@ -1,0 +1,173 @@
+== climbing component tunables
+  	m_ClimbingCooldownTime	0.5
+  	m_MaxClimbSpeed	100.0
+  	m_MaxDistFromClimbSurface	60.0
+  	m_BrakingDecelerationClimbing	2048.0
+  	m_MinimumStaminaRequiredForClimbing	5.0
+  	m_ClimbLatchMaxGrabDistance	125.0
+  	m_ClimbLatchNearGroundMaxGrabDistance	80.0
+  	m_ClimbLatchGroundCheckDistance	75.0
+  	m_ClimbLatchMinDistanceFromGround	25.0
+  	m_HighImpactLatchVelocityThreshold	1200.0
+  	m_HighImpactLatchRecoveryDuration	1.5
+  	m_ClimbDashStaminaCost	8.0
+  	m_ClimbingStaminaDrain	5.5
+  	m_MaxClimbDashSpeed	660.0
+  	m_HopBackwardsRequiredZVelocity	-0.80000001192093
+  	m_ClimbDashBackwardsImpulse	280.0
+  	m_ClimbDashHopOffUpwardsVelocityMultiplier	2.0
+  	m_ClimbDashHopOffBackwardsVelocityMultiplier	1.0
+  	m_ClimbDashLatchCooldownTime	0.89999997615814
+  	m_ClimbDashIntoSuspensorKeyActuationTime	0.20000000298023
+  	m_ClimbDashCooldownTime	0.15000000596046
+  	m_InitialClimbDashCooldownTime	0.5
+  	m_bHoldToClimb	false
+  	m_ClimbingCollisionScaling	1.0
+  	m_DistanceFromSurface	20.0
+  	m_DistanceFromSurfaceCeiling	65.0
+  	m_ClimbingSnapSpeed	4.0
+  	m_ClimbingRotationSpeed	5.0
+  	m_StartClimbMinRequiredSurfaceAngle	50.0
+  	m_ContinueClimbMinRequiredSurfaceAngle	45.0
+  	m_TransitionTimeDelay	1.0
+  	m_MinimumSamplingHitCount	3
+  	m_ClimbLookAheadSweepCount	2
+  	m_ClimbLookAheadSweepSpacing	45.0
+  	m_ClimbLookAheadSweepRadius	30.0
+  	m_ClimbLookAheadTraceDistance	115.0
+  	m_WallToCeilingCameraAlignmentCheckTolerance	0.85000002384186
+  	m_WallSamplingUpOffset	50.0
+  	m_WallSamplingForwardOffset	75.0
+  	m_FloorDetectionDistance	100.0
+  	m_CeilingDetectionUpTraceDistance	100.0
+  	m_CeilingDetectionPlanarOffset	80.0
+  	m_CeilingDetectionDotThreshold	0.89999997615814
+  	m_CeilingSamplingUpTraceDistance	150.0
+  	m_CeilingClimbMaxBlockingWallAngle	50.0
+  	m_BlockingWallDetectionVerticalOffset	25.0
+  	m_BlockingWallDetectionDistance	30.0
+  	m_CeilingDetectionLookForwardOffset	50.0
+  	m_MaxWallLatchSpeed	1000.0
+  	m_MaxWallLatchAcceleration	5000.0
+  	m_WallLatchBrakingDeceleration	2048.0
+  	m_WallLatchMinMovementDistance	1.0
+  	m_LatchMaxDistBetweenBlockingObjectAndClimbSurface	25.0
+  	m_MaxMantleSpeed	300.0
+  	m_MaxMantleAcceleration	512.0
+  	m_MaxMantleBrakingDeceleration	4096.0
+  	m_MantleDetectionDownTraceDistance	125.0
+  	m_MantleDetectionDownTraceCapsuleRadius	20.0
+  	m_CanStandInLocationVertOffset	75.0
+  	m_MantleDistanceToTarget	30.0
+  	m_MaxMantleDistanceToTarget	300.0
+  	m_MaxMantleDuration	0.93000000715256
+  	m_MinMantlePositionDelta	1.5
+  	m_MantlePushUpVelocity	30.0
+  	m_MantleDetectionSweepCount	3
+  	m_MantleDetectionSweepSpacing	35.0
+  	m_StandingTransitionDownTraceDistance	135.0
+  	m_StandingTransitionMaxGroundDist	30.0
+  	m_StandingTransitionSweepRadius	10.0
+  	m_StandingTransitionSweepCount	3
+  	m_StandingTransitionSweepSpacing	15.0
+== engine movement
+  	MaxStepHeight	45.0
+  	JumpZVelocity	642.0
+  	MaxWalkSpeed	485.0
+  	GravityScale	1.75
+  	WalkableFloorZ	0.64278763532639
+  	MaxAcceleration	2048.0
+== anim slot nodes
+  	AnimGraphNode_Slot	DefaultNoIK
+  	AnimGraphNode_Slot_1	GadgetsAndAbilities
+  	AnimGraphNode_Slot_2	GadgetsAndAbilitiesCrouching
+  	AnimGraphNode_Slot_3	Death
+  	AnimGraphNode_Slot_4	FullBodyIdle
+  	AnimGraphNode_Slot_5	SeatedTransition
+  	AnimGraphNode_Slot_6	Face
+  	AnimGraphNode_Slot_7	FullBody
+  	AnimGraphNode_Slot_8	Face_Expressions
+  	AnimGraphNode_Slot_9	FullBody
+  	AnimGraphNode_Slot_10	Face
+  	AnimGraphNode_Slot_11	DefaultSlot
+  	AnimGraphNode_Slot_12	Transition
+  	AnimGraphNode_Slot_13	EdgeClimbing
+  	AnimGraphNode_Slot_14	UpperBody
+== cvars (a cvar the game does not have also reads 0)
+  	DebugClimbing.UseAutoMantle	1	1.0
+  	DebugClimbing.EnableWallMantling	1	1.0
+  	DebugClimbing.UseMantleHeightCheck	1	1.0
+  	DebugClimbing.MantleRequireGroundToFinish	1	1.0
+  	DebugClimbing.UseNewMantleLocation	1	1.0
+  	DebugClimbing.PreventWalkOffLedgeDuration	0	0.69999998807907
+  	DuneAnimation.MantleExplicitTimeSpeed	1	1.0
+  	DuneAnimation.OverrideMantleExplicitTime	-1	-1.0
+== climbing anim instance
+AnimBlueprintGeneratedClass /Game/Dune/Characters/Player/AB_Locomotion_Climbing.AB_Locomotion_Climbing_C
+-- AB_Locomotion_Climbing_C
+  	UberGraphFrame	StructProperty	
+  	AnimBlueprintExtension_PropertyAccess	StructProperty	
+  	AnimBlueprintExtension_BlendSpaceGraph	StructProperty	
+  	AnimBlueprintExtension_Base	StructProperty	
+  	ClimbingMovementComp	ObjectProperty	<ClimbingCharacterMovementComponent>
+  	PlayHopA	BoolProperty	= false
+-- DuneClimbingAnimInstance
+  	m_LatchSquaredDistanceAlphaCurve	ObjectProperty	<CurveFloat> CurveFloat /Game/Dune/Characters/Player/FC_LatchDistanceAlphaCurve.FC_LatchDistanceAlphaCurve
+  	m_IdleIKLeftHandOffset	StructProperty	
+  	m_IdleIKRightHandOffset	StructProperty	
+  	m_IdleIKLeftFootOffset	StructProperty	
+  	m_IdleIKRightFootOffset	StructProperty	
+  	m_IdleIKLeftHand	StructProperty	
+  	m_IdleIKRightHand	StructProperty	
+  	m_IdleIKLeftFoot	StructProperty	
+  	m_IdleIKRightFoot	StructProperty	
+  	m_RootOffset	StructProperty	
+  	m_PelvisOffsetComponentSpace	StructProperty	
+  	m_WallLatchRootLocation	StructProperty	
+  	m_WallLatchRootRotation	StructProperty	
+  	m_EdgeRelativeHeight	FloatProperty	= 0.0
+  	m_ClimbDirection	FloatProperty	= 0.0
+  	m_HangingSpeed	FloatProperty	= 0.0
+  	m_DefaultHandIKDistanceToSurface	FloatProperty	= 6.3891839981079
+  	m_DefaultFeetIKDistanceToSurface	FloatProperty	= 18.269025802612
+  	m_DefaultBodyWallOffset	FloatProperty	= 10.0
+  	m_BodyWallDistanceMaxHeight	FloatProperty	= 7.0
+  	m_BodyWallDistanceMinHeight	FloatProperty	= 15.0
+  	m_ClimbingIKAlpha	FloatProperty	= 0.0
+  	m_ClimbingIdling	FloatProperty	= 0.0
+  	m_ClimbIKInterpolationSpeed	FloatProperty	= 10.0
+  	m_ClimbIKHandTraceMaxDistance	FloatProperty	= 100.0
+  	m_ClimbIKFeetTraceMaxDistance	FloatProperty	= 100.0
+  	m_ProceduralPelvisOffsetScale	FloatProperty	= 1.0
+  	m_MaxDistanceHandIKOffsetForwards	FloatProperty	= 8.0
+  	m_MaxDistanceHandIKOffsetBackwards	FloatProperty	= 15.0
+  	m_MaxDistanceFootIKOffsetForwards	FloatProperty	= 40.0
+  	m_MaxDistanceFootIKOffsetBackwards	FloatProperty	= 5.0
+  	m_MaxClimbingIKTimeEnabledAfterStop	FloatProperty	= 999.0
+  	m_ElbowJointTargetMultiplier	FloatProperty	= 1.0
+  	m_ClimbMovePlayRate	FloatProperty	= 1.0309277772903
+  	m_DefaultClimbMovePlayRate	FloatProperty	= 1.0
+  	m_SpeedSquared	FloatProperty	= 0.0
+  	m_WallLatchDistanceAlpha	FloatProperty	= 0.0
+  	m_WallLatchMaxDistance	FloatProperty	= 125.0
+  	m_WallLatchAngle	FloatProperty	= 0.0
+  	m_LatchToClimbWallDistanceBuffer	FloatProperty	= 36.0
+  	m_bIsClimbing	BoolProperty	= false
+  	m_bIsWallLatching	BoolProperty	= false
+  	m_bIsClimbSliding	BoolProperty	= false
+  	m_bIsHangingFromCeiling	BoolProperty	= false
+  	m_bEdgeTransitionEntered	BoolProperty	= false
+  	m_bEdgeTransitionComplete	BoolProperty	= false
+  	m_bHasInput	BoolProperty	= false
+  	m_bIsAccelerating	BoolProperty	= false
+  	m_bHighImpactLatch	BoolProperty	= false
+  	m_bWantsToHop	BoolProperty	= false
+  	m_bIsSuspending	BoolProperty	= false
+  	m_bCanTransitionClimbingToHop	BoolProperty	= false
+  	m_bIsWallLatchOnRightSide	BoolProperty	= false
+  	m_bAreAllLatchPointsNotValid	BoolProperty	= false
+  	m_DuneCharacter	ObjectProperty	<DuneCharacter>
+  	m_MovementComponent	ObjectProperty	<ClimbingCharacterMovementComponent>
+  	m_MasterHumanoidAnimInstance	ObjectProperty	<DuneMasterHumanoidAnimInstance> AB_DAI_MasterHumanoid_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_DunePlayerCharacter_C_2147459116.CharacterMesh0.AB_DAI_MasterHumanoid_C_2147470590
+  	m_LocomotionAnimInstance	ObjectProperty	<DuneLocomotionAnimInstance> AB_DAI_Locomotion_C /Game/Dune/Maps/Arrakis/SOC_1/Survival_1.Survival_1:PersistentLevel.BP_DunePlayerCharacter_C_2147459116.CharacterMesh0.AB_DAI_Locomotion_C_2147479765
+-- done in 2.0 ms

@@ -1,0 +1,213 @@
+== movement class: every own property and function of ClimbingCharacterMovementComponent / Dune one
+-- ClimbingCharacterMovementComponent properties
+  	m_SignalClimbingFromCeilingChanged	MulticastInlineDelegateProperty
+  	m_SignalEdgeTransitionTriggered	MulticastInlineDelegateProperty
+  	m_ClimbingGameplayEffect	ClassProperty
+  	m_CurrentWallOrCeiling	StructProperty
+  	m_ClimbingCooldownTime	FloatProperty
+  	m_MaxClimbSpeed	FloatProperty
+  	m_MaxDistFromClimbSurface	FloatProperty
+  	m_BrakingDecelerationClimbing	FloatProperty
+  	m_MinimumStaminaRequiredForClimbing	FloatProperty
+  	m_ClimbLatchMaxGrabDistance	FloatProperty
+  	m_ClimbLatchNearGroundMaxGrabDistance	FloatProperty
+  	m_ClimbLatchGroundCheckDistance	FloatProperty
+  	m_ClimbLatchMinDistanceFromGround	FloatProperty
+  	m_HighImpactLatchVelocityThreshold	FloatProperty
+  	m_HighImpactLatchRecoveryDuration	FloatProperty
+  	m_ClimbDashStaminaCost	FloatProperty
+  	m_ClimbingStaminaDrain	FloatProperty
+  	m_ClimbDashVelocityCurve	ObjectProperty
+  	m_MaxClimbDashSpeed	FloatProperty
+  	m_HopBackwardsRequiredZVelocity	FloatProperty
+  	m_ClimbDashBackwardsImpulse	FloatProperty
+  	m_ClimbDashHopOffUpwardsVelocityMultiplier	FloatProperty
+  	m_ClimbDashHopOffBackwardsVelocityMultiplier	FloatProperty
+  	m_ClimbDashLatchCooldownTime	FloatProperty
+  	m_ClimbDashIntoSuspensorKeyActuationTime	FloatProperty
+  	m_ClimbDashCooldownTime	FloatProperty
+  	m_InitialClimbDashCooldownTime	FloatProperty
+  	m_bHoldToClimb	BoolProperty
+  	m_ClimbingCollisionScaling	FloatProperty
+  	m_DistanceFromSurface	FloatProperty
+  	m_DistanceFromSurfaceCeiling	FloatProperty
+  	m_ClimbingSnapSpeed	FloatProperty
+  	m_ClimbingRotationSpeed	FloatProperty
+  	m_StartClimbMinRequiredSurfaceAngle	FloatProperty
+  	m_ContinueClimbMinRequiredSurfaceAngle	FloatProperty
+  	m_TransitionTimeDelay	FloatProperty
+  	m_MinimumSamplingHitCount	IntProperty
+  	m_ClimbLookAheadSweepCount	IntProperty
+  	m_ClimbLookAheadSweepSpacing	FloatProperty
+  	m_ClimbLookAheadSweepRadius	FloatProperty
+  	m_ClimbLookAheadTraceDistance	FloatProperty
+  	m_WallToCeilingCameraAlignmentCheckTolerance	FloatProperty
+  	m_WallSamplingUpOffset	FloatProperty
+  	m_WallSamplingForwardOffset	FloatProperty
+  	m_FloorDetectionDistance	FloatProperty
+  	m_CeilingDetectionUpTraceDistance	FloatProperty
+  	m_CeilingDetectionPlanarOffset	FloatProperty
+  	m_CeilingDetectionDotThreshold	FloatProperty
+  	m_CeilingSamplingUpTraceDistance	FloatProperty
+  	m_CeilingClimbMaxBlockingWallAngle	FloatProperty
+  	m_BlockingWallDetectionVerticalOffset	FloatProperty
+  	m_BlockingWallDetectionDistance	FloatProperty
+  	m_CeilingDetectionLookForwardOffset	FloatProperty
+  	m_MaxWallLatchSpeed	FloatProperty
+  	m_MaxWallLatchAcceleration	FloatProperty
+  	m_WallLatchBrakingDeceleration	FloatProperty
+  	m_WallLatchMinMovementDistance	FloatProperty
+  	m_LatchMaxDistBetweenBlockingObjectAndClimbSurface	FloatProperty
+  	m_MaxMantleSpeed	FloatProperty
+  	m_MaxMantleAcceleration	FloatProperty
+  	m_MaxMantleBrakingDeceleration	FloatProperty
+  	m_MantleDetectionDownTraceDistance	FloatProperty
+  	m_MantleDetectionDownTraceCapsuleRadius	FloatProperty
+  	m_CanStandInLocationVertOffset	FloatProperty
+  	m_MantleDistanceToTarget	FloatProperty
+  	m_MaxMantleDistanceToTarget	FloatProperty
+  	m_MaxMantleDuration	FloatProperty
+  	m_MinMantlePositionDelta	FloatProperty
+  	m_MantlePushUpVelocity	FloatProperty
+  	m_MantleDetectionSweepCount	IntProperty
+  	m_MantleDetectionSweepSpacing	FloatProperty
+  	m_StandingTransitionDownTraceDistance	FloatProperty
+  	m_StandingTransitionMaxGroundDist	FloatProperty
+  	m_StandingTransitionSweepRadius	FloatProperty
+  	m_StandingTransitionSweepCount	IntProperty
+  	m_StandingTransitionSweepSpacing	FloatProperty
+-- ClimbingCharacterMovementComponent functions
+  	UnClimb	(BoolProperty bIsClientSimulation)
+  	SignalEdgeTransitionTriggered__DelegateSignature	(StructProperty MantleTargetLocation)
+  	ServerExitClimbing	()
+  	IsWeaponEquipPreventedByClimb	(BoolProperty ReturnValue)
+  	IsUsingSuspensorBelt	(BoolProperty ReturnValue)
+  	IsSuspending	(BoolProperty ReturnValue)
+  	IsExternallySuspended	(BoolProperty ReturnValue)
+  	IsClimbing	(BoolProperty ReturnValue)
+  	ExitClimbingCallback	(StructProperty Value)
+  	ExitClimbing	(BoolProperty bShouldNotifyServer)
+  	ClimbingModeChanged__DelegateSignature	(ByteProperty InNewClimbingMode)
+  	ClimbingFromCeilingChanged__DelegateSignature	(BoolProperty bIsHangingFromCeiling, BoolProperty bIsClimbing)
+  	Climb	(BoolProperty bIsClientSimulation)
+== pawn functions
+-- climb
+  OnRep_IsClimbing()  flags=0x40401  (DuneCharacter)
+  OnRep_IsClimbDashingSimProxy()  flags=0x40401  (DuneCharacter)
+  OnRep_ClimbingModeSimProxy()  flags=0x40401  (DuneCharacter)
+  OnRep_ClimbDashDirectionSimProxy()  flags=0x40401  (DuneCharacter)
+  GetClimbingAnimInstance(ObjectProperty<DuneClimbingAnimInstance> ReturnValue)  flags=0x54020401  (DuneCharacter)
+  CanClimb(BoolProperty ReturnValue)  flags=0x54020400  (DuneCharacter)
+-- mantle
+  OnRep_MantleStartLocationSimProxy()  flags=0x40401  (DuneCharacter)
+-- ledge
+  GetTechKnowledgeComponent(ObjectProperty<TechKnowledgePlayerComponent> ReturnValue)  flags=0x54020401  (DunePlayerCharacter)
+  OnWalkingOffLedge(StructProperty<Vector> PreviousFloorImpactNormal, StructProperty<Vector> PreviousFloorContactNormal, StructProperty<Vector> PreviousLocation, FloatProperty TimeDelta)  flags=0x8c20c00  (Character)
+-- vault
+-- montage
+  Play Crash Site Montage(ObjectProperty<AnimMontage> MontageToPlay, DoubleProperty PlayRate, NameProperty SectionName)  flags=0xc000000  (BP_DunePlayerCharacter_C)
+  StopShootingLayerAnimMontage(ObjectProperty<AnimMontage> AnimMontage, FloatProperty InBlendoutType)  flags=0x40020400  (DuneCharacter)
+  SetCurrentMeleeActionMontage(StructProperty<MeleeActionMontage> CurrentMeleeActionMontage)  flags=0x4020401  (DuneCharacter)
+  PlayShootingLayerAnimMontage(ObjectProperty<AnimMontage> AnimMontage, FloatProperty InPlayRate, NameProperty StartSectionName, FloatProperty ReturnValue)  flags=0x40020400  (DuneCharacter)
+  MulticastStopAnimMontage(ObjectProperty<AnimMontage> AnimMontage, FloatProperty InBlendOutTime, BoolProperty bUseCombatAnimInstance, BoolProperty bStopOnServer)  flags=0x4024cc0  (DuneCharacter)
+  MulticastPlayAnimMontage(ObjectProperty<AnimMontage> AnimMontage, FloatProperty PlayRate, BoolProperty bUseCombatAnimInstance, BoolProperty bPlayOnServer)  flags=0x4024cc0  (DuneCharacter)
+  MulticastMontageSetNextSection(ObjectProperty<AnimMontage> AnimMontage, NameProperty SectionNameToChange, NameProperty NextSection, BoolProperty bUseCombatAnimInstance, BoolProperty bPlayOnServer)  flags=0x4024cc0  (DuneCharacter)
+  MulticastMontageJumpToSection(ObjectProperty<AnimMontage> AnimMontage, NameProperty SectionToJumpTo, BoolProperty bUseCombatAnimInstance, BoolProperty bPlayOnServer)  flags=0x4024cc0  (DuneCharacter)
+  GetMeleeActionMontageMetaData(ObjectProperty<MeleeActionMontageMetaData> ReturnValue)  flags=0x54020401  (DuneCharacter)
+  GetCurrentMeleeActionMontage(StructProperty<MeleeActionMontage> ReturnValue)  flags=0x54020401  (DuneCharacter)
+  StopAnimMontage(ObjectProperty<AnimMontage> AnimMontage)  flags=0x4020400  (Character)
+  PlayAnimMontage(ObjectProperty<AnimMontage> AnimMontage, FloatProperty InPlayRate, NameProperty StartSectionName, FloatProperty ReturnValue)  flags=0x4020400  (Character)
+  IsPlayingNetworkedRootMotionMontage(BoolProperty ReturnValue)  flags=0x54020401  (Character)
+  GetCurrentMontage(ObjectProperty<AnimMontage> ReturnValue)  flags=0x54020401  (Character)
+-- jump
+  ServerSetIsAnticipatingJump(BoolProperty bInValue)  flags=0x280c40  (DuneCharacter)
+  OnRep_IsAnticipatingJump(BoolProperty bPreviousValue)  flags=0x80401  (DuneCharacter)
+  MulticastMontageJumpToSection(ObjectProperty<AnimMontage> AnimMontage, NameProperty SectionToJumpTo, BoolProperty bUseCombatAnimInstance, BoolProperty bPlayOnServer)  flags=0x4024cc0  (DuneCharacter)
+  StopJumping()  flags=0x4020400  (Character)
+  OnJumped()  flags=0x8020c00  (Character)
+  Jump()  flags=0x4020400  (Character)
+  IsJumpProvidingForce(BoolProperty ReturnValue)  flags=0x54020400  (Character)
+  CanJumpInternal(BoolProperty ReturnValue)  flags=0x48080c00  (Character)
+  CanJump(BoolProperty ReturnValue)  flags=0x54020401  (Character)
+-- rootmotion
+  ServerMoveDualHybridRootMotion(FloatProperty TimeStamp0, StructProperty<Vector_NetQuantize10> InAccel0, ByteProperty PendingFlags, UInt32Property View0, FloatProperty timestamp, StructProperty<Vector_NetQuantize10> InAccel, StructProperty<Vector_NetQuantize100> ClientLoc, ByteProperty NewFlags, ByteProperty ClientRoll, UInt32Property View, ObjectProperty<PrimitiveComponent> ClientMovementBase, NameProperty ClientBaseBoneName, ByteProperty ClientMovementMode)  flags=0x80220c40  (Character)
+  RootMotionDebugClientPrintOnScreen(StrProperty InString)  flags=0x1020cc0  (Character)
+  OnRep_RootMotion()  flags=0x20401  (Character)
+  IsPlayingRootMotion(BoolProperty ReturnValue)  flags=0x54020401  (Character)
+  IsPlayingNetworkedRootMotionMontage(BoolProperty ReturnValue)  flags=0x54020401  (Character)
+  HasAnyRootMotion(BoolProperty ReturnValue)  flags=0x54020401  (Character)
+  GetAnimRootMotionTranslationScale(FloatProperty ReturnValue)  flags=0x54020401  (Character)
+  ClientAdjustRootMotionSourcePosition(FloatProperty timestamp, StructProperty<RootMotionSourceGroup> ServerRootMotion, BoolProperty bHasAnimRootMotion, FloatProperty ServerMontageTrackPosition, StructProperty<Vector> ServerLoc, StructProperty<Vector_NetQuantizeNormal> ServerRotation, FloatProperty ServerVelZ, ObjectProperty<PrimitiveComponent> ServerBase, NameProperty ServerBoneName, BoolProperty bHasBase, BoolProperty bBaseRelativePosition, ByteProperty ServerMovementMode)  flags=0x1820c40  (Character)
+  ClientAdjustRootMotionPosition(FloatProperty timestamp, FloatProperty ServerMontageTrackPosition, StructProperty<Vector> ServerLoc, StructProperty<Vector_NetQuantizeNormal> ServerRotation, FloatProperty ServerVelZ, ObjectProperty<PrimitiveComponent> ServerBase, NameProperty ServerBoneName, BoolProperty bHasBase, BoolProperty bBaseRelativePosition, ByteProperty ServerMovementMode)  flags=0x1820c40  (Character)
+== anim instance members
+-- mantle
+-- montage
+  FullAbilityMontageAlpha(FloatProperty ReturnValue)  flags=0x54080401  (DuneMasterHumanoidAnimInstance)
+  CanForceFullBodyMontage(BoolProperty ReturnValue)  flags=0x54080401  (DuneMasterHumanoidAnimInstance)
+  SetUseMainInstanceMontageEvaluationData(BoolProperty bSet)  flags=0x4020401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage_WithBlendSettings(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, StructProperty<MontageBlendSettings> BlendInSettings, StructProperty<MontageBlendSettings> BlendOutSettings, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4420401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage_WithBlendArgs(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, StructProperty<AlphaBlendArgs> BlendIn, StructProperty<AlphaBlendArgs> BlendOut, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4420401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, FloatProperty BlendInTime, FloatProperty BlendOutTime, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4020401  (AnimInstance)
+  MontageSync_StopFollowing(ObjectProperty<AnimMontage> MontageFollower)  flags=0x4020401  (AnimInstance)
+  MontageSync_Follow(ObjectProperty<AnimMontage> MontageFollower, ObjectProperty<AnimInstance> OtherAnimInstance, ObjectProperty<AnimMontage> MontageLeader)  flags=0x4020401  (AnimInstance)
+  Montage_StopWithBlendSettings(StructProperty<MontageBlendSettings> BlendOutSettings, ObjectProperty<AnimMontage> Montage)  flags=0x4420401  (AnimInstance)
+  Montage_StopWithBlendOut(StructProperty<AlphaBlendArgs> BlendOut, ObjectProperty<AnimMontage> Montage)  flags=0x4420401  (AnimInstance)
+  Montage_StopGroupByName(FloatProperty InBlendOutTime, NameProperty GroupName)  flags=0x4020401  (AnimInstance)
+  Montage_Stop(FloatProperty InBlendOutTime, ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_SetPosition(ObjectProperty<AnimMontage> Montage, FloatProperty NewPosition)  flags=0x4020401  (AnimInstance)
+  Montage_SetPlayRate(ObjectProperty<AnimMontage> Montage, FloatProperty NewPlayRate)  flags=0x4020401  (AnimInstance)
+  Montage_SetNextSection(NameProperty SectionNameToChange, NameProperty NextSection, ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_Resume(ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_PlayWithBlendSettings(ObjectProperty<AnimMontage> MontageToPlay, StructProperty<MontageBlendSettings> BlendInSettings, FloatProperty InPlayRate, EnumProperty ReturnValueType, FloatProperty InTimeToStartMontageAt, BoolProperty bStopAllMontages, FloatProperty ReturnValue)  flags=0x4420401  (AnimInstance)
+  Montage_PlayWithBlendIn(ObjectProperty<AnimMontage> MontageToPlay, StructProperty<AlphaBlendArgs> BlendIn, FloatProperty InPlayRate, EnumProperty ReturnValueType, FloatProperty InTimeToStartMontageAt, BoolProperty bStopAllMontages, FloatProperty ReturnValue)  flags=0x4420401  (AnimInstance)
+  Montage_Play(ObjectProperty<AnimMontage> MontageToPlay, FloatProperty InPlayRate, EnumProperty ReturnValueType, FloatProperty InTimeToStartMontageAt, BoolProperty bStopAllMontages, FloatProperty ReturnValue)  flags=0x4020401  (AnimInstance)
+  Montage_Pause(ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_JumpToSectionsEnd(NameProperty SectionName, ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_JumpToSection(NameProperty SectionName, ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_IsPlaying(ObjectProperty<AnimMontage> Montage, BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_IsActive(ObjectProperty<AnimMontage> Montage, BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_Interrupt(ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  Montage_GetPosition(ObjectProperty<AnimMontage> Montage, FloatProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_GetPlayRate(ObjectProperty<AnimMontage> Montage, FloatProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_GetIsStopped(ObjectProperty<AnimMontage> Montage, BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_GetEffectivePlayRate(ObjectProperty<AnimMontage> Montage, FloatProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_GetCurrentSection(ObjectProperty<AnimMontage> Montage, NameProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_GetBlendTime(ObjectProperty<AnimMontage> Montage, FloatProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  Montage_ForceStop(FloatProperty InBlendOutTime, ObjectProperty<AnimMontage> Montage)  flags=0x4020401  (AnimInstance)
+  IsUsingMainInstanceMontageEvaluationData(BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  IsAnyMontagePlaying(BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  GetCurrentActiveMontage(ObjectProperty<AnimMontage> ReturnValue)  flags=0x54020401  (AnimInstance)
+  m_MontageAimLocation                             StructProperty<Vector>                             @1248  (DuneMasterHumanoidAnimInstance)
+  m_MontageQueue                                   ObjectProperty<AnimMontageRequestQueue>            @2088  (DuneMasterHumanoidAnimInstance)
+  bUseMainInstanceMontageEvaluationData            BoolProperty                                       @49  (AnimInstance)
+  bQueueMontageEvents                              BoolProperty                                       @49  (AnimInstance)
+  OnMontageBlendingOut                             MulticastInlineDelegateProperty                    @56  (AnimInstance)
+  OnMontageStarted                                 MulticastInlineDelegateProperty                    @72  (AnimInstance)
+  OnMontageEnded                                   MulticastInlineDelegateProperty                    @88  (AnimInstance)
+  OnAllMontageInstancesEnded                       MulticastInlineDelegateProperty                    @104  (AnimInstance)
+-- slot
+  StopSlotAnimation(FloatProperty InBlendOutTime, NameProperty SlotNodeName)  flags=0x4020401  (AnimInstance)
+  RequestSlotGroupInertialization(NameProperty InSlotGroupName, FloatProperty Duration, ObjectProperty<BlendProfile> BlendProfile)  flags=0x4020401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage_WithBlendSettings(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, StructProperty<MontageBlendSettings> BlendInSettings, StructProperty<MontageBlendSettings> BlendOutSettings, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4420401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage_WithBlendArgs(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, StructProperty<AlphaBlendArgs> BlendIn, StructProperty<AlphaBlendArgs> BlendOut, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4420401  (AnimInstance)
+  PlaySlotAnimationAsDynamicMontage(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, FloatProperty BlendInTime, FloatProperty BlendOutTime, FloatProperty InPlayRate, IntProperty LoopCount, FloatProperty BlendOutTriggerTime, FloatProperty InTimeToStartMontageAt, ObjectProperty<AnimMontage> ReturnValue)  flags=0x4020401  (AnimInstance)
+  IsPlayingSlotAnimation(ObjectProperty<AnimSequenceBase> Asset, NameProperty SlotNodeName, BoolProperty ReturnValue)  flags=0x54020401  (AnimInstance)
+  AnimGraphNode_Slot_14                            StructProperty<AnimNode_Slot>                      @3584  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_13                            StructProperty<AnimNode_Slot>                      @3920  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_12                            StructProperty<AnimNode_Slot>                      @10336  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_11                            StructProperty<AnimNode_Slot>                      @10712  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_10                            StructProperty<AnimNode_Slot>                      @10784  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_9                             StructProperty<AnimNode_Slot>                      @11568  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_8                             StructProperty<AnimNode_Slot>                      @22856  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_7                             StructProperty<AnimNode_Slot>                      @23000  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_6                             StructProperty<AnimNode_Slot>                      @23072  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_5                             StructProperty<AnimNode_Slot>                      @24192  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_4                             StructProperty<AnimNode_Slot>                      @24344  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_3                             StructProperty<AnimNode_Slot>                      @32120  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_2                             StructProperty<AnimNode_Slot>                      @39320  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot_1                             StructProperty<AnimNode_Slot>                      @43840  (AB_DAI_MasterHumanoid_C)
+  AnimGraphNode_Slot                               StructProperty<AnimNode_Slot>                      @43952  (AB_DAI_MasterHumanoid_C)
+-- rootmotion
+  SetRootMotionMode(ByteProperty Value)  flags=0x4020401  (AnimInstance)
+  RootMotionMode                                   ByteProperty                                       @48  (AnimInstance)
+-- done in 21.0 ms
