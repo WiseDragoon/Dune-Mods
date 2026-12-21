@@ -12,9 +12,9 @@ return function(pawn, centre, halfHeight, yaw)
     local profile = FName('Pawn')
     local function at(ahead, height) return { X = centre.x + dx * ahead, Y = centre.y + dy * ahead, Z = feet + height } end
     local world = {}
-    function world.front(low, high, reach)
+    function world.front(low, high, reach, half)
         local middle, hit = (low + high) / 2, {}
-        if kismet:BoxTraceSingleByProfile(pawn, at(0, middle), at(reach, middle), { X = 1, Y = HALF_WIDTH, Z = (high - low) / 2 },
+        if kismet:BoxTraceSingleByProfile(pawn, at(0, middle), at(reach, middle), { X = 1, Y = half or HALF_WIDTH, Z = (high - low) / 2 },
             { Pitch = 0, Yaw = yaw, Roll = 0 }, profile, false, {}, 0, hit, true, NO_COLOUR, NO_COLOUR, 0) then
             return hit.Distance + 1 -- + the box's own half depth
         end

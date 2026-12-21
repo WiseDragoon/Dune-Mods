@@ -19,7 +19,11 @@ local function object(t) t = t or {} t.IsValid = function() return true end retu
 local played, stopped, placed = {}, 0, {}
 local anim = object({ RootMotionMode = 3 })
 function anim:SetRootMotionMode(v) self.RootMotionMode = v end
-function anim:PlaySlotAnimationAsDynamicMontage(asset, slot) played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset } end
+local broken = false
+function anim:PlaySlotAnimationAsDynamicMontage(asset, slot)
+    if broken then error('the montage call failed') end
+    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset }
+end
 function anim:StopSlotAnimation() stopped = stopped + 1 end
 local run = { X = 485, Y = 0, Z = 0 }
 local move = object({ MovementMode = 1, Velocity = run, push = { X = 2048, Y = 0, Z = 0 } })
@@ -82,7 +86,7 @@ check(#played == 1 and played[1].slot == 'FullBody' and played[1].mode == 1, 'th
 check(loaded and loaded:find('Mantle_Up_01', 1, true), 'the clip is loaded when it was not there')
 tick(0.1)
 local mid = placed[#placed]
-check(mid and mid.X > 20 and mid.Z > 92 + 50, 'it is up and forward a tenth of a second in')
+check(mid and mid.X > 10 and mid.Z > 92 + 30, 'it is up and forward a tenth of a second in')
 tick(0.6)
 local last = placed[#placed]
 check(math.abs(last.Z - 92) < 0.01 and last.X > railing + 55 + 36, 'it ends on the floor behind the railing')
@@ -99,5 +103,15 @@ check(move.MovementMode == 0, 'vaulting')
 _G.ImprovedMovementApp.stop()
 check(loop == nil and move.MovementMode == 1 and anim.RootMotionMode == 3, 'stopping mid-vault gives everything back')
 check(errored() == 'none', 'no errors: ' .. errored())
+local overs = 0
+for _, l in ipairs(logs) do if l:find('vault over after', 1, true) then overs = overs + 1 end end
+check(overs == 3, 'each vault logs how it ended')
+
+broken = true
+dofile('ImprovedMovement/Scripts/main.lua')
+move.MovementMode, move.Velocity = 1, run tick(1)
+check(errored() ~= 'none' and move.MovementMode == 0, 'a clip that fails to start still leaves a vault to finish')
+tick(0.7)
+check(move.MovementMode == 1 and anim.RootMotionMode == 3, 'and movement and root motion come back')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

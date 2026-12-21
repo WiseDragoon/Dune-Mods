@@ -83,8 +83,8 @@ local function play(pawn, v)
     if not anim or not asset then log('no animation to play') return end
     v.rootMode = anim.RootMotionMode
     anim:SetRootMotionMode(IGNORE_ROOT_MOTION)
+    v.playing = true -- from here finish() puts root motion back, whatever happens next
     anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, CLIP_S / v.plan.duration, 1, -1.0, 0.0)
-    v.playing = true
 end
 
 local function place(pawn, v, t)
@@ -97,7 +97,10 @@ end
 local function finish(pawn, move, now)
     local v = S.vault
     S.vault, S.restUntil = nil, now + REST_S
-    if move.MovementMode == NONE then
+    local mode = move.MovementMode
+    log(string.format('vault over after %.2f of %.2f s%s', now - v.at, v.plan.duration,
+        mode == NONE and '' or ': movement mode ' .. tostring(mode) .. ' had taken over'))
+    if mode == NONE then
         move:SetMovementMode(WALKING, 0)
         move.Velocity = { X = v.dx * v.speed, Y = v.dy * v.speed, Z = 0 }
     end

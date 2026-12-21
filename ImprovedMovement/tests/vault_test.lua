@@ -7,7 +7,7 @@ local function check(cond, what)
     passed = passed + 1
 end
 
-local function runner(speed) return { speed = speed or 485, radius = 36 } end
+local function runner(speed) return { speed = speed or 485, radius = 36, halfHeight = 92 } end
 local function rail(at, height, depth) return { at, at + (depth or 55), 0, height or 108 } end
 local function why(boxes, speed, noFloorFrom)
     local found, reason = vault.decide(world(boxes, noFloorFrom), runner(speed))
@@ -29,6 +29,11 @@ check(why({ rail(70) }, 485, 125) == 'long drop behind', 'no vault off a ledge')
 local _, lower = why({ rail(70), { 125, 1000, -120, -100 } }, 485, 125)
 check(lower and lower.floor == -100, 'a floor a metre lower behind is fine')
 check(why({ rail(70), { 70, 125, 170, 400 } }) == 'no room above', 'a window is not an opening to go through')
+check(why({ rail(70), { 70, 125, 290, 400 } }) == 'no room above', 'nor one too low for the whole body over the railing')
+check(why({ rail(70), { 70, 125, 320, 400 } }) == nil, 'a ceiling above the head is fine')
+check(why({ rail(70), { 195, 210, 0, 400 } }) == 'no room above', 'a wall 70 cm behind: the capsule would end up inside it')
+check(why({ rail(70), { 195, 210, 0, 108 } }) == 'blocked behind', 'so would a second railing there')
+check(why({ rail(70), { 260, 280, 0, 400 } }) == nil, 'a wall beyond the landing is fine')
 check(why({ rail(70), { 170, 260, 0, 100 } }) == 'blocked behind', 'no vault into a second obstacle')
 local slanted = world({ rail(88, 108, 60) })
 local ahead = slanted.front
@@ -38,25 +43,32 @@ check(vault.decide(slanted, runner()), 'on a slant the sweep touches before the 
 -- the path: tight around the obstacle
 local me = runner()
 local plan = vault.plan(found, me)
-local function at(u) return vault.at(plan, u * plan.duration) end
-local x0, z0 = at(0)
-local x1, z1 = at(1)
+local x0, z0 = vault.at(plan, 0)
+local x1, z1 = vault.at(plan, plan.duration)
 check(x0 == 0 and math.abs(z0) < 0.01, 'it starts where the character is, on the floor')
 check(math.abs(x1 - found.landing) < 0.01 and math.abs(z1 - found.floor) < 0.01, 'and ends on the floor behind')
 check(found.landing < 220, 'the whole vault is short: about 2 m from start to landing')
 local top, last = 0, 0
 for i = 0, 100 do
-    local x, z = at(i / 100)
+    local x, z = vault.at(plan, plan.duration * i / 100)
     check(x >= last, 'always forward')
     last, top = x, math.max(top, z)
-end
-check(math.abs(top - plan.crest) < 0.5 and plan.crest == 113, 'the crest is just over the obstacle')
-for i = 0, 100 do
-    local x, z = at(i / 100)
     if x >= found.distance and x <= found.distance + 55 then check(z > 100, 'it stays above the obstacle while over it') end
 end
-check(select(2, at(0.1)) > plan.crest / 2, 'it rises steeply, close to the obstacle')
+check(math.abs(top - plan.crest) < 1 and plan.crest == 113, 'the crest is just over the obstacle')
+check(select(2, vault.at(plan, plan.duration * 0.25)) > plan.crest / 2, 'it rises early and steeply, close to the obstacle')
 check(plan.duration >= vault.MIN_TIME and plan.duration <= vault.MAX_TIME, 'a vault takes about half a second')
+-- no snap: at 60 frames a second the capsule moves a little each frame, from the first to the last
+for _, speed in ipairs({ 300, 485, 790 }) do
+    local p = vault.plan(found, runner(speed))
+    local px, pz = 0, 0
+    for frame = 1, math.ceil(p.duration * 60) do
+        local x, z = vault.at(p, frame / 60)
+        check(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) <= 15, 'no jump of more than 15 cm in a frame at ' .. speed)
+        if frame == 1 then check(x > 1, 'it moves forward from the first frame') end
+        px, pz = x, z
+    end
+end
 local far = vault.plan(lower, me)
 check(math.abs(select(2, vault.at(far, far.duration)) + 100) < 0.01, 'down to a lower floor')
 

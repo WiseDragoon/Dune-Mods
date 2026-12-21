@@ -12,9 +12,12 @@ game**.
 The user's drawing: stay on the ground until close, go round the obstacle tightly, land right behind it. The jump cannot
 do that (about 0.75 s in the air, 3.6 m at a run, about 6 m at a sprint of 790 cm/s). Now `main.lua` switches the
 character's movement off (`MOVE_None`), places the capsule each frame without collision along `vault.at`, then restores
-walking and the run speed. The arc starts 36 cm + 0.08 s of running before the obstacle, peaks 5 cm above it, takes
-0.45 to 0.6 s and is about 1.9 m long. The height limit went from 115 to 130 cm. Unchecked in game: how it looks, the
-camera, the animation blueprint while movement is off.
+walking and the run speed. The arc starts 36 cm + 0.08 s of running before the obstacle, peaks 5 cm above it, covers
+about 1.85 m of floor (3.2 m of path) and takes 0.6 s at a run, 0.45 s at a sprint. It is walked at an even pace along
+its length (about 9 cm a frame at 60 fps): stepping it evenly forward instead snapped 45 cm up in the first frame.
+Without collision, `vault.decide` itself refuses a low ceiling and anything close behind (to the far side of the landed
+capsule). The height limit went from 115 to 130 cm. Unchecked in game: how it looks, the camera, the animation
+blueprint while movement is off. Build for the user: `~/Downloads/Mods/Dune/dev/ImprovedMovement-0.1.1.zip`.
 
 ## The user's animation (`~/Downloads/Mods/Dune/vaulting-test-1.fbx`, AI made, not in the repository)
 
