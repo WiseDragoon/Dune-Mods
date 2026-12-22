@@ -117,6 +117,10 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   them, otherwise the actor's place), seen by a trace from the muzzle, lies inside that angle and the range. The body's own thickness does
   not help. The tank as made: 3.7 degrees, 33 cm to each side at 5 m, 65 cm at 10 m. Hand-held: 8.5 (120 / 800), the long-reaching ones 3.7
   (90 / 1400). 0.5.4: 5000 and 750, 8.5 degrees. `m_FlameIntimidationRadius` (100) makes a second cone, for frightening; left alone.
+  The drawn flame gets the same angle and length (`User.Cone Angle`, `User.Cone Length`, 0x1437e5210) each time the fire starts. Both read
+  the weapon's own `StaticWeaponDataComponent` record, not the table. Writing 750 into the two tables of the running game changed nothing
+  the user could see, though the tables read back 750: so the record had the old number still (not read: its entity was not found; it is
+  not the tank's, the turret's or the part numbers'). 0.5.0's range, written at game start, did reach it. To be seen with 0.5.4 installed.
 
 ## Descriptions and stats cards (read from the game's files, 2026-12-22)
 
@@ -227,4 +231,4 @@ What comes out wrong:
 0.5.4 (`Scripts/cards.lua`): the three items get copies of their cards (`StaticConstructObject` with the game's card as template) with the wrong
 line swapped for the Hull card's armor or seats line, and `m_RadialDamageConfig.BaseDamage` is set to `m_DamageValue`, which the flame does not
 use (`m_bDealsRadialDamage` false, radius 0). Loaded in the running game (2026-12-22): the lines read back as meant and the game's own cards
-are unchanged. The tooltips themselves were not looked at yet.
+are unchanged. The user, in game: "tooltips are good now".
