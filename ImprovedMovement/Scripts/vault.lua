@@ -25,9 +25,10 @@ local vault = {
     MAX_TIME = 0.6,
     ROUND = 2.6,      -- the shape of the path's arc: 2 is a parabola, more is flatter on top with steeper sides
     STEPS = 24,       -- points of the path on each side of its crest
-    -- Up onto something the clip plays at its own pace and the character goes as slowly as it shows: seconds and cm/s of
-    -- the source motion, from its take-off (anim/vault_clip.py cuts the clip to match).
-    ONTO_RATE = 1.0,  -- all of them scale with this: above 1 is faster
+    -- Up onto something the clip and the character keep one pace: seconds and cm/s of the source motion, from its
+    -- take-off (anim/vault_clip.py cuts the clip to match), played at ONTO_RATE.
+    ONTO_RATE = 1.5,  -- all of them scale with this: above 1 is faster. At 1 it felt too slow in game, four times as fast
+                      -- (0.6 s) too quick
     ONTO_TIME = 1.8,  -- the whole clip
     ONTO_RISE = 0.65, -- up to the crest, where the character is let go onto the top
     ONTO_EASE = 0.3,  -- the way up starts 1.3 times its average speed and arrives at 0.7 times it: any more and a foot

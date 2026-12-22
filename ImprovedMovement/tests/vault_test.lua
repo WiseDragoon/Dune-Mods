@@ -38,13 +38,15 @@ for i = 1, vault.STEPS + 1 do
     check(a.x == b.x and a.z == b.z, 'the way up is that over the railing')
 end
 -- at the clip's pace: slower than the run over the railing, which keeps its own
-check(onTop.duration == 1.8 and onTop.letGo == 0.65 and over.duration < 0.61, 'the clip has its own time')
+local rate = vault.ONTO_RATE
+check(math.abs(onTop.duration - 1.2) < 0.001 and math.abs(onTop.letGo - 0.65 / rate) < 0.001 and over.duration < 0.61,
+    'the way up onto it has its own time, between the old 0.6 s and the clip at its own speed')
 local function speedAt(plan, t)
     local x0, z0 = vault.at(plan, t - 0.01)
     local x1, z1 = vault.at(plan, t)
     return math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) / 0.01
 end
-check(speedAt(onTop, 0.01) > 300 and speedAt(onTop, 0.01) < 400, 'it starts a little slower than the run')
+check(math.abs(speedAt(onTop, 0.01) - runner().speed) < 50, 'it starts at about the speed of the run')
 check(math.abs(speedAt(onTop, onTop.letGo) - vault.pace(0)) < 20, 'and arrives on top at the speed it goes on with')
 for _, speed in ipairs({ 300, 485, 790 }) do
     local p = vault.plan(select(2, why({ rail(speed > 485 and 125 or 58, 108, 140) }, speed)), runner(speed))
@@ -55,11 +57,11 @@ for _, speed in ipairs({ 300, 485, 790 }) do
         px, pz = x, z
     end
 end
-check(vault.pace(0.15) == 100 and vault.pace(0.5) == 105 and vault.pace(5) == 300, 'slow in the crouch, then the steps')
-for i = 7, 60 do check(vault.pace(i / 40) >= vault.pace((i - 1) / 40), 'from the crouch on the speed only comes back up') end
+check(vault.pace(0.15 / rate) == 100 * rate and vault.pace(5) == 300 * rate, 'slow in the crouch, then the steps')
+for i = 5, 60 do check(vault.pace(i / 40) >= vault.pace((i - 1) / 40), 'from the crouch on the speed only comes back up') end
 vault.ONTO_RATE = 2
 check(vault.pace(0.25) == 210 and vault.plan(up, runner()).duration == 0.9, 'one rate scales it all')
-vault.ONTO_RATE = 1
+vault.ONTO_RATE = rate
 check(select(2, why({ rail(70, 60, 300) })).onto, 'a low box is got onto too')
 check(select(2, why({ crate, { 90, 100, 108, 118 } })).height == 118, 'what lies on it is cleared')
 check(why({ crate, { 144, 150, 108, 400 } }) == 'no room above', 'a post on top of it is in the way')

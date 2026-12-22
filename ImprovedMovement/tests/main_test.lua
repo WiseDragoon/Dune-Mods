@@ -2,6 +2,7 @@
 -- character's movement off, carries it along the arc while the clip plays with root motion ignored, and gives the run
 -- back at the end. Run from the repository root: lua5.4 ImprovedMovement/tests/main_test.lua
 local boxesWorld = dofile('ImprovedMovement/tests/fake_world.lua')
+local vault = dofile('ImprovedMovement/Scripts/vault.lua') -- for the pace on top
 local passed = 0
 local function check(cond, what)
     if not cond then error('FAILED: ' .. what, 2) end
@@ -165,15 +166,15 @@ move.MovementMode, move.Velocity = 1, run tick(1)
 check(move.MovementMode == 0, 'a crate is vaulted up onto')
 stops = stopped
 tick(0.7) -- past the crest
-check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == 180,
+check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == vault.pace(0),
     'let go just over its top, at the speed the way up ends with')
 local up = played[#played]
-check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate - 1) < 0.001,
-    'with the clip made for getting up, at its own pace')
+check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate - vault.ONTO_RATE) < 0.001,
+    'with the clip made for getting up, at the same pace as the character')
 move.Velocity = { X = 485, Y = 0, Z = -10 } tick(0.1)
-check(math.abs(move.Velocity.X - 100) < 1 and move.Velocity.Z == -10, 'the run is held back to the crouch')
+check(math.abs(move.Velocity.X - vault.pace(0.8 - 0.65 / vault.ONTO_RATE)) < 1 and move.Velocity.Z == -10, 'the run is held back')
 move.Velocity = { X = 0, Y = 485, Z = 0 } tick()
-check(move.Velocity.X == 0 and move.Velocity.Y < 110, 'steering is kept')
+check(move.Velocity.X == 0 and move.Velocity.Y < 250, 'steering is kept')
 move.Velocity = { X = 20, Y = 0, Z = 0 } tick()
 check(move.Velocity.X == 20 and stopped == stops, 'so is stopping, while the clip plays on')
 tick(1)

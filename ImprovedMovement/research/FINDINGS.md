@@ -195,7 +195,11 @@ onto the top, and its speed is capped each frame to `ONTO_PACE` (the source's ow
 with the steps) until the clip ends: steering and stopping stay, and leaving the ground ends the clip. About 190 cm on
 top, so a shorter box is run off early. `ONTO_RATE` scales it all if it should be quicker. The game can add one
 frame's acceleration (some 35 cm/s) on top of the cap; the log's "on top: N cm covered" line shows how much that is.
-Not tried in game.
+In game: about 243 cm covered where the clip shows 187.
+
+**0.1.8, the middle** (the user on 0.1.7: "now it is too slow, can we get a middle point?"): `ONTO_RATE` 1.5, so 1.2 s
+with the clip at 1.5 times its speed. The capsule's places at each key do not depend on the rate, so the clip and its
+offline checks stand; the packed clips are unchanged. Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
