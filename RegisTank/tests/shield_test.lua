@@ -19,7 +19,9 @@ function N.u64(b, at) return (string.unpack('<I8', b, at + 1)) end
 function N.f32(b, at) return (string.unpack('<f', b, at + 1)) end
 function N.read(at, n) return memory[at] and memory[at]:sub(1, n) end
 function N.write(at, bytes) memory[at] = bytes return true end
-package.loaded.native = N
+function NativeSharedFolder() return 'WiseCore/Scripts/shared' end
+local load = dofile
+function dofile(path) if path == 'WiseCore/Scripts/shared/native.lua' then return N end return load(path) end
 
 local nextAddress = 0x20000
 local function object(fields)
@@ -82,7 +84,8 @@ memory[WRONG] = string.rep('\x90', 0x60)
 memory[FUNC] = N.pack(JUMP)
 
 local function tank(id)
-    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false, RootComponent = object(), m_AudioEvents = { m_ShieldDepleted = object() } })
+    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false, RootComponent = object(), m_AudioEvents = { m_ShieldDepleted = object() },
+        m_VehicleModules = { m_Items = { { UniqueID = 11, RelativeDurability = 1, MaxDurability = 1000 }, { UniqueID = 12, RelativeDurability = 0.5, MaxDurability = 4000 } } } })
     t.IsA = function(_, class) return class == vehicleClass end
     t.HasShield = function(self) return self.shield end
     t.IsShieldActive = function(self) return self.active end
@@ -108,9 +111,20 @@ local function tank(id)
 end
 local controller = object()
 local walker = object({ IsA = function() return false end })
-function FindAllOf(class) return class == 'DunePlayerController' and { controller } or nil end
+local drawn -- what the driver's display shows of the shield, in percent
+local function newDisplay()
+    return object({ seen = true, IsVisible = function(self) return self.seen end,
+        m_ShieldBar = object({ SetInitialValues = function(bar, now, most) drawn = 100 * now / most bar.drawn = drawn end }) })
+end
+local display, old = newDisplay(), nil
+function FindAllOf(class) return class == 'DunePlayerController' and { controller } or class == 'W_GroundVehicleHUD_C' and { object({ gone = true }), display, old } or nil end
 local loop, cancelled = nil, 0
-function LoopInGameThreadWithDelay(ms, fn) loop = { fn = fn, ms = ms } return loop end
+local hits -- the loop that looks for hits; `loop` is the one that recharges
+function LoopInGameThreadWithDelay(ms, fn)
+    local l = { fn = fn, ms = ms }
+    if ms == 250 then loop = l else hits = l end
+    return l
+end
 function CancelDelayedAction(handle) if loop == handle then loop = nil cancelled = cancelled + 1 end end
 local hooks = {}
 local afterFrame = {}
@@ -129,7 +143,7 @@ local logs = {}
 local function say(text) logs[#logs + 1] = text end
 local function last() return logs[#logs] or '' end
 local function fresh()
-    package.loaded.shield, hooks, logs, loop = nil, {}, {}, nil
+    package.loaded.shield, hooks, logs, loop, hits = nil, {}, {}, nil, nil
     local s = dofile('RegisTank/Scripts/shield.lua')
     s.start(say)
     return s
@@ -178,7 +192,7 @@ patch(HIGH, 0x5C, string.pack('<f', 100))
 hooks.StartRechargeShield()
 check(not a.active and a.recharging and loop, 'a hold: the shield goes off and recharges')
 for _ = 1, 4 do loop.fn() end
-check(energy(HIGH) == 150 and state(HIGH) == 1, 'one second gives 50 of the 500')
+check(energy(HIGH) == 150 and state(HIGH) == 1 and drawn == 30, 'one second gives 50 of the 500, and the display shows it')
 hooks.StopRechargeShield()
 hooks.ActivateShield()
 check(not loop and not a.recharging and a.active and energy(HIGH) == 150, 'let go: recharging stops, the shield goes on with what it has')
@@ -211,14 +225,28 @@ patch(HIGH, 0x08, N.pack(0))
 check(S.pass() == 'the shield is on' and a.active, 'a shield that is on and there stays on, and the log says it was seen on')
 a.shield = false
 check(S.pass() == nil and not a.active and a.m_ShieldVFXComponent, 'a shield that was taken off goes off, its effect still there to end')
+local function wear(part, name)
+    part.OverlayMaterial = object({ GetFName = function() return { ToString = function() return name end } end })
+    part.SetOverlayMaterial = function(self, m) self.OverlayMaterial = m end
+end
 S.pass()
 check(not a.m_ShieldVFXComponent and a.told == 2, 'then its effect goes')
+local left, torch = a.parts[6], a.parts[2]
+wear(left, 'ShieldDynamicMaterialInstance_3')
+wear(torch, 'MI_Highlight')
+S.pass()
+check(not left.OverlayMaterial and torch.OverlayMaterial, 'a tread that still looks shielded is cleaned, and no other look is touched')
+check(a.told == 2, 'and the effect is taken away once')
 asked = requests
 hooks.ToggleShield()
 S.pass()
 check(requests == asked and a.told == 2 and last():find('drives nothing with a shield', 1, true), 'a tank without a shield: nothing is asked, and the log says so')
 a.shield = true
 hooks.ToggleShield()
+wear(left, 'ShieldDynamicMaterialInstance_3')
+S.pass()
+S.pass()
+check(left.OverlayMaterial, 'a shield that is on keeps its look')
 check(a.active and covered(a) == COVERED:gsub(' TreadFR', '', 1) .. ' TreadFR', 'a shield welded on again works: ' .. covered(a))
 asked = requests
 a.gone = true
@@ -231,6 +259,78 @@ c.stubborn = true
 controller.Pawn = c
 hooks.ToggleShield()
 check(requests == asked and last():find('did not get its shield effect', 1, true), 'no effect: the shield is not switched on unseen, and the log says why')
+
+-- hits: what the parts lose while the shield is on is given back, and the shield pays for it
+gameFunctions['/Script/DuneSandbox.DuneCheatManager'] = object()
+local set, setterFails = 0, false
+function StaticConstructObject(class, owner)
+    check(class == gameFunctions['/Script/DuneSandbox.DuneCheatManager'] and owner == controller, 'the setter belongs to the player')
+    return object({ SetVehicleModuleRelativeDurability = function(_, id, rel)
+        if setterFails then error('the game said no') end
+        for _, part in ipairs(controller.Pawn.m_VehicleModules.m_Items) do if part.UniqueID == id then part.RelativeDurability = rel set = set + 1 end end
+    end })
+end
+fresh()
+local h = tank(21)
+controller.Pawn = h
+local one, two = h.m_VehicleModules.m_Items[1], h.m_VehicleModules.m_Items[2]
+local function near(a, b) return math.abs(a - b) < 0.001 end
+hooks.ToggleShield()
+check(h.active and hits, 'going on starts the watch for hits')
+hits.fn()
+one.RelativeDurability, two.RelativeDurability = 0.9, 0.475
+hits.fn()
+check(near(one.RelativeDurability, 1) and near(two.RelativeDurability, 0.5) and near(energy(21), 300) and near(drawn, 60) and h.active, 'a hit of 100 points on each of two parts: both as before, 200 off the shield')
+local sets = set
+hits.fn()
+check(set == sets and near(energy(21), 300), 'no hit: nothing')
+one.RelativeDurability = 0.95
+controller.Pawn = walker
+hits.fn()
+check(near(one.RelativeDurability, 1) and near(energy(21), 250) and controller.Pawn == walker, 'the player is not driving: the same, and they control what they did')
+controller.Pawn = h
+two.RelativeDurability = 0.6
+hits.fn()
+check(near(two.RelativeDurability, 0.6) and near(energy(21), 250), 'a part that is repaired stays repaired')
+table.insert(h.m_VehicleModules.m_Items, { UniqueID = 13, RelativeDurability = 0.2, MaxDurability = 100 })
+hits.fn()
+check(near(energy(21), 250), 'a part that is welded on is no hit')
+one.RelativeDurability = 0
+hits.fn()
+check(one.RelativeDurability == 0 and near(energy(21), 250), 'a part wrecked at once stays wrecked')
+local heard = #played
+two.RelativeDurability = 0.6 - 0.125
+hits.fn()
+check(near(two.RelativeDurability, 0.6 - 0.0625) and energy(21) == 0 and not h.active and #played == heard + 1, 'more than the shield has: it covers half, is empty, and goes off with its sound')
+check(drawn == 0, 'and the display shows it empty')
+hits.fn()
+two.RelativeDurability = 0.4
+hits.fn()
+check(near(two.RelativeDurability, 0.4) and energy(21) == 0, 'off: hits go to the parts')
+patch(21, 0x5C, string.pack('<f', 500))
+hooks.ToggleShield()
+hits.fn()
+old, display = display, newDisplay()
+old.seen, old.m_ShieldBar.drawn = false, nil
+two.RelativeDurability = 0.375
+hits.fn()
+check(near(energy(21), 400) and near(display.m_ShieldBar.drawn, 80) and not old.m_ShieldBar.drawn, 'the player sat down again: the new display is drawn, not the old one')
+patch(21, 0x5C, string.pack('<f', 500))
+display.gone = true
+two.RelativeDurability = 0.375
+hits.fn()
+check(near(energy(21), 400) and near(two.RelativeDurability, 0.4), 'no display: hits are taken all the same')
+patch(21, 0x5C, string.pack('<f', 500))
+display.gone = false
+two.RelativeDurability = 0.3
+setterFails = true
+hits.fn()
+check(last():find('FAILED: hits go through the shield: ', 1, true) and energy(21) == 500 and controller.Pawn == h, 'the setter fails: it is logged, and the shield does not pay')
+local said = #logs
+two.RelativeDurability = 0.2
+hits.fn()
+check(#logs == said, 'once')
+setterFails = false
 
 -- the request itself failing: the game's function is put back all the same
 local b = tank(9)

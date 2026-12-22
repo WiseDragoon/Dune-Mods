@@ -171,13 +171,31 @@ fills the four in:
   by itself the list only has the chassis. The mod adds the hull's and cockpit's shells, the treads and the weapon. The treads' eight shells
   are attached to points `ShieldMesh01` to `08`, but sit at the tread's origin, inside the hull, so they are left out.
 - The pink bar beside the key's icon is the player's spice level (the user). The vehicle display (`W_GroundVehicleHUD_C`) has a shield bar of its
-  own, `m_ShieldBar`, shown for this tank and fed the right energy (`m_CachedCurrentShield`). Whether it moves has not been seen. That display
+  own, `m_ShieldBar`, shown for this tank and fed the right energy (`m_CachedCurrentShield`). See below for its number. That display
   has no `m_FuelBar` (nor a shield switcher): a probe that asked it for its name crashed the game on 2026-12-22.
 - `m_AudioEvents` has nine shield sounds. Set: activated, deactivated, depleted (`AD_GAD_Shields_Characters_Break`). Empty: activate fail, hit,
   hit in melee, low, recharge start and stop. The game plays activated (field 0xda8) or deactivated (0xdb0) at each switch (0x144d7c120).
   The user heard activated (10 s) and not deactivated, which stops it and plays 1.4 s of its own; both are whole in the banks, and its
   volume settings are no lower. `shield.lua` plays depleted as well when the shield is switched off.
-- Not tried: damage. The step that applies damage reads the entity's record, so it should take hits (inferred).
+- **Damage**: the game never takes it from a vehicle's shield. The damage step (function 0x1439bc4c0; its log texts name each part) calls the
+  shield's (0x1439a07f0), which leaves at once unless the target is a `DuneCharacter` (checks at 0x1439a0904). Recorded under fire with the
+  shield on: 72 s, energy 500 throughout, parts losing up to 0.9%. So `shield.lua` (absorb) looks at the parts five times a second:
+  `m_VehicleModules.m_Items` (`UniqueID`, `RelativeDurability`, `MaxDurability`: chassis 9000, two of 6750, eight of 4500, one of 270), gives
+  back what they lost with `DuneCheatManager:SetVehicleModuleRelativeDurability` (the setter Storage Sorter repairs with; it works on the
+  controller's pawn, so the tank stands in when the player is elsewhere), and takes the same points, times the record's share of damage
+  taken (1), from the energy. A part that goes from anything to 0 between two looks stays wrecked. Recorded: 500 to 340 in 364 s, each part
+  back at 1.0 within 0.3 s.
+- **The number on the screen**: `W_GroundVehicleHUD_C.m_ShieldBar`. The game writes the right share into `m_Percentage` (its
+  `SetValues`, 0x1445550d0), but the drawn one (`m_CurrentPercentage`, and the text) stood at 83% while the right one went from 0.814 to 0.796.
+  `SetInitialValues(energy, most)` draws at once (seen: 83% to 77%), so the mod calls it when it changes the energy.
+  Sitting down to drive draws it afresh as well (the user), because the game makes a new display each time: the bar read before a change of
+  seats was gone after it. One search for the display takes 0.4 ms.
+- **The look left on a tread** (the user, 0.5.2: the shield taken off the tank while on). The component takes the look (overlay material
+  `ShieldDynamicMaterialInstance`) off only what is in its list then. Which of the two went wrong, the list or something putting the look back,
+  is not known. The mod cleans every skeletal mesh that still has it, from the second look after the shield is off.
+- **The sound of going off** is there but barely heard (the user), with the breaking shield's added. Candidates to try, all with their sounds in
+  the banks: `AD_BAC_Pentashield_Off`, `AD_BAC_Pentashield_Destroy`, `AD_ENV_Ecolab_TheFacility_Tether_Shield_Button_Off`,
+  `AD_ENV_Props_CargobayPentashield_PowerDown`.
 
 ## The game's removal list
 

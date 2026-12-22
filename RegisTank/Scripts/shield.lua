@@ -8,8 +8,10 @@
 --   * on and off: the request a character makes for its own shield (ServerToggleShield). All it does is mark the entity of the actor it is
 --     called on, and a vehicle has one too, but no such function: the character's is called on the tank (request)
 --   * recharging, which the system does for characters only: energy added while the key is held
+--   * taking hits (absorb), which the system does for characters only too: what the tank's parts lose while the shield is on is given back
+--     to them and taken from the shield, which goes off when it is empty
 -- Found and tried in the running game, build 27483329 (research/regis_tank.md). What it relies on is checked before every call.
-local N = require('native')
+local N -- WiseCore's shared native.lua (S.start)
 local S = {}
 
 local UTIL = '/Script/DuneSandbox.VehicleAbilitiesUtil:'
@@ -18,12 +20,12 @@ local TOGGLE = '/Script/DuneSandbox.DuneCharacter:ServerToggleShield'
 local FUNC = 0xD8 -- where a UFunction keeps the address of its code
 -- The record: its size and what is where in it. Its stats are 8 numbers, there three times: as made, as they are now, and a copy.
 local SIZE, FIRST_LIST, STATS_TYPE, MADE, NOW, STATE, SECOND_LIST, NONE, COPY = 0xC8, 0x08, 0x18, 0x20, 0x40, 0x60, 0x70, 0x8C, 0xA8
-local MOST, ENERGY = NOW + 0x18, NOW + 0x1C
+local SHARE, MOST, ENERGY = NOW + 0x0C, NOW + 0x18, NOW + 0x1C
 local DISABLED, READY = 0, 1 -- (2 is on; a disabled shield ignores every request)
 -- The game's numbers for a vehicle's shield (DA_VehicleShield): seconds to go on, to go off and to come back after aiming, the share of the
 -- damage it takes, seconds to recharge, what recharging drains, energy at most and now.
 local STATS = string.pack('<ffffffff', 0.2, 0.2, 1, 1, 10, 10, 500, 500)
-local RECHARGE_S, TICK_MS = 10, 250
+local RECHARGE_S, TICK_MS, HIT_MS = 10, 250, 200
 
 local function valid(o)
     if o == nil then return false end
@@ -67,15 +69,29 @@ end
 -- (*ShieldMesh*). The treads' shells (Loc*) hang on points the treads don't have, all of them inside the hull, so the treads wear the look
 -- themselves, as a character does; so does the weapon.
 local function dressed(name) return name:find('^Tread%u') or name == 'TurretModule' or (name:find('ShieldMesh%d') and not name:find('^Loc')) end
+local function meshes(tank)
+    local out = {}
+    for _, entry in ipairs(tank:K2_GetComponentsByClass(find('/Script/Engine.SkeletalMeshComponent')) or {}) do
+        local mesh = entry:get()
+        if valid(mesh) then out[#out + 1] = mesh end
+    end
+    return out
+end
 local function dress(tank)
     if not valid(tank.m_ShieldVFXComponent) then tank:OnRep_HasShield() end
     local effect = tank.m_ShieldVFXComponent
     if not valid(effect) then error('the tank did not get its shield effect', 0) end
     local list, there = effect.SKComponents, {}
     for i = 1, #list do if valid(list[i]) then there[list[i]:GetAddress()] = true end end
-    for _, entry in ipairs(tank:K2_GetComponentsByClass(find('/Script/Engine.SkeletalMeshComponent')) or {}) do
-        local mesh = entry:get()
-        if valid(mesh) and not there[mesh:GetAddress()] and dressed(mesh:GetFName():ToString()) then list[#list + 1] = mesh end
+    for _, mesh in ipairs(meshes(tank)) do
+        if not there[mesh:GetAddress()] and dressed(mesh:GetFName():ToString()) then list[#list + 1] = mesh end
+    end
+end
+-- Takes the look off what still has it: it stayed on a tread when the shield was taken off the tank while on (the user, 2026-12-22).
+local function undress(tank)
+    for _, mesh in ipairs(meshes(tank)) do
+        local look = mesh.OverlayMaterial
+        if valid(look) and look:GetFName():ToString():find('^ShieldDynamicMaterialInstance') then mesh:SetOverlayMaterial(nil) end
     end
 end
 
@@ -102,6 +118,16 @@ local function request(tank)
     if not (ran and raw) then error('the shield request: ' .. tostring(ran and why or raw), 0) end
 end
 
+-- Writes the record's energy, and draws it: the driver's display gets the right number from the game, but leaves the old one on the screen.
+-- The game makes a new display each time the player sits down to drive, and the old one stays around for a while: only the visible one is drawn.
+local function setEnergy(tank, r, energy)
+    if not ask('Set', tank, put(r, ENERGY, string.pack('<f', energy))) then return false end
+    for _, display in ipairs(FindAllOf('W_GroundVehicleHUD_C') or {}) do
+        if valid(display) and display:IsVisible() and valid(display.m_ShieldBar) then display.m_ShieldBar:SetInitialValues(energy, N.f32(r, MOST)) end
+    end
+    return true
+end
+
 local charging -- { tank, loop } while the key is held
 local function stop()
     local c = charging
@@ -122,27 +148,83 @@ local function charge(tank, guarded)
             local r = record(tank)
             local most = N.f32(r, MOST)
             local energy = math.min(most, N.f32(r, ENERGY) + most * TICK_MS / 1000 / RECHARGE_S)
-            more = ask('Set', tank, put(r, ENERGY, string.pack('<f', energy))) and energy < most
+            more = setEnergy(tank, r, energy) and energy < most
         end)
         if not more then stop() end
     end)
 end
 
-local switched = {} -- the tanks switched since the game started
-local function remember(tank)
-    for _, t in ipairs(switched) do if t == tank then return end end
-    switched[#switched + 1] = tank
-end
+local switched = {} -- the tanks switched since the game started, by address: { tank, parts as last seen with the shield on }
 -- Going off, the game plays the tank's own sound for it, which ends the hum but can't be heard by itself (the user, 2026-12-22): the
 -- sound of a shield that breaks is played with it.
+local watch
 local function switch(tank)
     local off = tank:IsShieldActive()
     dress(tank)
     request(tank)
-    remember(tank)
+    switched[tank:GetAddress()] = switched[tank:GetAddress()] or { tank = tank }
+    watch()
     if not off then return end
     local sound = tank.m_AudioEvents.m_ShieldDepleted
     if valid(sound) then find('/Script/DuneSandbox.Default__DuneAudioStatics'):PlayAudioEvent(tank, sound, tank.RootComponent) end
+end
+
+-- The condition of the tank's parts: { rel (0 to 1), max (points) } by the part's id.
+local function condition(tank)
+    local items, parts = tank.m_VehicleModules.m_Items, {}
+    for i = 1, #items do parts[items[i].UniqueID] = { rel = items[i].RelativeDurability, max = items[i].MaxDurability } end
+    return parts
+end
+-- Sets parts' condition with the game's own setter, the one that is saved. It works on what the player controls, which is not the tank when
+-- they are in another seat or on foot: the tank stands in for that during the call.
+local cheats, pc
+local function setCondition(tank, parts)
+    if not (valid(pc) and valid(pc.Pawn)) then
+        pc = nil
+        for _, c in ipairs(FindAllOf('DunePlayerController') or {}) do if valid(c) and valid(c.Pawn) then pc = c end end
+    end
+    if not pc then error('no player to set the parts\' condition with', 0) end
+    if not valid(cheats) then cheats = StaticConstructObject(find('/Script/DuneSandbox.DuneCheatManager'), pc) end
+    local pawn = pc.Pawn
+    pc.Pawn = tank
+    local ok, why = pcall(function() for id, rel in pairs(parts) do cheats:SetVehicleModuleRelativeDurability(id, rel) end end)
+    pc.Pawn = pawn
+    if not ok then error('the parts\' condition could not be set: ' .. tostring(why), 0) end
+end
+-- Hits: a part's points for the shield's, by the share of the damage its stats say it takes. A part that is wrecked at once stays so.
+local function absorb(s)
+    local tank, was = s.tank, s.parts
+    if not valid(tank) then return end
+    s.parts = tank:IsShieldActive() and condition(tank) or nil
+    if not (was and s.parts) then return end
+    local cost, hit = 0, {}
+    for id, p in pairs(s.parts) do
+        local lost = was[id] and p.rel > 0 and was[id].rel - p.rel or 0
+        if lost > 0 then hit[id] = lost cost = cost + lost * p.max end
+    end
+    if cost == 0 then return end
+    local r = record(tank)
+    local energy = N.f32(r, ENERGY)
+    cost = cost * N.f32(r, SHARE)
+    local covered = math.min(1, energy / cost)
+    for id, lost in pairs(hit) do
+        s.parts[id].rel = s.parts[id].rel + lost * covered
+        hit[id] = s.parts[id].rel
+    end
+    setCondition(tank, hit)
+    if not setEnergy(tank, r, math.max(0, energy - cost)) then error('the shield did not take the hit', 0) end
+    if covered < 1 or energy == cost then switch(tank) end
+end
+local watching, tell -- the loop, and what logs a failure
+function watch()
+    watching = watching or LoopInGameThreadWithDelay(HIT_MS, function()
+        for _, s in pairs(switched) do
+            if not s.failed then
+                local ok, why = pcall(absorb, s)
+                if not ok then s.failed = true tell('FAILED: hits go through the shield: ' .. tostring(why)) end
+            end
+        end
+    end)
 end
 
 -- What the four functions do, on the vehicle the player drives.
@@ -153,19 +235,24 @@ local DO = {
     StopRechargeShield = function() stop() end,
 }
 
--- Asked now and then: a shield taken off the tank while it was on is switched off, and its effect goes once it is off. Returns what to
--- log: whether a shield was really seen on.
+-- Asked now and then: a shield taken off the tank while it was on is switched off, and its effect goes once it is off. The second time in
+-- a row that a shield is off, so past the moment it takes to fade, nothing may look shielded. Returns what to log: whether a shield was
+-- really seen on.
 function S.pass()
     local on
-    for i = #switched, 1, -1 do
-        local tank = switched[i]
-        if not valid(tank) then table.remove(switched, i)
+    for at, s in pairs(switched) do
+        local tank = s.tank
+        if not valid(tank) then switched[at] = nil
         else
             local active = tank:IsShieldActive()
-            if tank:HasShield() then on = on or active
+            if s.off and not active then undress(tank) end
+            s.off = not active
+            if tank:HasShield() then
+                on = on or active
+                s.bare = false
             elseif active then request(tank)
-            else
-                table.remove(switched, i)
+            elseif not s.bare then
+                s.bare = true
                 tank:OnRep_HasShield() -- (it takes the effect away as well)
             end
         end
@@ -177,7 +264,10 @@ end
 -- the player's. What they do waits for the end of the frame: a key press comes in the middle of one, and a request made there is lost
 -- (the user's presses, 2026-12-22: asked each time, never on; the same request between two frames works).
 function S.start(say)
-    if not N.available() then return say('FAILED: the shield needs WiseCore, which is off or another version') end
+    local ok, native = pcall(function() return dofile(NativeSharedFolder() .. '/native.lua') end)
+    if not (ok and native.available()) then return say('FAILED: the shield needs WiseCore, which is off or another version') end
+    N = native
+    tell = say
     local function guarded(f, ...)
         local ok, why = pcall(f, ...)
         if not ok then say('FAILED: ' .. tostring(why)) end
