@@ -28,6 +28,7 @@ local NONE, WALKING = 0, 1              -- EMovementMode
 local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
 local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
+local SLOW_LOAD_S = 0.003               -- a load taking longer than this is logged: it may show as a stutter
 local LOOK_S = 0.25                     -- the player controller is looked for this often when it is not there
 local AHEAD = math.cos(math.rad(45))    -- the character must face, and be pushed, where it is going
 
@@ -85,9 +86,12 @@ local function clip()
     if not helpers then return end
     for _, c in ipairs(CLIPS) do
         if not c.missing then
+            local before = os.clock()
             local asset = call(function()
                 return helpers:GetAsset({ PackageName = FName(c.folder .. c.name), AssetName = FName(c.name) })
             end)
+            local took = os.clock() - before
+            if took > SLOW_LOAD_S then log(string.format('clip loaded in %.0f ms', took * 1000)) end
             if valid(asset) then return asset, c end
             c.missing = true
             log('clip not found: ' .. c.name)
@@ -195,7 +199,8 @@ function app.stop()
     log('stopped')
 end
 
--- A development reload (DevBridge runs this file again) stops the running copy first.
+-- Running this file again in the same Lua state (the offline test does) stops the running copy first. A DevBridge run
+-- has a state of its own, so it cannot replace the mod's copy: a changed script needs a restart.
 if _G.ImprovedMovementApp then pcall(_G.ImprovedMovementApp.stop) end
 _G.ImprovedMovementApp = app
 
