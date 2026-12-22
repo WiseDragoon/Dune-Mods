@@ -1,8 +1,9 @@
 -- Improved Movement (single-player), first piece: vaulting. A player running into a thin, chest-high obstacle with
 -- floor behind it (vault.lua decides, from world.lua's traces) is carried over it along a short arc that stays close to
--- it, while our side vault clip plays; then the run goes on. For that moment the character's movement is
--- switched off and the mod places the capsule each frame, without collision: the traces have already found the room.
--- Nothing is saved.
+-- it, while our side vault clip plays; then the run goes on. A sprint does not need the floor: over a drop the
+-- character is let go at the top of the arc and falls, the clip playing out. While the mod carries it, the character's
+-- movement is switched off and the capsule is placed each frame, without collision: the traces have already found the
+-- room. Nothing is saved.
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -24,7 +25,7 @@ local CLIPS = {
 }
 local SLOT = 'FullBody'
 local BLEND_IN, BLEND_OUT = 0.1, 0.2
-local NONE, WALKING = 0, 1              -- EMovementMode
+local NONE, WALKING, FALLING = 0, 1, 3  -- EMovementMode
 local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
 local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
@@ -115,18 +116,23 @@ local function place(pawn, v, t)
     pawn:K2_SetActorLocation({ X = v.x + v.dx * ahead, Y = v.y + v.dy * ahead, Z = v.z + up }, false, {}, false)
 end
 
--- Ends the vault: the movement comes back first (nothing after it may leave the character switched off), running on at
--- the speed it came with; then the animation.
+-- Gives the character its movement back, going on at the speed it came with: running, or falling over a drop.
+local function release(move, v)
+    move:SetMovementMode(v.plan.letGo and FALLING or WALKING, 0)
+    move.Velocity = { X = v.dx * v.speed, Y = v.dy * v.speed, Z = 0 }
+    v.released = true
+end
+
+-- Ends the vault: the movement comes back first (nothing after it may leave the character switched off), then the
+-- animation.
 local function finish(pawn, move, now)
     local v = S.vault
     S.vault, S.restUntil = nil, now + REST_S
     local mode = move.MovementMode
+    local taken = not v.released and mode ~= NONE
     log(string.format('vault over after %.2f of %.2f s%s', now - v.at, v.plan.duration,
-        mode == NONE and '' or ': movement mode ' .. tostring(mode) .. ' had taken over'))
-    if mode == NONE then
-        move:SetMovementMode(WALKING, 0)
-        move.Velocity = { X = v.dx * v.speed, Y = v.dy * v.speed, Z = 0 }
-    end
+        taken and ': movement mode ' .. tostring(mode) .. ' had taken over' or ''))
+    if not v.released and not taken then release(move, v) end
     if v.playing then
         local anim = animOf(pawn)
         if anim then
@@ -141,20 +147,25 @@ local function follow(pawn, move, now)
     local v = S.vault
     if pawn:GetAddress() ~= v.pawn then S.vault = nil return end -- another character now: nothing of the old one is left
     local t = now - v.at
-    if move.MovementMode ~= NONE then return finish(pawn, move, now) end -- something else took over
-    if t >= v.plan.duration then
-        call(function() place(pawn, v, t) end)
-        return finish(pawn, move, now)
+    if v.released then -- falling: only the clip is left to play out
+        if t >= v.plan.duration then finish(pawn, move, now) end
+        return
     end
-    place(pawn, v, t)
+    if move.MovementMode ~= NONE then return finish(pawn, move, now) end -- something else took over
+    local ending = v.plan.letGo or v.plan.duration
+    if t < ending then return place(pawn, v, t) end
+    call(function() place(pawn, v, ending) end) -- exactly there, however late the frame is
+    if v.plan.letGo then return release(move, v) end
+    finish(pawn, move, now)
 end
 
 local function start(pawn, move, me, found, l, now)
     local w = math.rad(me.yaw)
     S.vault = { at = now, pawn = pawn:GetAddress(), x = l.X, y = l.Y, z = l.Z, dx = math.cos(w), dy = math.sin(w),
         speed = me.speed, plan = vault.plan(found, me) }
-    log(string.format('vault: %.0f cm high, under %.0f cm deep, floor behind at %.0f cm; started %.0f cm before it at %.0f cm/s',
-        found.height, found.depth, found.floor, found.distance, me.speed))
+    log(string.format('vault: %.0f cm high, under %.0f cm deep, %s; started %.0f cm before it at %.0f cm/s', found.height,
+        found.depth, found.drop and 'no floor behind' or string.format('floor behind at %.0f cm', found.floor),
+        found.distance, me.speed))
     move:SetMovementMode(NONE, 0)
     play(pawn, S.vault)
 end

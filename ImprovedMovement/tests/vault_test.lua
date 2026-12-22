@@ -25,7 +25,18 @@ check(why({ rail(70, 40) }) == 'nothing ahead', 'a step is left to the game')
 check(why({ rail(70, 108, 140) }) == 'too deep', 'a crate is not a railing')
 local stairs = { { 60, 400, 0, 60 }, { 90, 400, 60, 80 }, { 120, 400, 80, 100 }, { 150, 400, 100, 120 } }
 check(why(stairs) == 'too deep', 'stairs are not vaulted')
-check(why({ rail(70) }, 485, 125) == 'long drop behind', 'no vault off a ledge')
+check(why({ rail(70) }, 485, 125) == 'long drop behind', 'no vault off a ledge at a run')
+for _, speed in ipairs({ 628, 790 }) do
+    local reason, off = why({ rail(100) }, speed, 170)
+    check(reason == nil and off.drop, 'a sprint vaults off one, at ' .. speed)
+    local plan = vault.plan(off, runner(speed))
+    local x, z = vault.at(plan, plan.letGo)
+    check(math.abs(z - plan.crest) < 0.01 and math.abs(x - off.middle) < 1, 'and lets go at the top, over the obstacle')
+    check(plan.letGo > plan.duration * vault.RUN_IN_BY and plan.letGo < plan.duration, 'part way through the vault')
+end
+local _, deep = why({ rail(100), { 165, 1000, -120, -100 } }, 790, 170)
+check(deep and deep.floor == -100 and not deep.drop and not vault.plan(deep, runner(790)).letGo,
+    'a sprint with a floor behind still lands on it')
 local _, lower = why({ rail(70), { 125, 1000, -120, -100 } }, 485, 125)
 check(lower and lower.floor == -100, 'a floor a metre lower behind is fine')
 check(why({ rail(70), { 70, 125, 170, 400 } }) == 'no room above', 'a window is not an opening to go through')

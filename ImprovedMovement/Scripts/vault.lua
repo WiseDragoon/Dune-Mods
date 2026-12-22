@@ -12,6 +12,7 @@ local vault = {
     MAX_HEIGHT = 130, -- chest high
     MAX_DEPTH = 85,   -- "thin", along the direction of travel: a railing or a low wall (also run at on a slant), not a crate
     MAX_DROP = 150,   -- the floor behind may be this far below the feet
+    SPRINT = 550,     -- at this speed or more it vaults with a longer drop behind too, or with none at all
     LEAD = 0.08,      -- the vault starts this many seconds of running before the capsule would touch
     SPRINT_LEAD = 0.18, -- and this much earlier per cm/s above the run's speed: a flat run-in before the same arc
     RUN_IN_BY = 0.34, -- the part of the vault by which the run-in is made up (the clip's hand is down by then)
@@ -31,8 +32,9 @@ local function highest(world, ahead)
     return world.top(ahead, vault.MAX_HEIGHT + 40, vault.MIN_HEIGHT)
 end
 
--- me = { speed, radius, halfHeight }. Returns { distance, height, depth, floor, middle, landing } when the vault should
--- start now, else nil and why not.
+-- me = { speed, radius, halfHeight }. Returns { distance, height, depth, floor, drop, middle, landing } when the vault
+-- should start now, else nil and why not. `drop` = a sprint with no floor close enough below behind: the path is then
+-- the level one, and the fall takes over at its crest.
 function vault.decide(world, me)
     if me.speed < vault.MIN_SPEED then return nil, 'not running' end
     local distance = world.front(vault.MIN_HEIGHT, vault.MAX_HEIGHT, vault.reach(me))
@@ -67,13 +69,16 @@ function vault.decide(world, me)
     end
 
     local floor = world.top(landing, vault.MIN_HEIGHT, -vault.MAX_DROP)
-    if not floor then return nil, 'long drop behind' end
-    return { distance = distance, height = height, depth = depth, floor = floor, middle = near + depth / 2, landing = landing }
+    local drop = not floor
+    if drop and me.speed < vault.SPRINT then return nil, 'long drop behind' end
+    return { distance = distance, height = height, depth = depth, floor = floor or 0, drop = drop,
+        middle = near + depth / 2, landing = landing }
 end
 
 -- The path of one vault, from what decide() found: a short arc close to the obstacle, up to its crest over the
 -- obstacle's middle and down to the floor behind, as points with their distance along it. A sprint finds the obstacle
--- further off: the arc is then the run's own, joined by a flat run-in.
+-- further off: the arc is then the run's own, joined by a flat run-in. Over a drop, `letGo` is when the crest is
+-- reached: the path is level there and the capsule has not started down beside the obstacle.
 function vault.plan(found, me)
     local crest, peak, length = found.height + vault.CLEAR, found.middle, found.landing
     local runIn = math.max(0, found.distance - (me.radius + vault.RUN * vault.LEAD))
@@ -89,10 +94,12 @@ function vault.plan(found, me)
         points[#points + 1] = { x = x, z = z, s = along }
     end
     for i = 1, vault.STEPS do add(runIn + (peak - runIn) * i / vault.STEPS, 1 - i / vault.STEPS, 0) end
+    local toCrest = along
     for i = 1, vault.STEPS do add(peak + (length - peak) * i / vault.STEPS, i / vault.STEPS, found.floor) end
+    local duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, (along - runIn) / math.min(me.speed, vault.RUN)))
     return {
-        points = points, along = along, runIn = runIn, crest = crest,
-        duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, (along - runIn) / math.min(me.speed, vault.RUN))),
+        points = points, along = along, runIn = runIn, crest = crest, duration = duration,
+        letGo = found.drop and duration * (toCrest - runIn) / (along - runIn) or nil, -- after the run-in, so at()'s inverse
     }
 end
 

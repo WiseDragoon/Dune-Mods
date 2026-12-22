@@ -40,16 +40,17 @@ function pawn:K2_SetActorLocation(v, sweep) check(sweep == false, 'placed withou
 function pawn:K2_GetActorLocation() return { X = 0, Y = 0, Z = self.z or 92 } end
 function pawn:K2_GetActorRotation() return { Yaw = self.yaw } end
 
-local railing = 70
+local railing, ledge = 70, nil
+local function theWorld() return boxesWorld({ { railing, railing + 55, 0, 108 } }, ledge) end
 local kismet = object()
 function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, _, _, hit)
     check(profile == 'Pawn', 'traced as what stops a character')
-    local d = boxesWorld({ { railing, railing + 55, 0, 108 } }).front(from.Z - half.Z, from.Z + half.Z, to.X)
+    local d = theWorld().front(from.Z - half.Z, from.Z + half.Z, to.X)
     if d then hit.Distance = d - 1 return true end
     return false
 end
 function kismet:LineTraceSingleByProfile(_, from, to, _, _, _, _, hit)
-    local z = boxesWorld({ { railing, railing + 55, 0, 108 } }).top(from.X, from.Z, to.Z)
+    local z = theWorld().top(from.X, from.Z, to.Z)
     if z then hit.Distance = from.Z - z return true end
     return false
 end
@@ -135,5 +136,25 @@ check(math.abs(fallback.rate * 0.6 - 0.75) < 0.01 and fallback.trigger == -1, 'a
 local tries = asked.A_IM_Vault_Side_LeftHand01
 tick(0.7) tick(5)
 check(asked.A_IM_Vault_Side_LeftHand01 == tries, 'a clip that did not load is not looked for again')
+
+-- a ledge behind the railing: nothing at a run; at a sprint over the top, then the fall
+tick(0.7)
+ledge = railing + 55
+local seen = #logs
+move.MovementMode, move.Velocity = 1, run tick(1)
+check(move.MovementMode == 1, 'at a run there is no vault off a ledge')
+move.Velocity = { X = 790, Y = 0, Z = 0 } tick()
+check(move.MovementMode == 0, 'a sprint vaults off it')
+local stops = stopped
+tick(0.45) -- a late frame, past the top of the path
+check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01, 'it is placed no further than the top of the path')
+check(move.MovementMode == 3 and move.Velocity.X == 790 and move.Velocity.Z == 0, 'and falls from there, still sprinting')
+check(stopped == stops and anim.RootMotionMode == 1, 'while the clip plays on')
+local places = #placed tick(0.3)
+check(#placed == places and move.MovementMode == 3, 'the fall is left to the game')
+check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and the clip is stopped when it is over')
+local since = table.concat(logs, '', seen + 1)
+check(since:find('no floor behind', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
+    'the log says why it fell, with no error and nothing taking over')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

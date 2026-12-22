@@ -164,6 +164,12 @@ open"), and the clip did not change (its hand is fitted to the arc at an even pa
 108 cm railing for a moment at a sprint (1 cm at a run). The clip is now asked for while running, so a vault finds it
 loaded. **A DevBridge reload cannot replace the running mod** (it has its own Lua state): install and restart.
 
+**0.1.4, a sprint off a ledge** (the user: keep "no floor behind, no vault" for walking and running, but vault anyway at a
+sprint). At `SPRINT` (550) or more the floor is not needed. The path is the level one, followed only to its crest
+(`letGo`), where it is level and the capsule is above the obstacle; there the mod sets Falling with the sprint's speed
+and the game does the rest, while the clip plays out. Letting go at the arc's end instead would dive beside the
+obstacle and then lurch forward. Not tried in game.
+
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
 
