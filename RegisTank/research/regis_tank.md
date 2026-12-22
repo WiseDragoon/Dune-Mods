@@ -1,7 +1,7 @@
 # The Regis Tank: how the game hides it, and what bringing it back takes
 
 Read live on 2026-12-22, game build 27483329, with `probe_regis_tank.lua` (read-only). "Tank mod" = CHOAM Tank (Solo) 1.1.0
-by Zer0Dark, Nexus 130: read for its findings; its code is not to be copied. Built from this: Regis Tank 0.1.0 (the six parts), not tried in the game yet.
+by Zer0Dark, Nexus 130: read for its findings; its code is not to be copied. Built from this: Regis Tank 0.1.0 (the six parts), which works in the game (2026-12-22).
 
 ## What hides it
 
@@ -39,16 +39,44 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
 | Step | Status |
 |---|---|
 | Add `DA_GRP_Tank=true` to the Vehicles / Plastanium `m_ItemNodes` | **works live** (`t5_tree_add_tank.lua`, 2026-12-22): the user sees it in the tree |
-| Do it before `m_ItemNodeMap` is built, or add `DA_GRP_Tank` and `RCP_<recipe>` there too | not needed for showing; needed for buying: untested |
+| Do it before `m_ItemNodeMap` is built, or add `DA_GRP_Tank` and `RCP_<recipe>` there too | done by 0.1.0: the tank can be learned |
 | Un-deprecate the rows, add the tag `Items.Holsters.Deployables.VehicleBase.TankChoam`, re-create the missing rows | done by the tank mod |
-| Item rows early enough that the fabricator keeps the PSU and tread recipes | the tank mod was too late and gives the items; 0.1.0 adds the rows at the main menu (untested) |
+| Item rows early enough that the fabricator keeps the PSU and tread recipes | **works** in 0.1.0, which adds the rows at the main menu (the tank mod was too late and gives the items) |
 | Clear `m_bIsDeprecated` on the tank class and on each tank as it is made | done by the tank mod |
 | Disable the unlearn step (for characters that haven't passed it) | done by the tank mod |
 | Two new nodes (`m_RecipeID` set) for flamethrower and shield | untested; no asset exists |
 | The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | the tank mod passes it off as TankBoost_7 |
-| Names without "[DEPRECATED]" | untested |
+| Names without "[DEPRECATED]" | **works** in 0.1.0 |
 
 In that test the entry showed the hull, chassis, cockpit and engine, and two parts without name or icon: the PSU and the treads,
 the two whose item row is missing. So re-creating those rows should name them (inferred). Nothing was bought.
 
 A save with a tank loaded without the mod loses the tank (tank mod's README).
+
+## The fabricator's category bar (read from the game's files, 2026-12-22)
+
+`/Game/Dune/Systems/Crafting/DT_CraftingProductionTypes` gives each station its category list: its row `AdvancedVehicleFabricator` has
+`/Game/Dune/GUI/Data/ItemCategories/DA_AdvVehiclesCategoryTree` (class `ItemCategoryTree`; the small Vehicle Fabricator has
+`DA_VehiclesCategoryTree`). The bar follows the order of its list `SubCategories`: Sandbike, Buggy, Sandcrawler, LightOrnithopter, MediumOrnithopter,
+TransportOrnithopter, Unique, Augment. `Categories/DA_Category_Tank` exists, with an icon (`T_UI_CatIconTank_D`), a name and a filter
+(any of the tags `Items.Holsters.Deployables.VehicleBase.TankChoam` and `...VehicleExtra.TankChoam`), and none of the category lists has it. The asset also has a baked
+`m_CategoriesHash`, whose use is unknown. 0.2.0 puts the tank after the Sandcrawler.
+
+## Sound (read from the game's files, 2026-12-22)
+
+`BP_TankBase.m_AudioEvents` has the same slots as `BP_HarvesterBase`'s (the Sandcrawler) and the buggy's, each filled with the tank's
+own events (`.../VEH_Tank/VEH_Tank_CHO/AD_VEH_Tank_CHO_*`). Their sound banks are shells: the event plays a sound object that is not in
+the bank. The 11 missing objects are in none of the 20,600 or so sound banks of the game, so the tank's sounds were never shipped.
+
+| Slot | Event | Sounds in the bank: tank / Sandcrawler / buggy |
+|---|---|---|
+| m_EngineStart | Engine_Start | 8 of its own, two more missing / 30 / 80 |
+| m_EngineStop | Engine_Stop | 0 / 11 / 12 |
+| m_Engine | Tires | 0 / 5 / 35 |
+| m_Impact | Collide | 0 / 15 / 30 |
+| m_Destruction | Explode | 0 / 5 / 6 |
+| m_BoostStart, m_BoostStop | Boost_Start, Boost_Stop | 0 / no event / 14 and 7 |
+| m_ShieldActivated, m_ShieldDeactivated | Shield_Start, Shield_Stop | 0 / no event / no event |
+
+Malfunction and Critical play nothing on any of the three. The tank's guns are shells too (`AK_WP_Vehicle_Tank_{Main,Side,Heavy_Dart}_Gun_Fire`).
+0.2.0 gives the first five slots the Sandcrawler's events.
