@@ -1,4 +1,4 @@
-# Model Viewer (0.4.5)
+# Model Viewer (0.4.6)
 
 A single-player modding tool for Dune: Awakening: a console you build in your base that shows the game's models (its
 24,000 static meshes and 2,400 skeletal ones: characters, vehicles, creatures) one at a time beside it, with the
@@ -92,3 +92,6 @@ launcher's gear (`mod.ini`), which applies at the next start.
   (the model's name and size) used to show a new model only after you looked away and back; WiseCore's `prompt_title.lua` now
   redraws it. The viewer ships no copy of `mod_settings_link.lua` any more: it reads it from WiseCore, which it now needs in
   version 1.1.2 or newer (`mod.json` said 0.2.2).
+- **0.4.6**: the mod now looks for the game's Manage prompt only where a Model Viewer console is placed. Before, it looked
+  every second in every map. In a map without a base (for example Arrakeen) that search can make the game stutter once a
+  second, as it did with the Storage Sorter before version 1.9.2. Offline-tested.
