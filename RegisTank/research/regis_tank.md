@@ -116,13 +116,31 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   `m_MaximumRange`). A capsule search finds the actors, and a target counts (0x143bbd210) when one of its points (a character's list of
   them, otherwise the actor's place), seen by a trace from the muzzle, lies inside that angle and the range. The body's own thickness does
   not help. The tank as made: 3.7 degrees, 33 cm to each side at 5 m, 65 cm at 10 m. Hand-held: 8.5 (120 / 800), the long-reaching ones 3.7
-  (90 / 1400). 0.5.4: 5000 and 750, 8.5 degrees. `m_FlameIntimidationRadius` (100) makes a second cone, for frightening; left alone.
+  (90 / 1400). 0.5.4: 5000 and 750, 8.5 degrees. `m_FlameIntimidationRadius` (100) makes a second cone, for frightening; it turned out to be the limit (next point).
   The drawn flame gets the same angle and length (`User.Cone Angle`, `User.Cone Length`, 0x1437e5210) each time the fire starts. Both read
   the weapon's own `StaticWeaponDataComponent` record, not the table. Writing 750 into the two tables of the running game changed nothing
   the user could see, though the tables read back 750: so the record had the old number still (not read: its entity was not found; it is
   not the tank's, the turret's or the part numbers'). 0.5.0's range, written at game start, did reach it. With 0.5.4 installed and the
   game started again, the user: "it is less precise than before, but the area still seems too small". So the record is made from the table as it
-  is at game start. 0.5.5: 5000 and 1500, 16.7 degrees, 3 m to each side at 10 m.
+  is at game start. 0.5.5: 5000 and 1500, 16.7 degrees. The user: "50 cm at most".
+- **What really limits who burns** (0.5.6; read from the program, then measured): the default search (`SetNarrowPhaseTracingType` 1, by the
+  target's capsule, 0x143bd9b00) first drops every point of the target outside the cone that frightens (0x143bd8ae0), and only then tests
+  the flame's own cone. That cone's half angle = atan(`m_FlameIntimidationRadius` / (`m_MaximumRange` + `m_FlameIntimidationRadius`)): the
+  tank as made 2.7 degrees; with the range at 5000, 1.1. So 0.5.0 made it thinner, and `m_FlameRadius` changed nothing. The cone must cover the
+  flame's: radius >= F * R / (R - F), 2143 for 5000 and 1500; 0.5.6 writes 2200 (17.0 degrees). People up to 72 m away can now be frightened.
+  - Measured in the running game, 0.5.5, nine standing enemies in a row 15 m ahead (at 0, 1, 2, 3.5 and 5 m to each side), aiming at one:
+    as the game is, two bursts (6.8 and 20.5 s) hurt only the one aimed at. With `SetNarrowPhaseTracingType` 0 (by body parts, 0x143bd9220, which
+    has no such filter) everyone from 3.7 m left to 3.3 m right died and those at 4.8 and 5.2 m were unhurt: 16.7 degrees is 4.5 m.
+  - Frame rate in that burst (Hitch Meter): 51 a second before, 5 from two seconds after the fire started until it stopped (48 s), then
+    normal again. With one person burning: no slow frames. Open: whether the setting costs it or burning seven people at once does. In the
+    second case 0.5.6 has it too.
+  - The later check of each hit (`HitReg.FlameThrowerConeCheck`) allows 30 radians more: it never refuses. `HitReg.ToggleServerVerification`
+    does not take a new value from the console.
+- **Enemies for tests**: `DuneCheatManager:SpawnAi(name, count, brain, distance, height)` on a cheat manager made inside the player's controller
+  (`StaticConstructObject`). Names are rows of `DT_NPCConfigs_Combat` / `_Debug`; `qyqwx` is "Debug Enemy Dummy", hostile, 1000 health. Brain
+  `false` makes it stand still. It appears about 18 m plus the distance ahead, level with the vehicle, and falls through rock when the
+  ground there is higher: give it height and move it at once with `K2_TeleportTo`. `K2_DestroyActor` removes it. `RespawnNPCs(cm)` restarts
+  the spawn points of a camp.
 
 ## Descriptions and stats cards (read from the game's files, 2026-12-22)
 

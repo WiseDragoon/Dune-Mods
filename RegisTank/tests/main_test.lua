@@ -175,6 +175,9 @@ check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShiel
 local flame = items.TankChoam_Flamethrower_Frame.values
 check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 1500,
     'the flame reaches 50 m and is twice as wide as the hand-held one\'s')
+-- The game first drops every target outside the cone that frightens (its radius over the reach plus that radius), then looks at the flame's.
+local reach, scare = flame['StaticWeaponData.m_MaximumRange'], flame['StaticWeaponData.m_FlameIntimidationRadius'] or 100
+check(scare / (reach + scare) > flame['StaticWeaponData.m_FlameRadius'] / reach, 'the cone that frightens covers the whole flame')
 local slot = items.Tank.ids['m_CraftingSchematic.m_VehicleSlots']
 check(slot.add == items.TankChoamShield.row and slot.with == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
 

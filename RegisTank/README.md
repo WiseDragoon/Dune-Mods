@@ -32,15 +32,17 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
   personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
-- New in 0.5.5: the flame is twice as wide again, because the area it burned in 0.5.4 was still too small. For example, 10 m away it now burns
-  what is within 3 m of the point you aim at. Not tried in the game yet.
+- New in 0.5.6: the flame burns the whole width it is set to. In 0.5.4 and 0.5.5 the flame was set wider, but the game first drops every target
+  outside a second, thinner area (the one that frightens people), which the mod had not changed. For example, 15 m away only what was within
+  about 50 cm of the point you aimed at burned, whatever the flame's width. That second area now covers the whole flame: 15 m away it should
+  burn what is within about 4 m of the point you aim at. 0.5.6 itself is not tried in the game yet.
+- 0.5.5: the flame was set twice as wide again. It changed nothing in the game, for the reason above.
 - New in 0.5.4: three stats cards no longer say something wrong. Every number on the tank's cards is the tank's own, but some lines were made for
   another vehicle.
   - Flamethrower: it showed damage 0 and an explosion radius of 0.0, because those lines only know rockets. It now shows its real damage, 6 a
     hit (400 hits a minute), and its seat instead of the radius.
   - Engine and power supply unit: their top speed and heat were worked out on the Sandcrawler's scale. They now show their armor instead.
-- Also new in 0.5.4: the flame is more than twice as wide. It was so thin that it hit like a gun. For example, 10 m away it burned what was
-  within 65 cm of the point you aim at; in 0.5.4 it burned what was within 1.5 m, like the hand-held flamethrower.
+- Also in 0.5.4: the flame was set more than twice as wide, because it hit like a gun. This did not widen what it burned (see 0.5.6).
 - New in 0.5.3: the shield takes the hits. In 0.5.2 it only looked like a shield: the game lets a shield take damage for characters, never for
   vehicles. While the shield is on, what the tank's parts lose is now given back to them and taken from the shield, point for point. The
   shield has 500 points; an empty one goes off, and holding the key fills it again. Tried in the running game under fire (2026-12-22): the parts

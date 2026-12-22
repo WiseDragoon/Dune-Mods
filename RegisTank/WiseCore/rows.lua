@@ -42,6 +42,10 @@ end
 -- hits like a gun. The hand-held flamethrower's 8.5 (800 and 120) was still too small an area for the user: this is twice as wide, 16.7.
 local REACH = 5000
 local FLAME = REACH * 2 * 120 / 800
+-- The game has a second cone, for frightening, and drops every target outside it before it looks at the flame's: whatever the flame's width,
+-- nobody beyond this one burns. It is this radius over the reach plus this radius. The game's 100 over 5100 left 1.1 degrees, 30 cm to each
+-- side 15 m away. So: just wide enough to cover the flame, rounded up to whole meters.
+local SCARE = math.ceil(FLAME * REACH / (REACH - FLAME) / 100) * 100
 
 return {
     part { row = 'TankChassis_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',
@@ -73,6 +77,7 @@ return {
         row = 'TankChoam_Flamethrower_Frame',
         values = {
             ['StaticWeaponData.m_MaximumRange'] = REACH, ['StaticWeaponData.m_EffectiveRange'] = REACH, ['StaticWeaponData.m_FlameRadius'] = FLAME,
+            ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
     -- the welder: the shield goes where the boost and the storage do, one of the three
