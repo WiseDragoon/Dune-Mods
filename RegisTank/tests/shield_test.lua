@@ -43,8 +43,11 @@ local gameFunctions = { ['/Script/DuneSandbox.Default__ShieldComponent_Blueprint
     ['/Script/DuneSandbox.DuneCharacter:ServerToggleShield'] = toggle, ['/Script/DuneSandbox.DuneVehicle'] = vehicleClass,
     ['/Script/Engine.SkeletalMeshComponent'] = meshClass }
 for n, f in pairs(functions) do gameFunctions['/Script/DuneSandbox.ShieldComponent_BlueprintAcessLibrary:Fgl' .. n .. 'ShieldComponent'] = f end
+local played = {}
+gameFunctions['/Script/DuneSandbox.Default__DuneAudioStatics'] = object({ PlayAudioEvent = function(_, actor, event, where) played[#played + 1] = { actor, event, where } end })
 function StaticFindObject(path) return gameFunctions[path] end
 local requests, faults = 0, false
+local inFrame = false -- a request made in the middle of a frame is lost
 function N.call(target, fn, inputs)
     if faults == 'throws' then error('the helper broke') end
     if faults then return nil, 'the call failed' end
@@ -52,7 +55,7 @@ function N.call(target, fn, inputs)
         check(memory[FUNC] == N.pack(BODY), 'the request runs the character\'s own code, not the jump')
         requests = requests + 1
         local id = target.EntityId.m_Id
-        if records[id] and state(id) > 0 then
+        if not inFrame and records[id] and state(id) > 0 then
             patch(id, 0x60, string.char(state(id) == 2 and 1 or 2))
             target.active = state(id) == 2
         end
@@ -79,7 +82,7 @@ memory[WRONG] = string.rep('\x90', 0x60)
 memory[FUNC] = N.pack(JUMP)
 
 local function tank(id)
-    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false })
+    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false, RootComponent = object(), m_AudioEvents = { m_ShieldDepleted = object() } })
     t.IsA = function(_, class) return class == vehicleClass end
     t.HasShield = function(self) return self.shield end
     t.IsShieldActive = function(self) return self.active end
@@ -110,7 +113,18 @@ local loop, cancelled = nil, 0
 function LoopInGameThreadWithDelay(ms, fn) loop = { fn = fn, ms = ms } return loop end
 function CancelDelayedAction(handle) if loop == handle then loop = nil cancelled = cancelled + 1 end end
 local hooks = {}
-function RegisterHook(path, fn) hooks[path:match(':(.*)')] = fn end
+local afterFrame = {}
+function ExecuteInGameThread(fn) afterFrame[#afterFrame + 1] = fn end
+function RegisterHook(path, fn) -- the key: in the middle of a frame, and what waits for its end after it
+    hooks[path:match(':(.*)')] = function()
+        inFrame = true
+        fn()
+        inFrame = false
+        local waiting = afterFrame
+        afterFrame = {}
+        for _, f in ipairs(waiting) do f() end
+    end
+end
 local logs = {}
 local function say(text) logs[#logs + 1] = text end
 local function last() return logs[#logs] or '' end
@@ -142,6 +156,7 @@ local function covered(t)
     return table.concat(out, ' ')
 end
 local COVERED = 'Mesh TreadFR TreadFL TurretModule BodyShieldMesh01 CockpitShieldMesh01'
+check(#played == 0, 'going on: the game\'s own sound is enough')
 check(a.told == 1 and covered(a) == COVERED, 'its effect is made, and covers the treads, the weapon and the shells, but not the shells that hang wrong: ' .. covered(a))
 local r = records[HIGH]
 check(N.u32(r, 0x18) == 0xBC77D250 and r:sub(0x21, 0x40) == r:sub(0x41, 0x60) and r:sub(0x21, 0x40) == r:sub(0xA9, 0xC8) and N.f32(r, 0x2C) == 1
@@ -149,6 +164,7 @@ check(N.u32(r, 0x18) == 0xBC77D250 and r:sub(0x21, 0x40) == r:sub(0x41, 0x60) an
 check(memory[FUNC] == N.pack(JUMP), 'the game\'s function is as it was')
 hooks.ToggleShield()
 check(state(HIGH) == 1 and not a.active, 'another tap: off')
+check(#played == 1 and played[1][1] == a and played[1][2] == a.m_AudioEvents.m_ShieldDepleted and played[1][3] == a.RootComponent, 'and it is heard, at the tank')
 check(a.told == 1 and covered(a) == COVERED, 'the effect is made once, and each part is in its list once')
 a.parts[5].gone = true
 a.parts[#a.parts + 1] = object({ name = 'TreadFR', GetFName = a.parts[5].GetFName })

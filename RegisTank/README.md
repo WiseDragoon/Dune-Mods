@@ -32,9 +32,14 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
   personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+- New in 0.5.2: the ability key really switches the shield. The game dropped a request made in the middle of a frame, which is when a key
+  press comes; the mod now waits for the end of the frame. Tried with the real key in the running game (2026-12-22): a tap switches the shield
+  on, with its look and sound, another tap switches it off, and letting go after a hold switches it on. Going off made no sound that could be
+  heard, so it now also plays the sound of a breaking shield; that part has not been heard in the game yet.
 - New in 0.5.1: the shield can be seen. In 0.5.0 the ability key switched it on, but nothing showed. The tank now gets the blue shield the
   game's characters have, on its hull, cockpit, treads and weapon, and the key's icon at the bottom of the screen. Tried in the running game
-  (2026-12-22): on, off, and taking the shield off the tank while it is on. Not tried yet: whether the shield takes hits, and its sounds.
+  (2026-12-22): on, off, and taking the shield off the tank while it is on. With the real key it still did nothing (see 0.5.2).
+  Not tried yet: whether the shield takes hits.
 - New in 0.5.0:
   - The ability key works the shield: on, off and recharging.
   - Every part has a description without "[DEPRECATED]", and its card shows its stats, such as the chassis's fuel capacity. Not seen in the

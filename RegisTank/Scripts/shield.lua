@@ -62,8 +62,6 @@ local function record(tank)
     return r
 end
 
--- Asks for the tank's shield to be switched. The character's function is only a jump to one of the character's own (a virtual one): that
--- one's address stands in for the jump during the call, since a jump into the tank's functions would land on another.
 -- The tank's shield effect, made if it isn't there, with the tank's parts in its list: it puts the shield's look on what is in that list,
 -- and takes it off again. By itself it only takes the chassis. The hull, the cockpit and the turret ring have shells of their own for it
 -- (*ShieldMesh*). The treads' shells (Loc*) hang on points the treads don't have, all of them inside the hull, so the treads wear the look
@@ -81,6 +79,8 @@ local function dress(tank)
     end
 end
 
+-- Asks for the tank's shield to be switched. The character's function is only a jump to one of the character's own (a virtual one): that
+-- one's address stands in for the jump during the call, since a jump into the tank's functions would land on another.
 local own -- its address
 local function request(tank)
     local fn = find(TOGGLE)
@@ -129,11 +129,20 @@ local function charge(tank, guarded)
 end
 
 local switched = {} -- the tanks switched since the game started
-local function switch(tank)
-    dress(tank)
-    request(tank)
+local function remember(tank)
     for _, t in ipairs(switched) do if t == tank then return end end
     switched[#switched + 1] = tank
+end
+-- Going off, the game plays the tank's own sound for it, which ends the hum but can't be heard by itself (the user, 2026-12-22): the
+-- sound of a shield that breaks is played with it.
+local function switch(tank)
+    local off = tank:IsShieldActive()
+    dress(tank)
+    request(tank)
+    remember(tank)
+    if not off then return end
+    local sound = tank.m_AudioEvents.m_ShieldDepleted
+    if valid(sound) then find('/Script/DuneSandbox.Default__DuneAudioStatics'):PlayAudioEvent(tank, sound, tank.RootComponent) end
 end
 
 -- What the four functions do, on the vehicle the player drives.
@@ -164,8 +173,9 @@ function S.pass()
     return on and 'the shield is on' or nil
 end
 
--- say(text) logs a text once. The functions are hooked: their own parameter can't be read when a blueprint calls them, so the vehicle is
--- the player's.
+-- say(text) logs a text. The functions are hooked: their own parameter can't be read when a blueprint calls them, so the vehicle is
+-- the player's. What they do waits for the end of the frame: a key press comes in the middle of one, and a request made there is lost
+-- (the user's presses, 2026-12-22: asked each time, never on; the same request between two frames works).
 function S.start(say)
     if not N.available() then return say('FAILED: the shield needs WiseCore, which is off or another version') end
     local function guarded(f, ...)
@@ -174,7 +184,7 @@ function S.start(say)
         return ok
     end
     for name, act in pairs(DO) do
-        RegisterHook(UTIL .. name, function()
+        RegisterHook(UTIL .. name, function() ExecuteInGameThread(function()
             guarded(function()
                 for _, pc in ipairs(FindAllOf('DunePlayerController') or {}) do
                     local v = valid(pc) and pc.Pawn
@@ -185,7 +195,7 @@ function S.start(say)
                 end
                 say('the shield: ' .. name .. ' asked, but the player drives nothing with a shield')
             end)
-        end)
+        end) end)
     end
 end
 
