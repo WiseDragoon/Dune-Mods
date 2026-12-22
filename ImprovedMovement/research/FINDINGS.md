@@ -380,7 +380,8 @@ Not blending: the bones read in game during their kick (`probe30`) matched the c
 (`anim/wallkick_clip.py`, 0.9 s) plays the source's 1.08 to 1.45 s in that time (plant, turn, stretch: 1.23 times its
 pace), then its own pace. A plant that still launched at 1.24 s of the source was drawn first and dropped: the turn and
 the stretch would again have been in the air. 15 degrees more turn at the push point the leg back at the wall (without
-it, along the wall). Drawn against the wall the feet are on it through the plant; **not seen in game yet**. Gravity is
+it, along the wall). Drawn against the wall the feet are on it through the plant; the user has since played it and
+asked for nothing more. Gravity is
 kept from building up by setting the velocity every frame, so `GravityScale` is never written.
 
 The wall was read about 13 cm short: a box trace 18 cm to each side touches a slanted wall (the 45 degree rays) with its
@@ -392,9 +393,21 @@ fixed by unwrapping the curves. The vault and climb clips did not change.
 
 **Never off a climb** (0.1.16; the user: a kick there kills whoever only meant to drop). The kick asked for the falling
 mode, but the crouch press that lets go of a wall has already made the character fall when the mod sees it. A fall that
-began in movement mode 6 (the climb, 6/2) now has no kick until the ground. That mode 6 covers hanging is **not
-confirmed in game**: the log line to look for is `no wall kick: let go of a wall`. The game's dodge is mode 6 too, so
+began in movement mode 6 (the climb, 6/2) now has no kick until the ground. Confirmed in the
+user's log (`no wall kick: let go of a wall`). The game's dodge is mode 6 too, so
 a dodge off a ledge has no kick either.
+
+## The landing roll (0.1.17)
+
+Asked for: falling from a wall's height or more, roll forward on touching the ground. **No dodge**: the game's goes
+backwards with no key held and is refused without stamina, so `rolling.lua` plays the forward clip and pushes as the roll
+does after its dodge. **The trigger is the height come down** from the highest point (`LAND_FROM` 378; a wall is 385, a
+kick off flat ground peaks at 370, a jump off a half wall 309), with the speed last seen only as a gate (`LAND_SPEED`
+1000) against a slow descent with the suspensor belt. The height stood at just before counts too, as a capsule walking
+off an edge sinks before it falls. The clip starts `LAND_SKIP` 0.25 s in: before that it jogs and dives.
+`bCanWalkOffLedges` is off meanwhile: nobody asked for this roll, so it must not carry them off a roof. Confirmed in
+game by the user: 11 `landing roll:` lines in the log, and 2 refused as meant (351 cm down, and a 555 cm belt descent
+at 500 cm/s). Released as 1.0.0 (Nexus mod 141, file 1053).
 
 ## Probes
 

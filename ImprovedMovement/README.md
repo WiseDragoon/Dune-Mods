@@ -1,8 +1,11 @@
-# Improved Movement (0.1.16, early prototype)
+# Improved Movement (1.0.0)
 
-Single-player movement mod for Dune: Awakening. Its first pieces are vaulting, climbing, rolling and wall kicking: run
-into a low railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap
-crouch twice and it rolls, press crouch in the air beside a wall and it kicks off it.
+**Required: [SigBypass](https://www.nexusmods.com/duneawakening/mods/140), the signature bypass that lets the game load mod paks. Install it
+first: without it the animations do not load.**
+
+Single-player movement mod for Dune: Awakening with vaulting, climbing, rolling and wall kicking: run into a low railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap
+crouch twice and it rolls, press crouch in the air beside a wall and it kicks off it, come down from high up and it rolls
+as it lands.
 
 ## How to try it
 
@@ -18,7 +21,7 @@ crouch twice and it rolls, press crouch in the air beside a wall and it kicks of
 ## When it vaults or climbs
 
 - You are on foot, not crouched, running in the direction you are facing.
-- The obstacle is at least knee height (46 cm) and at most 2.15 m.
+- The obstacle is at least knee height (46 cm) and at most 2.5 m.
 - There is enough headroom above it.
 
 Above chest height (130 cm) you climb it and stand on top, up to 2.5 m, which is a half wall with a thick roof laid on
@@ -45,9 +48,17 @@ It does nothing at full walls.
    backwards or diagonally, as seen from where it faces.
 
 A roll starts with the game's own dodge. It costs the same stamina, has the same wait before the next one and protects
-against melee hits as a dodge does. It carries you almost twice as far and takes a little over a second.
+against melee hits as a dodge does. It carries you about half as far again and takes a little over a second.
 There is no roll while a menu is open, while you are not walking on the ground, or when the game refuses to dodge, for
 example when you do not have enough stamina.
+
+## The landing roll
+
+When you come down from a wall's height (about 3.8 m) or higher, your character rolls forward as it touches the ground,
+without your pressing anything. A jump or a single wall kick from flat ground is not high enough. It costs no stamina.
+It rolls the way you were moving, or the way you were facing after a straight drop, and it stops at a ledge instead of
+rolling off it. A slow way down with the suspensor belt gives no roll. The roll does not change the damage the game gives
+for a fall.
 
 ## How to wall kick
 
@@ -67,6 +78,11 @@ open, or off the wall you are already flying away from.
 On a wall you are climbing, crouch only lets go, as it always did. From then until your feet are on the ground there is
 no kick, so you can drop down a wall without being thrown off it.
 
+## About the animations
+
+I am not an animator, so the animations may look sloppy here and there. If you want to contribute better ones, contact me
+on the mod's Nexus page.
+
 ## How it works
 
 Going over takes about half a second: the mod moves your character along the arc and plays its side vault animation.
@@ -74,7 +90,8 @@ Getting up onto something takes about 1.2 seconds: the mod carries you up, and o
 are no faster than its animation shows until it ends. Climbing takes about 1.2 seconds at a run and 1.4 at a sprint,
 and you have control again once you stand on top. The mod saves nothing.
 
-The animations are files in the `Paks` folder. The game only loads files like that with a signature bypass installed. If
-they do not load, the mod plays one of the game's climbing animations instead, tapping crouch twice only makes your
-character dodge, and a wall kick has no animation. To turn it off, disable the mod in the launcher. Its messages
+The animations are files in the `Paks` folder. The game only loads files like that with a signature bypass installed
+([SigBypass](https://www.nexusmods.com/duneawakening/mods/140)). If they do not load, the mod plays one of the game's climbing
+animations instead, tapping crouch twice only makes your character dodge, there is no landing roll, and a wall kick has
+no animation. To turn it off, disable the mod in the launcher. Its messages
 are in `UE4SS.log`, in lines that start with `[ImprovedMovement]`.

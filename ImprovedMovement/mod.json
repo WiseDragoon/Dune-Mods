@@ -1,11 +1,17 @@
 {
   "schemaVersion": 2,
-  "version": "0.1.16",
+  "version": "1.0.0",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "27483329" ] } ] },
   "id": "ImprovedMovement",
   "name": "Improved Movement",
   "type": "hybrid",
-  "description": "Singleplayer, early prototype: run into something chest-high or lower and your character vaults instead of stopping, run at a half wall and it climbs on top, with its own animations. A thin obstacle, such as a railing, you go over; at a sprint also with a long drop behind it, and you fall. Something deeper, such as a crate, you get up onto and run on. Tap the crouch key twice quickly to roll: it costs the stamina of a dodge and carries you further. Press crouch in the air beside a wall to kick off it, and climb between two walls that face each other. The animations need a signature bypass installed in the game.",
-  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
+  "description": "Singleplayer: run into something chest-high or lower and your character vaults instead of stopping, run at a half wall and it climbs on top, with its own animations. A thin obstacle, such as a railing, you go over; at a sprint also with a long drop behind it, and you fall. Something deeper, such as a crate, you get up onto and run on. Tap the crouch key twice quickly to roll: it costs the stamina of a dodge and carries you further. Come down from a wall's height or more and you roll as you land. Press crouch in the air beside a wall to kick off it, and climb between two walls that face each other. Requires SigBypass (Nexus mod 140): without it the animations do not load.",
+  "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ],
+  "nexus": {
+    "gameDomain": "duneawakening",
+    "modId": 141,
+    "fileId": 1053,
+    "channel": "stable"
+  }
 }

@@ -21,6 +21,7 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 | [BloodTanks](BloodTanks) | 100,000 ml blood tanks, pooled per base, that feed the base's blood purifiers. | WiseCore |
 | [DamageNumbers](DamageNumbers) | The game's own floating damage numbers, which it ships switched off, placed right on any screen shape. Adds Training Dummies to hit. | WiseCore |
 | [Portals](Portals) | Build portals from pillars and arcs, link them with a console, and walk or drive through the pentashield to come out of another portal, in the same map or in another one (Hagga Basin, Polar Sink, Deep Desert). Every trip costs Spice Residue. | WiseCore |
+| [ImprovedMovement](ImprovedMovement) | Run at a railing and the character vaults it, at a half wall and it climbs it; two taps of crouch roll, a fall of a wall's height ends in a roll, and crouch in the air beside a wall kicks off it. Needs [SigBypass](https://www.nexusmods.com/duneawakening/mods/140). | |
 | [ModelViewer](ModelViewer) | A modding tool: shows the game's models one by one beside a console in your base. | WiseCore |
 | [SinglePlayerPause](SinglePlayerPause) | Freezes the world while the Escape menu is open; the Pause key toggles a freeze. | |
 | [HitchMeter](HitchMeter) | Diagnostics: logs every long frame, with a summary each minute. | |

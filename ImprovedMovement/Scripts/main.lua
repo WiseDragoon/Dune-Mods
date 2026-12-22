@@ -6,8 +6,8 @@
 -- about half a wall it is climbed, with our climb clip for a run or a sprint, to stand on top. While the mod carries it, the
 -- character's movement is switched off and the capsule is placed each frame, without collision: the traces have already
 -- found the room. Nothing is saved.
--- Crouch tapped twice rolls (roll.lua, rolling.lua); pressed in the air beside a wall, it kicks off it (wallkick.lua,
--- wallkicking.lua).
+-- Crouch tapped twice rolls, and so does landing from a wall's height or more (roll.lua, rolling.lua); crouch pressed in
+-- the air beside a wall kicks off it (wallkick.lua, wallkicking.lua).
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -123,15 +123,15 @@ local function clip(kind)
     end
 end
 
--- Plays `length` seconds of a clip in `duration` seconds, with root motion ignored. keep.rootMode holds the mode to put
+-- Plays `length` seconds of a clip in `duration` seconds (from `from` seconds into it), with root motion ignored. keep.rootMode holds the mode to put
 -- back, set before anything can fail.
-local function slot(pawn, keep, asset, length, duration, trigger, blendIn)
+local function slot(pawn, keep, asset, length, duration, trigger, blendIn, from)
     local anim = animOf(pawn)
     if not anim then return end
     keep.rootMode = anim.RootMotionMode
     anim:SetRootMotionMode(IGNORE_ROOT_MOTION)
     anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), blendIn or BLEND_IN, BLEND_OUT, length / duration, 1, trigger,
-        0.0)
+        from or 0.0)
 end
 
 -- Stops the clip slot() played for `keep` and puts root motion back.

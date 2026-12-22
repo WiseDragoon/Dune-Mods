@@ -23,13 +23,14 @@ local played, stopped, placed = {}, 0, {}
 local anim = object({ RootMotionMode = 3 })
 function anim:SetRootMotionMode(v) self.RootMotionMode = v end
 local broken = false
-function anim:PlaySlotAnimationAsDynamicMontage(asset, slot, blend, _, rate, _, trigger)
+function anim:PlaySlotAnimationAsDynamicMontage(asset, slot, blend, _, rate, _, trigger, from)
     if broken then error('the montage call failed') end
-    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset, blend = blend, rate = rate, trigger = trigger }
+    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset, blend = blend, rate = rate, trigger = trigger, from = from }
 end
 function anim:StopSlotAnimation() stopped = stopped + 1 end
 local run = { X = 485, Y = 0, Z = 0 }
-local move = object({ MovementMode = 1, Velocity = run, push = { X = 2048, Y = 0, Z = 0 } })
+local move = object({ MovementMode = 1, Velocity = run, push = { X = 2048, Y = 0, Z = 0 }, GravityScale = 1.75,
+    bOrientRotationToMovement = true, bCanWalkOffLedges = true })
 function move:SetMovementMode(mode) self.MovementMode = mode if mode == 0 then self.Velocity = { X = 0, Y = 0, Z = 0 } end end
 function move:GetCurrentAcceleration() return self.push end
 local capsule = object()
@@ -395,7 +396,7 @@ local none, why = kick.wall({ met(0, 60, -1, 0) }, -500, 0)
 check(not none and why:find('going away', 1, true), 'nor one the character is leaving')
 check(kick.wall({ met(0, 60, -1, 0) }, 500, 200), 'one it flies into, yes')
 
-move.AirControl, move.bOrientRotationToMovement, move.GravityScale = 0.3, true, 1.75
+move.AirControl = 0.3
 function move:IsUsingSuspensorBelt() return self.belt == true end
 function move:IsSuspending() return false end
 keysDown, missing, railing = {}, {}, 5000
@@ -535,5 +536,66 @@ check(#played == plays and pushed_off(-1), 'off the wall, with no clip')
 tick(1)
 check(back(), 'and it ends the same way')
 check(not table.concat(logs, '', kicks_from + 1):find('error', 1, true), 'no errors while kicking')
+
+-- the landing roll: down from a wall's height or more, the character rolls, with no dodge
+check(roll.hard(384, 1090), 'a drop off a wall, seen last a frame or two before the ground, is rolled out of')
+check(not roll.hard(370, 1120), 'a wall kick off flat ground is not')
+check(not roll.hard(600, 300), 'nor a slow way down with the belt, however high')
+walls, missing, pawn.address = {}, {}, nil
+dofile('ImprovedMovement/Scripts/main.lua')
+ground() tick(1)
+local function left_alone() return whole() and move.bOrientRotationToMovement == true and move.bCanWalkOffLedges == true end
+local function going(mode, height, down, x, y) -- the next frame finds the character so, `height` cm above the floor
+    move.MovementMode, pawn.z, move.Velocity = mode, 92 + height, { X = x or 0, Y = y or 0, Z = -(down or 0) }
+end
+local function fall(drop, down, x, y) -- off the ground to `drop` cm up and back down, seen last at `down` cm/s
+    tick(1) ground() tick()
+    going(3, drop, 0, x, y) tick()
+    going(3, 20, down, x, y) tick()
+    going(1, 0, 0, x, y)
+    seen, plays = #logs, #played
+end
+local function land(...) fall(...) tick() end
+land(120, 640)
+check(#played == plays and left_alone(), 'a jump is left to the game')
+land(370, 1120)
+check(#played == plays and since_has(seen, 'no landing roll: 370 cm down'), 'so is a kick off flat ground, and the log says how far')
+land(600, 300)
+check(#played == plays, 'and a slow descent')
+land(385, 1120)
+local clip = played[#played]
+check(#played == plays + 1 and clip.asset.name == 'A_IM_Roll_Front_Shoulder01' and anim.RootMotionMode == 1,
+    'off a wall: the forward roll')
+check(clip.from == roll.LAND_SKIP and math.abs(clip.rate * roll.TIME - 1.5) < 0.001, 'from past its jog and dive, at its pace')
+check(math.abs(move.Velocity.X - roll.SPEED_FROM) < 0.01 and move.Velocity.Y == 0 and braking()
+    and move.bOrientRotationToMovement == false and move.bCanWalkOffLedges == false,
+    'pushed on the way it faces, unable to roll off an edge')
+tick(roll.TIME - roll.LAND_SKIP * roll.TIME / 1.5 + 0.01)
+check(left_alone() and anim.RootMotionMode == 3 and since_has(seen, 'landing roll: 385 cm down') and since_has(seen, 'roll over'),
+    'it ends with the clip, and all is given back')
+land(500, 1300, 0, 300)
+check(pawn.yaw == 90 and math.abs(move.Velocity.Y - roll.SPEED_FROM) < 0.01 and math.abs(move.Velocity.X) < 0.01,
+    'a fall that was going somewhere rolls that way')
+tick(roll.TIME)
+-- walked off a wall: the capsule sinks round the edge before it falls
+tick(1) ground() going(1, 385) tick() going(1, 355) tick(0.1)
+going(3, 354) tick() going(3, 20, 1100) tick()
+going(1, 0) plays = #played tick()
+check(#played == plays + 1, 'the height stood at counts, not the one the fall began at')
+tick(roll.TIME)
+land(400, 1140) move.MovementMode = 3 tick()
+check(left_alone() and anim.RootMotionMode == 3, 'falling again ends it')
+land(400, 1140) _G.ImprovedMovementApp.stop()
+check(left_alone() and anim.RootMotionMode == 3, 'so does stopping the mod')
+dofile('ImprovedMovement/Scripts/main.lua')
+fall(400, 1140) pawn.address = 2 tick()
+check(#played == plays and left_alone(), 'a new character does not roll for the old one\'s fall')
+pawn.address = nil
+fall(400, 1140) tick(1)
+check(#played == plays and left_alone(), 'nor one for a fall long past')
+missing.A_IM_Roll_Front_Shoulder01 = true
+dofile('ImprovedMovement/Scripts/main.lua')
+land(400, 1140)
+check(#played == plays and left_alone() and move.Velocity.X == 0, 'without the clip there is no landing roll')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')
