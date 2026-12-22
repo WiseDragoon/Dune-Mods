@@ -38,6 +38,9 @@ def mapping():
     return out
 
 
+KNEE_SAY = 10.0  # cm: how far off its line a knee must be before the side it is on counts for more than the front
+
+
 def unit(v):
     return v / np.linalg.norm(v)
 
@@ -59,6 +62,13 @@ def frame(along, across):
 def halfway(a, b):
     q, r = quaternion(a), quaternion(b)
     return matrix(q + (r if np.dot(q, r) >= 0 else -r))
+
+
+def between(a, b, part):
+    """The rotation `part` of the way from a to b."""
+    q, r = quaternion(a), quaternion(b)
+    r = r if np.dot(q, r) >= 0 else -r
+    return matrix(q + (r - q) * part)
 
 
 class Retarget:
@@ -135,12 +145,18 @@ class Retarget:
             source, target = rig.virtual[k]
             local.append((pose[source][0].T @ pose[target][0], pose[source][0].T @ (pose[target][1] - pose[source][1])))
 
+    def blend(self, first, second, part, pelvis):
+        """pose(), but `part` of the way from the source's pose at `first` seconds to that at `second`."""
+        a, b = (self.pose(seconds, pelvis)[0] for seconds in (first, second))
+        local = [(between(p[0], q[0], part), p[1] + (q[1] - p[1]) * part) for p, q in zip(a, b)]
+        return local, self.rig.pose(local[:len(self.rig.bones)])
+
     def edit(self, local, pose):
         return Edit(self, local, pose)
 
 
 class Edit:
-    """Changes to one retargeted pose: turn a bone in component space, bring a hand to a point, or a foot down."""
+    """Changes to one retargeted pose: turn a bone in component space, bring a hand to a point, or move a foot."""
 
     def __init__(self, retarget, local, pose):
         self.retarget, self.local, self.pose = retarget, local, pose
@@ -156,23 +172,33 @@ class Edit:
     def at(self, bone):
         return self.pose[self.retarget.rig.index[bone]]
 
-    def bend(self, upper, lower, end, goal):
-        """Two bone IK: the joint `end` goes to `goal`, or as near as the limb reaches."""
+    def bend(self, upper, lower, end, goal, front=None):
+        """Two bone IK: the joint `end` goes to `goal`, or as near as the limb reaches. The middle joint stays on the
+        side it is on; with `front` (cm towards the side it should be on) it goes there when the limb is nearly straight,
+        where the side it is on says little."""
         shoulder, elbow, wrist = self.at(upper)[1], self.at(lower)[1], self.at(end)[1]
         a, b = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
         distance = min(max(np.linalg.norm(goal - shoulder), abs(a - b) + 0.1), a + b - 0.1)
         direction = unit(goal - shoulder)
-        pole = elbow - shoulder - direction * np.dot(elbow - shoulder, direction)  # keep the elbow's side
+        side = elbow - shoulder
+        if front is not None:
+            line = unit(wrist - shoulder)
+            side = side - line * np.dot(side, line) + front
+        pole = side - direction * np.dot(side, direction)
         cos = (a * a + distance * distance - b * b) / (2 * a * distance)
         bent = shoulder + direction * a * cos + unit(pole) * a * np.sqrt(max(0.0, 1 - cos * cos))
         self.turn(upper, swing(elbow - shoulder, bent - shoulder) @ self.at(upper)[0])
         elbow, wrist = self.at(lower)[1], self.at(end)[1]
         self.turn(lower, swing(wrist - elbow, shoulder + direction * distance - elbow) @ self.at(lower)[0])
 
-    def lower_foot(self, side, drop):
-        """The foot goes `drop` cm down, the leg straighter for it, at the angle it had."""
+    def shift_foot(self, side, by, knee_in_front=False):
+        """The foot goes `by` (cm, component space), the leg bending or straightening for it, at the angle it had.
+        `knee_in_front`: a nearly straight leg bends to its thigh's own front."""
         angle, ankle = self.at(f'foot_{side}')
-        self.bend(f'thigh_{side}', f'calf_{side}', f'foot_{side}', ankle - np.array([0, 0, drop]))
+        thigh = f'thigh_{side}'
+        rest = self.retarget.rest[self.retarget.rig.index[thigh]][0]
+        front = self.at(thigh)[0] @ rest.T @ np.array([0.0, KNEE_SAY, 0.0]) if knee_in_front else None
+        self.bend(thigh, f'calf_{side}', f'foot_{side}', ankle + np.array(by), front)
         self.turn(f'foot_{side}', angle)
 
     def reach(self, side, target, weight):
@@ -186,10 +212,7 @@ class Edit:
         across = at(f'index_01_{side}') - at(f'pinky_01_{side}')
         down = frame(flat, np.array([-1.0 if side == 'l' else 1.0, 0.35, 0.0]))  # thumb side inwards
         level = down @ frame(at(f'middle_01_{side}') - at(hand), across).T @ rest[rig.index[hand]][0]
-        now = self.at(hand)[0]
-        q, r = quaternion(now), quaternion(level)
-        r = r if np.dot(q, r) >= 0 else -r
-        self.turn(hand, matrix(q + (r - q) * weight))
+        self.turn(hand, between(self.at(hand)[0], level, weight))
 
     def done(self):
         self.retarget._helpers(self.local, self.pose)

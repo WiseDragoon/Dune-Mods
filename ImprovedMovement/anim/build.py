@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the two motion files
+"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the motion files
 (vault_clip.py names them) and the game's own files: python3 build.py
 
 Needs retoc (RETOC), the ACL tool (ACL_TOOL, build acl_tool.cpp) and the installed game (DUNE_PAKS). Nothing of the
@@ -89,7 +89,7 @@ def build(out=OUT):
         unpack(legacy)
         rig = rigs.Rig(legacy)
         template = clip.Clip(legacy / rigs.TEMPLATE)
-        for vault in (vault_clip.OVER, vault_clip.ONTO):
+        for vault in (vault_clip.OVER, vault_clip.ONTO, vault_clip.CLIMB_RUN, vault_clip.CLIMB_SPRINT):
             keys = vault_clip.keys(Retarget(rig, Motion(MOTIONS / vault.motion)), vault)
             values, rest, parents = tracks(rig, [local for local, _ in keys])
             block = clip.encode(values, rest, parents, vault_clip.FPS)

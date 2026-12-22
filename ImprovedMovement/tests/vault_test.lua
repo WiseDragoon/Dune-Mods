@@ -20,7 +20,7 @@ check(found.depth <= vault.MAX_DEPTH, 'and measured thin')
 check(why({ rail(100) }) == 'nothing ahead', 'not before the capsule is nearly at it')
 check(select(2, why({ rail(95) }, 790)), 'a sprint starts it a little earlier')
 check(why({ rail(70) }, 200) == 'not running', 'walking does not vault')
-check(why({ rail(70, 189) }) == 'too tall', 'the half wall (189) is not vaulted')
+check(why({ rail(70, 384) }) == 'too tall', 'a whole wall (384) is not climbed')
 check(why({ rail(70, 40) }) == 'nothing ahead', 'a step is left to the game')
 local crate = rail(70, 108, 140)
 for _, speed in ipairs({ 485, 790 }) do
@@ -67,7 +67,7 @@ check(select(2, why({ rail(70, 60, 300) })).onto, 'a low box is got onto too')
 check(select(2, why({ crate, { 90, 100, 108, 118 } })).height == 118, 'what lies on it is cleared')
 check(why({ crate, { 144, 150, 108, 400 } }) == 'no room above', 'a post on top of it is in the way')
 check(why({ crate, { 70, 210, 250, 400 } }) == 'no room above', 'so is a low ceiling over it')
-check(why({ rail(70, 189, 140) }) == 'too tall', 'a tall block is not got onto')
+check(why({ rail(70, 260, 140) }) == 'too tall', 'a tall block is not got onto')
 -- a rail on a ledge run at on a slant: as deep as a crate along the way, with nothing behind it
 for _, depth in ipairs({ 100, 135 }) do
     check(why({ rail(70, 108, depth) }, 485, 70 + depth) == 'long drop behind', 'no way up onto it at a run, ' .. depth)
@@ -167,5 +167,36 @@ for frame = 1, math.ceil(quick.duration * 60) do
 end
 local far = vault.plan(lower, me)
 check(math.abs(select(2, vault.at(far, far.duration)) + 100) < 0.01, 'down to a lower floor')
+
+-- half a wall: climbed, to stand on top
+local function wall(at, height, depth) return { at, at + (depth or 25), 0, height or 189 } end
+for _, speed in ipairs({ 485, 790 }) do
+    local name = speed > vault.SPRINT and 'sprint' or 'run'
+    local reason, c = why({ wall(70) }, speed)
+    check(reason == nil and c.climb == name and c.height == 189 and c.face == 72, 'a half wall is climbed, at ' .. speed)
+    check(c.stand > 75 and c.stand < 95, 'to stand on it, thin as it is')
+    local plan = vault.plan(c, runner(speed))
+    local x, z = vault.at(plan, 0)
+    check(x == 0 and z == 0, 'from where the run is')
+    x, z = vault.at(plan, vault.CLIMBS[name].grab / vault.CLIMB_RATE)
+    check(math.abs(x - (c.face - vault.CLIMBS[name].out)) < 0.01 and math.abs(z - (189 - vault.CLIMBS[name].hang)) < 0.01,
+        'it leaps to hang from the top')
+    x, z = vault.at(plan, plan.duration)
+    check(math.abs(x - c.stand) < 0.01 and math.abs(z - 189) < 0.01 and not plan.falls and not plan.letGo,
+        'and ends standing on it')
+    local px, pz = 0, 0
+    for frame = 1, math.ceil(plan.duration * 60) do
+        x, z = vault.at(plan, frame / 60)
+        check(z >= pz and math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) <= 15, 'up: never down, no jump, at ' .. speed)
+        px, pz = x, z
+    end
+end
+check(select(2, why({ wall(70, 140) })).climb and select(2, why({ wall(70, 215) })).climb, 'from 140 to 215')
+check(why({ wall(70, 216) }) == 'too tall', 'no higher')
+check(select(2, why({ wall(70, 189, 200) })).stand == 72 + 30, 'on something deep it stands a little way in')
+check(select(2, why({ wall(70, 189, 8) })).stand == 72 + 5, 'a very thin wall is climbed too')
+check(why({ { 70, 76, 0, 160 }, { 76, 82, 0, 175 }, { 82, 130, 0, 184 } }) == 'top not flat', 'nothing round: a character')
+check(why({ wall(70), { 0, 400, 360, 400 } }) == 'no room above', 'not under a low ceiling')
+check(why({ wall(70), { 0, 400, 384, 400 } }) == nil, 'a room as high as a wall is enough')
 
 print('vault_test: ' .. passed .. ' checks passed')

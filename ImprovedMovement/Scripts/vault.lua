@@ -1,4 +1,4 @@
--- Decides when the running player should vault, and along which path. No engine calls: the world is asked through two
+-- Decides when the running player should vault or climb, and along which path. No engine calls: the world is asked through two
 -- functions (world.lua in the game, a list of boxes in the tests). All lengths are cm; heights are above the player's
 -- feet; `ahead` distances are from the centre of the player's capsule, along the direction of travel.
 --   world.front(low, high, reach, half) -> how far ahead the nearest thing in the height band low..high is (within
@@ -34,6 +34,16 @@ local vault = {
     ONTO_EASE = 0.15, -- the way up starts 1.15 times its average speed and arrives at 0.85 times it
     -- speed on top, from the crest: through the air, landing on one foot, one step into the run
     ONTO_PACE = { { 0, 290 }, { 0.3, 300 }, { 0.5, 220 }, { 0.7, 195 }, { 0.9, 245 } },
+    -- Higher than that and up to about half a wall it climbs, to stand on top. In clip seconds (anim/vault_clip.py makes
+    -- the clips to these), played at CLIMB_RATE: at `grab` the hands take the top, the capsule `hang` cm under it and
+    -- `out` cm short of the face; at `over` the hips are above it; at `down` the feet are on it; then it stands up.
+    CLIMB_HEIGHT = 215, -- half a wall is 189
+    CLIMB_PROBE = 255,  -- tops are looked for from here
+    CLIMB_RATE = 1.25,
+    CLIMBS = {
+        run = { length = 1.55, grab = 0.3, over = 0.7, down = 1.0, hang = 100, out = 30 },
+        sprint = { length = 1.75, grab = 0.35, over = 0.85, down = 1.2, hang = 140, out = 30 },
+    },
 }
 
 -- The speed on top, cm/s, `t` seconds after the character is let go there.
@@ -46,13 +56,49 @@ function vault.pace(t)
     return (a[2] + (b[2] - a[2]) * f) * rate
 end
 
+local function smooth(x)
+    x = math.max(0, math.min(1, x))
+    return x * x * (3 - 2 * x)
+end
+
 -- How far ahead of the capsule's centre an obstacle starts a vault.
 function vault.reach(me)
     return me.radius + math.min(me.speed, vault.RUN) * vault.LEAD + math.max(0, me.speed - vault.RUN) * vault.SPRINT_LEAD
 end
 
-local function highest(world, ahead)
-    return world.top(ahead, vault.MAX_HEIGHT + 40, vault.MIN_HEIGHT)
+local function highest(world, ahead, from)
+    return world.top(ahead, from or vault.MAX_HEIGHT + 40, vault.MIN_HEIGHT)
+end
+
+-- Where the top begins on the line of travel, and its height there: on a slant the sweep touches with a corner first.
+local function edge(world, distance, from)
+    local near, height
+    for inside = 2, 42, 4 do
+        local h = highest(world, distance + inside, from)
+        if h then
+            near = near or distance + inside
+            if not height or h > height then height = h end
+            if distance + inside >= near + 12 then break end
+        end
+    end
+    return near, height
+end
+
+-- Higher than the chest: climbed, up to about half a wall. The top must be flat: another character or a barrel in the
+-- way is round.
+local function climb(world, me, distance)
+    local near, height = edge(world, distance, vault.CLIMB_PROBE)
+    if height > vault.CLIMB_HEIGHT then return nil, 'too tall', height end
+    local a, b = highest(world, near + 2, vault.CLIMB_PROBE), highest(world, near + 10, vault.CLIMB_PROBE)
+    if a and b and math.abs(a - b) > 4 then return nil, 'top not flat' end -- (a very thin wall has no top at both)
+    local depth = 10
+    while depth < 60 and world.top(near + depth + 4, vault.CLIMB_PROBE, height - 10) do depth = depth + 4 end
+    local stand = near + math.min(depth / 2, 30)
+    if world.front(height + 2, height + 2 + 2 * me.halfHeight, stand + me.radius + 2, me.radius - 2) then
+        return nil, 'no room above'
+    end
+    return { distance = distance, face = near, height = height, depth = depth, stand = stand,
+        climb = me.speed < vault.SPRINT and 'run' or 'sprint' }
 end
 
 -- Too deep to go over: up onto it, to run on. The path is that over a rail AS_DEEP, as far as its crest.
@@ -77,24 +123,16 @@ end
 -- me = { speed, radius, halfHeight }. Returns { distance, height, depth, floor, drop, middle, landing } when the vault
 -- should start now, else nil, why not and, when it is too tall, its height. `drop` = a sprint with no floor close
 -- enough below behind: the path is then the level one, and the fall takes over at its crest. `onto` (instead of depth
--- and drop) = it is too deep to go over: the vault ends on top of it.
+-- and drop) = it is too deep to go over: the vault ends on top of it. `climb` (the CLIMBS to use; with face, stand) = it
+-- is higher than the chest: climbed, to stand on top.
 function vault.decide(world, me)
     if me.speed < vault.MIN_SPEED then return nil, 'not running' end
     local distance = world.front(vault.MIN_HEIGHT, vault.MAX_HEIGHT, vault.reach(me))
     if not distance then return nil, 'nothing ahead' end
 
-    -- where the top begins on the line of travel: on a slant the sweep touches with a corner first
-    local near, height
-    for inside = 2, 42, 4 do
-        local h = highest(world, distance + inside)
-        if h then
-            near = near or distance + inside
-            if not height or h > height then height = h end
-            if distance + inside >= near + 12 then break end
-        end
-    end
+    local near, height = edge(world, distance)
     if not height then return nil, 'no top found' end
-    if height > vault.MAX_HEIGHT then return nil, 'too tall', height end
+    if height > vault.MAX_HEIGHT then return climb(world, me, distance) end
 
     local depth
     for inside = 20, vault.MAX_DEPTH + 10, 10 do
@@ -124,6 +162,11 @@ end
 -- when the crest is reached: the path is level there and the capsule has not started down. Up onto something the way
 -- there takes the clip's time, and `duration` is the whole clip, most of it spent on top.
 function vault.plan(found, me)
+    if found.climb then
+        local c = vault.CLIMBS[found.climb]
+        return { climb = found.climb, duration = c.length / vault.CLIMB_RATE, height = found.height, stand = found.stand,
+            hang = math.max(0, found.height - c.hang), hangAt = found.face - c.out }
+    end
     local crest, peak, length = found.height + vault.CLEAR, found.middle, found.landing
     local runIn = math.max(0, found.distance - (me.radius + vault.RUN * vault.LEAD))
     local points, along = { { x = 0, z = 0, s = 0 } }, 0
@@ -155,8 +198,15 @@ end
 -- Where the capsule is `t` seconds into the vault: cm ahead of its start, cm above it. The arc is followed at an even
 -- pace along its length, so the steep ends do not snap the character up or down; a sprint's run-in is made up early on
 -- top of it, so it comes in fast, is slower over the top and gets its speed back when the vault ends. Up onto something
--- the path ends at its crest (the game's own movement goes on from there), and slows down towards it.
+-- the path ends at its crest (the game's own movement goes on from there), and slows down towards it. A climb has a
+-- path of its own, by its clip's times.
 function vault.at(plan, t)
+    if plan.climb then -- a leap to hang from the top, then up over its edge to the standing spot
+        local c, s = vault.CLIMBS[plan.climb], math.max(0, t) * vault.CLIMB_RATE
+        local leap = math.min(1, s / c.grab)
+        return plan.hangAt * leap + (plan.stand - plan.hangAt) * smooth((s - c.over) / (c.down - c.over)),
+            plan.hang * (1 - (1 - leap) ^ 2) + (plan.height - plan.hang) * smooth((s - c.grab) / (c.down - c.grab))
+    end
     local u = math.max(0, math.min(1, t / (plan.onto and plan.letGo or plan.duration)))
     local arc = plan.onto and (u + vault.ONTO_EASE * u * (1 - u)) * (plan.toCrest - plan.runIn)
         or u * (plan.along - plan.runIn)

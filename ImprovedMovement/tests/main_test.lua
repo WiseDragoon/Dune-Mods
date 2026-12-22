@@ -193,11 +193,32 @@ stops = stopped
 move.MovementMode = 3 tick(0.2)
 check(stopped == stops + 1 and anim.RootMotionMode == 3 and move.MovementMode == 3, 'off its feet, the clip is over')
 
-high, seen = 189, #logs
+high, seen = 384, #logs
 move.MovementMode, move.Velocity = 1, run tick(1) tick(1) tick(1.5)
 since = table.concat(logs, '', seen + 1)
-local _, said = since:gsub('no vault: too tall %(170 cm%)', '')
+local _, said = since:gsub('no vault: too tall %(255 cm%)', '')
 check(said == 2 and move.MovementMode == 1, 'why a wall is not vaulted is logged, now and then')
+
+-- a half wall: climbed with the clip for the pace, and left standing on top
+for _, pace in ipairs({ { 485, 'run', 'Run' }, { 790, 'sprint', 'Spr' } }) do
+    high, deep, seen = 189, 25, #logs
+    move.MovementMode, move.Velocity = 1, { X = pace[1], Y = 0, Z = 0 } tick(1)
+    check(move.MovementMode == 0, 'a half wall is climbed, at ' .. pace[1])
+    local climb = played[#played]
+    check(climb.asset.name == 'A_IM_Climb_HalfWall_' .. pace[3] .. '_01' and climb.trigger == -1
+        and math.abs(climb.rate - vault.CLIMB_RATE) < 0.001, 'with the climb clip for that pace')
+    tick(0.6)
+    check(move.MovementMode == 0, 'it is carried up')
+    tick(1)
+    check(math.abs(placed[#placed].Z - (92 + 189)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == 0,
+        'and left standing on top')
+    since = table.concat(logs, '', seen + 1)
+    check(since:find('climbing it (' .. pace[2] .. '), 22 cm deep', 1, true) and not since:find('error'), 'the log says so')
+end
+missing.A_IM_Climb_HalfWall_Run_01 = true
+dofile('ImprovedMovement/Scripts/main.lua')
+move.MovementMode, move.Velocity = 1, run tick(5)
+check(played[#played].asset.name == 'A_Human_Climb_Mantle_Up_01', "without our climb clip the game's plays, not a vault")
 
 -- without our clip for getting up, the side vault's is the next best
 high, missing.A_IM_Vault_Side_LeftHand01, missing.A_IM_Vault_Onto_LeftHand01 = 108, false, true

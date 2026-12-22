@@ -221,6 +221,27 @@ Offline: toes at most 38 cm over the top, no foot into it. Not tried in game.
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
 
+**0.1.11, climbing half walls** (the user: "ok, they are still weird but let's move on. check out the two
+half-wall-climbing animation files. the idea is to use them when running up to something of about half a wall high to
+climb it"). So the get-up's feet are still "weird", parked, not solved.
+
+- `half-wall-climbing-test.fbx` is used at a run, `half-wall-climbing-running-test.fbx` at a sprint. Both climb about
+  as high as the game's half wall (189 cm, `probe14`); their heights drift by up to 1 m over the clip.
+- `vault.decide` climbs what is above `MAX_HEIGHT` (130) up to `CLIMB_HEIGHT` (215), if its top is flat (a character's
+  capsule or a barrel is not) and there is room to stand. Its thickness is not known in game: the log says it.
+- The capsule's path (`CLIMBS`) leaps to 100 cm (sprint 140) under the top, 30 cm short of the face, then comes up over
+  the edge to stand up to 30 cm in. Only the leap depends on the obstacle's height.
+- The clips (`anim/vault_clip.py`, `Climb`): the body hangs from the source's left hand, both hands are pinned to the
+  edge, knees and feet are kept out of the face. On top the hips follow a curve and the feet are planted where they will
+  stand, as the source wanders and shuffles there; its long crouch is skipped with a blend. 1.55 and 1.75 s of clip at
+  `CLIMB_RATE` 1.25.
+- Offline: hands on the edge (8 cm off for a moment at a sprint), no joint more than 9 cm into the wall (a knee, as it
+  comes over the edge), soles on the top once there, at walls of 140, 189 and 215 cm. Not tried in game.
+- On top each foot goes straight to where it will stand, sideways too, and a nearly straight leg bends to its thigh's
+  front (`shift_foot(knee_in_front=True)`): taking the knee's side from a straight leg threw it backwards for two keys.
+- When it is tried: `no vault: top not flat` at a half wall means its edge has a lip; `climbing it (..), N cm deep` with N
+  over about 40 means it stands further in than the 15 cm the clips were fitted to. Speed is `CLIMB_RATE` alone.
+
 ## The signature bypass
 
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
