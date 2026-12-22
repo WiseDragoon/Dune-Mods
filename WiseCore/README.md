@@ -107,6 +107,7 @@ lasts a few seconds at most.
 the rows back if the game rebuilds a table. `../RegisTank/WiseCore/rows.lua` is a complete example:
 
 ```lua
+local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
 return {
     -- a new item: a copy of another row, with its own name, flag and tag (a row name may end in _<digits>)
     { tables = { '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems' }, row = 'TankGenerator_6', from = 'D_TankGenerator_6',
@@ -114,11 +115,15 @@ return {
       tags = { ['StaticData.ItemTags'] = { 'Items.Holsters.Deployables.VehicleBase.TankChoam' } } },
     -- a default value of a game class: everything made from it later starts with it
     { class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C', values = { m_bIsDeprecated = false } },
+    -- a data asset: an entry put in one of its lists, after another entry
+    { asset = CATEGORIES .. 'DA_AdvVehiclesCategoryTree.DA_AdvVehiclesCategoryTree',
+      lists = { SubCategories = { add = CATEGORIES .. 'Categories/DA_Category_Tank.DA_Category_Tank',
+                                  after = CATEGORIES .. 'Categories/DA_Category_Sandcrawler.DA_Category_Sandcrawler' } } },
 }
 ```
 
 The format is documented at the top of `Scripts/pieces.lua`. The log says once what happened to each edit, and an edit that could not be
-done yet (a table, row or class that is still loading) is tried again every few seconds.
+done yet (a table or row that isn't there, a class that is still loading) is tried again every few seconds at most.
 
 Your mod's own Lua finds its pieces as actors of the base's class whose building type is your row:
 `FindAllOf('BP_SpiceSiloContainer_C')`, then `actor.m_BuildingType.Name:ToString() == 'WC_ATM'` (skip

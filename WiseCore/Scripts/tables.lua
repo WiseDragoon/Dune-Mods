@@ -157,16 +157,20 @@ function T.setGate(row, name, open)
     return true
 end
 
--- A field's offset in a row struct (walking its parents), from reflection.
+-- A field's offset in a struct or class (walking its parents), from reflection, and the field's own struct when it is one.
 local offsets = {}
-function T.offset(rowStruct, field)
-    local cacheKey = tostring(rowStruct:GetAddress()) .. field
-    if offsets[cacheKey] then return offsets[cacheKey] end
-    local s = rowStruct
+function T.offset(struct, field)
+    local cacheKey = tostring(struct:GetAddress()) .. field
+    if offsets[cacheKey] then return offsets[cacheKey].at, offsets[cacheKey].inner end
+    local s = struct
     while valid(s) do
-        local at
-        s:ForEachProperty(function(p) if p:GetFName():ToString() == field then at = p:GetOffset_Internal() end end)
-        if at then offsets[cacheKey] = at return at end
+        local hit
+        s:ForEachProperty(function(p)
+            if p:GetFName():ToString() ~= field then return end
+            -- (GetStruct on any other kind of property reads a wrong pointer and crashes the game)
+            hit = { at = p:GetOffset_Internal(), inner = p:GetClass():GetFName():ToString() == 'StructProperty' and p:GetStruct() or nil }
+        end)
+        if hit then offsets[cacheKey] = hit return hit.at, hit.inner end
         local ok, super = pcall(function() return s:GetSuperStruct() end)
         s = ok and super or nil
     end
@@ -255,12 +259,20 @@ function T.modelMesh(path, pc)
     return mesh, geometry
 end
 
+local function writeSoft(at, struct, dotted, object) -- at = the address of a struct or object of type `struct`
+    for step in dotted:gmatch('[^.]+') do
+        if not struct then error('no field ' .. dotted, 0) end
+        local offset, inner = T.offset(struct, step)
+        at, struct = at + offset, inner
+    end
+    local ok, why = WC_SetSoftObject(at, object:GetAddress())
+    if not ok then error(dotted .. ': ' .. tostring(why), 0) end
+end
 local function setSoft(tbl, rowName, field, object)
     local index, number = T.rowKey(rowName)
     local row = WC_FindRow(tbl:GetAddress(), index, number)
     if not row then error('no row ' .. rowName .. ' to set ' .. field .. ' in', 0) end
-    local ok, why = WC_SetSoftObject(row + T.offset(tbl.RowStruct, field), object:GetAddress())
-    if not ok then error(field .. ': ' .. tostring(why), 0) end
+    writeSoft(row, tbl.RowStruct, field, object)
 end
 
 -- The rows made or edited in tables other than the five (a piece's `tables`, a mod's row file), for T.present: path|row ->
@@ -334,24 +346,53 @@ function T.editRow(tbls, path, edit)
     return state
 end
 
--- Default values of a game class (a row file's `class` edit). Returns 'edited', or 'loading' when it has to be asked again: a class is
--- never touched in the pass that loads it (its defaults may still be loading; reading them then crashed the game, 2026-12-16).
+-- Puts an asset in a list of assets, right after another one, unless it is there already.
+local function insert(target, dotted, what)
+    local at, last = holder(target, dotted)
+    local list, new, after = at[last], T.asset(what.add), T.asset(what.after):GetAddress()
+    local items, place = {}, nil
+    for i = 1, #list do
+        items[i] = list[i]
+        local address = valid(items[i]) and items[i]:GetAddress()
+        if address == new:GetAddress() then return end
+        if address == after then place = i + 1 end
+    end
+    if not place then error(dotted .. ' has no ' .. what.after:match('[^.]+$'), 0) end
+    for i = #items, place, -1 do list[i + 1] = items[i] end
+    list[place] = new
+    if #list ~= #items + 1 or list[place]:GetAddress() ~= new:GetAddress() then error(dotted .. ' did not take its new entry', 0) end
+end
+
+-- One object of the game changed in place (a row file's `class` edit: the class's default values; its `asset` edit: a data asset).
+-- Returns 'edited', or 'loading' when it has to be asked again: a class is never touched in the pass that loads it (its defaults may
+-- still be loading; reading them then crashed the game, 2026-12-16).
 local function loading(o)
     return o:HasAnyFlags(EObjectFlags.RF_NeedLoad) or o:HasAnyFlags(EObjectFlags.RF_NeedPostLoad)
         or o:HasAnyInternalFlags(EInternalObjectFlags.AsyncLoading)
 end
-function T.editClass(path, values)
+function T.editObject(path, edit)
     if not valid(assets[path]) then
         T.asset(path)
         return 'loading'
     end
-    local defaults = StaticFindObject((path:gsub('%.([^.]+)$', '.Default__%1')))
-    if not valid(defaults) or loading(assets[path]) or loading(defaults) then return 'loading' end
-    for field, value in pairs(values) do
-        defaults[field] = value
-        local got = defaults[field]
+    local target = edit.class and StaticFindObject((path:gsub('%.([^.]+)$', '.Default__%1'))) or assets[path]
+    if not valid(target) or loading(assets[path]) or loading(target) then return 'loading' end
+    for field, value in pairs(edit.values or {}) do
+        target[field] = value
+        local got = target[field]
         if type(got) ~= type(value) or (type(value) == 'boolean' and got ~= value) then error(field .. ' did not take its value', 0) end
     end
+    for dotted, assetPath in pairs(edit.soft or {}) do
+        writeSoft(target:GetAddress(), edit.class and assets[path] or target:GetClass(), dotted, T.asset(assetPath))
+        local at, last = holder(target, dotted)
+        local got = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary'):Conv_SoftObjectReferenceToString(at[last]):ToString()
+        if got ~= assetPath then error(dotted .. ' names ' .. got, 0) end
+    end
+    for dotted, assetPath in pairs(edit.objects or {}) do
+        local at, last = holder(target, dotted)
+        at[last] = T.asset(assetPath)
+    end
+    for dotted, what in pairs(edit.lists or {}) do insert(target, dotted, what) end
     return 'edited'
 end
 

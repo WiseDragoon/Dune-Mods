@@ -71,24 +71,35 @@ end
 -- The mods' row files: each edit in each of its tables, on its own (a bad one does not stop the others). What happened to a row is
 -- logged once, so that the passes that put the rows back after a rebuilt table (and the retries of an edit that failed) are quiet.
 local editsApplied, logged = 0, {}
-local function applyEdits(tbls)
+local function applyEdits(tbls, onlyLoading)
     editsApplied = 0
+    local stillLoading = false
     for _, e in ipairs(edits) do
-        local states, failure, waiting = {}, nil, false
-        for _, path in ipairs(e.edit.tables or { e.edit.class }) do
-            local short = path:match('%.([%w_]+)$')
-            local ok, state
-            if e.edit.class then ok, state = pcall(T.editClass, path, e.edit.values) else ok, state = pcall(T.editRow, tbls, path, e.edit) end
-            if not ok then failure = short .. ': ' .. tostring(state) break end
-            waiting = waiting or state == 'loading'
-            states[#states + 1] = short .. ' ' .. state
+        if not onlyLoading or e.state == 'loading' then
+            local states, failure = {}, nil
+            e.state = 'done'
+            for _, path in ipairs(e.edit.tables or { e.edit.class or e.edit.asset }) do
+                local short = path:match('%.([%w_]+)$')
+                local ok, state
+                if e.edit.tables then ok, state = pcall(T.editRow, tbls, path, e.edit) else ok, state = pcall(T.editObject, path, e.edit) end
+                if not ok then failure = short .. ': ' .. tostring(state) e.state = 'failed' break end
+                if state == 'loading' then e.state = 'loading' end
+                states[#states + 1] = short .. ' ' .. state
+            end
+            local what = e.edit.row and 'row ' .. e.edit.row or e.edit.class and 'class' or 'asset'
+            local text = failure and (e.mod .. ' ' .. what .. ' NOT edited: ' .. failure)
+                or string.format('%s %s: %s', e.mod, what, table.concat(states, ', '))
+            if not logged[text] then logged[text] = true log(text) end
         end
-        local what = e.edit.class and 'class' or 'row ' .. e.edit.row
-        local text = failure and (e.mod .. ' ' .. what .. ' NOT edited: ' .. failure)
-            or string.format('%s %s: %s', e.mod, what, table.concat(states, ', '))
-        if not logged[text] then logged[text] = true log(text) end
-        if not failure and not waiting then editsApplied = editsApplied + 1 end
+        if e.state == 'done' then editsApplied = editsApplied + 1 end
+        stillLoading = stillLoading or e.state == 'loading'
     end
+    return stillLoading
+end
+-- What was loading at the start is asked for again soon (a saved world must not load before its vehicle's class is edited), but never in the
+-- pass that loaded it.
+local function finishLoading(tbls)
+    ExecuteInGameThreadWithDelay(WAIT_MS, function() if applyEdits(tbls, true) then finishLoading(tbls) end end)
 end
 
 -- Everything into the tables. Each piece on its own: one bad piece doesn't stop the others.
@@ -256,6 +267,7 @@ local function wait()
         log(string.format('ready (%s): %d of %d piece(s) in the WiseCore tab%s', VERSION, added, #found,
             #edits > 0 and string.format(', %d of %d row edit(s) done', editsApplied, #edits) or ''))
         startGates()
+        finishLoading(tbls)
         waitForMenu()
         return
     end

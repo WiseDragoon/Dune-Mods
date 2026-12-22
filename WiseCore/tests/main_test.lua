@@ -91,7 +91,12 @@ local rooted = {}
 -- row structs: the fields WiseCore asks offsets for (their live offsets)
 local function rowStruct(fields)
     return object({ cls = 'ScriptStruct', name = 'Struct', ForEachProperty = function(_, fn)
-        for f, at in pairs(fields) do fn({ GetFName = function() return name(f) end, GetOffset_Internal = function() return at end }) end
+        for f, at in pairs(fields) do -- (a struct field: { at, its struct })
+            local inner = type(at) == 'table' and at[2]
+            fn({ GetFName = function() return name(f) end, GetOffset_Internal = function() return inner and at[1] or at end,
+                GetClass = function() return { GetFName = function() return name(inner and 'StructProperty' or 'SoftObjectProperty') end } end,
+                GetStruct = function() return assert(inner, 'GetStruct on another kind of property crashes the game') end })
+        end
     end, GetSuperStruct = function() return nil end })
 end
 local PLACEABLE_STRUCT = rowStruct({ m_BuildableIcon = 240, m_StaticMesh = 760 })
@@ -194,14 +199,17 @@ function WC_AddRow(a, idx, number, src, donor)
     return true
 end
 local fieldAt = { [56] = 'm_FactionIcon', [240] = 'm_BuildableIcon', [760] = 'm_StaticMesh', [72] = 'm_StaticMesh', [168] = 'm_StaticWeaponCollisionOverride' }
+local softAt = {} -- address -> what to do with the path, for soft fields outside the tables
 function WC_SetSoftObject(fieldAddress, obj)
+    if softAt[fieldAddress] then softAt[fieldAddress](byAddress[obj].path) return true end
     for rowAddr, row in pairs(rowAt) do
         local f = fieldAt[fieldAddress - rowAddr]
         if f then row[f] = { path = byAddress[obj].path } return true end
     end
     return false, 'not a known field'
 end
-function WC_Root(a) rooted[a] = true return true end
+local passes, rootedIn = 0, {} -- the callbacks run so far, and in which one each object was kept (loaded)
+function WC_Root(a) rooted[a] = true rootedIn[a] = rootedIn[a] or passes return true end
 
 -- ---- engine libraries, assets, actors -----------------------------------------------------------------------------
 local imported, textureN = {}, 0
@@ -317,6 +325,7 @@ local function run(ms)
         if not job or job.at > stop then break end
         table.remove(queue, 1)
         now = math.max(now, job.at)
+        passes = passes + 1
         job.fn()
     end
     now = stop
@@ -354,13 +363,26 @@ EObjectFlags = { RF_NeedLoad = 1, RF_NeedPostLoad = 2 }
 EInternalObjectFlags = { AsyncLoading = 4 }
 local HULK = '/Game/Vehicles/BP_Hulk.BP_Hulk_C'
 local function loadable(t)
-    t.HasAnyFlags = function(self) return self.busy == true end
+    t.HasAnyFlags = function(self)
+        if rootedIn[self.address] == passes then touchedEarly = self.path end -- touched in the pass that loaded it: a crash in the game
+        return self.busy == true
+    end
     t.HasAnyInternalFlags = function() return false end
     return object(t)
 end
 libs[HULK] = loadable({ cls = 'BlueprintGeneratedClass', path = HULK })
-local hulkDefaults = loadable({ cls = 'BP_Hulk_C', path = '/Game/Vehicles/BP_Hulk.Default__BP_Hulk_C', m_bIsDeprecated = true, busy = true })
+local hulkDefaults = loadable({ cls = 'BP_Hulk_C', path = '/Game/Vehicles/BP_Hulk.Default__BP_Hulk_C', m_bIsDeprecated = true, busy = true,
+    m_AudioEvents = { m_Start = { path = '/Game/A/AD_Old.AD_Old' }, m_Hit = NULL } })
 libs[hulkDefaults.path] = hulkDefaults
+local parentClass = rowStruct({ m_AudioEvents = { 640, rowStruct({ m_Start = 48 }) } })
+libs[HULK].ForEachProperty = function() end
+libs[HULK].GetSuperStruct = function() return parentClass end
+softAt[hulkDefaults.address + 688] = function(path) hulkDefaults.m_AudioEvents.m_Start = { path = path } end
+-- a list of assets, one of them to be put after the second
+local function category(n) local c = loadable({ cls = 'Category', path = '/Game/Cat/DA_' .. n .. '.DA_' .. n }) libs[c.path] = c return c end
+local bike, crawler, hulkCategory, gem = category('Bike'), category('Crawler'), category('Hulk'), category('Gem')
+local categories = loadable({ cls = 'CategoryTree', path = '/Game/Cat/DA_Tree.DA_Tree', SubCategories = array({ bike, crawler, gem }) })
+libs[categories.path] = categories
 
 -- a mod with only a row file (no piece): a part item copied into the composite items table alone, a module row edited in the plain table
 -- and its composite, and an edit whose source row is not there yet (it fails, and is tried again)
@@ -369,7 +391,9 @@ write(mods .. '/Rows/WiseCore/rows.lua', "return { "
     .. "{ tables = { '" .. MODULES_PATH .. "', '" .. COMPOSITE_MODULES_PATH .. "' }, row = 'Drive_7', "
     .. "soft = { m_StaticMesh = '" .. DRIVE_MESH .. "', m_StaticWeaponCollisionOverride = '" .. DRIVE_MESH .. "' } }, "
     .. "{ tables = { '" .. ITEMS_PATH .. "' }, row = 'Late_7', from = 'Late_6' }, "
-    .. "{ class = '" .. HULK .. "', values = { m_bIsDeprecated = false } } }")
+    .. "{ class = '" .. HULK .. "', values = { m_bIsDeprecated = false }, soft = { ['m_AudioEvents.m_Start'] = '/Game/A/AD_Start.AD_Start' }, "
+    .. "objects = { ['m_AudioEvents.m_Hit'] = '/Game/A/AD_Hit.AD_Hit' } }, "
+    .. "{ asset = '/Game/Cat/DA_Tree.DA_Tree', lists = { SubCategories = { add = '/Game/Cat/DA_Hulk.DA_Hulk', after = '/Game/Cat/DA_Crawler.DA_Crawler' } } } }")
 
 -- a placed ATM, the build preview, and a game container, before WiseCore starts (a world loaded later has them too)
 local atm = container('WC_ATM')
@@ -390,13 +414,17 @@ check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version 
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
-check(logged('[WiseCore] 4 piece(s) found and 4 row edit(s); waiting for the build tables'), 'four pieces and four row edits found at start (ATM, ghost, early, extra; Rows)')
+check(logged('[WiseCore] 4 piece(s) found and 5 row edit(s); waiting for the build tables'), 'four pieces and five row edits found at start (ATM, ghost, early, extra; Rows)')
 run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab, 2 of 4 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, two not')
+check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
 check(logged('Rows class: BP_Hulk_C loading') and hulkDefaults.m_bIsDeprecated == true, 'a class is not touched in the pass that loads it')
+check(logged('Rows asset: DA_Tree loading') and #categories.SubCategories == 3, 'an asset edit waits, too')
+run(500)
+check(logged('Rows asset: DA_Tree edited') and #categories.SubCategories == 4 and categories.SubCategories[2] == crawler
+    and categories.SubCategories[3] == hulkCategory and categories.SubCategories[4] == gem, 'an asset edit is done half a second later: the new entry after the one named')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -509,7 +537,7 @@ check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
     'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
 local roots = 0
 for _ in pairs(rooted) do roots = roots + 1 end
-check(roots == 20, 'three textures, three models, three preview meshes, the other table, the five build tables, the three tables of the row file, its mesh and its class kept alive (rooted): ' .. roots)
+check(roots == 23, 'three textures, three models, three preview meshes, the other table, the five build tables, the three tables of the row file, its mesh, its class, its asset and the two that go with it kept alive (rooted): ' .. roots)
 
 -- the row file of a mod without pieces (Rows): rows named _<digits> found and copied by their split name and number
 local copied, edited = itemsTable.rows.Drive_7, modulesTable.rows.Drive_7
@@ -766,9 +794,14 @@ itemsTable.rows.Late_6 = { StaticData = { Name = FText('Late') }, m_Weight = 1 }
 run(12000)
 check(hulkDefaults.m_bIsDeprecated == true, 'nor while its defaults are still loading')
 hulkDefaults.busy = false
-run(12000)
+run(600)
 check(hulkDefaults.m_bIsDeprecated == false and logged('Rows class: BP_Hulk_C edited') and rooted[libs[HULK].address],
-    'a class edit: the default is set once it has loaded, and the class is kept alive')
+    'a class edit: the default is set as soon as it has loaded, and the class is kept alive')
+check(not touchedEarly, 'nothing is touched in the pass that loads it: ' .. tostring(touchedEarly))
+check(hulkDefaults.m_AudioEvents.m_Start.path == '/Game/A/AD_Start.AD_Start' and hulkDefaults.m_AudioEvents.m_Hit == assets['/Game/A/AD_Hit.AD_Hit'],
+    'its references inside a struct: the soft one through the native part, the plain one set')
+run(12000)
+check(#categories.SubCategories == 4, 'the list entry goes in once, however often the edits are applied')
 check(itemsTable.rows.Late_7 and itemsTable.rows.Late_7.m_Weight == 1, 'a failed row edit is tried again: the row is there once its source is')
 local failedLines, addedLines = 0, 0
 for _, l in ipairs(logs) do

@@ -197,7 +197,13 @@ badEdit(function(e) e.tags = { ['StaticData.ItemTags'] = { 'Items..B' } } end, '
 badEdit(function(e) e.class = '/Game/A/BP_B.BP_B_C' end, 'a class and a row in one edit')
 check(#P.checkRow({ class = '/Game/A/BP_B.BP_B_C', values = { m_bFlag = false } }) == 0, 'a class edit is fine')
 check(#P.checkRow({ class = '/Game/A/BP_B.BP_B', values = { m_bFlag = false } }) > 0, 'refused: a class path without its _C')
-check(#P.checkRow({ class = '/Game/A/BP_B.BP_B_C' }) > 0, 'refused: a class edit without values')
+check(#P.checkRow({ class = '/Game/A/BP_B.BP_B_C' }) > 0, 'refused: a class edit with nothing to do')
+local tree = { asset = '/Game/A/DA_T.DA_T', lists = { SubCategories = { add = '/Game/A/DA_X.DA_X', after = '/Game/A/DA_Y.DA_Y' } },
+    soft = { ['m_A.m_B'] = '/Game/A/AD_X.AD_X' }, objects = { ['m_A.m_C'] = '/Game/A/AD_X.AD_X' } }
+check(#P.checkRow(tree) == 0, 'an asset edit is fine')
+tree.class = '/Game/A/BP_B.BP_B_C'
+check(#P.checkRow(tree) > 0, 'refused: a class and an asset in one edit')
+check(#P.checkRow({ asset = '/Game/A/DA_T.DA_T', lists = { SubCategories = { add = '/Game/A/DA_X.DA_X' } } }) > 0, 'refused: a list entry without its place')
 check(#P.checkRow({ tables = { ITEMS }, row = 'Part_7' }) > 0, 'refused: an edit that does nothing')
 check(#P.checkRow(5) > 0, 'refused: a row edit that is not a table')
 
