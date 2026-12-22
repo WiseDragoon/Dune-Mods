@@ -7,20 +7,25 @@
 --                                    (`from` itself when that point is already inside something)
 local vault = {
     MIN_SPEED = 300,  -- running (the run is 485, a sprint about 790)
+    RUN = 485,        -- the run's speed: the clip is made for its path, so nothing faster hurries the vault itself
     MIN_HEIGHT = 46,  -- anything lower is a step the game walks up (MaxStepHeight 45)
     MAX_HEIGHT = 130, -- chest high
     MAX_DEPTH = 85,   -- "thin", along the direction of travel: a railing or a low wall (also run at on a slant), not a crate
     MAX_DROP = 150,   -- the floor behind may be this far below the feet
     LEAD = 0.08,      -- the vault starts this many seconds of running before the capsule would touch
+    SPRINT_LEAD = 0.18, -- and this much earlier per cm/s above the run's speed: a flat run-in before the same arc
+    RUN_IN_BY = 0.34, -- the part of the vault by which the run-in is made up (the clip's hand is down by then)
     CLEAR = 5,        -- cm above the obstacle's top at the crest of the path
-    MIN_TIME = 0.45,  -- seconds a vault takes: the run's pace along the path, within these
+    MIN_TIME = 0.45,  -- seconds a vault takes: the arc at the run's pace or slower, within these
     MAX_TIME = 0.6,
     ROUND = 2.6,      -- the shape of the path's arc: 2 is a parabola, more is flatter on top with steeper sides
     STEPS = 24,       -- points of the path on each side of its crest
 }
 
 -- How far ahead of the capsule's centre an obstacle starts a vault.
-function vault.reach(me) return me.radius + me.speed * vault.LEAD end
+function vault.reach(me)
+    return me.radius + math.min(me.speed, vault.RUN) * vault.LEAD + math.max(0, me.speed - vault.RUN) * vault.SPRINT_LEAD
+end
 
 local function highest(world, ahead)
     return world.top(ahead, vault.MAX_HEIGHT + 40, vault.MIN_HEIGHT)
@@ -67,28 +72,36 @@ function vault.decide(world, me)
 end
 
 -- The path of one vault, from what decide() found: a short arc close to the obstacle, up to its crest over the
--- obstacle's middle and down to the floor behind, as points with their distance along it.
+-- obstacle's middle and down to the floor behind, as points with their distance along it. A sprint finds the obstacle
+-- further off: the arc is then the run's own, joined by a flat run-in.
 function vault.plan(found, me)
     local crest, peak, length = found.height + vault.CLEAR, found.middle, found.landing
+    local runIn = math.max(0, found.distance - (me.radius + vault.RUN * vault.LEAD))
     local points, along = { { x = 0, z = 0, s = 0 } }, 0
+    if runIn > 0 then
+        along = runIn
+        points[2] = { x = runIn, z = 0, s = runIn }
+    end
     -- `from` is 0 under the crest and 1 at the path's end on that side, which is `base` high
     local function add(x, from, base)
         local z, last = base + (crest - base) * (1 - from ^ vault.ROUND), points[#points]
         along = along + math.sqrt((x - last.x) ^ 2 + (z - last.z) ^ 2)
         points[#points + 1] = { x = x, z = z, s = along }
     end
-    for i = 1, vault.STEPS do add(peak * i / vault.STEPS, 1 - i / vault.STEPS, 0) end
+    for i = 1, vault.STEPS do add(runIn + (peak - runIn) * i / vault.STEPS, 1 - i / vault.STEPS, 0) end
     for i = 1, vault.STEPS do add(peak + (length - peak) * i / vault.STEPS, i / vault.STEPS, found.floor) end
     return {
-        points = points, along = along, crest = crest,
-        duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, along / me.speed)),
+        points = points, along = along, runIn = runIn, crest = crest,
+        duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, (along - runIn) / math.min(me.speed, vault.RUN))),
     }
 end
 
--- Where the capsule is `t` seconds into the vault: cm ahead of its start, cm above it. The path is followed at an even
--- pace along its length, so the steep ends do not snap the character up or down.
+-- Where the capsule is `t` seconds into the vault: cm ahead of its start, cm above it. The arc is followed at an even
+-- pace along its length, so the steep ends do not snap the character up or down; a sprint's run-in is made up early on
+-- top of it, so it comes in fast, is slower over the top and gets its speed back when the vault ends.
 function vault.at(plan, t)
-    local s = math.max(0, math.min(1, t / plan.duration)) * plan.along
+    local u = math.max(0, math.min(1, t / plan.duration))
+    local s = u * (plan.along - plan.runIn) + plan.runIn * math.min(1, u / vault.RUN_IN_BY)
     local points, i = plan.points, 2
     while points[i + 1] and points[i].s < s do i = i + 1 end
     local a, b = points[i - 1], points[i]

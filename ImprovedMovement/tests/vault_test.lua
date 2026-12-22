@@ -69,6 +69,34 @@ for _, speed in ipairs({ 300, 485, 790 }) do
         px, pz = x, z
     end
 end
+-- a sprint: the same arc and time as the run's, joined from further back
+local fast = runner(790)
+check(vault.reach(fast) > 125 and vault.reach(fast) < 135, 'a sprint starts about half a metre earlier')
+check(why({ rail(125) }) == 'nothing ahead', 'where a run does not yet')
+local _, early = why({ rail(125) }, 790)
+local _, near = why({ rail(vault.reach(me)) })
+local quick, plain = vault.plan(early, fast), vault.plan(near, me)
+check(quick.runIn > 45 and plain.runIn == 0, 'only the sprint has a run-in')
+check(math.abs(quick.duration - plain.duration) < 0.001, 'a sprint takes as long over it as a run')
+for i = 0, 20 do
+    local t = plain.duration * (vault.RUN_IN_BY + (1 - vault.RUN_IN_BY) * i / 20)
+    local x, z = vault.at(quick, t)
+    local px, pz = vault.at(plain, t)
+    check(math.abs((x - early.distance) - (px - near.distance)) < 1 and math.abs(z - pz) < 1,
+        'from the hand on the rail on, it is where a run is')
+end
+local function pace(plan, from, to)
+    local x0, z0 = vault.at(plan, plan.duration * from)
+    local x1, z1 = vault.at(plan, plan.duration * to)
+    return math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) / (plan.duration * (to - from))
+end
+check(pace(quick, 0, 0.1) > 700 and pace(quick, 0.5, 0.6) < 600, 'it comes in fast and is slower over the top')
+local px, pz = 0, 0
+for frame = 1, math.ceil(quick.duration * 60) do
+    local x, z = vault.at(quick, frame / 60)
+    check(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) <= 15, 'no jump of more than 15 cm in a frame on a sprint')
+    px, pz = x, z
+end
 local far = vault.plan(lower, me)
 check(math.abs(select(2, vault.at(far, far.duration)) + 100) < 0.01, 'down to a lower floor')
 

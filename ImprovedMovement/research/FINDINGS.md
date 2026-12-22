@@ -156,9 +156,16 @@ replaced inside a copy of a game clip.
 - **Clearance (bones, path of `vault.lua`):** legs clear 50 to 130 cm obstacles, except 15 cm into a 130 cm one at a run
   (1 cm into the 108 cm railing). The hand is 0 to 19 cm above the top, further off the lower the obstacle.
 
-**For the next build:** nothing keeps the clip in memory, so a vault can load it just as it starts (35 ms between the
-`vault:` and `clip:` lines of the first one, 0.1 ms after). Call `clip()` when the player starts running, not only in
-`play()`. Not tried in game with our clip: a normal run, other obstacle heights, the fallback.
+**0.1.3, the sprint** (the user on 0.1.2: a normal run is fine, a sprint too fast: start earlier, slow at the cusp,
+resume). Up to the run speed (485) nothing changed. Faster, the vault starts further back (`SPRINT_LEAD`) with a flat
+run-in before the same arc, takes the run's time (`vault.RUN`), and makes the run-in up by 0.34 of the vault: in at
+about 800 cm/s, about 530 over the top. The arc was not spread over the longer way (the user rejected 0.1.0 as "too
+open"), and the clip did not change (its hand is fitted to the arc at an even pace). The left toe comes 7 cm into a
+108 cm railing for a moment at a sprint (1 cm at a run). The clip is now asked for while running, so a vault finds it
+loaded. **A DevBridge reload cannot replace the running mod** (it has its own Lua state): install and restart.
+
+**Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
+game with our clip: other obstacle heights, the fallback.
 
 ## The signature bypass
 

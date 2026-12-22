@@ -68,7 +68,7 @@ def path(count, speed=485, height=108, depth=55, halfheight=92):
     program = f'''
 local v = dofile('{MOD}/Scripts/vault.lua')
 local me = {{ speed = {speed}, radius = 36, halfHeight = {halfheight} }}
-local face = me.radius + me.speed * v.LEAD
+local face = v.reach(me)
 local measured = {depth} + 5
 local found = {{ distance = face, height = {height}, depth = measured, floor = 0,
     middle = face + 2 + measured / 2, landing = face + 2 + measured + me.radius + 10 }}

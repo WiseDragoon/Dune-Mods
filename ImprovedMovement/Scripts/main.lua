@@ -27,6 +27,7 @@ local BLEND_IN, BLEND_OUT = 0.1, 0.2
 local NONE, WALKING = 0, 1              -- EMovementMode
 local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
+local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
 local LOOK_S = 0.25                     -- the player controller is looked for this often when it is not there
 local AHEAD = math.cos(math.rad(45))    -- the character must face, and be pushed, where it is going
 
@@ -43,7 +44,7 @@ local function find(path)
 end
 
 local app = { on = true }
-local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0 }
+local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0, nextLoad = 0 }
 
 local function controller(now)
     if S.pcPath then
@@ -76,18 +77,21 @@ local function animOf(pawn)
     if valid(anim) then return anim end
 end
 
--- The clip to play and what goes with it. UE4SS's LoadAsset does not find a package that is not in the game's list, as
--- ours is not: the asset registry's helper loads it. What it returns is not used; the object is looked up again.
+-- The clip to play and what goes with it, loaded if need be. UE4SS's LoadAsset does not find a package that is not in
+-- the game's list, as ours is not; the asset registry's helper does, and hands back a loaded one at little cost. A clip
+-- that did not load is not tried again: looking for a missing one stalls the game for a moment.
 local function clip()
+    local helpers = find('/Script/AssetRegistry.Default__AssetRegistryHelpers')
+    if not helpers then return end
     for _, c in ipairs(CLIPS) do
-        local package = c.folder .. c.name
-        local path = package .. '.' .. c.name
-        local helpers = not find(path) and find('/Script/AssetRegistry.Default__AssetRegistryHelpers')
-        if helpers then
-            call(function() helpers:GetAsset({ PackageName = FName(package), AssetName = FName(c.name) }) end)
+        if not c.missing then
+            local asset = call(function()
+                return helpers:GetAsset({ PackageName = FName(c.folder .. c.name), AssetName = FName(c.name) })
+            end)
+            if valid(asset) then return asset, c end
+            c.missing = true
+            log('clip not found: ' .. c.name)
         end
-        local asset = find(path)
-        if asset then return asset, c end
     end
 end
 
@@ -177,6 +181,7 @@ local function frame()
     if now < S.restUntil then return end
     local me = runner(pawn, move)
     if not me then return end
+    if now >= S.nextLoad then S.nextLoad = now + LOAD_S clip() end
     local l = pawn:K2_GetActorLocation()
     local found = vault.decide(worldAt(pawn, { x = l.X, y = l.Y, z = l.Z }, me.halfHeight, me.yaw), me)
     if found then start(pawn, move, me, found, l, now) end

@@ -60,11 +60,10 @@ local objects = {
     ['/Map.Map:Level.Controller'] = object({ Pawn = pawn }),
 }
 local missing = {} -- the packages the fake game does not have
-local helpers = object()
+local helpers, asked = object(), {}
 function helpers:GetAsset(data)
-    local path = data.PackageName .. '.' .. data.AssetName
-    if not missing[data.AssetName] then objects[path] = object({ name = data.AssetName }) end
-    return objects[path]
+    asked[data.AssetName] = (asked[data.AssetName] or 0) + 1
+    if not missing[data.AssetName] then return object({ name = data.AssetName }) end
 end
 objects['/Script/AssetRegistry.Default__AssetRegistryHelpers'] = helpers
 function StaticFindObject(path) return objects[path] end
@@ -79,6 +78,13 @@ dofile('ImprovedMovement/Scripts/main.lua')
 local function tick(seconds) now = now + (seconds or 0.016) loop() end
 local function errored() for _, l in ipairs(logs) do if l:find('error') then return l end end return 'none' end
 
+railing = 500 tick(1)
+check(asked.A_IM_Vault_Side_LeftHand01 == 1 and #played == 0, 'running loads the clip before there is anything to vault')
+tick(1)
+check(asked.A_IM_Vault_Side_LeftHand01 == 1, 'and does not ask again at once')
+tick(5)
+check(asked.A_IM_Vault_Side_LeftHand01 == 2, 'but does now and then')
+railing = 70
 pawn.yaw = 90 tick(1)
 check(#played == 0 and move.MovementMode == 1, 'running sideways or backwards does not vault')
 pawn.yaw = 0 move.push = { X = 0, Y = 0, Z = 0 } tick()
@@ -122,10 +128,12 @@ tick(0.7)
 check(move.MovementMode == 1 and anim.RootMotionMode == 3, 'and movement and root motion come back')
 
 broken, missing.A_IM_Vault_Side_LeftHand01 = false, true
-for path, o in pairs(objects) do if o.name == 'A_IM_Vault_Side_LeftHand01' then objects[path] = nil end end
-move.MovementMode, move.Velocity = 1, run tick(1)
+move.MovementMode, move.Velocity = 1, run tick(5)
 local fallback = played[#played]
 check(fallback.asset.name == 'A_Human_Climb_Mantle_Up_01', "without our file the game's climbing clip plays")
 check(math.abs(fallback.rate * 0.6 - 0.75) < 0.01 and fallback.trigger == -1, 'at its own speed and fade')
+local tries = asked.A_IM_Vault_Side_LeftHand01
+tick(0.7) tick(5)
+check(asked.A_IM_Vault_Side_LeftHand01 == tries, 'a clip that did not load is not looked for again')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

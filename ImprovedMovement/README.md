@@ -1,4 +1,4 @@
-# Improved Movement (0.1.2, early prototype)
+# Improved Movement (0.1.3, early prototype)
 
 Single-player movement mod for Dune: Awakening. Its first piece is vaulting: run into a low railing and your character
 goes over it instead of stopping.
@@ -8,7 +8,7 @@ goes over it instead of stopping.
 1. Build a railing on a floor, with floor on both sides of it.
 2. Stand a few steps away from it and face it.
 3. Run straight at it. Just before you reach it, your character puts the left hand on it, swings both legs over it to
-   the right and runs on.
+   the right and runs on. At a sprint the vault starts a little earlier and slows down over the top.
 
 ## When it vaults
 
