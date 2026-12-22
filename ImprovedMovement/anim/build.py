@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the motion files
-(vault_clip.py names them) and the game's own files: python3 build.py
+"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the motion files in
+anim/motions/ (vault_clip.py and roll_clip.py name them) and the game's own files: python3 build.py
 
 Needs retoc (RETOC), the ACL tool (ACL_TOOL, build acl_tool.cpp) and the installed game (DUNE_PAKS). Nothing of the
 game's is kept: its skeleton and the template clip are unpacked into a temporary folder.
@@ -14,6 +14,7 @@ import numpy as np
 
 import clip
 import rig as rigs
+import roll_clip
 import vault_clip
 from fbx import Motion
 from retarget import Retarget
@@ -21,10 +22,10 @@ from retarget import Retarget
 HOME = pathlib.Path.home()
 RETOC = os.environ.get('RETOC', HOME / 'Downloads/Mods/Dune/tools/retoc-0.1.5/bin/retoc_cli-x86_64-unknown-linux-gnu/retoc')
 PAKS = pathlib.Path(os.environ.get('DUNE_PAKS', HOME / 'Games/Steam/steamapps/common/DuneAwakening/DuneSandbox/Content/Paks'))
-MOTIONS = HOME / 'Downloads/Mods/Dune'
+MOTIONS = pathlib.Path(__file__).resolve().parent / 'motions'
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'Paks'
 
-# our clips' packages and names (vault_clip.py): as long as the template's, which is what rebuild() asks for.
+# our clips' packages and names (vault_clip.py, roll_clip.py): as long as the template's, which is what rebuild() asks for.
 # Scripts/main.lua loads them.
 TEMPLATE_FOLDER, TEMPLATE_NAME = '/Game/Dune/Animations/Humans/Common/NoWeapon/', 'A_Human_Climb_Mantle_Up_01'
 FOLDER = '/Game/ImprovedMovement/Animations/VaultClips/'
@@ -89,18 +90,22 @@ def build(out=OUT):
         unpack(legacy)
         rig = rigs.Rig(legacy)
         template = clip.Clip(legacy / rigs.TEMPLATE)
-        for vault in (vault_clip.OVER, vault_clip.ONTO, vault_clip.CLIMB_RUN, vault_clip.CLIMB_SPRINT):
-            keys = vault_clip.keys(Retarget(rig, Motion(MOTIONS / vault.motion)), vault)
+        motions = {}
+        wanted = [(vault_clip, c) for c in (vault_clip.OVER, vault_clip.ONTO, vault_clip.CLIMB_RUN, vault_clip.CLIMB_SPRINT)]
+        wanted += [(roll_clip, c) for c in roll_clip.rolls()]
+        for kind, ours in wanted:
+            motion = motions.setdefault(ours.motion, Motion(MOTIONS / ours.motion))
+            keys = kind.keys(Retarget(rig, motion), ours)
             values, rest, parents = tracks(rig, [local for local, _ in keys])
             block = clip.encode(values, rest, parents, vault_clip.FPS)
             error, bone = worst_error(rig, values, rest, block)
-            print(f'{vault.name}: {len(keys)} keys, {(len(keys) - 1) / vault_clip.FPS:.2f} s; '
+            print(f'{ours.name}: {len(keys)} keys, {(len(keys) - 1) / vault_clip.FPS:.2f} s; '
                   f'worst bone off by {error:.2f} cm ({bone})')
             assert error < 0.5, 'the compressed motion is not the motion'
 
             head, body = clip.rebuild(template, block, len(keys), vault_clip.FPS,
-                                      {TEMPLATE_FOLDER + TEMPLATE_NAME: FOLDER + vault.name, TEMPLATE_NAME: vault.name})
-            target = tree / 'DuneSandbox/Content' / (FOLDER + vault.name).removeprefix('/Game/')
+                                      {TEMPLATE_FOLDER + TEMPLATE_NAME: FOLDER + ours.name, TEMPLATE_NAME: ours.name})
+            target = tree / 'DuneSandbox/Content' / (FOLDER + ours.name).removeprefix('/Game/')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.with_suffix('.uasset').write_bytes(head)
             target.with_suffix('.uexp').write_bytes(body)

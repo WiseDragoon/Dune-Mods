@@ -6,6 +6,7 @@
 -- about half a wall it is climbed, with our climb clip for a run or a sprint, to stand on top. While the mod carries it, the
 -- character's movement is switched off and the capsule is placed each frame, without collision: the traces have already
 -- found the room. Nothing is saved.
+-- Crouch tapped twice rolls (roll.lua, rolling.lua).
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -16,6 +17,8 @@ local TAG = '[ImprovedMovement] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local vault = dofile(ROOT .. '/Scripts/vault.lua')
 local worldAt = dofile(ROOT .. '/Scripts/world.lua')
+local roll = dofile(ROOT .. '/Scripts/roll.lua')
+local rollingIn = dofile(ROOT .. '/Scripts/rolling.lua')
 
 local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
 -- The clips: for each kind of vault the first that loads (ours: anim/build.py makes them, Paks/ carries them). `kind` =
@@ -80,7 +83,7 @@ local function player(now)
     local class = find(PLAYER)
     if not valid(pawn) or not class or call(function() return pawn:IsA(class) end) ~= true then return nil end
     local move = call(function() return pawn.CharacterMovement end)
-    if valid(move) then return pawn, move end
+    if valid(move) then return pawn, move, pc end
 end
 
 local function animOf(pawn)
@@ -89,36 +92,62 @@ local function animOf(pawn)
     if valid(anim) then return anim end
 end
 
--- The clip to play and what goes with it, loaded if need be. UE4SS's LoadAsset does not find a package that is not in
--- the game's list, as ours is not; the asset registry's helper does, and hands back a loaded one at little cost. A clip
--- that did not load is not tried again: looking for a missing one stalls the game for a moment.
-local function clip(kind)
+-- The clip's asset, loaded if need be. UE4SS's LoadAsset does not find a package that is not in the game's list, as
+-- ours is not; the asset registry's helper does, and hands back a loaded one at little cost. A clip that did not load is
+-- not tried again: looking for a missing one stalls the game for a moment.
+local function load(c)
     local helpers = find('/Script/AssetRegistry.Default__AssetRegistryHelpers')
-    if not helpers then return end
+    if c.missing or not helpers then return end
+    local before = os.clock()
+    local asset = call(function()
+        return helpers:GetAsset({ PackageName = FName((c.folder or OURS) .. c.name), AssetName = FName(c.name) })
+    end)
+    local took = os.clock() - before
+    if took > SLOW_LOAD_S then log(string.format('clip loaded in %.0f ms', took * 1000)) end
+    if valid(asset) then return asset end
+    c.missing = true
+    log('clip not found: ' .. c.name)
+end
+
+-- The clip a vault plays and what goes with it.
+local function clip(kind)
     for _, c in ipairs(CLIPS) do
-        if not c.missing and (not c.kind or c.kind == kind or c.also == kind) then
-            local before = os.clock()
-            local asset = call(function()
-                return helpers:GetAsset({ PackageName = FName(c.folder .. c.name), AssetName = FName(c.name) })
-            end)
-            local took = os.clock() - before
-            if took > SLOW_LOAD_S then log(string.format('clip loaded in %.0f ms', took * 1000)) end
-            if valid(asset) then return asset, c end
-            c.missing = true
-            log('clip not found: ' .. c.name)
+        if not c.kind or c.kind == kind or c.also == kind then
+            local asset = load(c)
+            if asset then return asset, c end
         end
     end
 end
 
-local function play(pawn, v)
+-- Plays `length` seconds of a clip in `duration` seconds, with root motion ignored. keep.rootMode holds the mode to put
+-- back, set before anything can fail.
+local function slot(pawn, keep, asset, length, duration, trigger)
     local anim = animOf(pawn)
-    local asset, c = clip(v.kind)
-    if not anim or not asset then log('no animation to play') return end
-    log('clip: ' .. c.name)
-    v.rootMode = anim.RootMotionMode
+    if not anim then return end
+    keep.rootMode = anim.RootMotionMode
     anim:SetRootMotionMode(IGNORE_ROOT_MOTION)
-    v.playing = true -- from here finish() puts root motion back, whatever happens next
-    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, c.length / v.plan.duration, 1, c.trigger, 0.0)
+    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, length / duration, 1, trigger, 0.0)
+end
+
+-- Stops the clip slot() played for `keep` and puts root motion back.
+local function unslot(pawn, keep)
+    if keep.rootMode == nil then return end
+    local anim = animOf(pawn)
+    if anim then
+        anim:StopSlotAnimation(BLEND_OUT, FName(SLOT))
+        anim:SetRootMotionMode(keep.rootMode)
+    end
+    keep.rootMode = nil
+end
+
+local rolling = rollingIn({ roll = roll, log = log, call = call, valid = valid, find = find, load = load, slot = slot,
+    unslot = unslot })
+
+local function play(pawn, v)
+    local asset, c = clip(v.kind)
+    if not asset or not animOf(pawn) then log('no animation to play') return end
+    log('clip: ' .. c.name)
+    slot(pawn, v, asset, c.length, v.plan.duration, c.trigger)
 end
 
 local function place(pawn, v, t)
@@ -150,13 +179,7 @@ local function finish(pawn, move, now)
             v.top.shown))
     end
     if not v.released and not taken then release(move, v) end
-    if v.playing then
-        local anim = animOf(pawn)
-        if anim then
-            anim:StopSlotAnimation(BLEND_OUT, FName(SLOT))
-            anim:SetRootMotionMode(v.rootMode)
-        end
-    end
+    unslot(pawn, v)
 end
 
 -- Up on top the character is the game's again, only no faster than the clip: it can still steer and stop. Once it is
@@ -237,9 +260,10 @@ end
 
 local function frame()
     local now = os.clock()
-    local pawn, move = player(now)
+    local pawn, move, pc = player(now)
     if not pawn then return end -- (a vault under way is ended on the character that comes back)
     if S.vault then return follow(pawn, move, now) end
+    if rolling.frame(now, pc, pawn, move) then return end
     if now < S.restUntil then return end
     local me = runner(pawn, move)
     if not me then return end
@@ -261,6 +285,7 @@ function app.stop()
     if app.loop then pcall(CancelDelayedAction, app.loop) app.loop = nil end
     local pawn, move = player(os.clock())
     if pawn and S.vault then call(function() finish(pawn, move, os.clock()) end) end
+    if pawn then call(function() rolling.stop(pawn, move) end) end
     log('stopped')
 end
 
@@ -278,4 +303,4 @@ app.loop = LoopInGameThreadWithDelay(1, function()
         if errors <= 5 or errors % 1000 == 0 then log('error (' .. errors .. '): ' .. tostring(err)) end
     end
 end)
-log('ready: run at a low railing to vault over it, or at a half wall to climb it')
+log('ready: run at a low railing to vault over it, or at a half wall to climb it; tap crouch twice to roll')

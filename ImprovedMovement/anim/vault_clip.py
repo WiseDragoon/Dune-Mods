@@ -21,11 +21,11 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def lua(program):
-    """The numbers a Lua program prints, line by line, with the mod's vault.lua as `v`."""
+def lua(program, read=float):
+    """What a Lua program prints, line by line, each word read as `read` says, with the mod's vault.lua as `v`."""
     out = subprocess.run(['lua5.4', '-e', f"local v = dofile('{MOD}/Scripts/vault.lua')\n{program}"], check=True,
                          capture_output=True, text=True).stdout
-    return [tuple(map(float, line.split())) for line in out.split('\n') if line]
+    return [tuple(map(read, line.split())) for line in out.split('\n') if line]
 
 
 def rest(rig, bone):

@@ -2,6 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
+import roll_clip
 import vault_clip as vault
 
 CHAINS = [('pelvis', 'spine_01', 'spine_03', 'spine_05', 'neck_01', 'head'),
@@ -67,5 +68,25 @@ def draw(retarget, clip, out):
                 railing(pen, project, origin, face, {'over': 55, 'onto': 250}.get(clip.kind, 30), clip.height)
                 figure(pen, lambda n: pose[bone[n]][1] + np.array([0, ahead, up]), project, origin, CHAINS)
             pen.text((left + W / 2 - 20, top + H + 4), f'{duration * key / (len(keys) - 1):.2f} s', fill=(90, 90, 90))
+    image.save(out)
+    return out
+
+
+def draw_roll(retarget, roll, out, panels=10):
+    """roll = one of roll_clip.rolls(), retarget's motion its own: in place, from the side and from behind at an angle."""
+    keys = roll_clip.keys(retarget, roll)
+    shown = [int(round(i)) for i in np.linspace(0, len(keys) - 1, panels)]
+    image = Image.new('RGB', (W * panels, H * 2 + 40), 'white')
+    pen = ImageDraw.Draw(image)
+    bone = retarget.rig.index
+    for row, (title, azimuth) in enumerate((('from the right side, forward is right', 0), ('from behind at an angle', 55))):
+        top = row * (H + 20)
+        pen.text((12, top + 6), f'{roll.name}: {title}', fill=(0, 0, 0))
+        for column, key in enumerate(shown):
+            origin = (column * W + W / 2, top + H - 40)
+            pen.line([(column * W + 10, origin[1]), (column * W + W - 10, origin[1])], fill=(200, 190, 170), width=2)
+            pose = keys[key][1]
+            figure(pen, lambda n: pose[bone[n]][1], view(azimuth), origin, CHAINS)
+            pen.text((column * W + W / 2 - 20, top + H + 4), f'{key / vault.FPS:.2f} s', fill=(90, 90, 90))
     image.save(out)
     return out

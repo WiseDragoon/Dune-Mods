@@ -1,7 +1,8 @@
-# Improved Movement (0.1.12, early prototype)
+# Improved Movement (0.1.13, early prototype)
 
-Single-player movement mod for Dune: Awakening. Its first pieces are vaulting and climbing: run into a low railing and
-your character goes over it instead of stopping, run at a half wall and it climbs on top.
+Single-player movement mod for Dune: Awakening. Its first pieces are vaulting, climbing and rolling: run into a low
+railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap crouch twice
+and it rolls.
 
 ## How to try it
 
@@ -35,6 +36,19 @@ Up to chest height, what happens depends on how deep the obstacle is, measured t
 
 It does nothing at full walls.
 
+## How to roll
+
+1. Stand on open ground.
+2. Press your crouch key twice quickly. It is whatever you have bound to crouch, for example the left Ctrl key, or a
+   click of the right stick on a gamepad. Your character rolls backwards, as a dodge does when you hold no movement key.
+3. Now hold a movement key and tap crouch twice again. Your character rolls the way it would dodge: forwards, to a side,
+   backwards or diagonally, as seen from where it faces.
+
+A roll starts with the game's own dodge. It costs the same stamina, has the same wait before the next one and protects
+against melee hits as a dodge does. It carries you almost twice as far and takes a little over a second.
+There is no roll while a menu is open, while you are not walking on the ground, or when the game refuses to dodge, for
+example when you do not have enough stamina.
+
 ## How it works
 
 Going over takes about half a second: the mod moves your character along the arc and plays its side vault animation.
@@ -43,5 +57,6 @@ are no faster than its animation shows until it ends. Climbing takes about 1.2 s
 and you have control again once you stand on top. The mod saves nothing.
 
 The animations are files in the `Paks` folder. The game only loads files like that with a signature bypass installed. If
-they do not load, the mod plays one of the game's climbing animations instead. To turn it off, disable the mod in the launcher. Its messages
+they do not load, the mod plays one of the game's climbing animations instead, and tapping crouch twice only makes your
+character dodge. To turn it off, disable the mod in the launcher. Its messages
 are in `UE4SS.log`, in lines that start with `[ImprovedMovement]`.

@@ -19,7 +19,7 @@ Without collision, `vault.decide` itself refuses a low ceiling and anything clos
 capsule). The height limit went from 115 to 130 cm. Unchecked in game: how it looks, the camera, the animation
 blueprint while movement is off. Build for the user: `~/Downloads/Mods/Dune/dev/ImprovedMovement-0.1.1.zip`.
 
-## The user's animation (`~/Downloads/Mods/Dune/vaulting-test-1.fbx`, AI made, not in the repository)
+## The user's animation (`anim/motions/vaulting-test-1.fbx`, AI made)
 
 - Binary FBX 7.7, **SMPL-H** skeleton (52 joints: `Pelvis`, `L_Hip`, ... fingers), Y up, cm, 30 fps, 90 frames (2.97 s).
 - The action, about 0.8 to 2.2 s, is a **side vault**: torso tipped, left arm low, right arm up, legs swung to one side.
@@ -302,12 +302,54 @@ input injection and plays `A_Human_Climb_Mantle_Up_01` in `FullBody` with `SetRo
 
 1. **Gate 1**: passed.
 2. **Gate 2**: compress the converted side vault with ACL and put it in the game.
-3. **Then** the next moves (roll, wall kick); split `main.lua` by move when the second one arrives.
+3. **Then** the next moves: the roll is built (`rolling.lua`, below), the wall kick is not.
 4. **Untried:** drawn weapons, NPCs, moving floors (an elevator's rails).
+
+## The roll (2026-12-22, working in game)
+
+Asked for: a roll on two quick taps of crouch, further than the dodge, for the same stamina, with clips per direction.
+
+**The game's dodge** (`probe26`): ability `GA_Dash`, movement mode 6/0 for about 0.29 s, up to 865 cm/s, about 305 cm
+in all, 24 stamina (315 to 291), cooldown 0.5 s, melee immunity 1.0 s. Injecting `IA_Dodge` triggers it, also straight
+after a double tap of crouch. With no real movement input it goes backwards (`AddMovementInput` only turns the
+character). The yaw stays fixed during the dash. Crouch is a toggle (capsule half height 92 to 56).
+
+**Making it longer** (`probe27`): writing `DashStats` on the ability instances changed nothing (306 cm against 309).
+Setting `Velocity` after the dash with `GroundFriction`, `BrakingFriction` and `BrakingDecelerationWalking` at zero did:
+540 cm with 400 cm/s for 0.6 s. The mod drives 500 to 300 cm/s until 0.85 s, about 490 cm by arithmetic; the log's
+`roll over` line gives the real distance and turn.
+
+**The keys**: `DunePlayerInputSubsystem:QueryKeysMappedToAction(IA_Crouch)` returns a Lua table of parameters, read as
+`bound[i]:get().KeyName:ToString()`.
+
+**Source motions**: Artificial Studio (`https://api.artificialstudio.ai/mcp`), tool `motion-3d`, model `hunyuan-motion`:
+a text prompt (English, under 60 words, no objects) and a length of 0.5 to 12 s give an FBX, SMPL-H 52 joints, Y up,
+facing +Z, 30 fps. 16 credits a generation; prompts are not kept by the service.
+
+**All source motions** (the vault, climb and roll ones) are in `anim/motions/`, where `build.py` reads them; new ones are
+downloaded there too. A download is about 17 MB, 14 MB of it an embedded picture the build does not read: empty it with
+`python3 fbx.py motions/<file>.fbx` before committing (2.9 MB left, the built assets are the same). The generated roll
+motions, each 3 s:
+
+| File | From | Prompt |
+| --- | --- | --- |
+| `roll-forward.fbx` | `files.artificialstudio.ai/510cc903-c7be-4697-a04d-20d8b50099fa.fbx` | A person jogs forward, dives low into one fast forward shoulder roll on the ground, comes up onto both feet and keeps jogging straight ahead. |
+| `roll-back.fbx` | `.../01e7bc26-2f12-4c34-b08b-317494748183.fbx` | A person stands still, then drops backward into one fast backward roll on the ground over one shoulder, and quickly stands up again, facing the same direction as at the start. |
+| `roll-left.fbx` | `.../0115e695-9915-4aa8-9308-6018f0735f20.fbx` | A person stands still, then dives to the left side into one fast combat shoulder roll on the ground, travels to the left, and quickly stands up again, facing forward as at the start. |
+
+**Eight clips from three** (`anim/roll_clip.py`): right is left mirrored; each diagonal is the front or back roll turned
+45 degrees. The motions push hands and feet under the floor, which made the height jump by up to 41 cm a key: short
+spikes are filtered out of the height and the limbs are bent up by IK. Offline, the lowest point is -10 cm (one knee,
+side rolls, last keys) and the pelvis moves at most 10 cm a key.
+
+**In game** (the user, 2026-12-22: "great job"): straight rolls went 528 to 669 cm by the log; a fall off a ledge ended
+the roll; a refused dodge was no roll. Once the crouch keys read as none while a building was being placed. To watch: a double tap while sprinting (crouch starts a slide), a drawn weapon
+(the dodge then strafes), feet sliding from 0.85 to 1.2 s (the character has its full speed again while the clip is
+still getting up).
 
 ## Probes
 
 `probe01`–`03`, `11` classes, members and values; `04`, `10` animation listing; `05`–`07`, `13` animation facts; `08`
 player state; `09`, `12` play clips on the player; `14`, `15`, `19`, `21`, `22`, `23` find and measure obstacles; `16`, `17` input; `20`, `24`, `25` the
-mod's own sweeps and decision.
+mod's own sweeps and decision; `26`, `27` the game's dodge and how to make it longer.
 `trial.sh` (with `probe18_trial.lua` and `summarize_trial.py`) drives one run at an obstacle; the logs are in `trials/` (not committed).

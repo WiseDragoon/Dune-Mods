@@ -1,5 +1,9 @@
-"""Reads a binary FBX animation: each joint's parent and its position and rotation in the world, frame by frame."""
+"""Reads a binary FBX animation: each joint's parent and its position and rotation in the world, frame by frame.
+Run on files, it empties the pictures embedded in them, which the build does not read and which are most of their size:
+python3 fbx.py motions/*.fbx"""
+import pathlib
 import struct
+import sys
 import zlib
 
 import numpy as np
@@ -60,6 +64,41 @@ def _nodes(data):
             break
         roots.append(item)
     return roots
+
+
+def without_pictures(data):
+    """The same file with the content of its embedded pictures emptied."""
+    assert data[:20] == b'Kaydara FBX Binary  ', 'not a binary FBX'
+    head = struct.Struct('<QQQ' if struct.unpack_from('<I', data, 23)[0] >= 7500 else '<III')
+    empty = bytes(head.size + 1)  # the record that closes a list
+    out = bytearray(data[:27])
+
+    def copy(at):
+        """Copies the record at `at` of data and what it holds; returns where it ended there, None for a closing one."""
+        end, count, size = head.unpack_from(data, at)
+        if end == 0:
+            return None
+        name_end = at + head.size + 1 + data[at + head.size]
+        properties = data[name_end:name_end + size]
+        if data[at + head.size + 1:name_end] == b'Content' and properties[:1] == b'R':
+            properties = b'R' + bytes(4)
+        start = len(out)
+        out.extend(bytes(head.size) + data[at + head.size:name_end] + properties)
+        inner = name_end + size
+        if inner < end:
+            while (after := copy(inner)) is not None:
+                inner = after
+            out.extend(empty)
+        head.pack_into(out, start, len(out), count, len(properties))  # a record names where it ends in the file
+        return end
+
+    at = 27
+    while (after := copy(at)) is not None:
+        at = after
+    # the footer: its id, zeros up to a multiple of 16 (1 to 16 of them), 4 more and the last 140 bytes
+    out.extend(empty + data[at + len(empty):at + len(empty) + 16])
+    out.extend(bytes(16 - len(out) % 16 + 4) + data[-140:])
+    return bytes(out)
 
 
 def _child(node, name):
@@ -146,3 +185,12 @@ class Motion:
                 rotation, position = turn @ rotation, origin + turn @ position
             world[joint] = (rotation, position)
         return world
+
+
+if __name__ == '__main__':
+    for path in map(pathlib.Path, sys.argv[1:]):
+        before = path.read_bytes()
+        after = without_pictures(before)
+        if after != before:
+            path.write_bytes(after)
+        print(f'{path.name}: {len(before) / 1e6:.1f} MB -> {len(after) / 1e6:.1f} MB')
