@@ -44,7 +44,8 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
 | Item rows early enough that the fabricator keeps the PSU and tread recipes | **works** in 0.1.0, which adds the rows at the main menu (the tank mod was too late and gives the items) |
 | Clear `m_bIsDeprecated` on the tank class and on each tank as it is made | done by the tank mod |
 | Disable the unlearn step (for characters that haven't passed it) | done by the tank mod |
-| Two new nodes (`m_RecipeID` set) for flamethrower and shield | untested; no asset exists |
+| A new node (`m_RecipeID` set) for the flamethrower | made by 0.3.0, not tried in the game yet |
+| A new node for the shield | not done; no asset exists |
 | The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | the tank mod passes it off as TankBoost_7 |
 | Names without "[DEPRECATED]" | **works** in 0.1.0 |
 
@@ -80,3 +81,22 @@ the bank. The 11 missing objects are in none of the 20,600 or so sound banks of 
 
 Malfunction and Critical play nothing on any of the three. The tank's guns are shells too (`AK_WP_Vehicle_Tank_{Main,Side,Heavy_Dart}_Gun_Fire`).
 0.2.0 gives the first five slots the Sandcrawler's events: **works in the game** (2026-12-22).
+
+## The flamethrower (read from the game's files, 2026-12-22)
+
+Complete, except for what 0.3.0 adds:
+
+- **Recipe** `T5_Vehicle_TankChoamFlamethrower_Recipe`: makes 1 `TankFire_6` in 20 s at the Advanced Vehicle Fabricator, from
+  T6RefinedResourceA 85, MelangeSpice 81, CobaltBar 67, OldImperialComponent1 54, T3MarksmanComponent 27, T4HarkSpiceSiloComponent1 23.
+- **Item** `TankFire_6`: deprecated, no tag. The game tags a vehicle's base parts `...VehicleBase.<Vehicle>` and its extras (launcher,
+  boost, storage) `...VehicleExtra.<Vehicle>`; 0.3.0 gives it `Items.Holsters.Deployables.VehicleExtra.TankChoam`, which the tank's
+  category also shows.
+- **Module** `TankFire_6` (`DT_Tank_Modules`): slot `UtilitySlot2`, needs the hull. `DT_VehicleSchematics` row `Tank` accepts it there (or
+  the dart cannon, `TankDart_6`; `UtilitySlot1` takes `TankInventory_6` or `TankBoost_6`). It brings a seat of its own, `TurretSeat`.
+- **Weapon** `BP_ChoamTank_Flamethrower`: frame, barrel and ammo rows in `DT_WeaponsAndMods_Vehicle`; burns `Napalm` (Incendiary Gel).
+- **Sounds**: row `WP_Vehicle_Tank_Flamethrower` of `/Game/Dune/Audio/DT_WeaponModAudio` names two events, and the sounds they play are in
+  none of the 20,607 banks. 0.3.0 gives it the hand-held one's (`WP_Gun_FlameThrower`: Ignite and Shot_End, 24 and 11 sounds).
+- **Tech node**: none. The game's vehicle weapons are nodes of their own, outside the vehicle's group (`DA_REQ_BuggyLauncher_6`: 40 intel,
+  like the other extras; base parts cost 60). 0.3.0 makes a `TechTreeNodeDataRecipe` with `StaticConstructObject`, in the root set
+  (`RF_MarkAsRootSet`), since nothing in the game's files refers to it.
+- `DA_ItemsAndRecipesToRemove` is empty of tank parts.

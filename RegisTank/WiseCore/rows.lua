@@ -2,7 +2,7 @@
 -- deprecated, named "[DEPRECATED] ...", without the tag the welder looks for. The power supply unit and the tread are gone altogether,
 -- with only a D_ copy left (research/regis_tank.md).
 local ITEMS = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
-local WELDS_ON_THE_TANK = 'Items.Holsters.Deployables.VehicleBase.TankChoam'
+local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
 
 -- The tank's own sounds were never shipped: its events play sounds that no sound bank of the game has. The Sandcrawler's instead, the
@@ -12,18 +12,27 @@ local function sound(event)
     return '/Game/Dune/Audio/Events/AAA_NEW/Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/' .. name .. '.' .. name
 end
 
-local function part(row, name, from)
+-- The tank flamethrower's two were never shipped either: the hand-held one's.
+local function flame(event)
+    local name = 'AD_WP_Gun_FlameThrower_' .. event
+    return '/Game/Dune/Audio/Events/AAA_NEW/Weapons/WP_Guns/WP_FlameThrower/' .. name .. '.' .. name
+end
+
+local function part(row, name, tag, from)
     return { tables = { ITEMS }, row = row, from = from, values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = name },
-        tags = { ['StaticData.ItemTags'] = { WELDS_ON_THE_TANK } } }
+        tags = { ['StaticData.ItemTags'] = { tag } } }
 end
 
 return {
-    part('TankChassis_6', 'Regis Tank Chassis'),
-    part('TankHull_6', 'Regis Tank Hull'),
-    part('TankHullFront_6', 'Regis Tank Cockpit'),
-    part('TankEngine_6', 'Regis Tank Engine'),
-    part('TankGenerator_6', 'Regis Tank Power Supply Unit', 'D_TankGenerator_6'),
-    part('TankLocomotion_6', 'Regis Tank Tread', 'D_TankLocomotion_6'),
+    part('TankChassis_6', 'Regis Tank Chassis', BASE),
+    part('TankHull_6', 'Regis Tank Hull', BASE),
+    part('TankHullFront_6', 'Regis Tank Cockpit', BASE),
+    part('TankEngine_6', 'Regis Tank Engine', BASE),
+    part('TankGenerator_6', 'Regis Tank Power Supply Unit', BASE, 'D_TankGenerator_6'),
+    part('TankLocomotion_6', 'Regis Tank Tread', BASE, 'D_TankLocomotion_6'),
+    part('TankFire_6', 'Regis Tank Flamethrower', EXTRA),
+    { tables = { '/Game/Dune/Audio/DT_WeaponModAudio.DT_WeaponModAudio' }, row = 'WP_Vehicle_Tank_Flamethrower',
+        soft = { m_AudioEventOnFire = flame('Ignite'), m_AudioEventOnFireStop = flame('Shot_End') } },
     {
         class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C',
         -- the welder doesn't offer a deprecated vehicle, and the game deletes one when the world loads

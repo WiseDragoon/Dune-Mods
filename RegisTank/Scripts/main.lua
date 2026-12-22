@@ -1,13 +1,16 @@
 -- Regis Tank (single-player): the tank the game ships but hides, back in the tech tree (research/regis_tank.md).
 -- Its parts are rows of the game's item table: WiseCore restores them (WiseCore/rows.lua). This script does the rest, in memory only:
---   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products)
---   * the names the game knows tech by, which it builds from the tree: adds the tank's, else it can't be bought
+--   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products), and the flamethrower, whose entry it makes:
+--     the game has none. A weapon is an entry of its own there, like the buggy's rocket launcher
+--   * the names the game knows tech by, which it builds from the tree: adds these, else they can't be bought
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
--- Cost: every 2 s, a look at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.2.0'
+-- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
+local TAG, VERSION = '[RegisTank] ', '0.3.0'
 local PASS_MS = 2000
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
+local WEAPON = { name = 'DA_REQ_T6TankFlamethrower', recipe = 'T5_Vehicle_TankChoamFlamethrower_Recipe',
+    intel = 40 } -- (what the game asks for the buggy's launcher, boost and storage of the same tier)
 
 local function log(text) print(TAG .. text .. '\n') end
 local function valid(o)
@@ -31,23 +34,42 @@ local function loaded(class, name)
 end
 
 -- The steps: each returns what it did, or nil when there is nothing to do or the game isn't there yet.
-local function showInTree()
-    local tree, tank = loaded('DataTable', 'SDT_TechTreeCategories'), loaded('TechTreeNodeDataGroup', TANK)
-    if not (tree and tank) then return end
+local weapon -- the flamethrower's entry: nil until it is made, false when that failed (tried once)
+local function makeWeapon()
+    if weapon ~= nil then return end
+    local tank = loaded('TechTreeNodeDataGroup', TANK)
+    if not tank then return end
+    weapon = false
+    -- Kept alive for good (root set): no file of the game holds it, and a freed entry in the tree would crash the game.
+    local node = StaticConstructObject(StaticFindObject('/Script/DuneSandbox.TechTreeNodeDataRecipe'), tank, FName(WEAPON.name), EObjectFlags.RF_MarkAsRootSet)
+    if not valid(node) or not node:HasAnyInternalFlags(EInternalObjectFlags.RootSet) then error('the flamethrower\'s entry could not be kept alive', 0) end
+    node.m_RecipeID.Name = FName(WEAPON.recipe)
+    node.m_IntelPointsCost = WEAPON.intel
+    node.m_AdditionalChargesIntelPointsCost = WEAPON.intel
+    node.m_AdditionalChargesCount = 0
+    if node.m_RecipeID.Name:ToString() ~= WEAPON.recipe then error('the flamethrower\'s entry did not take its recipe', 0) end
+    weapon = node
+end
+
+local function list(node, what)
+    local tree = loaded('DataTable', 'SDT_TechTreeCategories')
+    if not (tree and node) then return end
     local row = tree:FindRow('Vehicles')
     if not row then error('the tech tree has no Vehicles page', 0) end
-    local home, there
+    local own, home, there = nameOf(node), nil, nil
     row.m_SubCategories:ForEach(function(i, e)
         e:get().m_ItemNodes:ForEach(function(k)
             local name = nameOf(k:get())
-            if name == NEIGHBOUR then home = i elseif name == TANK then there = true end
+            if name == NEIGHBOUR then home = i elseif name == own then there = true end
         end)
     end)
     if there then return end
     if not home then error('the Sandcrawler is not in the tech tree: no place to put the tank', 0) end
-    row.m_SubCategories[home].m_ItemNodes:Add(tank, true)
-    return 'the tank is in the tech tree'
+    row.m_SubCategories[home].m_ItemNodes:Add(node, true)
+    return what .. ' is in the tech tree'
 end
+local function showTank() return list(loaded('TechTreeNodeDataGroup', TANK), 'the tank') end
+local function showWeapon() return list(weapon, 'its flamethrower') end
 
 local taught = {} -- the tech systems done, by address
 local function teachNames()
@@ -63,6 +85,7 @@ local function teachNames()
                 end
                 add(TANK, tank)
                 tank.m_GroupNodes:ForEach(function(_, e) add('RCP_' .. e:get().m_RecipeID.Name:ToString(), e:get()) end)
+                if weapon then add('RCP_' .. WEAPON.recipe, weapon) end
                 taught[system:GetAddress()] = true
                 return string.format('the tank can be bought: %d of its names added to the %d the game knows', added, total)
             end
@@ -90,7 +113,7 @@ end
 local said = {}
 local function say(text) if not said[text] then said[text] = true log(text) end end
 LoopInGameThreadWithDelay(PASS_MS, function()
-    for _, step in ipairs({ showInTree, teachNames, keepLearned }) do
+    for _, step in ipairs({ showTank, makeWeapon, showWeapon, teachNames, keepLearned }) do
         local ok, text = pcall(step)
         if text then say(ok and text or ('FAILED: ' .. tostring(text))) end
     end

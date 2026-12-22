@@ -8,7 +8,8 @@ end
 
 local function name(t) return { ToString = function() return t end } end
 function FName(t) return name(t) end
-EObjectFlags = { RF_NeedLoad = 1, RF_NeedPostLoad = 2 }
+EObjectFlags = { RF_NeedLoad = 1, RF_NeedPostLoad = 2, RF_MarkAsRootSet = 128 }
+EInternalObjectFlags = { RootSet = 1 << 30 }
 local function get(v) return { get = function() return v end } end
 local Array = {}
 Array.__index = function(a, k) return type(k) == 'number' and a.items[k] or Array[k] end
@@ -40,6 +41,16 @@ function FindAllOf(class)
     for _, o in ipairs(objects) do if o.class == class and not o.gone then out[#out + 1] = o end end
     return #out > 0 and out or nil
 end
+local recipeClass, made, broken = {}, {}, nil -- broken: what goes wrong with the entry the mod makes
+function StaticFindObject(path) return path == '/Script/DuneSandbox.TechTreeNodeDataRecipe' and recipeClass or nil end
+function StaticConstructObject(class, outer, n, flags)
+    assert(class == recipeClass and outer.class == 'TechTreeNodeDataGroup' and flags == EObjectFlags.RF_MarkAsRootSet)
+    local id = broken == 'recipe' and setmetatable({}, { __newindex = function() end, __index = { Name = name('None') } }) or { Name = name('None') }
+    local o = object('TechTreeNodeDataRecipe', n:ToString(), { m_RecipeID = id, m_AdditionalChargesCount = 1 })
+    o.HasAnyInternalFlags = function(_, f) return f == EInternalObjectFlags.RootSet and broken ~= 'root' end
+    made[#made + 1] = o
+    return o
+end
 local logs, loop, born = {}, nil, nil
 print = function(s) logs[#logs + 1] = s end
 local function count(text) local n = 0 for _, l in ipairs(logs) do if l:find(text, 1, true) then n = n + 1 end end return n end
@@ -63,11 +74,17 @@ end
 local tree = newTree({ { crawler, true } })
 local function entries(t, i) return t.pages.Vehicles.m_SubCategories[i].m_ItemNodes.items end
 loop()
-check(#entries(tree, 2) == 1, 'the tank\'s group is still loading: not touched')
+check(#entries(tree, 2) == 1 and #made == 0, 'the tank\'s group is still loading: not touched')
 tank.busy = false
 loop()
 loop()
-check(#entries(tree, 2) == 2 and entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler, once')
+local FLAMETHROWER = 'T5_Vehicle_TankChoamFlamethrower_Recipe'
+local weapon = made[1]
+check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
+check(#made == 1 and weapon:GetFName():ToString() == 'DA_REQ_T6TankFlamethrower' and weapon.m_RecipeID.Name:ToString() == FLAMETHROWER
+    and weapon.m_IntelPointsCost == 40 and weapon.m_AdditionalChargesIntelPointsCost == 40 and weapon.m_AdditionalChargesCount == 0,
+    'the flamethrower\'s entry is made once: its recipe, for 40 intel')
+check(#entries(tree, 2) == 3 and entries(tree, 2)[3][1] == weapon and entries(tree, 2)[3][2] == true, 'and listed after the tank; each once')
 check(#entries(tree, 1) == 1, 'and nowhere else')
 
 -- the names the game knows
@@ -81,11 +98,12 @@ loop()
 loop()
 local names = {}
 for _, e in ipairs(system.m_ItemNodeMap.items) do names[e[1]:ToString()] = (names[e[1]:ToString()] or 0) + 1 end
-check(names.DA_GRP_Tank == 1 and names.RCP_TankChassisRecipe == 1 and names.RCP_TankTreadsRecipe == 1 and #system.m_ItemNodeMap.items == 4,
+check(names.DA_GRP_Tank == 1 and names.RCP_TankChassisRecipe == 1 and names.RCP_TankTreadsRecipe == 1
+    and names['RCP_' .. FLAMETHROWER] == 1 and #system.m_ItemNodeMap.items == 5,
     'the missing names are added, once each')
 local second = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_2', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
 loop()
-check(#second.m_ItemNodeMap.items == 4, 'a tech system made later gets them too')
+check(#second.m_ItemNodeMap.items == 5, 'a tech system made later gets them too')
 
 -- the step that unlearns the tank
 local other = object('X', 'DA_REC_SteelWeldingMaterial')
@@ -100,8 +118,8 @@ check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the 
 tree.gone = true
 local fresh = newTree({ { crawler, true } })
 loop()
-check(#entries(fresh, 2) == 2, 'the tank is put into a table that was loaded again')
-check(count('the tank is in the tech tree') == 1, 'and it is logged once')
+check(#entries(fresh, 2) == 3 and entries(fresh, 2)[3][1] == weapon and #made == 1, 'both are put into a table that was loaded again, the same ones')
+check(count('the tank is in the tech tree') == 1 and count('its flamethrower is in the tech tree') == 1, 'and it is logged once')
 
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
@@ -116,5 +134,28 @@ born(saved)
 check(saved.m_bIsDeprecated == false, 'a tank being made is not deprecated any more')
 born(setmetatable({}, { __index = function() error('gone') end }))
 check(count('FAILED: a tank could not be kept') == 1, 'a tank that cannot be read is logged, not an error')
+
+-- a flamethrower's entry that is no good: never listed nor named, tried once; the tank is there all the same
+for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did not take its recipe' } }) do
+    broken, made, objects, logs = case[1], {}, { tank, crawler }, {}
+    dofile('RegisTank/Scripts/main.lua')
+    local t = newTree({ { crawler, true } })
+    local s = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_3', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
+    loop()
+    loop()
+    check(#made == 1 and count('FAILED: the flamethrower\'s entry ' .. case[2]) == 1, 'a bad entry (' .. case[1] .. ') is named, once')
+    check(#entries(t, 2) == 2 and entries(t, 2)[2][1] == tank and #s.m_ItemNodeMap.items == 4, 'and only the tank goes into the game (' .. case[1] .. ')')
+end
+
+-- the row file: what WiseCore is asked to do
+package.path = 'WiseCore/Scripts/?.lua;' .. package.path
+local rows, items = dofile('RegisTank/WiseCore/rows.lua'), {}
+for i, r in ipairs(rows) do
+    local bad = require('pieces').checkRow(r)
+    check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
+    if r.row then items[r.row] = r end
+end
+check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
+    'the flamethrower is an extra of the tank, the engine a base part')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))
