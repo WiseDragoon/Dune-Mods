@@ -1,8 +1,10 @@
 -- The tank's shield, switched by its driver's ability key. The game gives a tank with a shield that ability, and the ability calls four
 -- functions (tap: ToggleShield; hold for a second: StartRechargeShield, let go: StopRechargeShield, ActivateShield), but all four are empty
--- in this build, and a vehicle never gets the record the game's shield system works on. The system itself is whole, vehicles included: given
--- a record it shows the tank's shield, plays its sounds and takes the hits. So this file does what the four functions should:
+-- in this build, and a vehicle never gets the record the game's shield system works on. The system itself is whole, vehicles included. So
+-- this file does what the four functions should:
 --   * the record: put on the tank with the game's own script functions for it, with a full shield
+--   * what is seen of it (dress): the game makes a vehicle's shield effect, and its icon with the key on the screen, only when a server
+--     tells the player's game that the vehicle has a shield, so never here
 --   * on and off: the request a character makes for its own shield (ServerToggleShield). All it does is mark the entity of the actor it is
 --     called on, and a vehicle has one too, but no such function: the character's is called on the tank (request)
 --   * recharging, which the system does for characters only: energy added while the key is held
@@ -62,6 +64,23 @@ end
 
 -- Asks for the tank's shield to be switched. The character's function is only a jump to one of the character's own (a virtual one): that
 -- one's address stands in for the jump during the call, since a jump into the tank's functions would land on another.
+-- The tank's shield effect, made if it isn't there, with the tank's parts in its list: it puts the shield's look on what is in that list,
+-- and takes it off again. By itself it only takes the chassis. The hull, the cockpit and the turret ring have shells of their own for it
+-- (*ShieldMesh*). The treads' shells (Loc*) hang on points the treads don't have, all of them inside the hull, so the treads wear the look
+-- themselves, as a character does; so does the weapon.
+local function dressed(name) return name:find('^Tread%u') or name == 'TurretModule' or (name:find('ShieldMesh%d') and not name:find('^Loc')) end
+local function dress(tank)
+    if not valid(tank.m_ShieldVFXComponent) then tank:OnRep_HasShield() end
+    local effect = tank.m_ShieldVFXComponent
+    if not valid(effect) then error('the tank did not get its shield effect', 0) end
+    local list, there = effect.SKComponents, {}
+    for i = 1, #list do if valid(list[i]) then there[list[i]:GetAddress()] = true end end
+    for _, entry in ipairs(tank:K2_GetComponentsByClass(find('/Script/Engine.SkeletalMeshComponent')) or {}) do
+        local mesh = entry:get()
+        if valid(mesh) and not there[mesh:GetAddress()] and dressed(mesh:GetFName():ToString()) then list[#list + 1] = mesh end
+    end
+end
+
 local own -- its address
 local function request(tank)
     local fn = find(TOGGLE)
@@ -111,6 +130,7 @@ end
 
 local switched = {} -- the tanks switched since the game started
 local function switch(tank)
+    dress(tank)
     request(tank)
     for _, t in ipairs(switched) do if t == tank then return end end
     switched[#switched + 1] = tank
@@ -124,13 +144,24 @@ local DO = {
     StopRechargeShield = function() stop() end,
 }
 
--- A shield that was on when it was taken off the tank: switched off (asked now and then).
+-- Asked now and then: a shield taken off the tank while it was on is switched off, and its effect goes once it is off. Returns what to
+-- log: whether a shield was really seen on.
 function S.pass()
+    local on
     for i = #switched, 1, -1 do
         local tank = switched[i]
         if not valid(tank) then table.remove(switched, i)
-        elseif tank:IsShieldActive() and not tank:HasShield() then request(tank) end
+        else
+            local active = tank:IsShieldActive()
+            if tank:HasShield() then on = on or active
+            elseif active then request(tank)
+            else
+                table.remove(switched, i)
+                tank:OnRep_HasShield() -- (it takes the effect away as well)
+            end
+        end
     end
+    return on and 'the shield is on' or nil
 end
 
 -- say(text) logs a text once. The functions are hooked: their own parameter can't be read when a blueprint calls them, so the vehicle is
@@ -144,13 +175,16 @@ function S.start(say)
     end
     for name, act in pairs(DO) do
         RegisterHook(UTIL .. name, function()
-            local done = guarded(function()
+            guarded(function()
                 for _, pc in ipairs(FindAllOf('DunePlayerController') or {}) do
                     local v = valid(pc) and pc.Pawn
-                    if valid(v) and v:IsA(find('/Script/DuneSandbox.DuneVehicle')) and v:HasShield() then return act(v, guarded) end
+                    if valid(v) and v:IsA(find('/Script/DuneSandbox.DuneVehicle')) and v:HasShield() then
+                        act(v, guarded)
+                        return say('the shield: ' .. name .. ' asked')
+                    end
                 end
+                say('the shield: ' .. name .. ' asked, but the player drives nothing with a shield')
             end)
-            if done then say('the shield: ' .. name .. ' works') end
         end)
     end
 end

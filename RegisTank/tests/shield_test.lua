@@ -3,7 +3,7 @@
 -- Run from the repository root: lua5.4 RegisTank/tests/shield_test.lua
 local passed = 0
 local function check(cond, what)
-    if not cond then error('FAILED: ' .. what, 2) end
+    if not cond then error('FAILED: ' .. tostring(what), 2) end
     passed = passed + 1
 end
 
@@ -35,12 +35,13 @@ local records, tanks, SIZE, RESULT = {}, {}, 0xC8, 0xD8
 local function state(id) return N.u8(records[id], 0x60) end
 local function energy(id) return N.f32(records[id], 0x5C) end
 local function patch(id, at, bytes) records[id] = records[id]:sub(1, at) .. bytes .. records[id]:sub(at + #bytes + 1) end
-local lib, vehicleClass = object(), object()
+local lib, vehicleClass, meshClass = object(), object(), object()
 local toggle = object()
 local FUNC = toggle:GetAddress() + 0xD8
 local functions = { Get = object(), Set = object(), Assign = object() }
 local gameFunctions = { ['/Script/DuneSandbox.Default__ShieldComponent_BlueprintAcessLibrary'] = lib,
-    ['/Script/DuneSandbox.DuneCharacter:ServerToggleShield'] = toggle, ['/Script/DuneSandbox.DuneVehicle'] = vehicleClass }
+    ['/Script/DuneSandbox.DuneCharacter:ServerToggleShield'] = toggle, ['/Script/DuneSandbox.DuneVehicle'] = vehicleClass,
+    ['/Script/Engine.SkeletalMeshComponent'] = meshClass }
 for n, f in pairs(functions) do gameFunctions['/Script/DuneSandbox.ShieldComponent_BlueprintAcessLibrary:Fgl' .. n .. 'ShieldComponent'] = f end
 function StaticFindObject(path) return gameFunctions[path] end
 local requests, faults = 0, false
@@ -84,6 +85,21 @@ local function tank(id)
     t.IsShieldActive = function(self) return self.active end
     t.HandleOnShieldRechargingToggled = function(self, on) self.recharging = on end
     t.GetSeatedCharacters = function() return { { get = function() return driver end } } end
+    -- its parts, and the effect the game makes for its shield, or takes away: at first only the chassis is in its list
+    t.parts = {}
+    for _, name in ipairs({ 'Mesh', 'Body', 'Cockpit', 'ShieldModule', 'TreadFR', 'TreadFL', 'TurretModule', 'BodyShieldMesh01', 'CockpitShieldMesh01', 'LocShieldMesh01', 'LocShieldMesh08' }) do
+        t.parts[#t.parts + 1] = object({ name = name, GetFName = function(self) return { ToString = function() return self.name end } end })
+    end
+    t.K2_GetComponentsByClass = function(self, class)
+        check(class == meshClass, 'the tank is asked for its meshes')
+        local out = {}
+        for i, part in ipairs(self.parts) do out[i] = { get = function() return part end } end
+        return out
+    end
+    t.OnRep_HasShield = function(self)
+        self.told = (self.told or 0) + 1
+        self.m_ShieldVFXComponent = self.shield and (self.m_ShieldVFXComponent or not self.stubborn and object({ SKComponents = { self.parts[1] } })) or nil
+    end
     tanks[#tanks + 1] = t
     return t
 end
@@ -119,13 +135,26 @@ local HIGH = 0xA32A4A9E0000D252 -- (a real entity id: past what a signed number 
 local a = tank(HIGH)
 controller.Pawn = a
 hooks.ToggleShield()
-check(records[HIGH] and state(HIGH) == 2 and a.active and energy(HIGH) == 500 and last() == 'the shield: ToggleShield works', 'a tap: a record is made, full, and the shield goes on')
+check(records[HIGH] and state(HIGH) == 2 and a.active and energy(HIGH) == 500 and last() == 'the shield: ToggleShield asked', 'a tap: a record is made, full, and the shield goes on')
+local function covered(t)
+    local out = {}
+    for _, part in ipairs(t.m_ShieldVFXComponent.SKComponents) do out[#out + 1] = part.name end
+    return table.concat(out, ' ')
+end
+local COVERED = 'Mesh TreadFR TreadFL TurretModule BodyShieldMesh01 CockpitShieldMesh01'
+check(a.told == 1 and covered(a) == COVERED, 'its effect is made, and covers the treads, the weapon and the shells, but not the shells that hang wrong: ' .. covered(a))
 local r = records[HIGH]
 check(N.u32(r, 0x18) == 0xBC77D250 and r:sub(0x21, 0x40) == r:sub(0x41, 0x60) and r:sub(0x21, 0x40) == r:sub(0xA9, 0xC8) and N.f32(r, 0x2C) == 1
     and N.f32(r, 0x58) == 500 and r:sub(0x8D, 0x90) == '\xFF\xFF\xFF\xFF', 'the record is the one the game took')
 check(memory[FUNC] == N.pack(JUMP), 'the game\'s function is as it was')
 hooks.ToggleShield()
 check(state(HIGH) == 1 and not a.active, 'another tap: off')
+check(a.told == 1 and covered(a) == COVERED, 'the effect is made once, and each part is in its list once')
+a.parts[5].gone = true
+a.parts[#a.parts + 1] = object({ name = 'TreadFR', GetFName = a.parts[5].GetFName })
+hooks.ToggleShield()
+hooks.ToggleShield()
+check(covered(a) == COVERED .. ' TreadFR', 'a new tread is covered too')
 
 -- a hold: off while it recharges, a tenth of the energy per second, on when the key is let go
 hooks.ToggleShield()
@@ -163,20 +192,29 @@ check(records[HIGH] == before and requests == asked and last():find('has lists i
 patch(HIGH, 0x08, N.pack(0))
 
 -- a shield taken off while it is on
-S.pass()
-check(a.active, 'a shield that is on and there stays on')
+check(S.pass() == 'the shield is on' and a.active, 'a shield that is on and there stays on, and the log says it was seen on')
 a.shield = false
+check(S.pass() == nil and not a.active and a.m_ShieldVFXComponent, 'a shield that was taken off goes off, its effect still there to end')
 S.pass()
-check(not a.active, 'a shield that was taken off goes off')
+check(not a.m_ShieldVFXComponent and a.told == 2, 'then its effect goes')
 asked = requests
 hooks.ToggleShield()
 S.pass()
-check(requests == asked, 'a tank without a shield: nothing is asked')
-a.shield, a.active, a.gone = true, true, true
+check(requests == asked and a.told == 2 and last():find('drives nothing with a shield', 1, true), 'a tank without a shield: nothing is asked, and the log says so')
+a.shield = true
+hooks.ToggleShield()
+check(a.active and covered(a) == COVERED:gsub(' TreadFR', '', 1) .. ' TreadFR', 'a shield welded on again works: ' .. covered(a))
+asked = requests
+a.gone = true
 S.pass()
 a.gone, a.shield = false, false
 S.pass()
 check(requests == asked, 'a tank that is gone is forgotten')
+local c = tank(11)
+c.stubborn = true
+controller.Pawn = c
+hooks.ToggleShield()
+check(requests == asked and last():find('did not get its shield effect', 1, true), 'no effect: the shield is not switched on unseen, and the log says why')
 
 -- the request itself failing: the game's function is put back all the same
 local b = tank(9)

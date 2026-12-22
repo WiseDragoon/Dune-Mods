@@ -92,6 +92,7 @@ return {
             ['m_AudioEvents.m_Impact'] = sound('Collide'),
             ['m_AudioEvents.m_ShieldActivated'] = shield('Start'),
             ['m_AudioEvents.m_ShieldDeactivated'] = shield('Stop'),
+            ['m_AudioEvents.m_ShieldDepleted'] = shield('Break'),
         },
     },
     -- the game's tank category (icon, name, filter), back in the Advanced Vehicle Fabricator's bar beside the Sandcrawler's

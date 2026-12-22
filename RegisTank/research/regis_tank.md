@@ -144,8 +144,8 @@ recharge 10), and the recipe. What is missing, and what 0.4.0 does about it:
 In 0.4.0 the key did nothing. The ability is granted and starts (`BP_Vehicle_Shield_Toggle_C`, input 0), and calls four functions of
 `VehicleAbilitiesUtil`: a tap `ToggleShield`; a hold of one second `StartRechargeShield`, and on release `StopRechargeShield` and
 `ActivateShield`. **All four are empty in this build**, and nothing gives a vehicle the record (component) the shield system works on. The rest is
-there for vehicles too: with a record, the tank's 11 shield meshes show, the sounds play, and `IsShieldActive` answers. `Scripts/shield.lua` fills
-the four in:
+there for vehicles too: with a record, `IsShieldActive` answers and the vehicle asks for its sounds (heard by nobody yet). `Scripts/shield.lua`
+fills the four in:
 
 - **Record**: `ShieldComponent_BlueprintAcessLibrary:FglAssign/Get/SetShieldComponent` (world object @0, entity id @8, record @16, result
   @0xD8, 0 = done). 0xC8 bytes: 0x18 a hash of the stats' type name (0xBC77D250), 0x20 the stats as made, 0x40 as they are now, 0xA8 a copy;
@@ -159,6 +159,16 @@ the four in:
 - **Recharging**: the system's own steps take characters only: a tank's 100 energy stayed 100 for 18 s, on or off. So the energy is added while
   the key is held, a tenth of the most per second, and `HandleOnShieldRechargingToggled` tells the vehicle. In the game: 100, 150, 212, 262.
 - With no energy the game refuses to switch on.
+- **What is seen** (0.5.0 showed nothing: the user saw no shield, and pictures with it on and off were the same). The tank's 11 shield shells do
+  become visible, but their own material (`MI_VFX_Cmn_Shield`) draws nothing in its state 0, and nothing changes that state. The look is the
+  component of the class in `m_ShieldVFXClass` (`BP_VFX_Cmn_HoltzmanShield_Component`, the characters' too). Only `OnRep_HasShield` makes it
+  (program 0x144d89da0), which runs when a server sends the flag: never in singleplayer. It also tells the screen, which shows the key's icon. The
+  mod calls it. The component puts one material over every mesh in its list `SKComponents` when the shield goes on, and takes it off again;
+  by itself the list only has the chassis. The mod adds the hull's and cockpit's shells, the treads and the weapon. The treads' eight shells
+  are attached to points `ShieldMesh01` to `08`, but sit at the tread's origin, inside the hull, so they are left out.
+- The pink bar beside the key's icon did not change between 100 and 500 energy, nor when the shield was off: what it shows is not known.
+- `m_AudioEvents` has nine shield sounds. Set: activated, deactivated, depleted (`AD_GAD_Shields_Characters_Break`). Empty: activate fail, hit,
+  hit in melee, low, recharge start and stop.
 - Not tried: damage. The step that applies damage reads the entity's record, so it should take hits (inferred).
 
 ## The game's removal list

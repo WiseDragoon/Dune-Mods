@@ -1,4 +1,4 @@
-# Regis Tank (0.5.0, in development)
+# Regis Tank (0.5.1, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its flamethrower
@@ -32,9 +32,11 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
   personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+- New in 0.5.1: the shield can be seen. In 0.5.0 the ability key switched it on, but nothing showed. The tank now gets the blue shield the
+  game's characters have, on its hull, cockpit, treads and weapon, and the key's icon at the bottom of the screen. Tried in the running game
+  (2026-12-22): on, off, and taking the shield off the tank while it is on. Not tried yet: whether the shield takes hits, and its sounds.
 - New in 0.5.0:
-  - The ability key works the shield. Switching it on and off, recharging it and the tank's own shield effect were tried in the running
-    game (2026-12-22). Not tried yet: pressing the key itself, and whether the shield takes hits.
+  - The ability key works the shield: on, off and recharging.
   - Every part has a description without "[DEPRECATED]", and its card shows its stats, such as the chassis's fuel capacity. Not seen in the
     game yet.
   - The flamethrower reaches 50 m instead of 20 m. Not tried in the game yet.
