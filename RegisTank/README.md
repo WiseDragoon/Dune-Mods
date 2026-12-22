@@ -32,11 +32,18 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
   personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+- New in 0.5.4: three stats cards no longer say something wrong. Every number on the tank's cards is the tank's own, but some lines were made for
+  another vehicle.
+  - Flamethrower: it showed damage 0 and an explosion radius of 0.0, because those lines only know rockets. It now shows its real damage, 6 a
+    hit (400 hits a minute), and its seat instead of the radius.
+  - Engine and power supply unit: their top speed and heat were worked out on the Sandcrawler's scale. They now show their armor instead.
+- Also new in 0.5.4: the flame is more than twice as wide. It was so thin that it hit like a gun. For example, 10 m away it burned what was
+  within 65 cm of the point you aim at; now it burns what is within 1.5 m, like the hand-held flamethrower.
 - New in 0.5.3: the shield takes the hits. In 0.5.2 it only looked like a shield: the game lets a shield take damage for characters, never for
   vehicles. While the shield is on, what the tank's parts lose is now given back to them and taken from the shield, point for point. The
   shield has 500 points; an empty one goes off, and holding the key fills it again. Tried in the running game under fire (2026-12-22): the parts
-  went back to 100% after each hit and the shield went from 500 to 340 in six minutes. Not tried yet: a shield that runs out, and hits while
-  the player is in another seat.
+  went back to 100% after each hit and the shield went from 500 to 340 in six minutes. The user's shield tests with 0.5.3 passed the same
+  day: the shield ran out under fire, went off by itself, and the parts took damage from then on.
   - The number on the screen follows the shield. The game drew it only when the player sat down to drive, so it stood still while the shield went down.
   - A part that still looks shielded once the shield is off is cleaned. A tread kept the look when the shield was taken off the tank while on.
 - Known: the sound of the shield going off is very quiet.
@@ -49,14 +56,14 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (2026-12-22): on, off, and taking the shield off the tank while it is on. With the real key it still did nothing (see 0.5.2).
 - New in 0.5.0:
   - The ability key works the shield: on, off and recharging.
-  - Every part has a description without "[DEPRECATED]", and its card shows its stats, such as the chassis's fuel capacity. Not seen in the
-    game yet.
-  - The flamethrower reaches 50 m instead of 20 m. Not tried in the game yet.
+  - Every part has a description without "[DEPRECATED]", and its card shows its stats, such as the chassis's fuel capacity. Works in the
+    game.
+  - The flamethrower reaches 50 m instead of 20 m. Works in the game.
 
 ## How it works
 
 - `WiseCore/rows.lua`: what WiseCore changes at game start. The parts in the game's item table, the tank's own deprecated flag, its
-  sounds, the flamethrower's and the shield's, the flamethrower's range, the shield in the tank's part list, and its category in the
+  sounds, the flamethrower's and the shield's, the flamethrower's range and width, the shield in the tank's part list, and its category in the
   fabricator's list.
 - `Scripts/main.lua`: the tech tree entries (the flamethrower's and the shield's are made there), the names the game knows tech by, the upgrade step that unlearned the tank, and the
   deprecated flag of every tank that is made. All of it is in memory; no game file is changed.

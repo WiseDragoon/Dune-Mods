@@ -58,12 +58,15 @@ function LoopInGameThreadWithDelay(_, fn) loop = fn end
 function NotifyOnNewObject(path, fn) assert(path == '/Script/DuneSandbox.DuneTankVehicle') born = fn end
 
 local shield = { passes = 0 } -- (its own test: shield_test.lua)
+local cards = { passes = 0 } -- (its own test: cards_test.lua)
+package.loaded.cards = function(loaded) cards.loaded = loaded return { function() cards.passes = cards.passes + 1 end } end
 package.loaded.shield = { start = function(say) shield.say = say end, pass = function() shield.passes = shield.passes + 1 end }
 
 dofile('RegisTank/Scripts/main.lua')
 check(count('[RegisTank] ready') == 1 and shield.say ~= nil, 'it starts, the shield too')
 loop()
 check(shield.passes == 1, 'the shield is looked at in every pass')
+check(cards.passes == 1 and type(cards.loaded) == 'function', 'the stats cards too')
 check(#logs == 1, 'nothing is loaded yet: nothing done, nothing logged')
 
 local function recipe(n, id) return object('TechTreeNodeDataRecipe', n, { m_RecipeID = { Name = name(id) } }) end
@@ -169,6 +172,9 @@ check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, tr
     'the flamethrower is an extra of the tank, the engine a base part')
 check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShield.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true)
     and items.VehicleShieldAbility.tags['StaticData.ItemTags'][1] == 'Items.Abilities.Vehicle', 'the shield is an extra too, and its switch a vehicle ability')
+local flame = items.TankChoam_Flamethrower_Frame.values
+check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and math.abs(flame['StaticWeaponData.m_FlameRadius'] / 5000 - 120 / 800) < 1e-9,
+    'the flame reaches 50 m and is as wide as the hand-held one\'s')
 local slot = items.Tank.ids['m_CraftingSchematic.m_VehicleSlots']
 check(slot.add == items.TankChoamShield.row and slot.with == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
 

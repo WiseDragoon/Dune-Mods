@@ -110,7 +110,13 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
 - **Range**: row `TankChoam_Flamethrower_Frame` (`CDT_WeaponsAndMods`, what the game reads, and `DT_WeaponsAndMods_Vehicle`), struct
   `StaticWeaponData`: `m_MaximumRange` and `m_EffectiveRange` 2000 cm, `m_FlameRadius` 130, both aim assist ranges 2000. The hand-held ones
   reach 800 to 1400. The damage does not fade with distance (flat curve). The drawn flame's length and angle come from the range and the
-  radius. 0.5.0: 5000 and 325, so the same angle. The write was tried live; the flame was not looked at.
+  radius. 0.5.0: 5000 and 325, so the same angle. The user, in game: the range is fine.
+- **Width** (the user: "it is like shooting bullets, if you don't aim precisely it does not hit"; read from the program,
+  `LFlamethrowerUtils::DoFlameThrowerTraces` 0x143bbc530): the flame is a cone from the muzzle, half angle = atan(`m_FlameRadius` /
+  `m_MaximumRange`). A capsule search finds the actors, and a target counts (0x143bbd210) when one of its points (a character's list of
+  them, otherwise the actor's place), seen by a trace from the muzzle, lies inside that angle and the range. The body's own thickness does
+  not help. The tank as made: 3.7 degrees, 33 cm to each side at 5 m, 65 cm at 10 m. Hand-held: 8.5 (120 / 800), the long-reaching ones 3.7
+  (90 / 1400). 0.5.4: 5000 and 750, 8.5 degrees. `m_FlameIntimidationRadius` (100) makes a second cone, for frightening; left alone.
 
 ## Descriptions and stats cards (read from the game's files, 2026-12-22)
 
@@ -185,6 +191,9 @@ fills the four in:
   controller's pawn, so the tank stands in when the player is elsewhere), and takes the same points, times the record's share of damage
   taken (1), from the energy. A part that goes from anything to 0 between two looks stays wrecked. Recorded: 500 to 340 in 364 s, each part
   back at 1.0 within 0.3 s.
+  **Running out** (the user, 0.5.3 installed, under fire from 22:28:37 UTC): the number went down, and the shield went off by itself at 0. After that the
+  parts take the hits: 182.9 points lost in all, 197.4 twenty seconds later, so about 43 a minute, at which 500 points last some 11 minutes. Spread over parts
+  of 4500 to 9000 points that is 0.2 to 1.1% each, which the manage window hardly shows; the shield part has 270 and was at 92%.
 - **The number on the screen**: `W_GroundVehicleHUD_C.m_ShieldBar`. The game writes the right share into `m_Percentage` (its
   `SetValues`, 0x1445550d0), but the drawn one (`m_CurrentPercentage`, and the text) stood at 83% while the right one went from 0.814 to 0.796.
   `SetInitialValues(energy, most)` draws at once (seen: 83% to 77%), so the mod calls it when it changes the energy.
@@ -202,3 +211,20 @@ fills the four in:
 `DA_ItemsAndRecipesToRemove` (1941 items, 463 recipes) names TankGenerator_6, TankLocomotion_6, TankChoamShield and VehicleShieldAbility. It does
 not delete them when a world loads: the user's save, read from a copy on 2026-12-22 after several loads, has the power supply unit and the four
 treads welded on. No SQL statement in the game's program uses the list either.
+
+### Which numbers on the cards are real (the user asked; read from the program and the files, 2026-12-22)
+
+A card only lists lines; each line asks one function (0x144045b60) for a value by `EVehicleModuleInfoType`, and that reads the part's OWN rows
+(module row, weapon row, power row). So armor, fuel, seats, slots, durability, ammunition, rate (60 / `m_FireRate`) and heat are the tank's.
+What comes out wrong:
+
+- **Flamethrower, Damage 0 and AOE Radius 0.0** (the user's picture): those lines read `StaticWeaponData.m_RadialDamageConfig` (`BaseDamage`,
+  `OuterRadius` / 100), the explosion of a rocket. The flame's damage is `m_DamageValue` = 6 a hit, a hit every 0.15 s, plus a burn effect.
+- **Engine, top speed**: the Sandcrawler card's line turns engine power into a speed on the Sandcrawler's scale (10 to 13 million -> 60 to 80), and the
+  conversion (0x144049db0) is a straight line with no limits. The tank's 23 million should read about 147 (worked out, not seen).
+- **Power unit, heat**: same, the Sandcrawler's scale (0.69 to 0.64 -> 1 to 10). The tank's 1.2 should read about -91 (worked out, not seen).
+
+0.5.4 (`Scripts/cards.lua`): the three items get copies of their cards (`StaticConstructObject` with the game's card as template) with the wrong
+line swapped for the Hull card's armor or seats line, and `m_RadialDamageConfig.BaseDamage` is set to `m_DamageValue`, which the flame does not
+use (`m_bDealsRadialDamage` false, radius 0). Loaded in the running game (2026-12-22): the lines read back as meant and the game's own cards
+are unchanged. The tooltips themselves were not looked at yet.

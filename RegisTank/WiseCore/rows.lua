@@ -29,7 +29,7 @@ local function icon(name) return '/Game/Dune/GUI/Textures/Icons/Gameplay/Modules
 local WELD = ' Use a Welding Torch to attach the '
 
 -- One part: `about` is the game's own description, without the "[DEPRECATED]" it starts with. `card` is its stats card, one of those the
--- other vehicles' parts have: the tank's have none.
+-- other vehicles' parts have: the tank's have none (Scripts/cards.lua replaces a line on three of them).
 local function part(p)
     return { tables = { ITEMS }, row = p.row, from = p.from, values = { bIsDeprecated = false },
         text = { ['StaticData.Name'] = p.name, ['StaticData.LongDesc'] = p.about, ['StaticData.ShortDesc'] = p.short },
@@ -37,9 +37,11 @@ local function part(p)
         tags = { ['StaticData.ItemTags'] = { p.tag } }, soft = p.soft }
 end
 
--- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game draws the flame from these
--- two numbers, so it keeps its shape.
-local REACH, FLAME = 5000, 325
+-- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game makes a cone of these two
+-- numbers, draws the flame along it and burns what has a point inside it. The tank's own cone is 3.7 degrees to each side, so thin that it
+-- hits like a gun; this is the hand-held flamethrower's 8.5 (800 and 120).
+local REACH = 5000
+local FLAME = REACH * 120 / 800
 
 return {
     part { row = 'TankChassis_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',

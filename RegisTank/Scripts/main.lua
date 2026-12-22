@@ -6,8 +6,9 @@
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
 --   * the shield's key: shield.lua
+--   * stats cards without lines that are wrong for a tank: cards.lua
 -- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.5.3'
+local TAG, VERSION = '[RegisTank] ', '0.5.4'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
@@ -121,6 +122,7 @@ for _, extra in ipairs(EXTRAS) do
 end
 STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned
+for _, step in ipairs(require('cards')(loaded)) do STEPS[#STEPS + 1] = step end
 STEPS[#STEPS + 1] = shield.pass
 
 local said = {}
