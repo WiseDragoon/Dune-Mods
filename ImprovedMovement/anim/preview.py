@@ -45,7 +45,7 @@ def railing(draw, project, origin, face, depth=55, height=108, width=130):
 def draw(retarget, clip, out, speed=485):
     """clip = vault.OVER or vault.ONTO, retarget's motion its own."""
     keys = vault.keys(retarget, clip)
-    face, duration, path = vault.path(len(keys), clip.onto, speed)
+    face, duration, path = vault.path(len(keys), clip.onto, speed, clip.height)
     shown = [int(round(i)) for i in np.linspace(0, len(keys) - 1, PANELS)]
     image = Image.new('RGB', (W * PANELS, H * 3 + 60), 'white')
     pen = ImageDraw.Draw(image)
@@ -64,7 +64,7 @@ def draw(retarget, clip, out, speed=485):
                 project = view(0 if row == 1 else 55)
                 origin = (left + 80, top + H - 40) if row == 1 else (left + 105, top + H - 40)
                 pen.line([(left + 10, origin[1]), (left + W - 10, origin[1])], fill=(200, 190, 170), width=2)
-                railing(pen, project, origin, face, 250 if clip.onto else 55)
+                railing(pen, project, origin, face, 250 if clip.onto else 55, clip.height)
                 figure(pen, lambda n: pose[bone[n]][1] + np.array([0, ahead, up]), project, origin, CHAINS)
             pen.text((left + W / 2 - 20, top + H + 4), f'{duration * key / (len(keys) - 1):.2f} s', fill=(90, 90, 90))
     image.save(out)

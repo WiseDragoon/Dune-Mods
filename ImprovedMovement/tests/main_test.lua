@@ -172,7 +172,9 @@ local up = played[#played]
 check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate - vault.ONTO_RATE) < 0.001,
     'with the clip made for getting up, at the same pace as the character')
 move.Velocity = { X = 485, Y = 0, Z = -10 } tick(0.1)
-check(math.abs(move.Velocity.X - vault.pace(0.8 - 0.65 / vault.ONTO_RATE)) < 1 and move.Velocity.Z == -10, 'the run is held back')
+local held = vault.pace(0.8 - vault.ONTO_RISE / vault.ONTO_RATE)
+check(math.abs(move.Velocity.X - (held - 2048 * 0.05)) < 1 and move.Velocity.Z == -10,
+    "the run is held back, by the game's own push more than the pace (a late frame counts as 0.05 s)")
 move.Velocity = { X = 0, Y = 485, Z = 0 } tick()
 check(move.Velocity.X == 0 and move.Velocity.Y < 250, 'steering is kept')
 move.Velocity = { X = 20, Y = 0, Z = 0 } tick()

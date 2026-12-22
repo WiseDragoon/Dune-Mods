@@ -28,6 +28,7 @@ def rest(rig, bone):
 
 class Window:
     """A clip is the source from FIRST to LAST seconds, at the source's own pace, one key per frame."""
+    height = RAIL                    # of the obstacle the clip is made to fit
 
     @property
     def keys(self):
@@ -52,7 +53,7 @@ class Over(Window):
     PELVIS_AT_CREST = 48.0           # cm above the capsule's bottom (101.9 standing)
     LEG_KICK = 45.0                  # degrees the hips roll at the crest, to swing the legs out to the side and up
 
-    def edit(self, retarget, part):
+    def edit(self, retarget, part, up):
         rig, seconds = retarget.rig, self.seconds(part)
         standing = rest(rig, 'pelvis')
         half = (self.CREST - self.FIRST) if seconds < self.CREST else (self.LAST - self.CREST)
@@ -69,33 +70,35 @@ class Over(Window):
 
 
 class Onto(Window):
-    """Up onto something deep and on: take off, hand down and legs tucked, crouched, the first running steps."""
+    """Up onto something deep and on: take off, left hand on it, through the air, one foot down and into the run."""
     name = 'A_IM_Vault_Onto_LeftHand01'
-    motion = 'vaulting-test-not-over.fbx'
+    motion = 'vaulting-test-not-over-2.fbx'
     onto = True
     # Scripts/vault.lua's ONTO_TIME is this window, and ONTO_RISE after FIRST the capsule reaches the top, at CREST
-    FIRST, CREST, LAST = 0.5, 1.15, 2.3
-    BLEND = 0.86                     # from here to the crest the pelvis comes down until the feet are on the top
-    HAND = (0.85, 1.05, 1.3, 1.55)   # source seconds: the hand starts down, is down, lets go, is free
-    hand = (44.0, 36.0, 5.0)         # as the arm (53 cm) can reach it
-    KNEE = 6.0                       # cm a knee's bone stays above what it rests on
+    FIRST, CREST, LAST = 0.65, 1.15, 2.15
+    height = 93.0                    # the crates and containers got up onto are mostly 78 to 108 cm
+    BOX, ANKLE = 80.0, 5.0           # the source's own box top, and how high its ankles stand over what they rest on
+    LAND = (1.55, 1.78)              # over this the pelvis goes over to "the lowest foot on the capsule's bottom"
+    HAND = (0.65, 0.75, 0.86, 1.0)   # source seconds: the hand starts down, is down, lets go, is free
+    hand = (30.0, 10.0, 5.0)
 
     @property
     def plant(self):
         return tuple(self.part(seconds) for seconds in self.HAND)
 
-    def edit(self, retarget, part):
-        """The source's own heights wander, so only its pelvis-to-foot distance is used: on top, the pelvis is where the
-        lowest sole or knee is on the capsule's bottom; on the way up it stays at standing height, the tucked feet high."""
+    def edit(self, retarget, part, up):
+        """This source's heights hold: in the air the pelvis is as high over the floor and the box as there, the box
+        brought to this obstacle's height by the crest (any sooner and the shoulder is out of the hand's reach of it);
+        once it lands, the lowest sole is on the capsule's bottom."""
         rig, seconds = retarget.rig, self.seconds(part)
         standing = rest(rig, 'pelvis')
-        local, pose = retarget.pose(seconds, standing)
-        floor = {b: rest(rig, b)[2] for b in ('foot_l', 'foot_r', 'ball_l', 'ball_r')}
-        floor.update(calf_l=self.KNEE, calf_r=self.KNEE)
-        low = min(pose[rig.index[bone]][1][2] - height for bone, height in floor.items())
-        grounded = smooth((seconds - self.BLEND) / (self.CREST - self.BLEND))
-        local, pose = retarget.pose(seconds, standing - np.array([0, 0, low * grounded]))
-        return retarget.edit(local, pose)
+        high = (SWAP @ retarget.motion.at(seconds)['Pelvis'][1])[2] - self.ANKLE + rest(rig, 'foot_l')[2]
+        high += (self.height - self.BOX) * smooth((seconds - self.FIRST) / (self.CREST - self.FIRST)) - up
+        pelvis = np.array([standing[0], standing[1], high])
+        local, pose = retarget.pose(seconds, pelvis)
+        low = min(pose[rig.index[b]][1][2] - rest(rig, b)[2] for b in ('foot_l', 'foot_r', 'ball_l', 'ball_r'))
+        landed = smooth((seconds - self.LAND[0]) / (self.LAND[1] - self.LAND[0]))
+        return retarget.edit(*retarget.pose(seconds, pelvis - np.array([0, 0, low * landed])))
 
 
 OVER, ONTO = Over(), Onto()
@@ -108,16 +111,16 @@ def plant_weight(part, plant):
 
 def keys(retarget, vault):
     """[(local transforms, component space pose)] for every key of the clip; retarget's motion is vault.motion."""
-    face, _, capsule = path(vault.keys, vault.onto)
+    face, _, capsule = path(vault.keys, vault.onto, height=vault.height)
     out = []
     for k in range(vault.keys):
         part = k / (vault.keys - 1)
-        edit = vault.edit(retarget, part)
+        edit = vault.edit(retarget, part, capsule[k][1])
         planted = plant_weight(part, vault.plant)
         if planted > 0:
             ahead, up = capsule[k]
             left, past, above = vault.hand
-            contact = np.array([left, face + past - ahead, RAIL + above - up])
+            contact = np.array([left, face + past - ahead, vault.height + above - up])
             edit.reach('l', contact, planted)
         out.append(edit.done())
     return out

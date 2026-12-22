@@ -27,13 +27,13 @@ local vault = {
     STEPS = 24,       -- points of the path on each side of its crest
     -- Up onto something the clip and the character keep one pace: seconds and cm/s of the source motion, from its
     -- take-off (anim/vault_clip.py cuts the clip to match), played at ONTO_RATE.
-    ONTO_RATE = 1.5,  -- all of them scale with this: above 1 is faster. At 1 it felt too slow in game, four times as fast
-                      -- (0.6 s) too quick
-    ONTO_TIME = 1.8,  -- the whole clip
-    ONTO_RISE = 0.65, -- up to the crest, where the character is let go onto the top
-    ONTO_EASE = 0.3,  -- the way up starts 1.3 times its average speed and arrives at 0.7 times it: any more and a foot
-                      -- cuts the front edge of a low box
-    ONTO_PACE = { { 0, 180 }, { 0.15, 100 }, { 0.5, 105 }, { 0.7, 170 }, { 0.85, 200 }, { 1.05, 300 } }, -- speed on top: crouch, steps
+    ONTO_RATE = 1.25, -- all of them scale with this: above 1 is faster. The whole clip then takes 1.2 s, which the game
+                      -- showed to be about right: 0.6 s was too quick and 1.8 s too slow
+    ONTO_TIME = 1.5,  -- the whole clip
+    ONTO_RISE = 0.5,  -- up to the crest, where the character is let go onto the top
+    ONTO_EASE = 0.15, -- the way up starts 1.15 times its average speed and arrives at 0.85 times it
+    -- speed on top, from the crest: through the air, landing on one foot, one step into the run
+    ONTO_PACE = { { 0, 290 }, { 0.3, 300 }, { 0.5, 220 }, { 0.7, 195 }, { 0.9, 245 } },
 }
 
 -- The speed on top, cm/s, `t` seconds after the character is let go there.

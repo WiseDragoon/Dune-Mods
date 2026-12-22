@@ -23,7 +23,7 @@ local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
 -- fade-out's own length, so the run takes over as it ends; the side vault waits for the end, its hand is down that late).
 local OURS = '/Game/ImprovedMovement/Animations/VaultClips/'
 local CLIPS = {
-    { folder = OURS, name = 'A_IM_Vault_Onto_LeftHand01', length = 1.8, trigger = -1.0, onto = true },
+    { folder = OURS, name = 'A_IM_Vault_Onto_LeftHand01', length = vault.ONTO_TIME, trigger = -1.0, onto = true },
     { folder = OURS, name = 'A_IM_Vault_Side_LeftHand01', length = 1.4, trigger = 0.0 },
     { folder = '/Game/Dune/Animations/Humans/Common/NoWeapon/', name = 'A_Human_Climb_Mantle_Up_01', length = 0.75, trigger = -1.0 },
 }
@@ -33,6 +33,7 @@ local NONE, WALKING, FALLING = 0, 1, 3  -- EMovementMode
 local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
 local SETTLE_S = 0.1                    -- let go just above the top, the character may still be falling this long
+local LONG_FRAME_S = 0.05               -- on top, a stutter counts no longer than this against the speed
 local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
 local SLOW_LOAD_S = 0.003               -- a load taking longer than this is logged: it may show as a stutter
 local WHY_S = 2                         -- why something ahead is not vaulted is logged at most this often
@@ -164,10 +165,14 @@ local function hold(pawn, move, now, t)
         return
     end
     local velocity, pace = move.Velocity, vault.pace(t - v.plan.letGo)
-    v.top.shown, v.top.at = v.top.shown + pace * (t - v.top.at), t
+    local passed = t - v.top.at
+    v.top.shown, v.top.at = v.top.shown + pace * passed, t
+    -- the game still adds this frame's push on top of what is set here, which feet on the ground would show as sliding
+    local push = move:GetCurrentAcceleration()
+    local cap = math.max(0, pace - math.sqrt(push.X ^ 2 + push.Y ^ 2) * math.min(passed, LONG_FRAME_S))
     local speed = math.sqrt(velocity.X ^ 2 + velocity.Y ^ 2)
-    if speed > pace then
-        move.Velocity = { X = velocity.X * pace / speed, Y = velocity.Y * pace / speed, Z = velocity.Z }
+    if speed > cap then
+        move.Velocity = { X = velocity.X * cap / speed, Y = velocity.Y * cap / speed, Z = velocity.Z }
     end
 end
 

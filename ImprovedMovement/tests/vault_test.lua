@@ -39,7 +39,7 @@ for i = 1, vault.STEPS + 1 do
 end
 -- at the clip's pace: slower than the run over the railing, which keeps its own
 local rate = vault.ONTO_RATE
-check(math.abs(onTop.duration - 1.2) < 0.001 and math.abs(onTop.letGo - 0.65 / rate) < 0.001 and over.duration < 0.61,
+check(math.abs(onTop.duration - 1.2) < 0.001 and math.abs(onTop.letGo - 0.4) < 0.001 and over.duration < 0.61,
     'the way up onto it has its own time, between the old 0.6 s and the clip at its own speed')
 local function speedAt(plan, t)
     local x0, z0 = vault.at(plan, t - 0.01)
@@ -57,10 +57,11 @@ for _, speed in ipairs({ 300, 485, 790 }) do
         px, pz = x, z
     end
 end
-check(vault.pace(0.15 / rate) == 100 * rate and vault.pace(5) == 300 * rate, 'slow in the crouch, then the steps')
-for i = 5, 60 do check(vault.pace(i / 40) >= vault.pace((i - 1) / 40), 'from the crouch on the speed only comes back up') end
+check(vault.pace(0) == 290 * rate and vault.pace(0.3 / rate) == 300 * rate and vault.pace(5) == 245 * rate,
+    'through the air, the landing, then one step into the run')
+for i = 0, 60 do check(vault.pace(i / 40) >= 195 * rate, 'it never slows to a crouch on top') end
 vault.ONTO_RATE = 2
-check(vault.pace(0.25) == 210 and vault.plan(up, runner()).duration == 0.9, 'one rate scales it all')
+check(vault.pace(0.25) == 440 and vault.plan(up, runner()).duration == 0.75, 'one rate scales it all')
 vault.ONTO_RATE = rate
 check(select(2, why({ rail(70, 60, 300) })).onto, 'a low box is got onto too')
 check(select(2, why({ crate, { 90, 100, 108, 118 } })).height == 118, 'what lies on it is cleared')

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "version": "0.1.8",
+  "version": "0.1.9",
   "author": "Dune Launcher (Linux)",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "27483329" ] } ] },
   "id": "ImprovedMovement",
   "name": "Improved Movement",
   "type": "hybrid",
-  "description": "Singleplayer, early prototype: run into something chest-high or lower and your character vaults instead of stopping, with its own animations. A thin obstacle, such as a railing, you go over; at a sprint also with a long drop behind it, and you fall. Something deeper, such as a crate, you get up onto, more slowly, and run on. The animations need a signature bypass installed in the game.",
+  "description": "Singleplayer, early prototype: run into something chest-high or lower and your character vaults instead of stopping, with its own animations. A thin obstacle, such as a railing, you go over; at a sprint also with a long drop behind it, and you fall. Something deeper, such as a crate, you get up onto and run on. The animations need a signature bypass installed in the game.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" } ]
 }

@@ -1,4 +1,4 @@
-# Improved Movement (0.1.8, early prototype)
+# Improved Movement (0.1.9, early prototype)
 
 Single-player movement mod for Dune: Awakening. Its first piece is vaulting: run into a low railing and your character
 goes over it instead of stopping.
@@ -9,8 +9,8 @@ goes over it instead of stopping.
 2. Stand a few steps away from it and face it.
 3. Run straight at it. Just before you reach it, your character puts the left hand on it, swings both legs over it to
    the right and runs on. At a sprint the vault starts a little earlier and slows down over the top.
-4. Run at a crate or a container: you jump up, put the left hand on it, tuck your legs under you, crouch on top and
-   pick up speed again.
+4. Run at a crate or a container: you jump, touch its top with the left hand, fly over its edge, land on one foot and
+   run on.
 
 ## When it vaults
 
@@ -23,7 +23,7 @@ What happens then depends on how deep the obstacle is, measured the way you are 
 - Up to about 85 cm deep, you go over it. Nothing may stand close behind it, and there must be floor behind it that is
   at most 1.5 m lower. At a sprint it does not need that floor: you go over the top and fall, and a long fall hurts as
   usual.
-- Deeper than that, for example a crate or a container, you get up onto it, slowing down for a moment, and run on. It has to rise
+- Deeper than that, for example a crate or a container, you get up onto it and run on. It has to rise
   straight from the ground, so stairs and slopes are run up as before. At a run there must also be ground beyond it; at
   a sprint it does not matter.
 

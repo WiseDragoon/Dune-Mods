@@ -199,7 +199,19 @@ In game: about 243 cm covered where the clip shows 187.
 
 **0.1.8, the middle** (the user on 0.1.7: "now it is too slow, can we get a middle point?"): `ONTO_RATE` 1.5, so 1.2 s
 with the clip at 1.5 times its speed. The capsule's places at each key do not depend on the rate, so the clip and its
-offline checks stand; the packed clips are unchanged. Not tried in game.
+offline checks stand; the packed clips are unchanged.
+
+**0.1.9, the user's second clip** (the user: "can you modify the animation so that the final part, where the character
+is crouching and walking at the same time, is smoother? they should be able to get up with less feet movement", then
+"or test ... vaulting-test-not-over-2.fbx"). The second file lands on one foot and takes one step into the run, so it
+replaces the first; the first one's ending was not reshaped. Source 0.65 to 2.15 s (46 keys, 1.5 s) at `ONTO_RATE`
+1.25, so still 1.2 s. Its heights are usable as they are (floor 0, box top 80), so the pelvis follows them, raised to a
+93 cm box by the crest, and only after the landing (1.55 to 1.78 s) is the lowest sole put on the capsule's bottom.
+The hand is down only 0.75 to 0.86 s: later the shoulder is out of its 53 cm reach. `ONTO_PACE` is the source's own
+travel (290 to 300 cm/s in the air, about 200 landing, 245 stepping), about 250 cm on top. The speed cap now subtracts
+the frame's own push (0.1.7 covered 243 cm where the clip showed 187). Offline: planted feet move within 15 cm; no
+leg under a box of 50 to 130 cm on the way up; the hand is within 12 cm of the top of a 78 to 108 cm box at a run,
+up to 30 cm over a 50 cm one and into a 130 cm one (more at a sprint). Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
