@@ -173,7 +173,7 @@ local function badEdit(change, what)
 end
 check(#P.checkRow(edit()) == 0, 'the smallest row edit (a copy) is fine')
 local fullEdit = { tables = { ITEMS, MODULES }, row = 'OrnithopterTransportEngine_7', from = 'OrnithopterTransportEngine_6',
-    values = { m_Weight = 2, m_bFlag = true, bIsDeprecated = false }, tags = { ['StaticData.ItemTags'] = { 'Items.A.B' } }, text = { ['StaticData.Name'] = 'Dropship Drive', Name = 'x' },
+    values = { m_Weight = 2, m_bFlag = true, bIsDeprecated = false, ['Weapon.m_Range'] = 5 }, tags = { ['StaticData.ItemTags'] = { 'Items.A.B' } }, text = { ['StaticData.Name'] = 'Dropship Drive', Name = 'x' },
     soft = { m_StaticMesh = '/Game/A/B.B', m_StaticWeaponCollisionOverride = '/Game/A/B.B' } }
 check(#P.checkRow(fullEdit) == 0, 'every field, well formed, is fine: ' .. table.concat(P.checkRow(fullEdit), '; '))
 check(#P.checkRow({ tables = { MODULES }, row = 'A_7', soft = { m_StaticMesh = '/Game/A/B.B' } }) == 0, 'an edit without a copy is fine')
@@ -187,9 +187,13 @@ badEdit(function(e) e.from = 'Part_7' end, 'a copy of itself')
 badEdit(function(e) e.from = 'Part-6' end, 'a copy source with a dash')
 badEdit(function(e) e.values = { Weight = 2 } end, 'a value field not starting with m_')
 badEdit(function(e) e.values = { m_Weight = 'heavy' } end, 'a value that is not a number or boolean')
+badEdit(function(e) e.values = { ['m_Weapon.Range'] = 2 } end, 'a value path that does not end in a field starting with m_')
+badEdit(function(e) e.values = { ['Weapon..m_Range'] = 2 } end, 'a value path with an empty step')
+badEdit(function(e) e.objects = { ['StaticData.InfoCard'] = 'DA_Card' } end, 'an object reference that is not a /Game path')
+check(#P.checkRow({ tables = { ITEMS }, row = 'Part_7', objects = { ['StaticData.InfoCard'] = '/Game/A/DA_B.DA_B' } }) == 0, 'an object reference is an edit of its own')
 badEdit(function(e) e.text = { ['StaticData.Name'] = '' } end, 'an empty text')
 badEdit(function(e) e.text = { ['StaticData..Name'] = 'x' } end, 'a text path with an empty step')
-badEdit(function(e) e.text = { ['StaticData.Name'] = string.rep('x', 201) } end, 'a text over 200 characters')
+badEdit(function(e) e.text = { ['StaticData.Name'] = string.rep('x', 401) } end, 'a text over 400 characters')
 badEdit(function(e) e.soft = { m_StaticMesh = 'SM_Drive' } end, 'a soft reference that is not a /Game path')
 badEdit(function(e) e.soft = { ['m_A..m_B'] = '/Game/A/B.B' } end, 'a soft path with an empty step')
 badEdit(function(e) e.ids = { ['m_A.m_Slots'] = { list = 'm_List', add = 'Shield' } } end, 'an id without the one it goes with')

@@ -306,6 +306,19 @@ local function holder(row, dotted)
     return at, last
 end
 
+-- A number or a boolean, and a plain object reference: written, then read back.
+local function setValue(target, dotted, value)
+    local at, last = holder(target, dotted)
+    at[last] = value
+    local got = at[last]
+    if type(got) ~= type(value) or (type(value) == 'boolean' and got ~= value) then error(dotted .. ' did not take its value', 0) end
+end
+local function setObject(target, dotted, object)
+    local at, last = holder(target, dotted)
+    at[last] = object
+    if not valid(at[last]) or at[last]:GetAddress() ~= object:GetAddress() then error(dotted .. ' did not take its object', 0) end
+end
+
 -- Adds tags to a tag container, each with its parents ('A.B.C' has 'A.B' and 'A'), which is how the game matches a tag's group.
 local function addTags(row, dotted, tags)
     local at, last = holder(row, dotted)
@@ -347,7 +360,7 @@ local function addId(row, dotted, what)
 end
 
 -- One row edit (pieces.lua: the row file) in one table: the row copied from `edit.from` when the table has none, then its values,
--- texts and soft references; the table kept alive and the row noted for T.present. Returns what happened to the row ('added', 'there'
+-- texts and references; the table kept alive and the row noted for T.present. Returns what happened to the row ('added', 'there'
 -- when it was in the table already, 'edited' when there is nothing to copy).
 -- Why kept: nothing holds such a table at the main menu, so a world load's garbage collection freed it and the game loaded it again
 -- from its package, without our row. Before 0.2.3 the Blood Tank's DT_PlaceableBlood_Settings row was gone at every world load (21
@@ -357,11 +370,12 @@ function T.editRow(tbls, path, edit)
     local state = edit.from and T.clone(tbls, tbl, edit.from, edit.row) or 'edited'
     local row = tbl:FindRow(edit.row)
     if not row then error('no ' .. edit.row .. ' row in ' .. path .. (edit.from and ' after copying' or ''), 0) end
-    for field, value in pairs(edit.values or {}) do row[field] = value end
+    for dotted, value in pairs(edit.values or {}) do setValue(row, dotted, value) end
     for dotted, text in pairs(edit.text or {}) do
         local at, last = holder(row, dotted)
         at[last] = FText(text)
     end
+    for dotted, assetPath in pairs(edit.objects or {}) do setObject(row, dotted, T.asset(assetPath)) end
     for dotted, tags in pairs(edit.tags or {}) do addTags(row, dotted, tags) end
     for dotted, what in pairs(edit.ids or {}) do addId(row, dotted, what) end
     for field, assetPath in pairs(edit.soft or {}) do setSoft(tbl, edit.row, field, T.asset(assetPath)) end
@@ -402,21 +416,14 @@ function T.editObject(path, edit)
     end
     local target = edit.class and StaticFindObject((path:gsub('%.([^.]+)$', '.Default__%1'))) or assets[path]
     if not valid(target) or loading(assets[path]) or loading(target) then return 'loading' end
-    for field, value in pairs(edit.values or {}) do
-        target[field] = value
-        local got = target[field]
-        if type(got) ~= type(value) or (type(value) == 'boolean' and got ~= value) then error(field .. ' did not take its value', 0) end
-    end
+    for dotted, value in pairs(edit.values or {}) do setValue(target, dotted, value) end
     for dotted, assetPath in pairs(edit.soft or {}) do
         writeSoft(target:GetAddress(), edit.class and assets[path] or target:GetClass(), dotted, T.asset(assetPath))
         local at, last = holder(target, dotted)
         local got = StaticFindObject('/Script/Engine.Default__KismetSystemLibrary'):Conv_SoftObjectReferenceToString(at[last]):ToString()
         if got ~= assetPath then error(dotted .. ' names ' .. got, 0) end
     end
-    for dotted, assetPath in pairs(edit.objects or {}) do
-        local at, last = holder(target, dotted)
-        at[last] = T.asset(assetPath)
-    end
+    for dotted, assetPath in pairs(edit.objects or {}) do setObject(target, dotted, T.asset(assetPath)) end
     for dotted, what in pairs(edit.lists or {}) do insert(target, dotted, what) end
     return 'edited'
 end

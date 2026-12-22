@@ -821,6 +821,19 @@ local plate = itemsTable.rows.Plate_6
 check(plate.bIsDeprecated == false and plate.StaticData.Name:ToString() == 'Plate' and tagText(plate.StaticData.ItemTags.GameplayTags) == 'Items.Old,Items.Parts.Hulk'
     and tagText(plate.StaticData.ItemTags.ParentTags) == 'Items,Items.Parts', 'its flag, its text, and its tag with the parents, once each')
 
+-- numbers and plain object references inside a row's structs; one that does not stay is an error
+itemsTable.rows.Plate_6.StaticData.Weapon = { m_Range = 2000, m_Other = 7 }
+local card = '/Game/Cat/DA_Gem.DA_Gem'
+local cardEdit = { tables = { ITEMS_PATH }, row = 'Plate_6', values = { ['StaticData.Weapon.m_Range'] = 5000 }, objects = { ['StaticData.InfoCard'] = card } }
+check(T2.editRow(tbls2, ITEMS_PATH, cardEdit) == 'edited' and plate.StaticData.Weapon.m_Range == 5000 and plate.StaticData.Weapon.m_Other == 7
+    and plate.StaticData.InfoCard == gem and rooted[gem.address], 'a number in a struct of a struct, and an object reference, its object kept alive')
+plate.Stubborn = setmetatable({}, { __newindex = function() end })
+for _, case in ipairs({ { values = { ['Stubborn.m_Flag'] = true } }, { objects = { ['Stubborn.Card'] = card } } }) do
+    case.row = 'Plate_6'
+    local ok, why = pcall(T2.editRow, tbls2, ITEMS_PATH, case)
+    check(not ok and why:find('^Stubborn%.[%w_]+ did not take its ') ~= nil, 'a field that does not keep what is written is named: ' .. tostring(why))
+end
+
 T2.editObject(HULK, { class = HULK }) -- (the first call loads it)
 local softOk, softWhy = pcall(T2.editObject, HULK, { class = HULK, soft = { m_AudioEvents = '/Game/A/AD_Start.AD_Start' } })
 check(not softOk and softWhy == 'm_AudioEvents is not a soft reference (StructProperty)', 'a soft reference only goes into a field for one: ' .. tostring(softWhy))

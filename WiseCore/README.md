@@ -112,7 +112,12 @@ return {
     -- a new item: a copy of another row, with its own name, flag and tag (a row name may end in _<digits>)
     { tables = { '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems' }, row = 'TankGenerator_6', from = 'D_TankGenerator_6',
       values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = 'Regis Tank Power Supply Unit' },
-      tags = { ['StaticData.ItemTags'] = { 'Items.Holsters.Deployables.VehicleBase.TankChoam' } } },
+      tags = { ['StaticData.ItemTags'] = { 'Items.Holsters.Deployables.VehicleBase.TankChoam' } },
+      -- a plain object reference: the stats card
+      objects = { ['StaticData.InfoCard'] = '/Game/Dune/GUI/Data/InfoCardData/Items/DA_Vehicle_Module_Hull.DA_Vehicle_Module_Hull' } },
+    -- a number in one of the row's structs
+    { tables = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods' }, row = 'TankChoam_Flamethrower_Frame',
+      values = { ['StaticWeaponData.m_MaximumRange'] = 5000 } },
     -- an id in a list: the tank's slot that takes the boost takes the shield too
     { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
       ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },
