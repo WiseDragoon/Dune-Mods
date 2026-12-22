@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from an animation file and
-the game's own files: python3 build.py [motion.fbx]
+"""Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the two motion files
+(vault_clip.py names them) and the game's own files: python3 build.py
 
 Needs retoc (RETOC), the ACL tool (ACL_TOOL, build acl_tool.cpp) and the installed game (DUNE_PAKS). Nothing of the
 game's is kept: its skeleton and the template clip are unpacked into a temporary folder.
@@ -8,7 +8,6 @@ game's is kept: its skeleton and the template clip are unpacked into a temporary
 import os
 import pathlib
 import subprocess
-import sys
 import tempfile
 
 import numpy as np
@@ -22,12 +21,13 @@ from retarget import Retarget
 HOME = pathlib.Path.home()
 RETOC = os.environ.get('RETOC', HOME / 'Downloads/Mods/Dune/tools/retoc-0.1.5/bin/retoc_cli-x86_64-unknown-linux-gnu/retoc')
 PAKS = pathlib.Path(os.environ.get('DUNE_PAKS', HOME / 'Games/Steam/steamapps/common/DuneAwakening/DuneSandbox/Content/Paks'))
-MOTION = HOME / 'Downloads/Mods/Dune/vaulting-test-1.fbx'
+MOTIONS = HOME / 'Downloads/Mods/Dune'
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'Paks'
 
-# our clip's package and name: as long as the template's, which is what rebuild() asks for. Scripts/main.lua loads it.
+# our clips' packages and names (vault_clip.py): as long as the template's, which is what rebuild() asks for.
+# Scripts/main.lua loads them.
 TEMPLATE_FOLDER, TEMPLATE_NAME = '/Game/Dune/Animations/Humans/Common/NoWeapon/', 'A_Human_Climb_Mantle_Up_01'
-FOLDER, NAME = '/Game/ImprovedMovement/Animations/VaultClips/', 'A_IM_Vault_Side_LeftHand01'
+FOLDER = '/Game/ImprovedMovement/Animations/VaultClips/'
 
 
 def unpack(work):
@@ -82,26 +82,28 @@ def worst_error(rig, values, rest, block):
     return worst
 
 
-def build(motion=MOTION, out=OUT):
+def build(out=OUT):
     with tempfile.TemporaryDirectory() as temporary:
         temporary = pathlib.Path(temporary)
         legacy, tree = temporary / 'legacy', temporary / 'tree'
         unpack(legacy)
         rig = rigs.Rig(legacy)
-        keys = vault_clip.keys(Retarget(rig, Motion(pathlib.Path(motion))))
-        values, rest, parents = tracks(rig, [local for local, _ in keys])
-        block = clip.encode(values, rest, parents, vault_clip.FPS)
-        error, bone = worst_error(rig, values, rest, block)
-        print(f'{len(keys)} keys, {(len(keys) - 1) / vault_clip.FPS:.2f} s; worst bone off by {error:.2f} cm ({bone})')
-        assert error < 0.5, 'the compressed motion is not the motion'
-
         template = clip.Clip(legacy / rigs.TEMPLATE)
-        head, body = clip.rebuild(template, block, len(keys), vault_clip.FPS,
-                                  {TEMPLATE_FOLDER + TEMPLATE_NAME: FOLDER + NAME, TEMPLATE_NAME: NAME})
-        target = tree / 'DuneSandbox/Content' / (FOLDER + NAME).removeprefix('/Game/')
-        target.parent.mkdir(parents=True)
-        target.with_suffix('.uasset').write_bytes(head)
-        target.with_suffix('.uexp').write_bytes(body)
+        for vault in (vault_clip.OVER, vault_clip.ONTO):
+            keys = vault_clip.keys(Retarget(rig, Motion(MOTIONS / vault.motion)), vault)
+            values, rest, parents = tracks(rig, [local for local, _ in keys])
+            block = clip.encode(values, rest, parents, vault_clip.FPS)
+            error, bone = worst_error(rig, values, rest, block)
+            print(f'{vault.name}: {len(keys)} keys, {(len(keys) - 1) / vault_clip.FPS:.2f} s; '
+                  f'worst bone off by {error:.2f} cm ({bone})')
+            assert error < 0.5, 'the compressed motion is not the motion'
+
+            head, body = clip.rebuild(template, block, len(keys), vault_clip.FPS,
+                                      {TEMPLATE_FOLDER + TEMPLATE_NAME: FOLDER + vault.name, TEMPLATE_NAME: vault.name})
+            target = tree / 'DuneSandbox/Content' / (FOLDER + vault.name).removeprefix('/Game/')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.with_suffix('.uasset').write_bytes(head)
+            target.with_suffix('.uexp').write_bytes(body)
         out.mkdir(exist_ok=True)
         for old in out.glob('ImprovedMovement_P.*'):
             old.unlink()
@@ -111,4 +113,4 @@ def build(motion=MOTION, out=OUT):
 
 
 if __name__ == '__main__':
-    build(sys.argv[1] if len(sys.argv) > 1 else MOTION)
+    build()

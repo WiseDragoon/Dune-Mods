@@ -80,7 +80,8 @@ local function tick(seconds) now = now + (seconds or 0.016) loop() end
 local function errored() for _, l in ipairs(logs) do if l:find('error') then return l end end return 'none' end
 
 railing = 500 tick(1)
-check(asked.A_IM_Vault_Side_LeftHand01 == 1 and #played == 0, 'running loads the clip before there is anything to vault')
+check(asked.A_IM_Vault_Side_LeftHand01 == 1 and asked.A_IM_Vault_Onto_LeftHand01 == 1 and #played == 0,
+    'running loads both clips before there is anything to vault')
 tick(1)
 check(asked.A_IM_Vault_Side_LeftHand01 == 1, 'and does not ask again at once')
 tick(5)
@@ -169,6 +170,9 @@ check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1
 check(stopped == stops and anim.RootMotionMode == 1, 'while the clip plays out')
 tick(0.3)
 check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and is stopped after it')
+local up = played[#played]
+check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate * 0.6 - 1.4) < 0.01,
+    'with the clip made for getting up')
 since = table.concat(logs, '', seen + 1)
 check(since:find('up onto it', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
     'the log says so, with no error')
@@ -178,5 +182,11 @@ move.Velocity = run tick(1) tick(1) tick(1.5)
 since = table.concat(logs, '', seen + 1)
 local _, said = since:gsub('no vault: too tall %(170 cm%)', '')
 check(said == 2 and move.MovementMode == 1, 'why a wall is not vaulted is logged, now and then')
+
+-- without our clip for getting up, the side vault's is the next best
+high, missing.A_IM_Vault_Side_LeftHand01, missing.A_IM_Vault_Onto_LeftHand01 = 108, false, true
+dofile('ImprovedMovement/Scripts/main.lua')
+move.MovementMode, move.Velocity = 1, run tick(5)
+check(played[#played].asset.name == 'A_IM_Vault_Side_LeftHand01', 'up onto a crate with the side vault clip')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

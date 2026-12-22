@@ -1,9 +1,8 @@
-"""Draws the vault clip over a railing, next to the source motion: a check before anything goes into the game."""
+"""Draws a vault clip over its obstacle, next to the source motion: a check before anything goes into the game."""
 import numpy as np
 from PIL import Image, ImageDraw
 
 import vault_clip as vault
-from retarget import SWAP
 
 CHAINS = [('pelvis', 'spine_01', 'spine_03', 'spine_05', 'neck_01', 'head'),
           ('spine_05', 'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'middle_01_l', 'middle_03_l'),
@@ -43,9 +42,10 @@ def railing(draw, project, origin, face, depth=55, height=108, width=130):
             draw.line([corner(-width / 2, y, z), corner(width / 2, y, z)], fill=(130, 120, 100), width=2)
 
 
-def draw(retarget, out, speed=485):
-    keys = vault.keys(retarget)
-    face, duration, path = vault.path(len(keys), speed)
+def draw(retarget, clip, out, speed=485):
+    """clip = vault.OVER or vault.ONTO, retarget's motion its own."""
+    keys = vault.keys(retarget, clip)
+    face, duration, path = vault.path(len(keys), clip.onto, speed)
     shown = [int(round(i)) for i in np.linspace(0, len(keys) - 1, PANELS)]
     image = Image.new('RGB', (W * PANELS, H * 3 + 60), 'white')
     pen = ImageDraw.Draw(image)
@@ -58,15 +58,13 @@ def draw(retarget, out, speed=485):
         for column, key in enumerate(shown):
             left = column * W
             if row == 0:
-                world = retarget.motion.at(vault.times()[key])
-                pelvis = SWAP @ world['Pelvis'][1]
-                figure(pen, lambda n: SWAP @ world[n][1] - pelvis, view(35), (left + W / 2, top + H * 0.55), SOURCE_CHAINS)
+                figure(pen, vault.source_pose(retarget, clip, key), view(35), (left + W / 2, top + H * 0.55), SOURCE_CHAINS)
             else:
                 pose, (ahead, up) = keys[key][1], path[key]
                 project = view(0 if row == 1 else 55)
                 origin = (left + 80, top + H - 40) if row == 1 else (left + 105, top + H - 40)
                 pen.line([(left + 10, origin[1]), (left + W - 10, origin[1])], fill=(200, 190, 170), width=2)
-                railing(pen, project, origin, face)
+                railing(pen, project, origin, face, 250 if clip.onto else 55)
                 figure(pen, lambda n: pose[bone[n]][1] + np.array([0, ahead, up]), project, origin, CHAINS)
             pen.text((left + W / 2 - 20, top + H + 4), f'{duration * key / (len(keys) - 1):.2f} s', fill=(90, 90, 90))
     image.save(out)

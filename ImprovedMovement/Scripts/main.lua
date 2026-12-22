@@ -1,7 +1,7 @@
 -- Improved Movement (single-player), first piece: vaulting. A player running into a thin, chest-high obstacle with
 -- floor behind it (vault.lua decides, from world.lua's traces) is carried over it along a short arc that stays close to
 -- it, while our side vault clip plays; then the run goes on. Something too deep to go over it gets up onto, to run on
--- top: the character is let go at the top of the arc, the clip playing out. A sprint does not need the floor behind: it
+-- top: the character is let go at the top of the arc, our second clip playing out. A sprint does not need the floor behind: it
 -- is let go the same way and falls. While the mod carries it, the character's movement is switched off and the capsule
 -- is placed each frame, without collision: the traces have already found the room. Nothing is saved.
 --
@@ -16,11 +16,14 @@ local vault = dofile(ROOT .. '/Scripts/vault.lua')
 local worldAt = dofile(ROOT .. '/Scripts/world.lua')
 
 local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
--- The clips, the first one that loads: our side vault (anim/build.py makes it, Paks/ carries it), else the game's
--- climbing clip. length = the part of the clip a vault shows, whatever time it takes; trigger = how long before the
--- clip's end the fade-out starts (-1: the fade-out's own length; ours waits for the end, its hand is down that late).
+-- The clips, the first one that loads: ours for the kind of vault (anim/build.py makes them, Paks/ carries them), else
+-- the game's climbing clip. Up onto something (`onto`), our side vault over is the next best. length = the part of the
+-- clip a vault shows, whatever time it takes; trigger = how long before the clip's end the fade-out starts (-1: the
+-- fade-out's own length, so the run takes over as it ends; the side vault waits for the end, its hand is down that late).
+local OURS = '/Game/ImprovedMovement/Animations/VaultClips/'
 local CLIPS = {
-    { folder = '/Game/ImprovedMovement/Animations/VaultClips/', name = 'A_IM_Vault_Side_LeftHand01', length = 1.4, trigger = 0.0 },
+    { folder = OURS, name = 'A_IM_Vault_Onto_LeftHand01', length = 1.4, trigger = -1.0, onto = true },
+    { folder = OURS, name = 'A_IM_Vault_Side_LeftHand01', length = 1.4, trigger = 0.0 },
     { folder = '/Game/Dune/Animations/Humans/Common/NoWeapon/', name = 'A_Human_Climb_Mantle_Up_01', length = 0.75, trigger = -1.0 },
 }
 local SLOT = 'FullBody'
@@ -83,11 +86,11 @@ end
 -- The clip to play and what goes with it, loaded if need be. UE4SS's LoadAsset does not find a package that is not in
 -- the game's list, as ours is not; the asset registry's helper does, and hands back a loaded one at little cost. A clip
 -- that did not load is not tried again: looking for a missing one stalls the game for a moment.
-local function clip()
+local function clip(onto)
     local helpers = find('/Script/AssetRegistry.Default__AssetRegistryHelpers')
     if not helpers then return end
     for _, c in ipairs(CLIPS) do
-        if not c.missing then
+        if not c.missing and (onto or not c.onto) then
             local before = os.clock()
             local asset = call(function()
                 return helpers:GetAsset({ PackageName = FName(c.folder .. c.name), AssetName = FName(c.name) })
@@ -103,7 +106,7 @@ end
 
 local function play(pawn, v)
     local anim = animOf(pawn)
-    local asset, c = clip()
+    local asset, c = clip(v.onto)
     if not anim or not asset then log('no animation to play') return end
     log('clip: ' .. c.name)
     v.rootMode = anim.RootMotionMode
@@ -163,7 +166,7 @@ end
 local function start(pawn, move, me, found, l, now)
     local w = math.rad(me.yaw)
     S.vault = { at = now, pawn = pawn:GetAddress(), x = l.X, y = l.Y, z = l.Z, dx = math.cos(w), dy = math.sin(w),
-        speed = me.speed, plan = vault.plan(found, me) }
+        speed = me.speed, onto = found.onto, plan = vault.plan(found, me) }
     local shape = found.onto and 'up onto it' or string.format('under %.0f cm deep, %s', found.depth,
         found.drop and 'no floor behind' or string.format('floor behind at %.0f cm', found.floor))
     log(string.format('vault: %.0f cm high, %s; started %.0f cm before it at %.0f cm/s', found.height, shape,
@@ -198,7 +201,7 @@ local function frame()
     if now < S.restUntil then return end
     local me = runner(pawn, move)
     if not me then return end
-    if now >= S.nextLoad then S.nextLoad = now + LOAD_S clip() end
+    if now >= S.nextLoad then S.nextLoad = now + LOAD_S clip(true) clip(false) end
     local l = pawn:K2_GetActorLocation()
     local found, why, tall = vault.decide(worldAt(pawn, { x = l.X, y = l.Y, z = l.Z }, me.halfHeight, me.yaw), me)
     if found then return start(pawn, move, me, found, l, now) end

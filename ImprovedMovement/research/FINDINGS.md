@@ -177,7 +177,15 @@ The depth limit used to be what kept vaults off stairs and slopes, so this one n
 (46 cm) within 5 cm before the face. A rail run at on a slant measures deep as well, so below a sprint there must be
 ground for `LOOK_PAST` (200 cm) past the face. On a flat top the clip's left toe goes up to 10 cm into the top as it
 lands, more than 3 cm for about 0.13 s; no second clip for now, the user judges it in game. Why something ahead is
-not vaulted is now logged. Not tried in game.
+not vaulted is now logged. Ran in the user's game.
+
+**0.1.6, the user's own clip for getting up** (`vaulting-test-not-over.fbx`, AI made: take off, left hand down, legs
+tucked, crouch, running steps; its heights wander, so only its pelvis-to-foot distance is used). `anim/vault_clip.py`
+has the two clips (`OVER`, `ONTO`); the side clip's compressed block is byte for byte the 0.1.5 one. The onto clip
+maps vault part to source time by knots (the top at 0.54, the crouch hurried), keeps the pelvis at standing height up
+to 0.3 and then lowers it until the lowest sole or knee is on the capsule's bottom. The hand is planted only 0.48 to
+0.57, 44 cm left and 36 past the face, where the 53 cm arm reaches. Offline, on 50 to 130 cm boxes: nothing sinks into
+the top, nothing cuts the front edge, the hand is 3 to 8 cm above its spot. Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.

@@ -1,26 +1,20 @@
-"""The vault: a window of the user's side vault, its own flight replaced by the mod's path.
+"""The two vaults: windows of the user's motions, their own flight and travel replaced by the mod's path.
 
-The clip's pose is relative to the capsule, which Scripts/vault.lua carries over the obstacle, so the motion's own
-travel and height are dropped; only the pelvis comes down at the crest, to put the left hand on the obstacle's top.
+A clip's pose is relative to the capsule, which Scripts/vault.lua carries over the obstacle (OVER) or up onto it, where
+the run goes on (ONTO). So the motion's own travel and height are dropped, only the pelvis is set against the capsule's
+bottom, and the left hand is put on the obstacle's top.
 """
 import pathlib
 import subprocess
 
 import numpy as np
 
+from retarget import SWAP
+
 FPS = 30
-FIRST, CREST, LAST = 0.7, 1.65, 2.1  # seconds of the source: take off, legs over, landing
-PELVIS_AT_CREST = 48.0               # cm above the capsule's bottom (101.9 standing)
-LEG_KICK = 45.0                      # degrees the hips roll at the crest, to swing the legs out to the side and up
-# The left hand rests on the obstacle: cm left of the path, past its near face, above its top (to the wrist).
-HAND_LEFT, HAND_PAST_FACE, HAND_ABOVE = 24.0, 20.0, 5.0
-PLANT = (0.22, 0.34, 0.62, 0.76)     # the part of the vault: the hand starts down, is down, lets go, is free
-RAIL = 108.0                         # the obstacle the clip is made for: the atreides railing
+KEYS = 43                            # 1.4 s, the length Scripts/main.lua knows for both clips
+RAIL = 108.0                         # the obstacle the clips are made for: the atreides railing
 MOD = pathlib.Path(__file__).resolve().parent.parent
-
-
-def times():
-    return [FIRST + i / FPS for i in range(int(round((LAST - FIRST) * FPS)) + 1)]
 
 
 def smooth(x):
@@ -28,53 +22,122 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def crest_weight(seconds):
-    half = (CREST - FIRST) if seconds < CREST else (LAST - CREST)
-    return 0.5 + 0.5 * np.cos(np.pi * min(1.0, abs(seconds - CREST) / half))
+def rest(rig, bone):
+    """Where the bone is in the standing character, in component space."""
+    return rig.pose(rig.rest)[rig.index[bone]][1]
 
 
-def plant_weight(part):
-    start, down, lets_go, free = PLANT
-    return smooth((part - start) / (down - start)) * (1 - smooth((part - lets_go) / (free - lets_go)))
+class Over:
+    """The side vault over a railing: take off, legs over, landing."""
+    name = 'A_IM_Vault_Side_LeftHand01'
+    motion = 'vaulting-test-1.fbx'
+    onto = False
+    plant = (0.22, 0.34, 0.62, 0.76)  # the part of the vault: the hand starts down, is down, lets go, is free
+    # where the left hand rests on the obstacle: cm left of the path, past its near face, above its top (to the wrist)
+    hand = (24.0, 20.0, 5.0)
+    FIRST, CREST, LAST = 0.7, 1.65, 2.1  # seconds of the source
+    PELVIS_AT_CREST = 48.0           # cm above the capsule's bottom (101.9 standing)
+    LEG_KICK = 45.0                  # degrees the hips roll at the crest, to swing the legs out to the side and up
 
+    def seconds(self, part):
+        return self.FIRST + (self.LAST - self.FIRST) * part
 
-def keys(retarget, at_crest=PELVIS_AT_CREST, kick=LEG_KICK):
-    """[(local transforms, component space pose)] for every key of the clip."""
-    rig = retarget.rig
-    rest = rig.pose(rig.rest)[rig.index['pelvis']][1]
-    face, _, capsule = path(len(times()))
-    out = []
-    for k, seconds in enumerate(times()):
-        weight = crest_weight(seconds)
-        pelvis = np.array([rest[0], rest[1], rest[2] + (at_crest - rest[2]) * weight])
+    def edit(self, retarget, part):
+        rig, seconds = retarget.rig, self.seconds(part)
+        standing = rest(rig, 'pelvis')
+        half = (self.CREST - self.FIRST) if seconds < self.CREST else (self.LAST - self.CREST)
+        weight = 0.5 + 0.5 * np.cos(np.pi * min(1.0, abs(seconds - self.CREST) / half))
+        pelvis = np.array([standing[0], standing[1], standing[2] + (self.PELVIS_AT_CREST - standing[2]) * weight])
         local, pose = retarget.pose(seconds, pelvis)
         edit = retarget.edit(local, pose)
-        angle = np.radians(kick * weight)  # about the forward axis; the spine keeps its direction
+        angle = np.radians(self.LEG_KICK * weight)  # about the forward axis; the spine keeps its direction
         roll = np.array([[np.cos(angle), 0, np.sin(angle)], [0, 1, 0], [-np.sin(angle), 0, np.cos(angle)]])
         spine = pose[rig.index['spine_01']][0]
         edit.turn('pelvis', roll @ pose[rig.index['pelvis']][0])
         edit.turn('spine_01', spine)
-        planted = plant_weight(k / (len(times()) - 1))
+        return edit
+
+
+class Onto:
+    """Up onto something deep and on: take off, hand down and legs tucked, crouched, the first running steps."""
+    name = 'A_IM_Vault_Onto_LeftHand01'
+    motion = 'vaulting-test-not-over.fbx'
+    onto = True
+    # as the arm (53 cm) can reach it: the torso is low and over the top only for a moment about the crest
+    plant = (0.34, 0.48, 0.57, 0.68)
+    hand = (44.0, 36.0, 5.0)
+    # (part of the vault, second of the source): the capsule reaches the top at 0.54; the crouch after it is hurried,
+    # as the character is already running on by then
+    KNOTS = ((0.0, 0.5), (0.54, 1.15), (0.74, 1.8), (1.0, 2.25))
+    CREST = 0.54
+    BLEND_FROM = 0.3                 # from here to the crest the pelvis comes down until the feet are on the top
+    KNEE = 6.0                       # cm a knee's bone stays above what it rests on
+
+    def seconds(self, part):
+        return float(np.interp(part, *zip(*self.KNOTS)))
+
+    def edit(self, retarget, part):
+        """The source's own heights wander, so only its pelvis-to-foot distance is used: on top, the pelvis is where the
+        lowest sole or knee is on the capsule's bottom; on the way up it stays at standing height, the tucked feet high."""
+        rig = retarget.rig
+        standing = rest(rig, 'pelvis')
+        local, pose = retarget.pose(self.seconds(part), standing)
+        floor = {b: rest(rig, b)[2] for b in ('foot_l', 'foot_r', 'ball_l', 'ball_r')}
+        floor.update(calf_l=self.KNEE, calf_r=self.KNEE)
+        low = min(pose[rig.index[bone]][1][2] - height for bone, height in floor.items())
+        grounded = smooth((part - self.BLEND_FROM) / (self.CREST - self.BLEND_FROM))
+        local, pose = retarget.pose(self.seconds(part), standing - np.array([0, 0, low * grounded]))
+        return retarget.edit(local, pose)
+
+
+OVER, ONTO = Over(), Onto()
+
+
+def plant_weight(part, plant):
+    start, down, lets_go, free = plant
+    return smooth((part - start) / (down - start)) * (1 - smooth((part - lets_go) / (free - lets_go)))
+
+
+def keys(retarget, vault):
+    """[(local transforms, component space pose)] for every key of the clip; retarget's motion is vault.motion."""
+    face, _, capsule = path(KEYS, vault.onto)
+    out = []
+    for k in range(KEYS):
+        part = k / (KEYS - 1)
+        edit = vault.edit(retarget, part)
+        planted = plant_weight(part, vault.plant)
         if planted > 0:
             ahead, up = capsule[k]
-            contact = np.array([HAND_LEFT, face + HAND_PAST_FACE - ahead, RAIL + HAND_ABOVE - up])
+            left, past, above = vault.hand
+            contact = np.array([left, face + past - ahead, RAIL + above - up])
             edit.reach('l', contact, planted)
         out.append(edit.done())
     return out
 
 
-def path(count, speed=485, height=108, depth=55, halfheight=92):
-    """(ahead, up) of the capsule at `count` even times of a vault, from the mod's own vault.lua."""
+def source_pose(retarget, vault, key):
+    """The source's joints at a key, about its pelvis, in game space."""
+    world = retarget.motion.at(vault.seconds(key / (KEYS - 1)))
+    pelvis = SWAP @ world['Pelvis'][1]
+    return lambda name: SWAP @ world[name][1] - pelvis
+
+
+def path(count, onto=False, speed=485, height=RAIL, depth=55, halfheight=92):
+    """(face, duration, [(ahead, up) of the capsule at `count` even times of a vault]), from the mod's own vault.lua.
+    `onto`: the path to its crest, then running on over the top."""
     program = f'''
 local v = dofile('{MOD}/Scripts/vault.lua')
 local me = {{ speed = {speed}, radius = 36, halfHeight = {halfheight} }}
-local face = v.reach(me)
-local measured = {depth} + 5
-local found = {{ distance = face, height = {height}, depth = measured, floor = 0,
-    middle = face + 2 + measured / 2, landing = face + 2 + measured + me.radius + 10 }}
+local face, onto = v.reach(me), {'true' if onto else 'false'}
+local depth = onto and v.AS_DEEP or {depth} + 5
+local found = {{ distance = face, height = {height}, depth = depth, floor = 0, onto = onto,
+    middle = face + 2 + depth / 2, landing = face + 2 + depth + me.radius + 10 }}
 local p = v.plan(found, me)
 print(face, p.duration)
-for i = 0, {count - 1} do print(v.at(p, p.duration * i / {count - 1})) end'''
+for i = 0, {count - 1} do
+    local t = p.duration * i / {count - 1}
+    if not onto or t <= p.letGo then print(v.at(p, t)) else print(v.at(p, p.letGo) + me.speed * (t - p.letGo), {height}) end
+end'''
     lines = subprocess.run(['lua5.4', '-e', program], check=True, capture_output=True, text=True).stdout.split('\n')
     face, duration = map(float, lines[0].split())
     return face, duration, [tuple(map(float, l.split())) for l in lines[1:count + 1]]
