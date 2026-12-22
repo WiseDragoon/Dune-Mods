@@ -55,15 +55,14 @@ assert 'DevBridge'.encode('utf-16-le') not in data, 'DevBridge is in the allowli
 P
 echo "built $out/main.dll ($(objdump -p "$out/main.dll" | awk '/DLL Name: UE4SS.dll/ {on=1; next} on && /DLL Name:/ {on=0} on && $NF ~ /^\?/ {n++} END {print n}') UE4SS imports, all exported; allowlist DragBuild)"
 
-# The memory guards' offline proof (native/guarded_test.cpp), under the game's Proton Wine in a
-# throwaway prefix: it must pass before a bridge goes to the game.
+# The memory guards' offline proof (native/guarded_test.cpp), under the game's Proton Wine:
+# it must pass before a bridge goes to the game.
 clang-cl "${CFLAGS[@]}" /c "$here/native/guarded_test.cpp" /Fo:"$out/guarded_test.obj"
 "$LLD" -flavor link /subsystem:console /out:"$out/guarded_test.exe" "$out/guarded_test.obj" \
   /libpath:"$XWIN/crt/lib/x86_64" /libpath:"$XWIN/sdk/lib/um/x86_64" /libpath:"$XWIN/sdk/lib/ucrt/x86_64" \
   kernel32.lib msvcrt.lib vcruntime.lib ucrt.lib
 if [[ -x "$WINE" ]]; then
-  prefix="$out/wineprefix"; mkdir -p "$prefix"
-  WINEPREFIX="$prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$WINE" "$out/guarded_test.exe" | tr -d '\r' \
+  "$here/../tools/wine_run.sh" "$WINE" "$out/guarded_test.exe" | tr -d '\r' \
     || { echo "guarded_test FAILED under Wine: not packaging"; exit 1; }
 else
   echo "no Proton Wine at $WINE (set WINE): guarded_test not run"; [[ "${1:-}" == package ]] && exit 1

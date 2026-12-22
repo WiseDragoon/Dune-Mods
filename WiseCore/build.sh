@@ -40,14 +40,13 @@ done < <(objdump -p "$out/main.dll" | awk '/DLL Name: UE4SS.dll/ {on=1; next} on
 (( missing == 0 )) || exit 1
 echo "built $out/main.dll"
 
-# The memory guards' offline proof, under the game's Proton Wine in a throwaway prefix: it must pass before the core
+# The memory guards' offline proof, under the game's Proton Wine: it must pass before the core
 # goes to the game (a guard that let a fault through killed the game once, see StorageSorter).
 "${CL[@]}" /c "$here/native/guarded_test.cpp" /Fo:"$out/guarded_test.obj"
 "$LLD" -flavor link /subsystem:console /out:"$out/guarded_test.exe" "$out/guarded_test.obj" "${LIBS[@]}" \
   kernel32.lib msvcrt.lib vcruntime.lib ucrt.lib
 if [[ -x "$WINE" ]]; then
-  prefix="$out/wineprefix"; mkdir -p "$prefix"
-  WINEPREFIX="$prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$WINE" "$out/guarded_test.exe" | tr -d '\r' | tail -1 \
+  "$here/../tools/wine_run.sh" "$WINE" "$out/guarded_test.exe" | tr -d '\r' | tail -1 \
     || { echo "guarded_test FAILED under Wine: not packaging"; exit 1; }
 else
   echo "no Proton Wine at $WINE (set WINE): guarded_test not run"; [[ "${1:-}" == package || "${1:-}" == debug ]] && exit 1
