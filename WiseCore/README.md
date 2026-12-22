@@ -113,6 +113,9 @@ return {
     { tables = { '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems' }, row = 'TankGenerator_6', from = 'D_TankGenerator_6',
       values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = 'Regis Tank Power Supply Unit' },
       tags = { ['StaticData.ItemTags'] = { 'Items.Holsters.Deployables.VehicleBase.TankChoam' } } },
+    -- an id in a list: the tank's slot that takes the boost takes the shield too
+    { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
+      ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },
     -- a default value of a game class: everything made from it later starts with it
     { class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C', values = { m_bIsDeprecated = false } },
     -- a data asset: an entry put in one of its lists, after another entry

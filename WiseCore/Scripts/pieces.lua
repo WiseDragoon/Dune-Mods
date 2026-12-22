@@ -53,9 +53,11 @@
 --              must exist already and is only edited
 --   values     { m_Field = number or boolean, ... }: plain fields of the row (bField too: bIsDeprecated)
 --   text       { ['StaticData.Name'] = 'Text', ... }: text fields (a dotted path into the row's structs), 1 to 200 characters
---   soft       { m_StaticMesh = '/Game/...Mesh.Mesh', ... }: soft object references, the asset loaded and kept alive by WiseCore
+--   soft       { m_StaticMesh = '/Game/...Mesh.Mesh', ... }: soft object references (a dotted path too), the asset loaded and kept alive by WiseCore
 --   tags       { ['StaticData.ItemTags'] = { 'Items.A.B', ... }, ... }: tags added to a tag container (1 to 8), with their parents
--- An edit with none of from, values, text, soft or tags does nothing and is skipped. Which tables to list is the mod's decision: the
+--   ids        { ['m_Struct.m_Map'] = { list = 'm_List', add = 'NewId', with = 'OtherId' }, ... }: an id added to the id lists that have another
+--              one already, in a map of structs (DT_VehicleSchematics: each slot of a vehicle lists the modules that go there)
+-- An edit with none of from, values, text, soft, tags or ids does nothing and is skipped. Which tables to list is the mod's decision: the
 -- composite table alone to add a row to it (the game reads its rows from there), a plain table together with its composite to
 -- edit a row that exists in both (the game keeps a copy of it in each).
 -- An edit of one object instead of a row. WiseCore loads the object and keeps it alive:
@@ -175,21 +177,22 @@ function P.checkRow(r)
         need(good, what)
     end
     map(r.values, field, function(v) return type(v) == 'number' or type(v) == 'boolean' end, 'values: { m_Field = number or boolean, ... }')
+    local function word(v) return type(v) == 'string' and v:match('^[%w_]+$') ~= nil end
     local function dotted(k) -- 'Struct.Field': every step a name
-        for step in (k .. '.'):gmatch('([^.]*)%.') do if not step:match('^[%w_]+$') then return false end end
+        for step in (k .. '.'):gmatch('([^.]*)%.') do if not word(step) then return false end end
         return true
     end
     local function gamePath(v) return type(v) == 'string' and v:match(GAME_PATH) ~= nil end
+    map(r.soft, dotted, gamePath, "soft: { ['Struct.Field'] = '/Game/...Asset.Asset', ... }")
     if r.class ~= nil or r.asset ~= nil then
         need(r.class == nil or (gamePath(r.class) and r.class:match('_C$') ~= nil), "class: a '/Game/...BP.BP_C' path")
         need(r.asset == nil or gamePath(r.asset), "asset: a '/Game/...DA.DA' path")
         need(r.class == nil or r.asset == nil, 'a class or an asset, not both')
-        map(r.soft, dotted, gamePath, "soft: { ['Struct.Field'] = '/Game/...Asset.Asset', ... }")
         map(r.objects, dotted, gamePath, "objects: { ['Struct.Field'] = '/Game/...Asset.Asset', ... }")
         map(r.lists, dotted, function(v) return type(v) == 'table' and gamePath(v.add) and gamePath(v.after) end,
             "lists: { Field = { add = '/Game/...Asset.Asset', after = '/Game/...Asset.Asset' }, ... }")
         need(r.values ~= nil or r.soft ~= nil or r.objects ~= nil or r.lists ~= nil, 'nothing to do: give values, soft, objects or lists')
-        for _, other in ipairs({ 'tables', 'row', 'from', 'text', 'tags' }) do need(r[other] == nil, 'a class or asset edit takes no ' .. other) end
+        for _, other in ipairs({ 'tables', 'row', 'from', 'text', 'tags', 'ids' }) do need(r[other] == nil, 'a class or asset edit takes no ' .. other) end
         return bad
     end
     local ok = type(r.tables) == 'table' and #r.tables >= 1 and #r.tables <= 4
@@ -198,13 +201,15 @@ function P.checkRow(r)
     need(type(r.row) == 'string' and r.row:match('^[%a_][%w_]*$') ~= nil, 'row: a row name (letters, digits, _)')
     need(r.from == nil or (type(r.from) == 'string' and r.from:match('^[%a_][%w_]*$') ~= nil and r.from ~= r.row), 'from: another row name')
     map(r.text, dotted, function(v) return type(v) == 'string' and #v >= 1 and #v <= 200 end, "text: { ['Struct.Field'] = 1 to 200 characters, ... }")
-    map(r.soft, field, gamePath, "soft: { m_Field = '/Game/...Asset.Asset', ... }")
     map(r.tags, dotted, function(v)
         local good = type(v) == 'table' and #v >= 1 and #v <= 8
         for _, tag in ipairs(good and v or {}) do if type(tag) ~= 'string' or not dotted(tag) then good = false end end
         return good
     end, "tags: { ['Struct.Field'] = { 1 to 8 tags like 'Items.A.B' }, ... }")
-    need(r.from ~= nil or r.values ~= nil or r.text ~= nil or r.soft ~= nil or r.tags ~= nil, 'nothing to do: give from, values, text, soft or tags')
+    map(r.ids, dotted, function(v) return type(v) == 'table' and word(v.list) and word(v.add) and word(v.with) and v.add ~= v.with end,
+        "ids: { ['Struct.Map'] = { list = 'Field', add = 'NewId', with = 'OtherId' }, ... }")
+    need(r.from ~= nil or r.values ~= nil or r.text ~= nil or r.soft ~= nil or r.tags ~= nil or r.ids ~= nil,
+        'nothing to do: give from, values, text, soft, tags or ids')
     return bad
 end
 

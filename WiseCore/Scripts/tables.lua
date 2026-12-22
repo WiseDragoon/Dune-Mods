@@ -157,20 +157,21 @@ function T.setGate(row, name, open)
     return true
 end
 
--- A field's offset in a struct or class (walking its parents), from reflection, and the field's own struct when it is one.
+-- A field's offset in a struct or class (walking its parents), from reflection, the field's own struct when it is one, and its kind.
 local offsets = {}
 function T.offset(struct, field)
     local cacheKey = tostring(struct:GetAddress()) .. field
-    if offsets[cacheKey] then return offsets[cacheKey].at, offsets[cacheKey].inner end
+    if offsets[cacheKey] then return offsets[cacheKey].at, offsets[cacheKey].inner, offsets[cacheKey].kind end
     local s = struct
     while valid(s) do
         local hit
         s:ForEachProperty(function(p)
             if p:GetFName():ToString() ~= field then return end
             -- (GetStruct on any other kind of property reads a wrong pointer and crashes the game)
-            hit = { at = p:GetOffset_Internal(), inner = p:GetClass():GetFName():ToString() == 'StructProperty' and p:GetStruct() or nil }
+            local kind = p:GetClass():GetFName():ToString()
+            hit = { at = p:GetOffset_Internal(), inner = kind == 'StructProperty' and p:GetStruct() or nil, kind = kind }
         end)
-        if hit then offsets[cacheKey] = hit return hit.at, hit.inner end
+        if hit then offsets[cacheKey] = hit return hit.at, hit.inner, hit.kind end
         local ok, super = pcall(function() return s:GetSuperStruct() end)
         s = ok and super or nil
     end
@@ -260,11 +261,13 @@ function T.modelMesh(path, pc)
 end
 
 local function writeSoft(at, struct, dotted, object) -- at = the address of a struct or object of type `struct`
+    local kind
     for step in dotted:gmatch('[^.]+') do
         if not struct then error('no field ' .. dotted, 0) end
-        local offset, inner = T.offset(struct, step)
-        at, struct = at + offset, inner
+        local offset, inner, is = T.offset(struct, step)
+        at, struct, kind = at + offset, inner, is
     end
+    if not kind:find('^Soft') then error(dotted .. ' is not a soft reference (' .. kind .. ')', 0) end -- (writing one there would break the game's memory)
     local ok, why = WC_SetSoftObject(at, object:GetAddress())
     if not ok then error(dotted .. ': ' .. tostring(why), 0) end
 end
@@ -322,6 +325,27 @@ local function addTags(row, dotted, tags)
     end
 end
 
+-- Adds an id to the id list of a map's structs that has `what.with` in it already (a vehicle's part lists, a map of slots).
+local function addId(row, dotted, what)
+    local at, last = holder(row, dotted)
+    local lists, found = {}, false
+    at[last]:ForEach(function(_, v) lists[#lists + 1] = v:get()[what.list] end)
+    for _, list in ipairs(lists) do
+        local home, there, free
+        for i = 1, #list do
+            local id = list[i].Name:ToString()
+            if id == what.add then there = true elseif id == what.with then home = true elseif id == 'None' then free = i end
+        end
+        if home and not there then
+            free = free or #list + 1 -- (an empty entry is one that did not take its id: used again, so that trying again adds no more)
+            list[free] = { Name = FName(what.add) }
+            if list[free].Name:ToString() ~= what.add then error(dotted .. ': the id ' .. what.add .. ' did not go in', 0) end
+        end
+        found = found or home
+    end
+    if not found then error(dotted .. ' has no list with ' .. what.with, 0) end
+end
+
 -- One row edit (pieces.lua: the row file) in one table: the row copied from `edit.from` when the table has none, then its values,
 -- texts and soft references; the table kept alive and the row noted for T.present. Returns what happened to the row ('added', 'there'
 -- when it was in the table already, 'edited' when there is nothing to copy).
@@ -339,6 +363,7 @@ function T.editRow(tbls, path, edit)
         at[last] = FText(text)
     end
     for dotted, tags in pairs(edit.tags or {}) do addTags(row, dotted, tags) end
+    for dotted, what in pairs(edit.ids or {}) do addId(row, dotted, what) end
     for field, assetPath in pairs(edit.soft or {}) do setSoft(tbl, edit.row, field, T.asset(assetPath)) end
     local kept, why = WC_Root(tbl:GetAddress())
     if not kept then error(path .. ' could not be kept: ' .. tostring(why), 0) end

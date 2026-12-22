@@ -821,6 +821,29 @@ local plate = itemsTable.rows.Plate_6
 check(plate.bIsDeprecated == false and plate.StaticData.Name:ToString() == 'Plate' and tagText(plate.StaticData.ItemTags.GameplayTags) == 'Items.Old,Items.Parts.Hulk'
     and tagText(plate.StaticData.ItemTags.ParentTags) == 'Items,Items.Parts', 'its flag, its text, and its tag with the parents, once each')
 
+T2.editObject(HULK, { class = HULK }) -- (the first call loads it)
+local softOk, softWhy = pcall(T2.editObject, HULK, { class = HULK, soft = { m_AudioEvents = '/Game/A/AD_Start.AD_Start' } })
+check(not softOk and softWhy == 'm_AudioEvents is not a soft reference (StructProperty)', 'a soft reference only goes into a field for one: ' .. tostring(softWhy))
+
+-- ids: added to the list that has the other one, once, however often the edit is applied
+local function ids(...) local out = {} for i, v in ipairs({ ... }) do out[i] = { Name = name(v) } end return array(out) end
+local function idText(list) local out = {} for i = 1, #list do out[i] = list[i].Name:ToString() end return table.concat(out, ',') end
+local rear, front = { m_List = ids('Store_6', 'Boost_6') }, { m_List = ids('Gun_6') }
+itemsTable.rows.Hulk = { m_Schematic = { m_Slots = map({ { 1, front }, { 2, rear } }) } }
+local function hulkEdit(with) return { tables = { ITEMS_PATH }, row = 'Hulk', ids = { ['m_Schematic.m_Slots'] = { list = 'm_List', add = 'Shield', with = with } } } end
+for _ = 1, 2 do T2.editRow(tbls2, ITEMS_PATH, hulkEdit('Boost_6')) end
+check(idText(rear.m_List) == 'Store_6,Boost_6,Shield' and idText(front.m_List) == 'Gun_6', 'an id goes into the list with the other one, once, and into no other')
+local okId, whyId = pcall(T2.editRow, tbls2, ITEMS_PATH, hulkEdit('Lost_6'))
+check(not okId and whyId == 'm_Schematic.m_Slots has no list with Lost_6' and idText(rear.m_List) == 'Store_6,Boost_6,Shield', 'no list with the other id: said, nothing added')
+local realName = FName
+rear.m_List = ids('Boost_6')
+FName = function(t, ...) return realName(t == 'Shield' and 'None' or t, ...) end
+for _ = 1, 2 do okId, whyId = pcall(T2.editRow, tbls2, ITEMS_PATH, hulkEdit('Boost_6')) end
+FName = realName
+check(not okId and whyId:find('did not go in', 1, true) and idText(rear.m_List) == 'Boost_6,None', 'an id that does not go in is said, and trying again adds no more entries')
+T2.editRow(tbls2, ITEMS_PATH, hulkEdit('Boost_6'))
+check(idText(rear.m_List) == 'Boost_6,Shield', 'and its empty entry is the one used once it does')
+
 -- the numbered row is also looked for by its name and number in the presence check: a row lost from the items table is noticed
 local rowEdit = dofile(mods .. '/Rows/WiseCore/rows.lua')[1]
 check(T2.editRow(tbls2, ITEMS_PATH, rowEdit) == 'there' and T2.present(tbls2, {}), 'present: a row edit\'s row is there')
