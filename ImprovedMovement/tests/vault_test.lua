@@ -199,4 +199,29 @@ check(why({ { 70, 76, 0, 160 }, { 76, 82, 0, 175 }, { 82, 130, 0, 184 } }) == 't
 check(why({ wall(70), { 0, 400, 360, 400 } }) == 'no room above', 'not under a low ceiling')
 check(why({ wall(70), { 0, 400, 384, 400 } }) == nil, 'a room as high as a wall is enough')
 
+-- a half wall with a roof laid on it, as measured in game: an edge 174 high and 32 deep, then the roof's surface at 190
+for _, speed in ipairs({ 485, 790 }) do
+    local roof = { { 70, 102, 0, 174 }, { 102, 500, 174, 190 } }
+    local reason, c = why(roof, speed)
+    check(reason == nil and c.climb and c.height == 190 and c.lip == 174, 'a half wall with a roof on it is climbed, at ' .. speed)
+    local plan = vault.plan(c, runner(speed))
+    local _, z = vault.at(plan, vault.CLIMBS[c.climb].grab / vault.CLIMB_RATE)
+    check(math.abs(z - (174 - vault.CLIMBS[c.climb].hang)) < 0.01, 'the hands take the edge')
+    local flat = vault.plan(select(2, why({ wall(70, 174, 200) }, speed)), runner(speed))
+    local times = vault.CLIMBS[c.climb]
+    for frame = math.ceil(times.grab / vault.CLIMB_RATE * 60), math.floor(times.over / vault.CLIMB_RATE * 60) do
+        check(select(2, vault.at(plan, frame / 60)) == select(2, vault.at(flat, frame / 60)), 'the hands stay on the edge')
+    end
+    _, z = vault.at(plan, plan.duration)
+    check(math.abs(z - 190) < 0.01, 'and it stands on the roof')
+    local px, pz = 0, 0
+    for frame = 1, math.ceil(plan.duration * 60) do
+        local x
+        x, z = vault.at(plan, frame / 60)
+        check(z >= pz and math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) <= 15, 'up the roof: never down, no jump, at ' .. speed)
+        px, pz = x, z
+    end
+end
+check(why({ wall(70), { 107, 500, 189, 250 } }) == 'no room above', 'something higher than a step behind the edge is in the way')
+
 print('vault_test: ' .. passed .. ' checks passed')

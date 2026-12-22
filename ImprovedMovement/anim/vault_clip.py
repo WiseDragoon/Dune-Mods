@@ -266,7 +266,7 @@ def path(count, kind='over', speed=485, height=RAIL, depth=55, halfheight=92):
 local me = {{ speed = {speed}, radius = 36, halfHeight = {halfheight} }}
 local face, kind = v.reach(me), '{kind}'
 local depth = kind == 'onto' and v.AS_DEEP or {depth} + 5
-local found = {{ distance = face, face = face, height = {height}, depth = depth, floor = 0, onto = kind == 'onto',
+local found = {{ distance = face, face = face, height = {height}, lip = {height}, depth = depth, floor = 0, onto = kind == 'onto',
     climb = v.CLIMBS[kind] and kind, stand = face + 15, middle = face + 2 + depth / 2,
     landing = face + 2 + depth + me.radius + 10 }}
 local p = v.plan(found, me)

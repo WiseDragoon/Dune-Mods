@@ -94,10 +94,17 @@ local function climb(world, me, distance)
     local depth = 10
     while depth < 60 and world.top(near + depth + 4, vault.CLIMB_PROBE, height - 10) do depth = depth + 4 end
     local stand = near + math.min(depth / 2, 30)
-    if world.front(height + 2, height + 2 + 2 * me.halfHeight, stand + me.radius + 2, me.radius - 2) then
+    -- A roof laid on a wall rises behind its edge (174 cm, then 190). The hands take the edge; it stands on the highest
+    -- surface under it that is no more than a step above that.
+    local top = height
+    for ahead = near, stand + me.radius, 8 do
+        local h = highest(world, ahead, vault.CLIMB_PROBE)
+        if h and h > top and h - height < vault.MIN_HEIGHT then top = h end
+    end
+    if world.front(top + 2, top + 2 + 2 * me.halfHeight, stand + me.radius + 2, me.radius - 2) then
         return nil, 'no room above'
     end
-    return { distance = distance, face = near, height = height, depth = depth, stand = stand,
+    return { distance = distance, face = near, height = top, lip = height, depth = depth, stand = stand,
         climb = me.speed < vault.SPRINT and 'run' or 'sprint' }
 end
 
@@ -164,8 +171,9 @@ end
 function vault.plan(found, me)
     if found.climb then
         local c = vault.CLIMBS[found.climb]
-        return { climb = found.climb, duration = c.length / vault.CLIMB_RATE, height = found.height, stand = found.stand,
-            hang = math.max(0, found.height - c.hang), hangAt = found.face - c.out }
+        return { climb = found.climb, duration = c.length / vault.CLIMB_RATE, height = found.height, lip = found.lip,
+            stand = found.stand,
+            hang = math.max(0, found.lip - c.hang), hangAt = found.face - c.out }
     end
     local crest, peak, length = found.height + vault.CLEAR, found.middle, found.landing
     local runIn = math.max(0, found.distance - (me.radius + vault.RUN * vault.LEAD))
@@ -205,7 +213,9 @@ function vault.at(plan, t)
         local c, s = vault.CLIMBS[plan.climb], math.max(0, t) * vault.CLIMB_RATE
         local leap = math.min(1, s / c.grab)
         return plan.hangAt * leap + (plan.stand - plan.hangAt) * smooth((s - c.over) / (c.down - c.over)),
-            plan.hang * (1 - (1 - leap) ^ 2) + (plan.height - plan.hang) * smooth((s - c.grab) / (c.down - c.grab))
+            plan.hang * (1 - (1 - leap) ^ 2) + (plan.lip - plan.hang) * smooth((s - c.grab) / (c.down - c.grab))
+            -- what rises behind the edge is taken once over it, so the hands stay on the edge
+            + (plan.height - plan.lip) * smooth((s - c.over) / (c.down - c.over))
     end
     local u = math.max(0, math.min(1, t / (plan.onto and plan.letGo or plan.duration)))
     local arc = plan.onto and (u + vault.ONTO_EASE * u * (1 - u)) * (plan.toCrest - plan.runIn)

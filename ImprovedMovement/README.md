@@ -1,4 +1,4 @@
-# Improved Movement (0.1.11, early prototype)
+# Improved Movement (0.1.12, early prototype)
 
 Single-player movement mod for Dune: Awakening. Its first pieces are vaulting and climbing: run into a low railing and
 your character goes over it instead of stopping, run at a half wall and it climbs on top.
@@ -20,7 +20,8 @@ your character goes over it instead of stopping, run at a half wall and it climb
 - The obstacle is at least knee height (46 cm) and at most 2.15 m.
 - There is enough headroom above it.
 
-Above chest height (130 cm) you climb it and stand on top; its top has to be flat. You stop there, and if you keep
+Above chest height (130 cm) you climb it and stand on top; its top has to be flat, though it may rise a step behind the
+edge, as with a roof laid on a half wall. You stop there, and if you keep
 holding forward on a thin wall you walk off its far side.
 
 Up to chest height, what happens depends on how deep the obstacle is, measured the way you are running:

@@ -228,7 +228,7 @@ climb it"). So the get-up's feet are still "weird", parked, not solved.
 - `half-wall-climbing-test.fbx` is used at a run, `half-wall-climbing-running-test.fbx` at a sprint. Both climb about
   as high as the game's half wall (189 cm, `probe14`); their heights drift by up to 1 m over the clip.
 - `vault.decide` climbs what is above `MAX_HEIGHT` (130) up to `CLIMB_HEIGHT` (215), if its top is flat (a character's
-  capsule or a barrel is not) and there is room to stand. Its thickness is not known in game: the log says it.
+  capsule or a barrel is not) and there is room to stand. In game half walls read 54 and 62 cm deep.
 - The capsule's path (`CLIMBS`) leaps to 100 cm (sprint 140) under the top, 30 cm short of the face, then comes up over
   the edge to stand up to 30 cm in. Only the leap depends on the obstacle's height.
 - The clips (`anim/vault_clip.py`, `Climb`): the body hangs from the source's left hand, both hands are pinned to the
@@ -239,8 +239,14 @@ climb it"). So the get-up's feet are still "weird", parked, not solved.
   comes over the edge), soles on the top once there, at walls of 140, 189 and 215 cm. Not tried in game.
 - On top each foot goes straight to where it will stand, sideways too, and a nearly straight leg bends to its thigh's
   front (`shift_foot(knee_in_front=True)`): taking the knee's side from a straight leg threw it backwards for two keys.
-- When it is tried: `no vault: top not flat` at a half wall means its edge has a lip; `climbing it (..), N cm deep` with N
-  over about 40 means it stands further in than the 15 cm the clips were fitted to. Speed is `CLIMB_RATE` alone.
+- The clips were fitted to stand 15 cm in; the mod stands up to 30 cm in. That only moves the path once over the top, so
+  no refit. Speed is `CLIMB_RATE` alone.
+
+**0.1.12, a half wall with a roof on it** (the user: it would not climb it from the wall's side). Traced in game where
+they stood: seen from the wall, an edge 174 cm high and 32 cm deep, then the roof's surface at 190. `climb()` took the
+edge as the standing height, so the headroom sweep hit the roof's own slab: `no room above`. It now stands on the highest
+surface under the standing spot that is less than a step (46 cm) above the edge; the hands take the edge (`lip`), and
+the capsule takes the rest of the height only once over it.
 
 ## The signature bypass
 
