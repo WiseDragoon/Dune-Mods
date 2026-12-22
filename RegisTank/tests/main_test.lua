@@ -57,9 +57,13 @@ local function count(text) local n = 0 for _, l in ipairs(logs) do if l:find(tex
 function LoopInGameThreadWithDelay(_, fn) loop = fn end
 function NotifyOnNewObject(path, fn) assert(path == '/Script/DuneSandbox.DuneTankVehicle') born = fn end
 
+local shield = { passes = 0 } -- (its own test: shield_test.lua)
+package.loaded.shield = { start = function(say) shield.say = say end, pass = function() shield.passes = shield.passes + 1 end }
+
 dofile('RegisTank/Scripts/main.lua')
-check(count('[RegisTank] ready') == 1, 'it starts')
+check(count('[RegisTank] ready') == 1 and shield.say ~= nil, 'it starts, the shield too')
 loop()
+check(shield.passes == 1, 'the shield is looked at in every pass')
 check(#logs == 1, 'nothing is loaded yet: nothing done, nothing logged')
 
 local function recipe(n, id) return object('TechTreeNodeDataRecipe', n, { m_RecipeID = { Name = name(id) } }) end

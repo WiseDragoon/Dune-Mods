@@ -1,4 +1,4 @@
-# Regis Tank (0.4.0, in development)
+# Regis Tank (0.5.0, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its flamethrower
@@ -12,9 +12,12 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
 2. Craft its parts at the Advanced Vehicle Fabricator, in the tank's own category.
 3. Place the chassis and weld the other parts onto it. The tank takes four treads.
 4. The flamethrower is optional: learn it, craft it at the same fabricator, and weld it on. It is fired from the turret seat and burns
-   Incendiary Gel, which you put into the flamethrower's own inventory once it is welded on.
-5. The shield is optional too: learn it, craft it at the same fabricator, and weld it on. The driver switches it on and off with the
-   vehicle's ability key.
+   Incendiary Gel, which you put into the flamethrower's own inventory once it is welded on. The flame reaches about 10 floor tiles.
+5. The shield is optional too: learn it, craft it at the same fabricator, and weld it on. The driver taps the vehicle's ability key (Q) to
+   switch the shield on or off. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes
+   10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
+   example, a shield that is down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you
+   load the world.
 
 ## Status
 
@@ -27,17 +30,25 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   of the hand-held flamethrower.
 - Known: on uneven ground the flame does not always go where you aim. On built foundations it does. The mod does not touch the aiming
   (`research/regis_tank.md`).
-- New in 0.4.0, not tried in the game yet: the shield. The mod makes its tech tree entry, brings back its item and its switch, and adds it
-  to the parts the welder accepts. Its own sounds were never shipped; it uses those of the personal shield. The game's recipe for it is a
-  placeholder: 13 Plastanium Ingots and nothing else.
+- Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
+  personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+- New in 0.5.0:
+  - The ability key works the shield. Switching it on and off, recharging it and the tank's own shield effect were tried in the running
+    game (2026-12-22). Not tried yet: pressing the key itself, and whether the shield takes hits.
+  - Every part has a description without "[DEPRECATED]", and its card shows its stats, such as the chassis's fuel capacity. Not seen in the
+    game yet.
+  - The flamethrower reaches 50 m instead of 20 m. Not tried in the game yet.
 
 ## How it works
 
 - `WiseCore/rows.lua`: what WiseCore changes at game start. The parts in the game's item table, the tank's own deprecated flag, its
-  sounds, the flamethrower's and the shield's, the shield in the tank's part list, and its category in the fabricator's list.
+  sounds, the flamethrower's and the shield's, the flamethrower's range, the shield in the tank's part list, and its category in the
+  fabricator's list.
 - `Scripts/main.lua`: the tech tree entries (the flamethrower's and the shield's are made there), the names the game knows tech by, the upgrade step that unlearned the tank, and the
   deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
+- `Scripts/shield.lua`: what the ability key does. The game's four functions for it are empty; this fills them in with the game's own shield
+  system.
 - `research/regis_tank.md`: how the game hides the tank, read from the running game.
-- Test: `lua5.4 RegisTank/tests/main_test.lua` from the repository root.
+- Tests: `lua5.4 RegisTank/tests/main_test.lua` and `lua5.4 RegisTank/tests/shield_test.lua` from the repository root.
 
-It needs the WiseCore build that reads row files with tag, id, class and asset edits (after 1.1.6).
+It needs the WiseCore build that reads row files with tag, id, object, class and asset edits (after 1.1.6).

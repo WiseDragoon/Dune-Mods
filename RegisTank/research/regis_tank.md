@@ -45,9 +45,11 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
 | Clear `m_bIsDeprecated` on the tank class and on each tank as it is made | done by the tank mod |
 | Disable the unlearn step (for characters that haven't passed it) | done by the tank mod |
 | A new node (`m_RecipeID` set) for the flamethrower | **works** in 0.3.0 |
-| A new node for the shield | made by 0.4.0, not tried in the game yet |
-| The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | 0.4.0 lists it, not tried in the game yet (the tank mod passes it off as TankBoost_7) |
+| A new node for the shield | **works** in 0.4.0 |
+| The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | **works** in 0.4.0, which lists it (the tank mod passes it off as TankBoost_7) |
 | Names without "[DEPRECATED]" | **works** in 0.1.0 |
+| Descriptions without it, and stats cards | 0.5.0, not seen in the game yet (below) |
+| The shield's key | 0.5.0; its code **works live** (2026-12-22, below) |
 
 In that test the entry showed the hull, chassis, cockpit and engine, and two parts without name or icon: the PSU and the treads,
 the two whose item row is missing. So re-creating those rows should name them (inferred). Nothing was bought.
@@ -105,6 +107,20 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   `DuneVehicleTurretAnimInstance`, whose C++ gives the two angles. So it fits the user's idea (angles meant for a level body) and is the
   game's own code. Not proven: whether `m_AimPitch` is measured from the world or from the body was not read.
 
+- **Range**: row `TankChoam_Flamethrower_Frame` (`CDT_WeaponsAndMods`, what the game reads, and `DT_WeaponsAndMods_Vehicle`), struct
+  `StaticWeaponData`: `m_MaximumRange` and `m_EffectiveRange` 2000 cm, `m_FlameRadius` 130, both aim assist ranges 2000. The hand-held ones
+  reach 800 to 1400. The damage does not fade with distance (flat curve). The drawn flame's length and angle come from the range and the
+  radius. 0.5.0: 5000 and 325, so the same angle. The write was tried live; the flame was not looked at.
+
+## Descriptions and stats cards (read from the game's files, 2026-12-22)
+
+- `StaticData.LongDesc` has the "[DEPRECATED]" in the text itself. The shield's texts name entries that no string table has, and the ability's
+  are an ornithopter engine's. 0.5.0 writes the game's text without the tag, and own texts for those two.
+- The stats on an item's card come from `StaticData.InfoCard`, a hard reference to a `DA_Vehicle_Module_*` asset (in
+  `/Game/Dune/GUI/Data/InfoCardData/Items/`), which says which stats to show. All the tank's rows have none; every other vehicle's part has one. 0.5.0
+  gives them the other vehicles' (`card` in `rows.lua`). Values there are to show: fuel 375, chassis armor 1500 and durability 4500, engine
+  power 23,000,000 (Sandcrawler 10,000,000, assault buggy 4,750,000), shield armor 200 and durability 135.
+
 ## The shield (read from the game's files, 2026-12-22)
 
 What the game still has: the module `TankChoamShield` (`DT_Tank_Modules`, `CDT_BaseVehicleModules`: model, animation, driver ability
@@ -122,6 +138,28 @@ recharge 10), and the recipe. What is missing, and what 0.4.0 does about it:
   (`AD_GAD_Shields_Characters_Start`, `_Stop`) instead: the first starts two sounds, the second stops both.
 - **Tech node**: none; made like the flamethrower's.
 - **Recipe**: 13 T6RefinedResourceA, a placeholder. Left as it is: a real cost is the user's to choose.
+
+### Its key (read from the program and tried in the running game, 2026-12-22, build 27483329)
+
+In 0.4.0 the key did nothing. The ability is granted and starts (`BP_Vehicle_Shield_Toggle_C`, input 0), and calls four functions of
+`VehicleAbilitiesUtil`: a tap `ToggleShield`; a hold of one second `StartRechargeShield`, and on release `StopRechargeShield` and
+`ActivateShield`. **All four are empty in this build**, and nothing gives a vehicle the record (component) the shield system works on. The rest is
+there for vehicles too: with a record, the tank's 11 shield meshes show, the sounds play, and `IsShieldActive` answers. `Scripts/shield.lua` fills
+the four in:
+
+- **Record**: `ShieldComponent_BlueprintAcessLibrary:FglAssign/Get/SetShieldComponent` (world object @0, entity id @8, record @16, result
+  @0xD8, 0 = done). 0xC8 bytes: 0x18 a hash of the stats' type name (0xBC77D250), 0x20 the stats as made, 0x40 as they are now, 0xA8 a copy;
+  0x60 the state (0 disabled: ignores every request, 1 ready, 2 on, 3 and 4 recharging). Stats, 8 floats: activation delay, deactivation delay,
+  delay after aiming, share of damage taken, recharge seconds, recharge drain, most energy, energy. Two arrays (0x08, 0x70) must be empty
+  when a record that was read is written back.
+- **On and off**: writing the state does not tell the vehicle. The request a character makes does: `DuneCharacter:ServerToggleShield`, whose code
+  is a jump through the character's function table (slot 0xC30) to code that marks the entity of the actor it is called on (id at +0xC8, an
+  `Actor` field). The tank has no such function, so for the length of the call the UFunction's code address (+0xD8) is the character's own function.
+  `shield.lua` checks both pieces of code first, and does nothing but log when they are not the known ones.
+- **Recharging**: the system's own steps take characters only: a tank's 100 energy stayed 100 for 18 s, on or off. So the energy is added while
+  the key is held, a tenth of the most per second, and `HandleOnShieldRechargingToggled` tells the vehicle. In the game: 100, 150, 212, 262.
+- With no energy the game refuses to switch on.
+- Not tried: damage. The step that applies damage reads the entity's record, so it should take hits (inferred).
 
 ## The game's removal list
 

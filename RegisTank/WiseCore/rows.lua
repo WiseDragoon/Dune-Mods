@@ -26,23 +26,53 @@ end
 
 local function icon(name) return '/Game/Dune/GUI/Textures/Icons/Gameplay/Modules/' .. name .. '.' .. name end
 
-local function part(row, name, tag, from, soft)
-    return { tables = { ITEMS }, row = row, from = from, values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = name },
-        tags = { ['StaticData.ItemTags'] = { tag } }, soft = soft }
+local WELD = ' Use a Welding Torch to attach the '
+
+-- One part: `about` is the game's own description, without the "[DEPRECATED]" it starts with. `card` is its stats card, one of those the
+-- other vehicles' parts have: the tank's have none.
+local function part(p)
+    return { tables = { ITEMS }, row = p.row, from = p.from, values = { bIsDeprecated = false },
+        text = { ['StaticData.Name'] = p.name, ['StaticData.LongDesc'] = p.about, ['StaticData.ShortDesc'] = p.short },
+        objects = p.card and { ['StaticData.InfoCard'] = '/Game/Dune/GUI/Data/InfoCardData/Items/DA_Vehicle_Module_' .. p.card .. '.DA_Vehicle_Module_' .. p.card },
+        tags = { ['StaticData.ItemTags'] = { p.tag } }, soft = p.soft }
 end
 
+-- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game draws the flame from these
+-- two numbers, so it keeps its shape.
+local REACH, FLAME = 5000, 325
+
 return {
-    part('TankChassis_6', 'Regis Tank Chassis', BASE),
-    part('TankHull_6', 'Regis Tank Hull', BASE),
-    part('TankHullFront_6', 'Regis Tank Cockpit', BASE),
-    part('TankEngine_6', 'Regis Tank Engine', BASE),
-    part('TankGenerator_6', 'Regis Tank Power Supply Unit', BASE, 'D_TankGenerator_6'),
-    part('TankLocomotion_6', 'Regis Tank Tread', BASE, 'D_TankLocomotion_6'),
-    part('TankFire_6', 'Regis Tank Flamethrower', EXTRA),
-    part('TankChoamShield', 'Regis Tank Shield', EXTRA, 'D_TankChoamShield', { RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') }), -- (the game's has the boost's)
-    -- what the driver switches the shield on with: every vehicle ability the game uses has this tag, this one lost it (and has the boost's icons)
-    part('VehicleShieldAbility', 'Vehicle Shield', 'Items.Abilities.Vehicle', 'D_VehicleShieldAbility',
-        { Icon = icon('T_UI_IconVehCH4MGCShield_D'), RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') }),
+    part { row = 'TankChassis_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',
+        about = 'The chassis is the starting point for assembling vehicles as it provides the base framework to which all other components are '
+            .. 'attached. Use a Welding Torch to place the Tank chassis.' },
+    part { row = 'TankHull_6', name = 'Regis Tank Hull', tag = BASE, card = 'Hull',
+        about = "Armored Hull for the Tank. A gunner's seat and two passenger seats." .. WELD .. 'hull to a Tank Chassis.' },
+    part { row = 'TankHullFront_6', name = 'Regis Tank Cockpit', tag = BASE, card = 'Hull',
+        about = "Enclosed cockpit for the Tank. Includes a driver's seat." .. WELD .. 'cockpit to a Tank Hull.' },
+    part { row = 'TankEngine_6', name = 'Regis Tank Engine', tag = BASE, card = 'Engine_Sandcrawler',
+        about = 'Defines the acceleration and maximum speed of a Tank.' .. WELD .. 'engine to a Tank Chassis.' },
+    part { row = 'TankGenerator_6', name = 'Regis Tank Power Supply Unit', tag = BASE, from = 'D_TankGenerator_6', card = 'Generator_Sandcrawler',
+        about = 'Defines the power efficiency and manages the heat dissipation of a Tank.' .. WELD .. 'PSU to a Tank Chassis.' },
+    part { row = 'TankLocomotion_6', name = 'Regis Tank Tread', tag = BASE, from = 'D_TankLocomotion_6', card = 'Locomotion_Ground',
+        about = 'Defines the grip of the Tank.' .. WELD .. 'treads to a Tank Chassis. All attached treads must be of the same type.' },
+    part { row = 'TankFire_6', name = 'Regis Tank Flamethrower', tag = EXTRA, card = 'Utility_Weapon',
+        about = 'Adds a flamethrower to a Tank.' .. WELD .. 'flamethrower to a Tank Hull.' },
+    -- (the game has no description of the shield, and its row has the boost's picture)
+    part { row = 'TankChoamShield', name = 'Regis Tank Shield', tag = EXTRA, from = 'D_TankChoamShield', card = 'Hull_Optional',
+        short = 'Adds a shield ability to the Tank.',
+        about = 'Adds a shield ability to the Tank. Tap the ability key to switch the shield on or off, hold it to recharge.' .. WELD .. 'shield to a Tank Hull.',
+        soft = { RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') } },
+    -- what the driver switches the shield on with: every vehicle ability the game uses has this tag, this one lost it (and has the boost's
+    -- pictures and texts)
+    part { row = 'VehicleShieldAbility', name = 'Vehicle Shield', tag = 'Items.Abilities.Vehicle', from = 'D_VehicleShieldAbility',
+        short = "Switches the Tank's shield on and off.", about = "Tap to switch the Tank's shield on or off, hold to recharge it.",
+        soft = { Icon = icon('T_UI_IconVehCH4MGCShield_D'), RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') } },
+    { tables = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' },
+        row = 'TankChoam_Flamethrower_Frame',
+        values = {
+            ['StaticWeaponData.m_MaximumRange'] = REACH, ['StaticWeaponData.m_EffectiveRange'] = REACH, ['StaticWeaponData.m_FlameRadius'] = FLAME,
+            ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
+        } },
     -- the welder: the shield goes where the boost and the storage do, one of the three
     { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
         ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },

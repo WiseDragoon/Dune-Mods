@@ -5,9 +5,11 @@
 --   * the names the game knows tech by, which it builds from the tree: adds these, else they can't be bought
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
+--   * the shield's key: shield.lua
 -- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.4.0'
+local TAG, VERSION = '[RegisTank] ', '0.5.0'
 local PASS_MS = 2000
+local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
 local INTEL = 40 -- (what the game asks for the buggy's launcher, boost and storage of the same tier)
 local EXTRAS = {
@@ -119,6 +121,7 @@ for _, extra in ipairs(EXTRAS) do
 end
 STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned
+STEPS[#STEPS + 1] = shield.pass
 
 local said = {}
 local function say(text) if not said[text] then said[text] = true log(text) end end
@@ -133,4 +136,5 @@ NotifyOnNewObject('/Script/DuneSandbox.DuneTankVehicle', function(tank)
     local ok, why = pcall(function() if tank.m_bIsDeprecated then tank.m_bIsDeprecated = false end end)
     if not ok then say('FAILED: a tank could not be kept: ' .. tostring(why)) end
 end)
+shield.start(say)
 log('ready (' .. VERSION .. ')')
