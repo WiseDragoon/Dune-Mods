@@ -1,0 +1,103 @@
+-- Regis Tank (single-player): the tank the game ships but hides, back in the tech tree (research/regis_tank.md).
+-- Its parts are rows of the game's item table: WiseCore restores them (WiseCore/rows.lua). This script does the rest, in memory only:
+--   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products)
+--   * the names the game knows tech by, which it builds from the tree: adds the tank's, else it can't be bought
+--   * the upgrade step that makes a character forget the tank: emptied
+--   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
+-- Cost: every 2 s, a look at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
+local TAG, VERSION = '[RegisTank] ', '0.1.0'
+local PASS_MS = 2000
+local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
+
+local function log(text) print(TAG .. text .. '\n') end
+local function valid(o)
+    if o == nil then return false end
+    local ok, v = pcall(function() return o:IsValid() end)
+    return ok and v == true
+end
+local function nameOf(o) return valid(o) and o:GetFName():ToString() or '' end
+
+-- A game asset by class and name, once the game has loaded it (listing a class is cheap; looking up a path that isn't there is not).
+local assets = {}
+local function loaded(class, name)
+    if valid(assets[name]) then return assets[name] end
+    assets[name] = nil
+    for _, o in ipairs(FindAllOf(class) or {}) do
+        if nameOf(o) == name and not o:HasAnyFlags(EObjectFlags.RF_NeedLoad) and not o:HasAnyFlags(EObjectFlags.RF_NeedPostLoad) then
+            assets[name] = o
+            return o
+        end
+    end
+end
+
+-- The steps: each returns what it did, or nil when there is nothing to do or the game isn't there yet.
+local function showInTree()
+    local tree, tank = loaded('DataTable', 'SDT_TechTreeCategories'), loaded('TechTreeNodeDataGroup', TANK)
+    if not (tree and tank) then return end
+    local row = tree:FindRow('Vehicles')
+    if not row then error('the tech tree has no Vehicles page', 0) end
+    local home, there
+    row.m_SubCategories:ForEach(function(i, e)
+        e:get().m_ItemNodes:ForEach(function(k)
+            local name = nameOf(k:get())
+            if name == NEIGHBOUR then home = i elseif name == TANK then there = true end
+        end)
+    end)
+    if there then return end
+    if not home then error('the Sandcrawler is not in the tech tree: no place to put the tank', 0) end
+    row.m_SubCategories[home].m_ItemNodes:Add(tank, true)
+    return 'the tank is in the tech tree'
+end
+
+local taught = {} -- the tech systems done, by address
+local function teachNames()
+    local tank = loaded('TechTreeNodeDataGroup', TANK)
+    if not tank then return end
+    for _, system in ipairs(FindAllOf('TechKnowledgeSubsystem') or {}) do
+        if valid(system) and not taught[system:GetAddress()] and not system:GetFullName():find('Default__', 1, true) then
+            local known, total, added = {}, 0, 0
+            system.m_ItemNodeMap:ForEach(function(k) total = total + 1 known[k:get():ToString()] = true end)
+            if total > 0 then -- (empty: the game hasn't built it yet)
+                local function add(name, node)
+                    if not known[name] then system.m_ItemNodeMap:Add(FName(name), node) added = added + 1 end
+                end
+                add(TANK, tank)
+                tank.m_GroupNodes:ForEach(function(_, e) add('RCP_' .. e:get().m_RecipeID.Name:ToString(), e:get()) end)
+                taught[system:GetAddress()] = true
+                return string.format('the tank can be bought: %d of its names added to the %d the game knows', added, total)
+            end
+        end
+    end
+end
+
+local function keepLearned()
+    local upgrades = loaded('TechTreeUpgrades', 'DA_TechTreeUpgrades')
+    if not upgrades then return end
+    local emptied
+    upgrades.Upgrades:ForEach(function(_, u)
+        u:get().UpgradeSteps:ForEach(function(_, s)
+            local step = s:get()
+            if #step.EntriesToUnlearn == 1 and nameOf(step.EntriesToUnlearn[1]) == TANK then
+                step.EntriesToUnlearn:Empty()
+                step.IntelPointsToRefund = 0
+                emptied = 'a learned tank stays learned'
+            end
+        end)
+    end)
+    return emptied
+end
+
+local said = {}
+local function say(text) if not said[text] then said[text] = true log(text) end end
+LoopInGameThreadWithDelay(PASS_MS, function()
+    for _, step in ipairs({ showInTree, teachNames, keepLearned }) do
+        local ok, text = pcall(step)
+        if text then say(ok and text or ('FAILED: ' .. tostring(text))) end
+    end
+end)
+
+NotifyOnNewObject('/Script/DuneSandbox.DuneTankVehicle', function(tank)
+    local ok, why = pcall(function() if tank.m_bIsDeprecated then tank.m_bIsDeprecated = false end end)
+    if not ok then say('FAILED: a tank could not be kept: ' .. tostring(why)) end
+end)
+log('ready (' .. VERSION .. ')')
