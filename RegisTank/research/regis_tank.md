@@ -120,7 +120,9 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   The drawn flame gets the same angle and length (`User.Cone Angle`, `User.Cone Length`, 0x1437e5210) each time the fire starts. Both read
   the weapon's own `StaticWeaponDataComponent` record, not the table. Writing 750 into the two tables of the running game changed nothing
   the user could see, though the tables read back 750: so the record had the old number still (not read: its entity was not found; it is
-  not the tank's, the turret's or the part numbers'). 0.5.0's range, written at game start, did reach it. To be seen with 0.5.4 installed.
+  not the tank's, the turret's or the part numbers'). 0.5.0's range, written at game start, did reach it. With 0.5.4 installed and the
+  game started again, the user: "it is less precise than before, but the area still seems too small". So the record is made from the table as it
+  is at game start. 0.5.5: 5000 and 1500, 16.7 degrees, 3 m to each side at 10 m.
 
 ## Descriptions and stats cards (read from the game's files, 2026-12-22)
 

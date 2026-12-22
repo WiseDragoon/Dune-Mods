@@ -32,13 +32,15 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
   personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+- New in 0.5.5: the flame is twice as wide again, because the area it burned in 0.5.4 was still too small. For example, 10 m away it now burns
+  what is within 3 m of the point you aim at. Not tried in the game yet.
 - New in 0.5.4: three stats cards no longer say something wrong. Every number on the tank's cards is the tank's own, but some lines were made for
   another vehicle.
   - Flamethrower: it showed damage 0 and an explosion radius of 0.0, because those lines only know rockets. It now shows its real damage, 6 a
     hit (400 hits a minute), and its seat instead of the radius.
   - Engine and power supply unit: their top speed and heat were worked out on the Sandcrawler's scale. They now show their armor instead.
 - Also new in 0.5.4: the flame is more than twice as wide. It was so thin that it hit like a gun. For example, 10 m away it burned what was
-  within 65 cm of the point you aim at; now it burns what is within 1.5 m, like the hand-held flamethrower.
+  within 65 cm of the point you aim at; in 0.5.4 it burned what was within 1.5 m, like the hand-held flamethrower.
 - New in 0.5.3: the shield takes the hits. In 0.5.2 it only looked like a shield: the game lets a shield take damage for characters, never for
   vehicles. While the shield is on, what the tank's parts lose is now given back to them and taken from the shield, point for point. The
   shield has 500 points; an empty one goes off, and holding the key fills it again. Tried in the running game under fire (2026-12-22): the parts

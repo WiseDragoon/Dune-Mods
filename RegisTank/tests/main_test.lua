@@ -173,8 +173,8 @@ check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, tr
 check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShield.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true)
     and items.VehicleShieldAbility.tags['StaticData.ItemTags'][1] == 'Items.Abilities.Vehicle', 'the shield is an extra too, and its switch a vehicle ability')
 local flame = items.TankChoam_Flamethrower_Frame.values
-check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and math.abs(flame['StaticWeaponData.m_FlameRadius'] / 5000 - 120 / 800) < 1e-9,
-    'the flame reaches 50 m and is as wide as the hand-held one\'s')
+check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 1500,
+    'the flame reaches 50 m and is twice as wide as the hand-held one\'s')
 local slot = items.Tank.ids['m_CraftingSchematic.m_VehicleSlots']
 check(slot.add == items.TankChoamShield.row and slot.with == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
 

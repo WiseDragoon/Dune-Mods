@@ -39,9 +39,9 @@ end
 
 -- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game makes a cone of these two
 -- numbers, draws the flame along it and burns what has a point inside it. The tank's own cone is 3.7 degrees to each side, so thin that it
--- hits like a gun; this is the hand-held flamethrower's 8.5 (800 and 120).
+-- hits like a gun. The hand-held flamethrower's 8.5 (800 and 120) was still too small an area for the user: this is twice as wide, 16.7.
 local REACH = 5000
-local FLAME = REACH * 120 / 800
+local FLAME = REACH * 2 * 120 / 800
 
 return {
     part { row = 'TankChassis_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',
