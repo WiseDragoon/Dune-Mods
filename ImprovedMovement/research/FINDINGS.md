@@ -156,6 +156,10 @@ replaced inside a copy of a game clip.
 - **Clearance (bones, path of `vault.lua`):** legs clear 50 to 130 cm obstacles, except 15 cm into a 130 cm one at a run
   (1 cm into the 108 cm railing). The hand is 0 to 19 cm above the top, further off the lower the obstacle.
 
+**For the next build:** nothing keeps the clip in memory, so a vault can load it just as it starts (35 ms between the
+`vault:` and `clip:` lines of the first one, 0.1 ms after). Call `clip()` when the player starts running, not only in
+`play()`. Not tried in game with our clip: a normal run, other obstacle heights, the fallback.
+
 ## The signature bypass
 
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
