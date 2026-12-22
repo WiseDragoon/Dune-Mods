@@ -134,7 +134,9 @@ install the bypass as `d3d9.dll`, restart, read the length (do not play the clip
 
 The game's assets use **tagged properties** (their names are in the header).
 
-**Gate 2, our own clip: built, shipped in 0.1.2, not yet tried in game.** No Unreal editor: the animation data is
+**Gate 2, our own clip: passed (0.1.2, 2026-12-21).** At a sprint over the 108 cm railing the game plays it, the left hand on
+the railing and the legs passing to the right; the user: "looking good". The launcher deploys a mod's `Paks/` to
+`Content/Paks/~wps/NNNN-<folder>/` on Play. No Unreal editor: the animation data is
 replaced inside a copy of a game clip.
 
 - **The cooked clip after its properties:** object guid flag, 16 byte guid, strip flags, "compressed" int, raw size,
