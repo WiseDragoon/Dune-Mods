@@ -162,7 +162,13 @@ end
 
 -- the row file: what WiseCore is asked to do
 package.path = 'WiseCore/Scripts/?.lua;' .. package.path
-local rows, items = dofile('RegisTank/WiseCore/rows.lua'), {}
+-- loaded the way the game does it: WiseCore gives a row file no globals (0.5.6 used `math`, no row was made and the tank lost its parts)
+local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.lua', function(path)
+    local f = assert(io.open(path))
+    local text = f:read('a')
+    f:close()
+    return text
+end)), {}
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))

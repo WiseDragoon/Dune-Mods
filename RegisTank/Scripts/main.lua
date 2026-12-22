@@ -8,7 +8,7 @@
 --   * the shield's key: shield.lua
 --   * stats cards without lines that are wrong for a tank: cards.lua
 -- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.5.6'
+local TAG, VERSION = '[RegisTank] ', '0.5.7'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'

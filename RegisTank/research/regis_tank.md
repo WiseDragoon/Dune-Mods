@@ -123,17 +123,23 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   not the tank's, the turret's or the part numbers'). 0.5.0's range, written at game start, did reach it. With 0.5.4 installed and the
   game started again, the user: "it is less precise than before, but the area still seems too small". So the record is made from the table as it
   is at game start. 0.5.5: 5000 and 1500, 16.7 degrees. The user: "50 cm at most".
-- **What really limits who burns** (0.5.6; read from the program, then measured): the default search (`SetNarrowPhaseTracingType` 1, by the
+- **What really limits who burns** (0.5.7; read from the program, then measured): the default search (`SetNarrowPhaseTracingType` 1, by the
   target's capsule, 0x143bd9b00) first drops every point of the target outside the cone that frightens (0x143bd8ae0), and only then tests
   the flame's own cone. That cone's half angle = atan(`m_FlameIntimidationRadius` / (`m_MaximumRange` + `m_FlameIntimidationRadius`)): the
   tank as made 2.7 degrees; with the range at 5000, 1.1. So 0.5.0 made it thinner, and `m_FlameRadius` changed nothing. The cone must cover the
-  flame's: radius >= F * R / (R - F), 2143 for 5000 and 1500; 0.5.6 writes 2200 (17.0 degrees). People up to 72 m away can now be frightened.
+  flame's: radius >= F * R / (R - F), 2143 for 5000 and 1500; 0.5.7 writes 2200 (17.0 degrees). People up to 72 m away can now be frightened.
   - Measured in the running game, 0.5.5, nine standing enemies in a row 15 m ahead (at 0, 1, 2, 3.5 and 5 m to each side), aiming at one:
     as the game is, two bursts (6.8 and 20.5 s) hurt only the one aimed at. With `SetNarrowPhaseTracingType` 0 (by body parts, 0x143bd9220, which
     has no such filter) everyone from 3.7 m left to 3.3 m right died and those at 4.8 and 5.2 m were unhurt: 16.7 degrees is 4.5 m.
   - Frame rate in that burst (Hitch Meter): 51 a second before, 5 from two seconds after the fire started until it stopped (48 s), then
     normal again. With one person burning: no slow frames. Open: whether the setting costs it or burning seven people at once does. In the
-    second case 0.5.6 has it too.
+    second case 0.5.7 has it too.
+- **Without its rows the tank loses parts, in the save too** (2026-12-22): 0.5.6's row file used `math`, WiseCore gives a row file no globals, so
+  the file failed and the game started with none of the mod's rows. Comparing the saves (`game.db`: 8 bytes, then zlib, then SQLite; table
+  `vehicle_modules`): before 11 parts, after the load 6. Gone: chassis, both hulls, engine, flamethrower, whose rows exist in the game marked
+  deprecated. Kept: power supply, treads and shield, whose rows only the mod makes ("requested row not in DataTable"). So starting without
+  the mod does the same. The game copies the save to `game_prepatch.db` at each start, before it loads the world: that copy still had all 11.
+  `tests/main_test.lua` now loads the row file with WiseCore's own loader.
   - The later check of each hit (`HitReg.FlameThrowerConeCheck`) allows 30 radians more: it never refuses. `HitReg.ToggleServerVerification`
     does not take a new value from the console.
 - **Enemies for tests**: `DuneCheatManager:SpawnAi(name, count, brain, distance, height)` on a cheat manager made inside the player's controller
