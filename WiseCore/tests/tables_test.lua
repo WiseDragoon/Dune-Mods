@@ -65,5 +65,18 @@ r = row(OVERLAP)
 local ok, err = pcall(T.setGate, r, 'F', true)
 check(not ok and tostring(err):find('not found', 1, true), 'missing check classes are an error, not a silent no-op')
 
+-- a row name as the engine keeps it (FName: a trailing _<digits> is the name's number plus one; no leading zeros, nine digits at most)
+local function split(text) local base, number = T.splitName(text) return base .. '|' .. number end
+check(split('OrnithopterTransportEngine_7') == 'OrnithopterTransportEngine|8', 'a _7 name is the name and number 8')
+check(split('OrnithopterTransportHullBackLeft_6') == 'OrnithopterTransportHullBackLeft|7', 'a _6 name is the name and number 7')
+check(split('Part_0') == 'Part|1', '_0 is number 1')
+check(split('Part_12') == 'Part|13', 'two digits')
+check(split('Part_07') == 'Part_07|0', 'a leading zero is no number: the name stays whole')
+check(split('Part_000') == 'Part_000|0', 'zeros: the name stays whole')
+check(split('Part_123456789') == 'Part|123456790' and split('Part_1234567890') == 'Part_1234567890|0', 'nine digits at most')
+check(split('Some_Part_3') == 'Some_Part|4', 'only the last _<digits> counts')
+check(split('Some_Part') == 'Some_Part|0' and split('WC_ATM_Group') == 'WC_ATM_Group|0', 'a name that does not end in digits has number 0')
+check(split('Part_') == 'Part_|0' and split('Part7') == 'Part7|0', 'no underscore before the digits: whole')
+
 print(string.format('WiseCore tables tests: %d checks passed%s', passed, failed > 0 and (', ' .. failed .. ' FAILED') or ''))
 os.exit(failed == 0 and 0 or 1)

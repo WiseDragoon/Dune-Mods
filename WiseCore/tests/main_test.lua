@@ -12,7 +12,20 @@ end
 -- ---- fake values ----------------------------------------------------------------------------------------------------
 local nameIds, nextNameId = {}, 100
 local function nameId(t) if not nameIds[t] then nextNameId = nextNameId + 1 nameIds[t] = nextNameId end return nameIds[t] end
-function FName(t) return { text = t, ToString = function() return t end, GetComparisonIndex = function() return nameId(t) end } end
+-- like the engine: a name ending in _<digits> (no leading zero, nine digits at most) is the name before it with that number plus one
+local function splitUE(t)
+    local i = #t
+    while i > 0 and t:sub(i, i):match('%d') do i = i - 1 end
+    local digits = t:sub(i + 1)
+    if i >= 2 and t:sub(i, i) == '_' and #digits >= 1 and #digits <= 9 and (digits:sub(1, 1) ~= '0' or #digits == 1) then
+        return t:sub(1, i - 1), tonumber(digits) + 1
+    end
+    return t, 0
+end
+function FName(t)
+    local base, number = splitUE(t)
+    return { text = t, ToString = function() return t end, GetComparisonIndex = function() return nameId(base) end, GetNumber = function() return number end }
+end
 function FText(t) return { ToString = function() return t end } end
 EFindName = { FNAME_Add = 1, FNAME_Find = 0 }
 local function name(t) return FName(t) end
@@ -141,30 +154,46 @@ local unlocks = dataTable('/Game/Dune/Systems/Building/Data/DT_BuildableUnlockab
     BasicContainer_Patent = { m_Buildables = set({ { Name = name('GenericContainer_Placeable') } }) },
 })
 
+-- the game's item and vehicle-module tables (a mod's row file edits them): rows named like the game's, with a _<digits> tail
+local ITEMS_PATH = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
+local MODULES_PATH, COMPOSITE_MODULES_PATH = '/Game/Dune/Systems/Vehicles/Modules/DT_Modules.DT_Modules', '/Game/Dune/Systems/Vehicles/CDT_Modules.CDT_Modules'
+local DRIVE_MESH, OLD_MESH = '/Game/Props/SM_Drive.SM_Drive', '/Game/Props/SM_Old.SM_Old'
+local MODULE_STRUCT = rowStruct({ m_StaticMesh = 72, m_StaticWeaponCollisionOverride = 168 })
+local function moduleRow() return { m_StaticMesh = { path = OLD_MESH }, m_StaticWeaponCollisionOverride = { path = OLD_MESH }, m_Other = 9 } end
+local itemsTable = dataTable(ITEMS_PATH, OTHER_STRUCT, { Drive_6 = { StaticData = { Name = FText('Drive') }, m_Weight = 4 } })
+local modulesTable = dataTable(MODULES_PATH, MODULE_STRUCT, { Drive_7 = moduleRow() })
+local compositeModules = dataTable(COMPOSITE_MODULES_PATH, MODULE_STRUCT, { Drive_7 = moduleRow() })
+
 -- ---- the native core --------------------------------------------------------------------------------------------
 local calls = { addRow = 0, findRow = 0 }
 local function tableAt(a) for _, t in ipairs(tables) do if t.address == a then return t end end end
-local function rowNamed(t, idx) for n, r in pairs(t.rows) do if nameId(n) == idx then return n, r end end end
+local function rowNamed(t, idx, number)
+    for n, r in pairs(t.rows) do
+        local base, num = splitUE(n)
+        if nameId(base) == idx and num == (number or 0) then return n, r end
+    end
+end
 function WC_Version() return 2 end
 function WC_RowCount(a) local n = 0 for _ in pairs(tableAt(a).rows) do n = n + 1 end return n end
 function WC_FindRow(a, idx, number)
     calls.findRow = calls.findRow + 1
     local t = tableAt(a)
     if not t then return nil end -- not a table (any more): the native core's guarded reads give nil
-    local _, r = rowNamed(t, idx)
-    return r and number == 0 and addressOfRow(r) or nil
+    local _, r = rowNamed(t, idx, number)
+    return r and addressOfRow(r) or nil
 end
 function WC_AddRow(a, idx, number, src, donor)
     calls.addRow = calls.addRow + 1
     local t, d = tableAt(a), tableAt(donor)
     assert(t and d and d.cls == 'DataTable', 'AddRow: the donor must be a plain table')
-    if rowNamed(t, idx) then return false, 'a row with that name exists' end
+    if rowNamed(t, idx, number) then return false, 'a row with that name exists' end
     local text
     for n, i in pairs(nameIds) do if i == idx then text = n end end
+    if number > 0 then text = text .. '_' .. (number - 1) end
     t.rows[text] = deepcopy((assert(rowAt[src], 'source row')))
     return true
 end
-local fieldAt = { [56] = 'm_FactionIcon', [240] = 'm_BuildableIcon', [760] = 'm_StaticMesh' }
+local fieldAt = { [56] = 'm_FactionIcon', [240] = 'm_BuildableIcon', [760] = 'm_StaticMesh', [72] = 'm_StaticMesh', [168] = 'm_StaticWeaponCollisionOverride' }
 function WC_SetSoftObject(fieldAddress, obj)
     for rowAddr, row in pairs(rowAt) do
         local f = fieldAt[fieldAddress - rowAddr]
@@ -196,6 +225,7 @@ local libs = {
     ['/Script/Engine.PrimitiveComponent'] = object({ cls = 'Class', name = 'PrimitiveComponent' }),
 }
 libs[EXTRA_TABLE] = extraTable
+for _, t in ipairs({ itemsTable, modulesTable, compositeModules }) do libs[t.path] = t end
 libs[STRICT.path] = STRICT
 libs[CLAIM.path] = CLAIM
 -- the five build tables are found by path too (StaticFindObject), as in the game
@@ -301,11 +331,11 @@ local tmp = os.tmpname()
 os.remove(tmp)
 local mods = tmp .. '/L/Mods'
 local function sh(cmd) assert(os.execute(cmd), cmd) end
-sh(string.format('mkdir -p "%s/WiseCore" "%s/ATM/WiseCore" "%s/ATM/Icons" "%s/Ghost/WiseCore" "%s/Early/WiseCore" "%s/L/State"',
-    mods, mods, mods, mods, mods, tmp))
+sh(string.format('mkdir -p "%s/WiseCore" "%s/ATM/WiseCore" "%s/ATM/Icons" "%s/Ghost/WiseCore" "%s/Early/WiseCore" "%s/Rows/WiseCore" "%s/L/State"',
+    mods, mods, mods, mods, mods, mods, tmp))
 sh(string.format('cp -r WiseCore/Scripts WiseCore/Icons "%s/WiseCore/" && cp ATM/WiseCore/pieces.lua "%s/ATM/WiseCore/" && cp ATM/Icons/ATM.png "%s/ATM/Icons/"', mods, mods, mods))
 local function write(path, text) local f = assert(io.open(path, 'w')) f:write(text) f:close() end
-write(tmp .. '/L/State/active-mods.txt', 'WiseCore : 1\nATM : 1\nGhost : 1\nEarly : 1\nExtra : 1\n')
+write(tmp .. '/L/State/active-mods.txt', 'WiseCore : 1\nATM : 1\nGhost : 1\nEarly : 1\nExtra : 1\nRows : 1\n')
 sh(string.format('mkdir -p "%s/Extra/WiseCore"', mods))
 write(mods .. '/Extra/WiseCore/pieces.lua', "return { { row = 'WC_Extra', base = 'SpiceSilo_Placeable', name = 'Extra', "
     .. "section = 'Storage', iconFrom = 'MTX_Icon_Placeable', tables = { { path = '" .. EXTRA_TABLE .. "', "
@@ -318,6 +348,28 @@ write(mods .. '/Early/WiseCore/pieces.lua', "return { { row = 'WC_Early', base =
     .. "section = 'Storage', model = { mesh = '" .. EARLY .. "' } } }")
 LoadAsset(EARLY) -- loaded by something else before WiseCore: without its non-Nanite geometry
 write(mods .. '/Ghost/WiseCore/pieces.lua', "return { { row = 'WC_Ghost', base = 'NoSuchRow', name = 'Ghost', section = 'Storage' } }")
+
+-- a game class and its defaults, still loading when it is first asked for
+EObjectFlags = { RF_NeedLoad = 1, RF_NeedPostLoad = 2 }
+EInternalObjectFlags = { AsyncLoading = 4 }
+local HULK = '/Game/Vehicles/BP_Hulk.BP_Hulk_C'
+local function loadable(t)
+    t.HasAnyFlags = function(self) return self.busy == true end
+    t.HasAnyInternalFlags = function() return false end
+    return object(t)
+end
+libs[HULK] = loadable({ cls = 'BlueprintGeneratedClass', path = HULK })
+local hulkDefaults = loadable({ cls = 'BP_Hulk_C', path = '/Game/Vehicles/BP_Hulk.Default__BP_Hulk_C', m_bIsDeprecated = true, busy = true })
+libs[hulkDefaults.path] = hulkDefaults
+
+-- a mod with only a row file (no piece): a part item copied into the composite items table alone, a module row edited in the plain table
+-- and its composite, and an edit whose source row is not there yet (it fails, and is tried again)
+write(mods .. '/Rows/WiseCore/rows.lua', "return { "
+    .. "{ tables = { '" .. ITEMS_PATH .. "' }, row = 'Drive_7', from = 'Drive_6', text = { ['StaticData.Name'] = 'Dropship Drive' } }, "
+    .. "{ tables = { '" .. MODULES_PATH .. "', '" .. COMPOSITE_MODULES_PATH .. "' }, row = 'Drive_7', "
+    .. "soft = { m_StaticMesh = '" .. DRIVE_MESH .. "', m_StaticWeaponCollisionOverride = '" .. DRIVE_MESH .. "' } }, "
+    .. "{ tables = { '" .. ITEMS_PATH .. "' }, row = 'Late_7', from = 'Late_6' }, "
+    .. "{ class = '" .. HULK .. "', values = { m_bIsDeprecated = false } } }")
 
 -- a placed ATM, the build preview, and a game container, before WiseCore starts (a world loaded later has them too)
 local atm = container('WC_ATM')
@@ -338,12 +390,13 @@ check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version 
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
-check(logged('[WiseCore] 4 piece(s) found; waiting for the build tables'), 'four pieces found at start (ATM, ghost, early, extra)')
+check(logged('[WiseCore] 4 piece(s) found and 4 row edit(s); waiting for the build tables'), 'four pieces and four row edits found at start (ATM, ghost, early, extra; Rows)')
 run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab'), 'ready: three pieces added, one refused')
+check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab, 2 of 4 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, two not')
+check(logged('Rows class: BP_Hulk_C loading') and hulkDefaults.m_bIsDeprecated == true, 'a class is not touched in the pass that loads it')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
 -- iconFrom and tables (the Training Dummy's icon, the Blood Tank's blood settings row)
 local extra = placeables.rows.WC_Extra
@@ -456,7 +509,24 @@ check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
     'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
 local roots = 0
 for _ in pairs(rooted) do roots = roots + 1 end
-check(roots == 15, 'three textures, three models, three preview meshes, the other table and the five build tables kept alive (rooted): ' .. roots)
+check(roots == 20, 'three textures, three models, three preview meshes, the other table, the five build tables, the three tables of the row file, its mesh and its class kept alive (rooted): ' .. roots)
+
+-- the row file of a mod without pieces (Rows): rows named _<digits> found and copied by their split name and number
+local copied, edited = itemsTable.rows.Drive_7, modulesTable.rows.Drive_7
+check(copied and copied.m_Weight == 4 and copied.StaticData.Name:ToString() == 'Dropship Drive' and itemsTable.rows.Drive_6.StaticData.Name:ToString() == 'Drive',
+    'a row edit: the row is copied (Drive_7 from Drive_6, found by its name and number) and its text set, the source untouched')
+check(modulesTable.rows.Drive_7.m_StaticMesh.path == DRIVE_MESH and compositeModules.rows.Drive_7.m_StaticMesh.path == DRIVE_MESH
+    and compositeModules.rows.Drive_7.m_StaticWeaponCollisionOverride.path == DRIVE_MESH and modulesTable.rows.Drive_7.m_Other == 9,
+    'a row edit: the soft references are set in both tables, the row\'s other fields untouched')
+local moduleRows = 0
+for _ in pairs(modulesTable.rows) do moduleRows = moduleRows + 1 end
+check(modulesTable.rows.Drive_7 == edited and moduleRows == 1 and itemsTable.rows.Drive_7 ~= nil, 'an edit without a copy does not add rows')
+check(rooted[assets[DRIVE_MESH].address] and rooted[itemsTable.address] and rooted[modulesTable.address] and rooted[compositeModules.address],
+    'the row file\'s tables and its asset are kept alive')
+check(logged('Rows row Drive_7: CDT_BaseItems added') and logged('Rows row Drive_7: DT_Modules edited, CDT_Modules edited'),
+    'each edit is logged: what happened in which table')
+check(logged('Rows row Late_7 NOT edited: CDT_BaseItems: no row Late_6 to copy') and itemsTable.rows.Late_7 == nil,
+    'an edit that cannot be done is named with why, and the others went on')
 
 -- the tab
 local tab = tabs.rows.WiseCore
@@ -686,6 +756,46 @@ local state = DEBUG_CTX.state()
 check(state.groups and state.groups.live == freshGroups.address and state.groups.stored == freshGroups.address
     and #state.groups.missing == 1 and state.groups.missing[1] == 'WC_Ghost_Group',
     'the debug state: the live groups table is the one WiseCore edited, only the refused piece\'s group missing')
+
+-- a row edit that failed is tried again once a pass (here: its source row appears), with nothing logged twice. Needs the pieces all in
+-- (the refused Ghost piece's base appears, so that WiseCore's check finds nothing missing): then only the retry can add the row.
+placeables.rows.NoSuchRow = deepcopy(placeables.rows.SpiceSilo_Placeable)
+run(12000)
+check(placeables.rows.WC_Ghost ~= nil and T2.present(tbls2, { 'WC_Ghost' }) == true, 'the Ghost piece is in once its base exists: nothing is missing now')
+itemsTable.rows.Late_6 = { StaticData = { Name = FText('Late') }, m_Weight = 1 }
+run(12000)
+check(hulkDefaults.m_bIsDeprecated == true, 'nor while its defaults are still loading')
+hulkDefaults.busy = false
+run(12000)
+check(hulkDefaults.m_bIsDeprecated == false and logged('Rows class: BP_Hulk_C edited') and rooted[libs[HULK].address],
+    'a class edit: the default is set once it has loaded, and the class is kept alive')
+check(itemsTable.rows.Late_7 and itemsTable.rows.Late_7.m_Weight == 1, 'a failed row edit is tried again: the row is there once its source is')
+local failedLines, addedLines = 0, 0
+for _, l in ipairs(logs) do
+    if l:find('Late_7 NOT edited', 1, true) then failedLines = failedLines + 1 end
+    if l:find('Rows row Late_7: CDT_BaseItems added', 1, true) then addedLines = addedLines + 1 end
+end
+check(failedLines == 1 and addedLines == 1, 'each outcome is logged once, not at every pass (failed ' .. failedLines .. ', added ' .. addedLines .. ')')
+
+-- tags: added with their parents, once each, however often the edit is applied
+itemsTable.rows.Plate_6 = { bIsDeprecated = true, StaticData = { Name = FText('[DEPRECATED] Plate'),
+    ItemTags = { GameplayTags = array({ { TagName = name('Items.Old') } }), ParentTags = array({ { TagName = name('Items') } }) } } }
+local plateEdit = { tables = { ITEMS_PATH }, row = 'Plate_6', values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = 'Plate' },
+    tags = { ['StaticData.ItemTags'] = { 'Items.Parts.Hulk' } } }
+local function tagText(list) local out = {} list:ForEach(function(_, e) out[#out + 1] = e:get().TagName:ToString() end) return table.concat(out, ',') end
+for _ = 1, 2 do check(T2.editRow(tbls2, ITEMS_PATH, plateEdit) == 'edited', 'an existing row edited') end
+local plate = itemsTable.rows.Plate_6
+check(plate.bIsDeprecated == false and plate.StaticData.Name:ToString() == 'Plate' and tagText(plate.StaticData.ItemTags.GameplayTags) == 'Items.Old,Items.Parts.Hulk'
+    and tagText(plate.StaticData.ItemTags.ParentTags) == 'Items,Items.Parts', 'its flag, its text, and its tag with the parents, once each')
+
+-- the numbered row is also looked for by its name and number in the presence check: a row lost from the items table is noticed
+local rowEdit = dofile(mods .. '/Rows/WiseCore/rows.lua')[1]
+check(T2.editRow(tbls2, ITEMS_PATH, rowEdit) == 'there' and T2.present(tbls2, {}), 'present: a row edit\'s row is there')
+itemsTable.rows.Drive_7 = nil
+local presentNow, whyNot = T2.present(tbls2, {})
+check(presentNow == false and whyNot == 'Drive_7 is not in one of the other tables', 'present: a lost numbered row is missing: ' .. tostring(whyNot))
+run(6000)
+check(itemsTable.rows.Drive_7 and itemsTable.rows.Drive_7.StaticData.Name:ToString() == 'Dropship Drive', 'and WiseCore puts it back')
 
 print = realPrint
 os.execute('rm -rf "' .. tmp .. '"')

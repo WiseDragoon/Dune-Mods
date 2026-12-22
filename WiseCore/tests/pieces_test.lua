@@ -163,5 +163,75 @@ for _, mod in ipairs(shipped) do
     check(manifest:find('"NBSCore"') == nil, mod .. '/mod.json no longer names NBSCore (requires or loadAfter)')
 end
 
+-- the row files (<Mod>/WiseCore/rows.lua): a list of row edits
+local ITEMS, MODULES = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems', '/Game/Dune/Systems/Vehicles/Modules/DT_Modules.DT_Modules'
+local function edit() return { tables = { ITEMS }, row = 'Part_7', from = 'Part_6' } end
+local function badEdit(change, what)
+    local e = edit()
+    change(e)
+    check(#P.checkRow(e) > 0, 'row edit refused: ' .. what)
+end
+check(#P.checkRow(edit()) == 0, 'the smallest row edit (a copy) is fine')
+local fullEdit = { tables = { ITEMS, MODULES }, row = 'OrnithopterTransportEngine_7', from = 'OrnithopterTransportEngine_6',
+    values = { m_Weight = 2, m_bFlag = true, bIsDeprecated = false }, tags = { ['StaticData.ItemTags'] = { 'Items.A.B' } }, text = { ['StaticData.Name'] = 'Dropship Drive', Name = 'x' },
+    soft = { m_StaticMesh = '/Game/A/B.B', m_StaticWeaponCollisionOverride = '/Game/A/B.B' } }
+check(#P.checkRow(fullEdit) == 0, 'every field, well formed, is fine: ' .. table.concat(P.checkRow(fullEdit), '; '))
+check(#P.checkRow({ tables = { MODULES }, row = 'A_7', soft = { m_StaticMesh = '/Game/A/B.B' } }) == 0, 'an edit without a copy is fine')
+badEdit(function(e) e.tables = nil end, 'no tables')
+badEdit(function(e) e.tables = {} end, 'an empty list of tables')
+badEdit(function(e) e.tables = { 'CDT_BaseItems' } end, 'a table that is not a /Game path')
+badEdit(function(e) e.tables = { ITEMS, ITEMS, ITEMS, ITEMS, ITEMS } end, 'five tables')
+badEdit(function(e) e.row = nil end, 'no row')
+badEdit(function(e) e.row = 'Part 7' end, 'a row name with a space')
+badEdit(function(e) e.from = 'Part_7' end, 'a copy of itself')
+badEdit(function(e) e.from = 'Part-6' end, 'a copy source with a dash')
+badEdit(function(e) e.values = { Weight = 2 } end, 'a value field not starting with m_')
+badEdit(function(e) e.values = { m_Weight = 'heavy' } end, 'a value that is not a number or boolean')
+badEdit(function(e) e.text = { ['StaticData.Name'] = '' } end, 'an empty text')
+badEdit(function(e) e.text = { ['StaticData..Name'] = 'x' } end, 'a text path with an empty step')
+badEdit(function(e) e.text = { ['StaticData.Name'] = string.rep('x', 201) } end, 'a text over 200 characters')
+badEdit(function(e) e.soft = { m_StaticMesh = 'SM_Drive' } end, 'a soft reference that is not a /Game path')
+badEdit(function(e) e.soft = { StaticMesh = '/Game/A/B.B' } end, 'a soft field not starting with m_')
+badEdit(function(e) e.tags = { ['StaticData.ItemTags'] = {} } end, 'an empty list of tags')
+badEdit(function(e) e.tags = { ['StaticData.ItemTags'] = { 'Items..B' } } end, 'a tag with an empty step')
+badEdit(function(e) e.class = '/Game/A/BP_B.BP_B_C' end, 'a class and a row in one edit')
+check(#P.checkRow({ class = '/Game/A/BP_B.BP_B_C', values = { m_bFlag = false } }) == 0, 'a class edit is fine')
+check(#P.checkRow({ class = '/Game/A/BP_B.BP_B', values = { m_bFlag = false } }) > 0, 'refused: a class path without its _C')
+check(#P.checkRow({ class = '/Game/A/BP_B.BP_B_C' }) > 0, 'refused: a class edit without values')
+check(#P.checkRow({ tables = { ITEMS }, row = 'Part_7' }) > 0, 'refused: an edit that does nothing')
+check(#P.checkRow(5) > 0, 'refused: a row edit that is not a table')
+
+-- collectRows: the enabled mods' row files, the broken edits named and skipped, the rest kept
+files['/L/Mods/mods.txt'] = nil
+files['/L/State/active-mods.txt'] = 'WiseCore : 1\nRowsA : 1\nRowsB : 0\nRowsC : 1\n'
+files['/L/Mods/RowsA/WiseCore/rows.lua'] = "return { { tables = { '" .. ITEMS .. "' }, row = 'Part_7', from = 'Part_6', values = { m_Weight = setting('Weight', 3, 0, 9) } },"
+    .. " { tables = { 'oops' }, row = 'Bad_7', from = 'Bad_6' } }"
+files['/L/Mods/RowsA/mod.ini'] = '[RowsA]\nWeight=5\n'
+files['/L/Mods/RowsB/WiseCore/rows.lua'] = "return { { tables = { '" .. ITEMS .. "' }, row = 'Off_7', from = 'Off_6' } }"
+files['/L/Mods/RowsC/WiseCore/rows.lua'] = 'return {'
+local edits, editNotes = P.collectRows('/L/Mods', read)
+check(#edits == 1 and edits[1].mod == 'RowsA' and edits[1].edit.row == 'Part_7' and edits[1].edit.values.m_Weight == 5,
+    'collectRows: the valid edit of an enabled mod, with its setting read from that mod\'s mod.ini')
+check(#editNotes == 2 and editNotes[1]:find('RowsA row edit 2 (Bad_7) skipped: tables', 1, true) and editNotes[2]:find('RowsC/WiseCore/rows.lua: syntax', 1, true),
+    'collectRows: a bad edit and a broken file are named, not fatal: ' .. table.concat(editNotes, ' | '))
+check(#(P.collectRows('/L/Mods', function() return nil end)) == 0, 'collectRows: no list of mods, no edits')
+
+-- the shipped row files are all valid, and their mods require WiseCore
+local shippedRows = {}
+for line in io.popen('ls -d */WiseCore/rows.lua 2>/dev/null'):lines() do shippedRows[#shippedRows + 1] = line:match('^([^/]+)/') end
+for _, mod in ipairs(shippedRows) do
+    local f = io.open(mod .. '/WiseCore/rows.lua')
+    local list = assert(P.loadFile(mod .. '/WiseCore/rows.lua', function() return f:read('a') end))
+    f:close()
+    for i, e in ipairs(list) do
+        local problems = P.checkRow(e)
+        check(#problems == 0, mod .. ' row edit ' .. i .. ' is valid: ' .. table.concat(problems, '; '))
+    end
+    local m = io.open(mod .. '/mod.json')
+    local manifest = m and m:read('a') or ''
+    if m then m:close() end
+    check(manifest:find('"id"%s*:%s*"WiseCore"') ~= nil, mod .. '/mod.json requires WiseCore (it ships a row file)')
+end
+
 print(string.format('pieces_test: %d passed, %d failed', passed, failed))
 os.exit(failed == 0 and 0 or 1)

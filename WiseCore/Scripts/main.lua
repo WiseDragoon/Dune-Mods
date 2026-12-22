@@ -53,17 +53,42 @@ L.log = log
 
 local found, notes = P.collect(MODS, read)
 for _, n in ipairs(notes) do log(n) end
-if #found == 0 then
+local edits, editNotes = P.collectRows(MODS, read)
+for _, n in ipairs(editNotes) do log(n) end
+if #found == 0 and #edits == 0 then
     log('ready (' .. VERSION .. '): no pieces in the enabled mods')
     loadDebug(function() return { found = {}, applied = {}, rows = {}, note = 'no pieces in the enabled mods' } end)
     return
 end
-log(string.format('%d piece(s) found; waiting for the build tables', #found))
+log(string.format('%d piece(s) found%s; waiting for the build tables', #found, #edits > 0 and (' and ' .. #edits .. ' row edit(s)') or ''))
 
 local rows, sections, sectionSeen = {}, {}, {}
 for _, e in ipairs(found) do
     rows[#rows + 1] = e.piece.row
     if not sectionSeen[e.piece.section] then sectionSeen[e.piece.section] = true sections[#sections + 1] = e.piece.section end
+end
+
+-- The mods' row files: each edit in each of its tables, on its own (a bad one does not stop the others). What happened to a row is
+-- logged once, so that the passes that put the rows back after a rebuilt table (and the retries of an edit that failed) are quiet.
+local editsApplied, logged = 0, {}
+local function applyEdits(tbls)
+    editsApplied = 0
+    for _, e in ipairs(edits) do
+        local states, failure, waiting = {}, nil, false
+        for _, path in ipairs(e.edit.tables or { e.edit.class }) do
+            local short = path:match('%.([%w_]+)$')
+            local ok, state
+            if e.edit.class then ok, state = pcall(T.editClass, path, e.edit.values) else ok, state = pcall(T.editRow, tbls, path, e.edit) end
+            if not ok then failure = short .. ': ' .. tostring(state) break end
+            waiting = waiting or state == 'loading'
+            states[#states + 1] = short .. ' ' .. state
+        end
+        local what = e.edit.class and 'class' or 'row ' .. e.edit.row
+        local text = failure and (e.mod .. ' ' .. what .. ' NOT edited: ' .. failure)
+            or string.format('%s %s: %s', e.mod, what, table.concat(states, ', '))
+        if not logged[text] then logged[text] = true log(text) end
+        if not failure and not waiting then editsApplied = editsApplied + 1 end
+    end
 end
 
 -- Everything into the tables. Each piece on its own: one bad piece doesn't stop the others.
@@ -82,9 +107,12 @@ local function applyAll(tbls)
             log(e.mod .. ' piece ' .. e.piece.row .. ' NOT added: ' .. tostring(class))
         end
     end
-    local icon = read(TAB_ICON) and TAB_ICON or nil
-    local ok, text = pcall(T.applyTab, tbls, TAB, TAB_TITLE, sections, icon)
-    log(ok and text or ('tab NOT added: ' .. tostring(text)))
+    applyEdits(tbls)
+    if #found > 0 then
+        local icon = read(TAB_ICON) and TAB_ICON or nil
+        local ok, text = pcall(T.applyTab, tbls, TAB, TAB_TITLE, sections, icon)
+        log(ok and text or ('tab NOT added: ' .. tostring(text)))
+    end
     return added
 end
 
@@ -151,7 +179,11 @@ local function looks()
     if presence then
         local checked, present, why, done = pcall(presence.step, math.max(1, math.ceil(presence.total / (CHECK_MS / LOOK_MS))))
         if not checked or not present or done then presence = nil end
-        if checked and not present then
+        if checked and present and done and editsApplied < #edits then
+            -- a row edit that failed (a table or an asset not loaded yet?) is tried again once a pass: it has no row to be missed by the check
+            -- (the tables are the ones already found and kept alive: listing every data table again each pass is the hitch 1.1.4 removed)
+            if valid(tbls.tabs) then applyEdits(tbls) end
+        elseif checked and not present then
             -- the tables the game has now, not the ones we edited: those can be freed ones (a world load)
             local found, fresh, waiting = pcall(T.find)
             if found and fresh then
@@ -221,7 +253,8 @@ local function wait()
     if ok and t then
         tbls = t
         local added = applyAll(tbls)
-        log(string.format('ready (%s): %d of %d piece(s) in the WiseCore tab', VERSION, added, #found))
+        log(string.format('ready (%s): %d of %d piece(s) in the WiseCore tab%s', VERSION, added, #found,
+            #edits > 0 and string.format(', %d of %d row edit(s) done', editsApplied, #edits) or ''))
         startGates()
         waitForMenu()
         return

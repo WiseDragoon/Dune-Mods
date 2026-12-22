@@ -102,6 +102,24 @@ groups were lost is not known: the table may have been freed and loaded again, o
 replaced or loses our rows, WiseCore finds the table the game reads now and adds the pieces again, so such a refusal
 lasts a few seconds at most.
 
+**Row files** (added after 1.1.6): a mod that changes rows of the game's own data tables, with no piece to hang them on, ships
+`<YourMod>/WiseCore/rows.lua`, a list of edits. WiseCore applies them at game start with the pieces, keeps the tables alive, and puts
+the rows back if the game rebuilds a table. `../RegisTank/WiseCore/rows.lua` is a complete example:
+
+```lua
+return {
+    -- a new item: a copy of another row, with its own name, flag and tag (a row name may end in _<digits>)
+    { tables = { '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems' }, row = 'TankGenerator_6', from = 'D_TankGenerator_6',
+      values = { bIsDeprecated = false }, text = { ['StaticData.Name'] = 'Regis Tank Power Supply Unit' },
+      tags = { ['StaticData.ItemTags'] = { 'Items.Holsters.Deployables.VehicleBase.TankChoam' } } },
+    -- a default value of a game class: everything made from it later starts with it
+    { class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C', values = { m_bIsDeprecated = false } },
+}
+```
+
+The format is documented at the top of `Scripts/pieces.lua`. The log says once what happened to each edit, and an edit that could not be
+done yet (a table, row or class that is still loading) is tried again every few seconds.
+
 Your mod's own Lua finds its pieces as actors of the base's class whose building type is your row:
 `FindAllOf('BP_SpiceSiloContainer_C')`, then `actor.m_BuildingType.Name:ToString() == 'WC_ATM'` (skip
 `m_bIsHologram`, the build preview). WiseCore dresses each placed piece (model, hidden parts) once, when it appears;
