@@ -1,6 +1,7 @@
 -- Offline test of Scripts/main.lua and Scripts/world.lua against a fake UE4SS: running into a railing switches the
 -- character's movement off, carries it along the arc while the clip plays with root motion ignored, and gives the run
--- back at the end. Then the roll: crouch twice presses the dodge, and the character is carried on past it.
+-- back at the end. Then the roll: crouch twice presses the dodge, and the character is carried on past it. Then the wall
+-- kick: crouch in the air beside a wall sends the character off it.
 -- Run from the repository root: lua5.4 ImprovedMovement/tests/main_test.lua
 local boxesWorld = dofile('ImprovedMovement/tests/fake_world.lua')
 local vault = dofile('ImprovedMovement/Scripts/vault.lua') -- for the pace on top
@@ -22,9 +23,9 @@ local played, stopped, placed = {}, 0, {}
 local anim = object({ RootMotionMode = 3 })
 function anim:SetRootMotionMode(v) self.RootMotionMode = v end
 local broken = false
-function anim:PlaySlotAnimationAsDynamicMontage(asset, slot, _, _, rate, _, trigger)
+function anim:PlaySlotAnimationAsDynamicMontage(asset, slot, blend, _, rate, _, trigger)
     if broken then error('the montage call failed') end
-    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset, rate = rate, trigger = trigger }
+    played[#played + 1] = { slot = slot, mode = self.RootMotionMode, asset = asset, blend = blend, rate = rate, trigger = trigger }
 end
 function anim:StopSlotAnimation() stopped = stopped + 1 end
 local run = { X = 485, Y = 0, Z = 0 }
@@ -41,12 +42,27 @@ function pawn:GetAddress() return self.address or 1 end
 function pawn:K2_SetActorLocation(v, sweep) check(sweep == false, 'placed without collision') placed[#placed + 1] = v end
 function pawn:K2_GetActorLocation() return { X = self.x or 0, Y = self.y or 0, Z = self.z or 92 } end
 function pawn:K2_GetActorRotation() return { Yaw = self.yaw } end
+function pawn:K2_SetActorRotation(rotation) self.yaw = rotation.Yaw end
 
 local railing, deep, high, ledge = 70, 55, 108, nil
 local function theWorld() return boxesWorld({ { railing, railing + deep, 0, high } }, ledge) end
 local kismet = object()
+local walls -- for the wall kick, instead of the boxes: planes across X, { x = cm, faces = -1 or 1 (their normal's X) }
 function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, _, _, hit)
     check(profile == 'Pawn', 'traced as what stops a character')
+    if walls then
+        local dx, dy = to.X - from.X, to.Y - from.Y
+        for _, wall in ipairs(walls) do
+            local part = dx * wall.faces < 0 and (wall.x - from.X) / dx
+            if part and part >= 0 and part <= 1 then
+                -- the box's corner touches a slanted wall first: the wider it is, the shorter it reads
+                hit.Distance = part * math.sqrt(dx * dx + dy * dy) - 1 - half.Y * math.abs(dy / dx)
+                hit.ImpactNormal = { X = wall.faces, Y = 0, Z = 0 }
+                return true
+            end
+        end
+        return false
+    end
     local d = theWorld().front(from.Z - half.Z, from.Z + half.Z, to.X)
     if d then hit.Distance = d - 1 return true end
     return false
@@ -214,7 +230,7 @@ check(stopped == stops + 1 and anim.RootMotionMode == 3 and move.MovementMode ==
 high, seen = 384, #logs
 move.MovementMode, move.Velocity = 1, run tick(1) tick(1) tick(1.5)
 since = table.concat(logs, '', seen + 1)
-local _, said = since:gsub('no vault: too tall %(255 cm%)', '')
+local _, said = since:gsub('no vault: too tall %(290 cm%)', '')
 check(said == 2 and move.MovementMode == 1, 'why a wall is not vaulted is logged, now and then')
 
 -- a half wall: climbed with the clip for the pace, and left standing on top
@@ -364,5 +380,160 @@ move.MovementMode, move.Velocity = 1, { X = 560, Y = 0, Z = 0 }
 tick(0.3) tick(0.3)
 check(whole() and move.Velocity.X == 560 and table.concat(logs, '', seen + 1):find('no roll clip', 1, true),
     'and the character is not pushed on')
+
+-- the wall kick. The numbers first.
+local kick = dofile('ImprovedMovement/Scripts/wallkick.lua')
+local up, speed, top = kick.flight(60, 1715)
+check(math.abs(up * top - 1715 * top * top / 2 - kick.RISE) < 0.01, 'the top of a kick is RISE above its start')
+check(math.abs(60 + speed * top - kick.TILE) < 0.01, 'and a floor tile from the wall')
+local function met(yaw, distance, nx, ny, nz) return { yaw = yaw, distance = distance, nx = nx, ny = ny, nz = nz or 0 } end
+local one = kick.wall({ met(0, 90, -1, 0), met(90, 60, 0, -1), met(180, 50, 1, 0, 0.9) }, 0, 0)
+check(one.distance == 60 and one.ny == -1, 'the nearest upright wall is kicked, not a slope')
+check(math.abs(kick.wall({ met(45, 84.85, -1, 0) }, 0, 0).distance - 60) < 0.1, 'measured straight to it')
+check(not kick.wall({ met(0, kick.REACH + 5, -1, 0) }, 0, 0), 'not one out of reach')
+local none, why = kick.wall({ met(0, 60, -1, 0) }, -500, 0)
+check(not none and why:find('going away', 1, true), 'nor one the character is leaving')
+check(kick.wall({ met(0, 60, -1, 0) }, 500, 200), 'one it flies into, yes')
+
+move.AirControl, move.bOrientRotationToMovement, move.GravityScale = 0.3, true, 1.75
+function move:IsUsingSuspensorBelt() return self.belt == true end
+function move:IsSuspending() return false end
+keysDown, missing, railing = {}, {}, 5000
+local function ground() move.MovementMode, move.Velocity, pawn.x, pawn.z, pawn.yaw = 1, { X = 0, Y = 0, Z = 0 }, 0, 92, 0 end
+ground()
+dofile('ImprovedMovement/Scripts/main.lua')
+tick(1)
+check(asked.A_IM_WallKick_Turn_Back_01 >= 1, 'the kick is loaded standing')
+local kicks_from = #logs
+local function press() keysDown.LeftControl = true tick() keysDown.LeftControl = nil end
+local function back() return move.AirControl == 0.3 and move.bOrientRotationToMovement == true and anim.RootMotionMode == 3 end
+local function since_has(from, what) return table.concat(logs, '', from + 1):find(what, 1, true) ~= nil end
+local A, B = { x = 60, faces = -1 }, { x = -400, faces = 1 }
+walls = { A }
+press() tick()
+check(not since_has(kicks_from, 'wall kick') and move.MovementMode == 1, 'on the ground crouch is no kick, and nothing is logged')
+
+local function jump() tick(1) ground() tick() move.MovementMode, move.Velocity = 3, { X = 200, Y = 0, Z = 100 } tick(0.4) end
+jump()
+plays = #played
+press()
+up, speed, top = kick.flight(kick.PLANT_AT, 980 * 1.75)
+local slide = (60 - kick.PLANT_AT) / kick.PLANT
+local function pushed_off(way)
+    return math.abs(move.Velocity.X - way * speed) < 0.01 and move.Velocity.Y == 0 and math.abs(move.Velocity.Z - up) < 0.01
+end
+check(math.abs(move.Velocity.X - slide) <= 2 / kick.PLANT and move.Velocity.Y == 0 and move.Velocity.Z == 0,
+    'crouch in the air beside a wall: held on it first, drawn to where the foot reaches')
+check(math.abs(math.abs(pawn.yaw) - 180) < 0.01 and move.AirControl == 0 and move.bOrientRotationToMovement == false,
+    'turned away, with no steering')
+local clip = played[#played]
+check(#played == plays + 1 and clip.asset.name == 'A_IM_WallKick_Turn_Back_01' and clip.blend == 0 and clip.mode == 1
+    and math.abs(clip.rate - 1) < 0.001, 'its clip plays at once, at its own speed')
+move.Velocity = { X = 0, Y = 0, Z = -30 }
+tick()
+press()
+check(move.Velocity.Z == 0 and #played == plays + 1, 'gravity does not build up there, and crouch again does nothing yet')
+tick(kick.PLANT + 0.01)
+check(pushed_off(-1), 'then straight off the wall and up')
+move.Velocity, pawn.x, pawn.z = { X = 100, Y = 50, Z = 400 }, -100, 200
+tick(0.1)
+check(math.abs(move.Velocity.X + speed) < 0.01 and move.Velocity.Y == 0 and move.Velocity.Z == 400,
+    'the way across is held, the rise and fall left to the game')
+seen, pawn.x = #logs, -20
+press()
+check(since_has(seen, 'no wall kick: already going away') and move.AirControl == 0, 'the same wall is not kicked twice')
+pawn.x, pawn.z = -450, 340
+tick(0.41)
+check(move.AirControl == 0.3 and move.bOrientRotationToMovement == false and since_has(seen, 'wall kick: 450 cm away, 248 up'),
+    'at the top it steers again')
+move.Velocity = { X = -200, Y = 0, Z = -50 }
+tick(0.02)
+check(move.Velocity.X == -200, 'and flies as it likes')
+stops = stopped
+tick(0.2)
+check(back() and stopped == stops + 1 and since_has(seen, 'wall kick over: flown, turned 0 degrees'), 'then the kick is over')
+
+-- two walls: kicked off the second before the first kick is over
+jump()
+press()
+walls = { A, B }
+pawn.x = -340
+tick(0.3)
+seen = #logs
+press()
+check(since_has(seen, 'kicked again') and move.Velocity.Z == 0 and math.abs(pawn.yaw) < 0.01 and move.AirControl == 0,
+    'planted on the other wall')
+tick(kick.PLANT + 0.01)
+check(pushed_off(1), 'and off it, back the way it came')
+walls = { A }
+tick(1)
+check(back(), 'and the steering it had before the first kick is what comes back')
+
+local function mid_kick() jump() press() check(move.AirControl == 0, 'kicking') end
+mid_kick() move.MovementMode = 1 tick()
+check(back(), 'landing ends the kick')
+mid_kick() move.MovementMode = 6 tick()
+check(back() and move.MovementMode == 6, 'so does taking hold of a wall')
+-- crouch on a wall lets go of it: by the time the press is seen the character is falling, and must not be kicked off
+seen, plays = #logs, #played
+press()
+check(not since_has(seen, 'wall kick') and move.MovementMode == 6, 'hanging on a wall, crouch is no kick')
+tick()
+move.MovementMode = 3
+press()
+check(move.AirControl == 0.3 and #played == plays and since_has(seen, 'no wall kick: let go of a wall, none until the ground'),
+    'nor is the press that lets go of it')
+tick()
+press()
+check(move.AirControl == 0.3 and #played == plays, 'nor one later in that fall')
+mid_kick() move.belt = true tick()
+check(back(), 'and the suspensor belt')
+seen = #logs
+jump() press()
+check(move.AirControl == 0.3 and since_has(seen, 'no wall kick: the suspensor belt is on'), 'no kick with the belt on')
+move.belt, pc.bShowMouseCursor, seen = false, true, #logs
+jump() press()
+check(move.AirControl == 0.3 and since_has(seen, 'no wall kick: a menu is open'), 'nor from a menu')
+pc.bShowMouseCursor, walls, seen = false, {}, #logs
+jump() press()
+check(move.AirControl == 0.3 and since_has(seen, 'no wall kick: no wall in reach'), 'nor with no wall')
+walls = { A }
+mid_kick() pawn.address = 2 tick() pawn.address = nil
+move.AirControl, move.bOrientRotationToMovement, anim.RootMotionMode = 0.3, true, 3 -- the new character has its own
+mid_kick() _G.ImprovedMovementApp.stop()
+check(back(), 'stopping mid-kick gives everything back')
+dofile('ImprovedMovement/Scripts/main.lua')
+
+-- a tap in the air is not the first of a roll's two
+before_press, walls = pressed, {}
+jump() press()
+move.MovementMode = 1 tick()
+press()
+check(pressed == before_press, 'one tap in the air and one on the ground are no roll')
+
+-- off a ledge out of a roll, and into a wall: the roll ends first, then the kick
+walls = { A }
+roll_again()
+dash(860, 0)
+move.MovementMode, move.Velocity = 1, { X = 560, Y = 0, Z = 0 }
+tick(0.3)
+check(braking(), 'rolling')
+move.MovementMode, pawn.x, pawn.yaw, stops, plays = 3, 0, 0, stopped, #played
+press()
+check(whole() and stopped == stops + 1 and #played == plays + 1 and move.AirControl == 0 and anim.RootMotionMode == 1,
+    'the roll is over, braking and all, and the kick has its clip')
+tick(kick.PLANT + 0.01) tick(1)
+check(back(), 'and ends')
+
+-- without our clip the kick still carries the character
+missing.A_IM_WallKick_Turn_Back_01 = true
+dofile('ImprovedMovement/Scripts/main.lua')
+plays = #played
+mid_kick()
+tick(kick.PLANT + 0.01)
+check(#played == plays and pushed_off(-1), 'off the wall, with no clip')
+tick(1)
+check(back(), 'and it ends the same way')
+check(not table.concat(logs, '', kicks_from + 1):find('error', 1, true), 'no errors while kicking')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

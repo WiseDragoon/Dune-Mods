@@ -34,11 +34,12 @@ local vault = {
     ONTO_EASE = 0.15, -- the way up starts 1.15 times its average speed and arrives at 0.85 times it
     -- speed on top, from the crest: through the air, landing on one foot, one step into the run
     ONTO_PACE = { { 0, 290 }, { 0.3, 300 }, { 0.5, 220 }, { 0.7, 195 }, { 0.9, 245 } },
-    -- Higher than that and up to about half a wall it climbs, to stand on top. In clip seconds (anim/vault_clip.py makes
+    -- Higher than that and up to half a wall with a roof on it it climbs, to stand on top. In clip seconds (anim/vault_clip.py makes
     -- the clips to these), played at CLIMB_RATE: at `grab` the hands take the top, the capsule `hang` cm under it and
     -- `out` cm short of the face; at `over` the hips are above it; at `down` the feet are on it; then it stands up.
-    CLIMB_HEIGHT = 215, -- half a wall is 189
-    CLIMB_PROBE = 255,  -- tops are looked for from here
+    CLIMB_HEIGHT = 250, -- the highest it stands on: half a wall (189) with a thick roof laid on it (241)
+    CLIMB_PROBE = 290,  -- tops are looked for from here
+    ROOF = 65,          -- the most a roof may rise behind the edge the hands take (measured: 16 and 53)
     CLIMB_RATE = 1.25,
     CLIMBS = {
         run = { length = 1.55, grab = 0.3, over = 0.7, down = 1.0, hang = 100, out = 30 },
@@ -84,7 +85,7 @@ local function edge(world, distance, from)
     return near, height
 end
 
--- Higher than the chest: climbed, up to about half a wall. The top must be flat: another character or a barrel in the
+-- Higher than the chest: climbed, up to CLIMB_HEIGHT. The top must be flat: another character or a barrel in the
 -- way is round.
 local function climb(world, me, distance)
     local near, height = edge(world, distance, vault.CLIMB_PROBE)
@@ -94,12 +95,18 @@ local function climb(world, me, distance)
     local depth = 10
     while depth < 60 and world.top(near + depth + 4, vault.CLIMB_PROBE, height - 10) do depth = depth + 4 end
     local stand = near + math.min(depth / 2, 30)
-    -- A roof laid on a wall rises behind its edge (174 cm, then 190). The hands take the edge; it stands on the highest
-    -- surface under it that is no more than a step above that.
-    local top = height
+    -- A roof laid on a wall rises behind its edge (174 cm, then 190; a thick one 188, then 241). The hands take the
+    -- edge; it stands on the highest surface under it that is within ROOF of that.
+    local top, raised = height, nil
     for ahead = near, stand + me.radius, 8 do
         local h = highest(world, ahead, vault.CLIMB_PROBE)
-        if h and h > top and h - height < vault.MIN_HEIGHT then top = h end
+        if h and h > top and h - height <= vault.ROOF and h <= vault.CLIMB_HEIGHT then top, raised = h, ahead end
+    end
+    -- more than the game walks up: it has to end up on the raised part itself, not short of it
+    if top - height >= vault.MIN_HEIGHT then
+        stand = math.max(stand, raised + me.radius / 2)
+        local h = highest(world, stand, vault.CLIMB_PROBE)
+        if not h or math.abs(h - top) > 4 then return nil, 'top not flat' end
     end
     if world.front(top + 2, top + 2 + 2 * me.halfHeight, stand + me.radius + 2, me.radius - 2) then
         return nil, 'no room above'

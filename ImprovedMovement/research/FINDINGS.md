@@ -248,6 +248,12 @@ edge as the standing height, so the headroom sweep hit the roof's own slab: `no 
 surface under the standing spot that is less than a step (46 cm) above the edge; the hands take the edge (`lip`), and
 the capsule takes the rest of the height only once over it.
 
+**0.1.15, a thick roof** (the user: the climb did not work where they stood). Traced there: from the ground, the half
+wall's edge at 188 cm, and the roof's surface at 241 from 46 cm in. A step of 46 or more was taken for something in the
+way: `no room above`. A roof may now rise up to `ROOF` 65 cm behind the edge (the hands still take the edge, and it
+stands on the roof itself), and `CLIMB_HEIGHT` went from 215 to 250, probed from 290. Two other sides of that roof have
+no half wall under them.
+
 ## The signature bypass
 
 The game only opens asset containers signed with Funcom's key (`MODDING-NOTES.md`, "The game's paks are signed"). A
@@ -333,6 +339,7 @@ motions, each 3 s:
 
 | File | From | Prompt |
 | --- | --- | --- |
+| `wall-kick.fbx` | `files.artificialstudio.ai/27da3789-c1bf-436d-95c1-5c06ee39c2bb.fbx` | A person runs forward, jumps, plants one foot high on a wall in front, kicks off hard, turns half around in midair and leaps away in the opposite direction, rising with both arms reaching up. |
 | `roll-forward.fbx` | `files.artificialstudio.ai/510cc903-c7be-4697-a04d-20d8b50099fa.fbx` | A person jogs forward, dives low into one fast forward shoulder roll on the ground, comes up onto both feet and keeps jogging straight ahead. |
 | `roll-back.fbx` | `.../01e7bc26-2f12-4c34-b08b-317494748183.fbx` | A person stands still, then drops backward into one fast backward roll on the ground over one shoulder, and quickly stands up again, facing the same direction as at the start. |
 | `roll-left.fbx` | `.../0115e695-9915-4aa8-9308-6018f0735f20.fbx` | A person stands still, then dives to the left side into one fast combat shoulder roll on the ground, travels to the left, and quickly stands up again, facing forward as at the start. |
@@ -347,9 +354,51 @@ the roll; a refused dodge was no roll. Once the crouch keys read as none while a
 (the dodge then strafes), feet sliding from 0.85 to 1.2 s (the character has its full speed again while the clip is
 still getting up).
 
+## The wall kick (2026-12-22)
+
+Asked for: jump towards a wall without the suspensor belt, press jump again, and kick off it, away and higher, with the
+highest point one tile from the wall, so parallel walls can be climbed. **The key became crouch**: the user found that
+jump pressed again beside a wall makes the character grab and climb it, and crouch does nothing in the air. The belt is
+switched on by holding jump.
+
+**The game** (`probe28`): `JumpZVelocity` 642, `GravityScale` 1.75, `AirControl` 0.303 (times 2.33 below 280 cm/s),
+`FallingLateralFriction` and `BrakingDecelerationFalling` 0, `bOrientRotationToMovement` true. The movement component
+has `IsUsingSuspensorBelt()` and `IsSuspending()`. A box trace's `hit.ImpactNormal` comes back as `{X, Y, Z}`.
+
+**Driven in game** (`probe29`, the mod's own scripts, walls 432 cm apart): 60 cm off the wall gives 837 cm/s away and
+926 cm/s up. The push held towards the wall changed nothing. The first kick reached the other wall 2.1 m higher, the
+second ended 5.3 m above the floor, and air control and rotation were as before afterwards. A mid-air crouch press never
+crouched the character. **Under a ceiling the rise stops**: a first test spot had a roof, and the speed up went from 887
+to 0 about 30 cm above the kick.
+
+**"The animation is barely noticeable"** (user, 0.1.14: 0.7 s of `wall-kick.fbx` from 1.25 s, launched on the press).
+Not blending: the bones read in game during their kick (`probe30`) matched the clip to a few cm, at full weight until
+0.5 s. The design: nothing happened on the wall (turned and gone at 9 m/s on the press), the stretched push-off came
+0.2 s later, 2 m out, and the camera sits behind, so the flight comes straight at it.
+
+**0.1.15** holds the capsule on the wall for `PLANT` 0.3 s, drawn to `PLANT_AT` 50 cm, and the clip
+(`anim/wallkick_clip.py`, 0.9 s) plays the source's 1.08 to 1.45 s in that time (plant, turn, stretch: 1.23 times its
+pace), then its own pace. A plant that still launched at 1.24 s of the source was drawn first and dropped: the turn and
+the stretch would again have been in the air. 15 degrees more turn at the push point the leg back at the wall (without
+it, along the wall). Drawn against the wall the feet are on it through the plant; **not seen in game yet**. Gravity is
+kept from building up by setting the velocity every frame, so `GravityScale` is never written.
+
+The wall was read about 13 cm short: a box trace 18 cm to each side touches a slanted wall (the 45 degree rays) with its
+corner first. The kick feels with `THIN` 2 cm. The belt refusal is confirmed in the user's log.
+
+**Angles between frames** (`fbx.py`): a rotation going from 179 to -179 degrees between two source frames was blended the
+long way, which turned a joint round for one key. It did so in the kick and in five of the rolls (an elbow, or the hips);
+fixed by unwrapping the curves. The vault and climb clips did not change.
+
+**Never off a climb** (0.1.16; the user: a kick there kills whoever only meant to drop). The kick asked for the falling
+mode, but the crouch press that lets go of a wall has already made the character fall when the mod sees it. A fall that
+began in movement mode 6 (the climb, 6/2) now has no kick until the ground. That mode 6 covers hanging is **not
+confirmed in game**: the log line to look for is `no wall kick: let go of a wall`. The game's dodge is mode 6 too, so
+a dodge off a ledge has no kick either.
+
 ## Probes
 
 `probe01`–`03`, `11` classes, members and values; `04`, `10` animation listing; `05`–`07`, `13` animation facts; `08`
 player state; `09`, `12` play clips on the player; `14`, `15`, `19`, `21`, `22`, `23` find and measure obstacles; `16`, `17` input; `20`, `24`, `25` the
-mod's own sweeps and decision; `26`, `27` the game's dodge and how to make it longer.
+mod's own sweeps and decision; `26`, `27` the game's dodge and how to make it longer; `28`, `29`, `30` the wall kick.
 `trial.sh` (with `probe18_trial.lua` and `summarize_trial.py`) drives one run at an obstacle; the logs are in `trials/` (not committed).

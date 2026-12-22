@@ -6,7 +6,8 @@
 -- about half a wall it is climbed, with our climb clip for a run or a sprint, to stand on top. While the mod carries it, the
 -- character's movement is switched off and the capsule is placed each frame, without collision: the traces have already
 -- found the room. Nothing is saved.
--- Crouch tapped twice rolls (roll.lua, rolling.lua).
+-- Crouch tapped twice rolls (roll.lua, rolling.lua); pressed in the air beside a wall, it kicks off it (wallkick.lua,
+-- wallkicking.lua).
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -19,6 +20,9 @@ local vault = dofile(ROOT .. '/Scripts/vault.lua')
 local worldAt = dofile(ROOT .. '/Scripts/world.lua')
 local roll = dofile(ROOT .. '/Scripts/roll.lua')
 local rollingIn = dofile(ROOT .. '/Scripts/rolling.lua')
+local crouchIn = dofile(ROOT .. '/Scripts/crouch.lua')
+local wallkick = dofile(ROOT .. '/Scripts/wallkick.lua')
+local wallkickingIn = dofile(ROOT .. '/Scripts/wallkicking.lua')
 
 local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
 -- The clips: for each kind of vault the first that loads (ours: anim/build.py makes them, Paks/ carries them). `kind` =
@@ -40,7 +44,7 @@ local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
 local SETTLE_S = 0.1                    -- let go just above the top, the character may still be falling this long
 local LONG_FRAME_S = 0.05               -- on top, a stutter counts no longer than this against the speed
-local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
+local LOAD_S = 5                        -- the clips are asked for this often, so a move finds its own loaded
 local SLOW_LOAD_S = 0.003               -- a load taking longer than this is logged: it may show as a stutter
 local WHY_S = 2                         -- why something ahead is not vaulted is logged at most this often
 local LOOK_S = 0.25                     -- the player controller is looked for this often when it is not there
@@ -59,7 +63,7 @@ local function find(path)
 end
 
 local app = { on = true }
-local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0, nextLoad = 0, nextWhy = 0 }
+local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0, nextLoad = 0, nextMoves = 0, nextWhy = 0 }
 
 local function controller(now)
     if S.pcPath then
@@ -121,12 +125,13 @@ end
 
 -- Plays `length` seconds of a clip in `duration` seconds, with root motion ignored. keep.rootMode holds the mode to put
 -- back, set before anything can fail.
-local function slot(pawn, keep, asset, length, duration, trigger)
+local function slot(pawn, keep, asset, length, duration, trigger, blendIn)
     local anim = animOf(pawn)
     if not anim then return end
     keep.rootMode = anim.RootMotionMode
     anim:SetRootMotionMode(IGNORE_ROOT_MOTION)
-    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), BLEND_IN, BLEND_OUT, length / duration, 1, trigger, 0.0)
+    anim:PlaySlotAnimationAsDynamicMontage(asset, FName(SLOT), blendIn or BLEND_IN, BLEND_OUT, length / duration, 1, trigger,
+        0.0)
 end
 
 -- Stops the clip slot() played for `keep` and puts root motion back.
@@ -140,8 +145,15 @@ local function unslot(pawn, keep)
     keep.rootMode = nil
 end
 
-local rolling = rollingIn({ roll = roll, log = log, call = call, valid = valid, find = find, load = load, slot = slot,
-    unslot = unslot })
+-- The subsystem the game's input actions are read from and pressed through.
+local function input()
+    local sub = call(function() return FindFirstOf('DunePlayerInputSubsystem') end)
+    if valid(sub) then return sub end
+end
+
+local env = { log = log, call = call, valid = valid, find = find, load = load, slot = slot, unslot = unslot, input = input,
+    world = worldAt, roll = roll, kick = wallkick }
+local rolling, kicking, crouched = rollingIn(env), wallkickingIn(env), crouchIn(env)
 
 local function play(pawn, v)
     local asset, c = clip(v.kind)
@@ -262,8 +274,16 @@ local function frame()
     local now = os.clock()
     local pawn, move, pc = player(now)
     if not pawn then return end -- (a vault under way is ended on the character that comes back)
+    local pressed = crouched(now, pc)
     if S.vault then return follow(pawn, move, now) end
-    if rolling.frame(now, pc, pawn, move) then return end
+    if now >= S.nextMoves then
+        S.nextMoves = now + LOAD_S
+        for _, way in ipairs(roll.WAYS) do load(roll.CLIPS[way]) end
+        load(wallkick.CLIP)
+    end
+    kicking.follow(now, pawn, move) -- ended on landing, before a roll could start
+    if rolling.frame(now, pressed, pc, pawn, move) then return end -- a roll ends as the character leaves its feet
+    if pressed then kicking.press(now, pc, pawn, move) end
     if now < S.restUntil then return end
     local me = runner(pawn, move)
     if not me then return end
@@ -286,6 +306,7 @@ function app.stop()
     local pawn, move = player(os.clock())
     if pawn and S.vault then call(function() finish(pawn, move, os.clock()) end) end
     if pawn then call(function() rolling.stop(pawn, move) end) end
+    if pawn then call(function() kicking.stop(pawn, move) end) end
     log('stopped')
 end
 
@@ -303,4 +324,5 @@ app.loop = LoopInGameThreadWithDelay(1, function()
         if errors <= 5 or errors % 1000 == 0 then log('error (' .. errors .. '): ' .. tostring(err)) end
     end
 end)
-log('ready: run at a low railing to vault over it, or at a half wall to climb it; tap crouch twice to roll')
+log('ready: run at a low railing to vault over it, or at a half wall to climb it; tap crouch twice to roll; press it in'
+    .. ' the air beside a wall to kick off it')

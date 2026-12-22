@@ -1,48 +1,14 @@
 -- The roll in the game (roll.lua has its numbers): two quick presses of whatever is bound to crouch press the game's
 -- dodge; once the dodge is under way the clip for its direction plays, and when it ends the character is pushed on with
 -- its braking off. The braking is put back however the roll ends. env = main.lua's helpers.
-local ACTIONS = '/Game/Dune/Input/HumanoidMovement/'
-local CROUCH, DODGE = ACTIONS .. 'IA_Crouch.IA_Crouch', ACTIONS .. 'IA_Dodge.IA_Dodge'
-local WALKING, CUSTOM, DASHING = 1, 6, 0 -- EMovementMode, and the game's custom mode for a dodge
-local KEYS_S, LOAD_S = 5, 5             -- the keys bound to crouch are read, and the clips asked for, this often
-local MOVING = 100                      -- cm/s: at less the dodge's direction is not known yet
+local DODGE = '/Game/Dune/Input/HumanoidMovement/IA_Dodge.IA_Dodge'
+local WALKING, FALLING, CUSTOM, DASHING = 1, 3, 6, 0 -- EMovementMode, and the game's custom mode for a dodge
+local MOVING = 100                                   -- cm/s: at less the dodge's direction is not known yet
 
 return function(env)
     local roll, log, call, valid, find = env.roll, env.log, env.call, env.valid, env.find
-    local taps, keys, nextKeys, nextLoad = {}, {}, 0, 0
-    local listed -- the crouch keys last logged
+    local input, taps = env.input, {}
     local current -- the roll asked for or under way: { at, pawn, x, y, yaw, started, dx, dy, ended, rootMode, braking }
-
-    local function input()
-        local sub = call(function() return FindFirstOf('DunePlayerInputSubsystem') end)
-        if valid(sub) then return sub end
-    end
-
-    -- the keys bound to crouch, rebound ones included, as IsInputKeyDown takes them
-    local function bound()
-        local sub, action, out, names = input(), find(CROUCH), {}, {}
-        if sub and action then
-            call(function()
-                for _, key in ipairs(sub:QueryKeysMappedToAction(action)) do
-                    local name = key:get().KeyName:ToString()
-                    out[#out + 1], names[#names + 1] = { KeyName = FName(name) }, name
-                end
-            end)
-        end
-        local now = #names > 0 and table.concat(names, ', ') or 'none read, so no roll'
-        if now ~= listed then
-            listed = now
-            log('crouch keys: ' .. now)
-        end
-        return out
-    end
-
-    local function down(pc)
-        for _, key in ipairs(keys) do
-            if pc:IsInputKeyDown(key) == true then return true end
-        end
-        return false
-    end
 
     local function press()
         local sub, action = input(), find(DODGE)
@@ -119,18 +85,12 @@ return function(env)
 
     local rolling = {}
 
-    -- One frame of the player on foot; true while a roll is asked for or under way.
-    function rolling.frame(now, pc, pawn, move)
+    -- One frame of the player on foot, `pressed`: crouch has just gone down; true while a roll is asked for or under way.
+    function rolling.frame(now, pressed, pc, pawn, move)
         if current then return follow(pawn, move, now) end
-        if now >= nextKeys then
-            nextKeys, keys = now + KEYS_S, bound()
-        end
-        if now >= nextLoad then
-            nextLoad = now + LOAD_S
-            for _, way in ipairs(roll.WAYS) do env.load(roll.CLIPS[way]) end
-        end
-        if not roll.tapped(taps, down(pc), now) then return false end
-        -- not from a menu (the cursor shows), in the air, climbing or swimming
+        if move.MovementMode == FALLING then taps.at = nil return false end -- in the air crouch is the wall kick's
+        if not pressed or not roll.tapped(taps, now) then return false end
+        -- not from a menu (the cursor shows), climbing or swimming
         local why = (pc.bShowMouseCursor == true and 'a menu is open') or (move.MovementMode ~= WALKING and 'not walking')
         if why then
             log(string.format('no roll: %s (movement mode %s, custom %s)', why, tostring(move.MovementMode),

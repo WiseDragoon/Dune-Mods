@@ -147,6 +147,8 @@ class Motion:
                     seconds = np.array(_child(curve, 'KeyTime')[1][0]) / TICKS_PER_SECOND
                     values = np.array(_child(curve, 'KeyValueFloat')[1][0])
                     for joint, prop in targets:
+                        if prop == 'Lcl Rotation':  # so that between 179 and -179 degrees it does not go the long way round
+                            values = np.unwrap(values, period=360)
                         self.curves[(joint, prop, 'XYZ'.index(axis[-1]))] = (seconds, values)
         self.settings = {name[i]: _settings(n) for i, n in models.items()}
         self.joints = []

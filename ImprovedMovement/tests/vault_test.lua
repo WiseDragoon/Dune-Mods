@@ -191,8 +191,8 @@ for _, speed in ipairs({ 485, 790 }) do
         px, pz = x, z
     end
 end
-check(select(2, why({ wall(70, 140) })).climb and select(2, why({ wall(70, 215) })).climb, 'from 140 to 215')
-check(why({ wall(70, 216) }) == 'too tall', 'no higher')
+check(select(2, why({ wall(70, 140) })).climb and select(2, why({ wall(70, 250) })).climb, 'from 140 to 250')
+check(why({ wall(70, 251) }) == 'too tall', 'no higher')
 check(select(2, why({ wall(70, 189, 200) })).stand == 72 + 30, 'on something deep it stands a little way in')
 check(select(2, why({ wall(70, 189, 8) })).stand == 72 + 5, 'a very thin wall is climbed too')
 check(why({ { 70, 76, 0, 160 }, { 76, 82, 0, 175 }, { 82, 130, 0, 184 } }) == 'top not flat', 'nothing round: a character')
@@ -222,6 +222,25 @@ for _, speed in ipairs({ 485, 790 }) do
         px, pz = x, z
     end
 end
-check(why({ wall(70), { 107, 500, 189, 250 } }) == 'no room above', 'something higher than a step behind the edge is in the way')
+-- a thick roof on a half wall, as measured in game: an edge 188 high and 46 deep, then the roof's surface at 241
+for _, speed in ipairs({ 485, 790 }) do
+    local reason, c = why({ { 70, 118, 0, 188 }, { 118, 500, 188, 241 } }, speed)
+    check(reason == nil and c.climb and c.height == 241 and c.lip == 188, 'a half wall with a thick roof is climbed, at ' .. speed)
+    check(c.stand >= 118 + runner().radius / 2, 'to stand on the roof, not on the ledge short of it')
+    local plan = vault.plan(c, runner(speed))
+    local _, z = vault.at(plan, vault.CLIMBS[c.climb].grab / vault.CLIMB_RATE)
+    check(math.abs(z - (188 - vault.CLIMBS[c.climb].hang)) < 0.01, 'the hands take the ledge')
+    local px, pz = 0, 0
+    for frame = 1, math.ceil(plan.duration * 60) do
+        local x
+        x, z = vault.at(plan, frame / 60)
+        check(z >= pz and math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) <= 15, 'up the thick roof: never down, no jump, at ' .. speed)
+        px, pz = x, z
+    end
+    check(math.abs(pz - 241) < 0.01 and math.abs(px - c.stand) < 0.01, 'and it ends on it')
+end
+check(select(2, why({ wall(70, 241, 200) })).height == 241, 'the same height without a ledge is climbed too')
+check(why({ wall(70), { 107, 500, 189, 260 } }) == 'no room above', 'something higher than a roof behind the edge is in the way')
+check(why({ { 70, 118, 0, 188 }, { 118, 122, 188, 241 } }) == 'top not flat', 'a thin thing on the ledge is no roof')
 
 print('vault_test: ' .. passed .. ' checks passed')

@@ -36,11 +36,8 @@ function roll.speed(t, from)
     return roll.SPEED_FROM + (roll.SPEED_TO - roll.SPEED_FROM) * part
 end
 
--- Whether this is the second of two presses in quick succession. taps = {} to start with; `down`: crouch is held now.
-function roll.tapped(taps, down, now)
-    local pressed = down and not taps.down
-    taps.down = down
-    if not pressed then return false end
+-- Whether this press of crouch is the second of two in quick succession. taps = {} to start with.
+function roll.tapped(taps, now)
     if taps.at and now - taps.at <= roll.TAP_GAP then
         taps.at = nil
         return true

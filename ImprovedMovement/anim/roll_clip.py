@@ -115,13 +115,15 @@ def source_low(motion, seconds):
                if name.split('_')[-1] in SOURCE_THICK)
 
 
-def posed(retarget, roll, seconds, height):
-    """The source's pose at `seconds` with the pelvis `height` cm up, over the capsule's centre, turned if the roll is."""
+def posed(retarget, roll, seconds, height, turn=None):
+    """The source's pose at `seconds` with the pelvis `height` cm up, over the capsule's centre, turned `turn` degrees
+    (the roll's own turn if not said)."""
+    turn = roll.turn if turn is None else turn
     standing = rest(retarget.rig, 'pelvis')
     local, pose = retarget.pose(seconds, np.array([standing[0], standing[1], height]))
-    if not roll.turn:
+    if not turn:
         return local, pose
-    angle = np.radians(roll.turn)  # facing +Y, left +X: a turn to the right takes +Y towards -X
+    angle = np.radians(turn)  # facing +Y, left +X: a turn to the right takes +Y towards -X
     about = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
     edit = retarget.edit(local, pose)
     edit.turn('pelvis', about @ edit.at('pelvis')[0])

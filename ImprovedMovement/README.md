@@ -1,8 +1,8 @@
-# Improved Movement (0.1.13, early prototype)
+# Improved Movement (0.1.16, early prototype)
 
-Single-player movement mod for Dune: Awakening. Its first pieces are vaulting, climbing and rolling: run into a low
-railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap crouch twice
-and it rolls.
+Single-player movement mod for Dune: Awakening. Its first pieces are vaulting, climbing, rolling and wall kicking: run
+into a low railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap
+crouch twice and it rolls, press crouch in the air beside a wall and it kicks off it.
 
 ## How to try it
 
@@ -21,8 +21,8 @@ and it rolls.
 - The obstacle is at least knee height (46 cm) and at most 2.15 m.
 - There is enough headroom above it.
 
-Above chest height (130 cm) you climb it and stand on top; its top has to be flat, though it may rise a step behind the
-edge, as with a roof laid on a half wall. You stop there, and if you keep
+Above chest height (130 cm) you climb it and stand on top, up to 2.5 m, which is a half wall with a thick roof laid on
+it. Its top has to be flat, though it may rise up to 65 cm behind the edge, as with such a roof. You stop there, and if you keep
 holding forward on a thin wall you walk off its far side.
 
 Up to chest height, what happens depends on how deep the obstacle is, measured the way you are running:
@@ -49,6 +49,24 @@ against melee hits as a dodge does. It carries you almost twice as far and takes
 There is no roll while a menu is open, while you are not walking on the ground, or when the game refuses to dodge, for
 example when you do not have enough stamina.
 
+## How to wall kick
+
+1. Stand a few steps from a full wall and face it.
+2. Jump towards it with a short tap of the jump key. Holding the key turns on the suspensor belt, and there is no kick
+   with the belt on.
+3. While you are in the air and close to the wall, press your crouch key once. Your character plants a foot on the wall
+   for a moment, then turns round, pushes off and flies up and away from it.
+4. To climb, find two walls that face each other about one floor tile apart. Kick off one, and when your character
+   reaches the other, press crouch again. Each kick takes you a little over 2 m higher.
+
+The highest point of a kick is one floor tile (5.12 m) from the wall and about 2.5 m above where it started. Your
+character flies straight until then, and after it you can steer again. You fall as after a jump, so a long fall hurts.
+A ceiling stops the rise. The kick costs no stamina. There is no kick while the suspensor belt is on, while a menu is
+open, or off the wall you are already flying away from.
+
+On a wall you are climbing, crouch only lets go, as it always did. From then until your feet are on the ground there is
+no kick, so you can drop down a wall without being thrown off it.
+
 ## How it works
 
 Going over takes about half a second: the mod moves your character along the arc and plays its side vault animation.
@@ -57,6 +75,6 @@ are no faster than its animation shows until it ends. Climbing takes about 1.2 s
 and you have control again once you stand on top. The mod saves nothing.
 
 The animations are files in the `Paks` folder. The game only loads files like that with a signature bypass installed. If
-they do not load, the mod plays one of the game's climbing animations instead, and tapping crouch twice only makes your
-character dodge. To turn it off, disable the mod in the launcher. Its messages
+they do not load, the mod plays one of the game's climbing animations instead, tapping crouch twice only makes your
+character dodge, and a wall kick has no animation. To turn it off, disable the mod in the launcher. Its messages
 are in `UE4SS.log`, in lines that start with `[ImprovedMovement]`.

@@ -72,9 +72,10 @@ def draw(retarget, clip, out):
     return out
 
 
-def draw_roll(retarget, roll, out, panels=10):
-    """roll = one of roll_clip.rolls(), retarget's motion its own: in place, from the side and from behind at an angle."""
-    keys = roll_clip.keys(retarget, roll)
+def draw_roll(retarget, roll, out, panels=10, kind=roll_clip):
+    """roll = a clip of kind (roll_clip.rolls() or wallkick_clip.kicks()), retarget's motion its own: in place, from the
+    side and from behind at an angle."""
+    keys = kind.keys(retarget, roll)
     shown = [int(round(i)) for i in np.linspace(0, len(keys) - 1, panels)]
     image = Image.new('RGB', (W * panels, H * 2 + 40), 'white')
     pen = ImageDraw.Draw(image)

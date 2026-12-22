@@ -1,5 +1,6 @@
 -- The game's answers to vault.lua's two questions, for one frame: traces from the player's capsule along its direction of
 -- travel, with the "Pawn" collision profile (what would stop a character). Only numbers come back from the traces.
+-- front() also gives the way the surface it met faces (its normal's x, y, z), for the wall kick.
 local KISMET = '/Script/Engine.Default__KismetSystemLibrary'
 local NO_COLOUR = { R = 0, G = 0, B = 0, A = 0 }
 local HALF_WIDTH = 18 -- cm: half the width of the forward sweep
@@ -16,7 +17,8 @@ return function(pawn, centre, halfHeight, yaw)
         local middle, hit = (low + high) / 2, {}
         if kismet:BoxTraceSingleByProfile(pawn, at(0, middle), at(reach, middle), { X = 1, Y = half or HALF_WIDTH, Z = (high - low) / 2 },
             { Pitch = 0, Yaw = yaw, Roll = 0 }, profile, false, {}, 0, hit, true, NO_COLOUR, NO_COLOUR, 0) then
-            return hit.Distance + 1 -- + the box's own half depth
+            local normal = hit.ImpactNormal
+            return hit.Distance + 1, normal and normal.X, normal and normal.Y, normal and normal.Z -- + the box's half depth
         end
     end
     function world.top(ahead, from, to)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the mod's asset files, ImprovedMovement/Paks/ImprovedMovement_P.{pak,utoc,ucas}, from the motion files in
-anim/motions/ (vault_clip.py and roll_clip.py name them) and the game's own files: python3 build.py
+anim/motions/ (vault_clip.py, roll_clip.py and wallkick_clip.py name them) and the game's own files: python3 build.py
 
 Needs retoc (RETOC), the ACL tool (ACL_TOOL, build acl_tool.cpp) and the installed game (DUNE_PAKS). Nothing of the
 game's is kept: its skeleton and the template clip are unpacked into a temporary folder.
@@ -16,6 +16,7 @@ import clip
 import rig as rigs
 import roll_clip
 import vault_clip
+import wallkick_clip
 from fbx import Motion
 from retarget import Retarget
 
@@ -25,7 +26,7 @@ PAKS = pathlib.Path(os.environ.get('DUNE_PAKS', HOME / 'Games/Steam/steamapps/co
 MOTIONS = pathlib.Path(__file__).resolve().parent / 'motions'
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'Paks'
 
-# our clips' packages and names (vault_clip.py, roll_clip.py): as long as the template's, which is what rebuild() asks for.
+# our clips' packages and names (vault_clip.py, roll_clip.py, wallkick_clip.py): as long as the template's, which is what rebuild() asks for.
 # Scripts/main.lua loads them.
 TEMPLATE_FOLDER, TEMPLATE_NAME = '/Game/Dune/Animations/Humans/Common/NoWeapon/', 'A_Human_Climb_Mantle_Up_01'
 FOLDER = '/Game/ImprovedMovement/Animations/VaultClips/'
@@ -93,6 +94,7 @@ def build(out=OUT):
         motions = {}
         wanted = [(vault_clip, c) for c in (vault_clip.OVER, vault_clip.ONTO, vault_clip.CLIMB_RUN, vault_clip.CLIMB_SPRINT)]
         wanted += [(roll_clip, c) for c in roll_clip.rolls()]
+        wanted += [(wallkick_clip, c) for c in wallkick_clip.kicks()]
         for kind, ours in wanted:
             motion = motions.setdefault(ours.motion, Motion(MOTIONS / ours.motion))
             keys = kind.keys(Retarget(rig, motion), ours)
