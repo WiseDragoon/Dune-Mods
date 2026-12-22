@@ -174,9 +174,10 @@ obstacle and then lurch forward. Ran cleanly twice in the user's game.
 running on top of it"). What is too deep to go over is got up onto: the path is that over a 60 cm rail (`AS_DEEP`,
 the one the clip's hand is fitted to) as far as its crest, then Walking with the run's speed while the clip plays out.
 The depth limit used to be what kept vaults off stairs and slopes, so this one needs a rise the game cannot walk up
-(46 cm) within 5 cm before the face. On a flat top the clip's left toe sinks 10 cm in as it lands, as it does into
-the floor behind a rail; no second clip was needed. Why something ahead is not vaulted is now logged. Not tried in
-game.
+(46 cm) within 5 cm before the face. A rail run at on a slant measures deep as well, so below a sprint there must be
+ground for `LOOK_PAST` (200 cm) past the face. On a flat top the clip's left toe goes up to 10 cm into the top as it
+lands, more than 3 cm for about 0.13 s; no second clip for now, the user judges it in game. Why something ahead is
+not vaulted is now logged. Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.

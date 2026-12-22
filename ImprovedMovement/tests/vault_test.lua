@@ -44,6 +44,11 @@ check(select(2, why({ crate, { 90, 100, 108, 118 } })).height == 118, 'what lies
 check(why({ crate, { 144, 150, 108, 400 } }) == 'no room above', 'a post on top of it is in the way')
 check(why({ crate, { 70, 210, 250, 400 } }) == 'no room above', 'so is a low ceiling over it')
 check(why({ rail(70, 189, 140) }) == 'too tall', 'a tall block is not got onto')
+-- a rail on a ledge run at on a slant: as deep as a crate along the way, with nothing behind it
+for _, depth in ipairs({ 100, 135 }) do
+    check(why({ rail(70, 108, depth) }, 485, 70 + depth) == 'long drop behind', 'no way up onto it at a run, ' .. depth)
+    check(select(2, why({ rail(70, 108, depth) }, 790, 70 + depth)).onto, 'but at a sprint, ' .. depth)
+end
 local stairs, steep, ramp = {}, {}, {}
 for i = 0, 11 do stairs[#stairs + 1] = { 5 + i * 30, 1000, i * 20, (i + 1) * 20 } end
 for i = 0, 7 do steep[#steep + 1] = { 15 + i * 25, 1000, i * 25, (i + 1) * 25 } end

@@ -22,7 +22,8 @@ What happens then depends on how deep the obstacle is, measured the way you are 
   at most 1.5 m lower. At a sprint it does not need that floor: you go over the top and fall, and a long fall hurts as
   usual.
 - Deeper than that, for example a crate or a container, you vault up onto it and keep running on top. It has to rise
-  straight from the ground, so stairs and slopes are run up as before.
+  straight from the ground, so stairs and slopes are run up as before. At a run there must also be ground beyond it; at
+  a sprint it does not matter.
 
 It does nothing at walls or at half walls taller than your chest.
 

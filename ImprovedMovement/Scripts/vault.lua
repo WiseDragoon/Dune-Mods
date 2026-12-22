@@ -13,6 +13,8 @@ local vault = {
     MAX_DEPTH = 85,   -- "thin", along the direction of travel: a railing or a low wall (also run at on a slant). Deeper,
                       -- it is vaulted up onto instead
     AS_DEEP = 60,     -- the way up onto something is that over a rail this deep (what the clip is made for)
+    LOOK_PAST = 200,  -- below a sprint, getting up onto something needs ground this far past its face: a rail run at
+                      -- on a slant measures deep too, and there may be a ledge behind it
     MAX_DROP = 150,   -- the floor behind may be this far below the feet
     SPRINT = 550,     -- at this speed or more it vaults with a longer drop behind too, or with none at all
     LEAD = 0.08,      -- the vault starts this many seconds of running before the capsule would touch
@@ -44,6 +46,11 @@ local function onto(world, me, distance, near, height)
     if height > vault.MAX_HEIGHT then return nil, 'too tall', height end
     local head = height + vault.CLEAR + 2 * me.halfHeight
     if world.front(height + vault.CLEAR, head, middle + me.radius + 10, me.radius - 2) then return nil, 'no room above' end
+    if me.speed < vault.SPRINT then
+        for ahead = near + vault.MAX_DEPTH + 10, near + vault.LOOK_PAST, 10 do
+            if not world.top(ahead, vault.MAX_HEIGHT + 40, -vault.MAX_DROP) then return nil, 'long drop behind' end
+        end
+    end
     return { distance = distance, height = height, floor = 0, onto = true, middle = middle,
         landing = near + vault.AS_DEEP + me.radius + 10 }
 end
