@@ -1,4 +1,4 @@
-# Improved Movement (0.1.4, early prototype)
+# Improved Movement (0.1.5, early prototype)
 
 Single-player movement mod for Dune: Awakening. Its first piece is vaulting: run into a low railing and your character
 goes over it instead of stopping.
@@ -14,13 +14,17 @@ goes over it instead of stopping.
 
 - You are on foot, not crouched, running in the direction you are facing.
 - The obstacle is between knee height and chest height (46 to 130 cm).
-- It is thin: about 85 cm deep at most, measured the way you are running.
-- There is enough headroom above it and nothing standing close behind it.
-- There is floor behind it that is at most 1.5 m lower. At a sprint it does not need that floor: you go over the top
-  and fall, and a long fall hurts as usual.
+- There is enough headroom above it.
 
-It does nothing at walls, at half walls taller than your chest, at large chests or at stairs. At a run it also does
-nothing at a ledge with a long drop behind it.
+What happens then depends on how deep the obstacle is, measured the way you are running:
+
+- Up to about 85 cm deep, you go over it. Nothing may stand close behind it, and there must be floor behind it that is
+  at most 1.5 m lower. At a sprint it does not need that floor: you go over the top and fall, and a long fall hurts as
+  usual.
+- Deeper than that, for example a crate or a container, you vault up onto it and keep running on top. It has to rise
+  straight from the ground, so stairs and slopes are run up as before.
+
+It does nothing at walls or at half walls taller than your chest.
 
 ## How it works
 

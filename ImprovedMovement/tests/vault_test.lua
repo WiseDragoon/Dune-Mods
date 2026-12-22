@@ -22,9 +22,37 @@ check(select(2, why({ rail(95) }, 790)), 'a sprint starts it a little earlier')
 check(why({ rail(70) }, 200) == 'not running', 'walking does not vault')
 check(why({ rail(70, 189) }) == 'too tall', 'the half wall (189) is not vaulted')
 check(why({ rail(70, 40) }) == 'nothing ahead', 'a step is left to the game')
-check(why({ rail(70, 108, 140) }) == 'too deep', 'a crate is not a railing')
-local stairs = { { 60, 400, 0, 60 }, { 90, 400, 60, 80 }, { 120, 400, 80, 100 }, { 150, 400, 100, 120 } }
-check(why(stairs) == 'too deep', 'stairs are not vaulted')
+local crate = rail(70, 108, 140)
+for _, speed in ipairs({ 485, 790 }) do
+    local reason, up = why({ crate }, speed)
+    check(reason == nil and up.onto and up.height == 108, 'a crate is vaulted up onto, at ' .. speed)
+    local plan = vault.plan(up, runner(speed))
+    local x, z = vault.at(plan, plan.letGo)
+    check(not plan.falls and math.abs(z - (108 + vault.CLEAR)) < 0.01 and math.abs(x - up.middle) < 1,
+        'and let go just over its top, not falling')
+end
+local _, up = why({ crate })
+local over, onTop = vault.plan(select(2, why({ rail(70) })), runner()), vault.plan(up, runner())
+for i = 0, 10 do
+    local t = onTop.letGo * i / 10
+    local x, z = vault.at(onTop, t)
+    local px, pz = vault.at(over, t)
+    check(math.abs(x - px) < 0.01 and math.abs(z - pz) < 0.01, 'the way up is that over the railing, which fits the clip')
+end
+check(select(2, why({ rail(70, 60, 300) })).onto, 'a low box is got onto too')
+check(select(2, why({ crate, { 90, 100, 108, 118 } })).height == 118, 'what lies on it is cleared')
+check(why({ crate, { 144, 150, 108, 400 } }) == 'no room above', 'a post on top of it is in the way')
+check(why({ crate, { 70, 210, 250, 400 } }) == 'no room above', 'so is a low ceiling over it')
+check(why({ rail(70, 189, 140) }) == 'too tall', 'a tall block is not got onto')
+local stairs, steep, ramp = {}, {}, {}
+for i = 0, 11 do stairs[#stairs + 1] = { 5 + i * 30, 1000, i * 20, (i + 1) * 20 } end
+for i = 0, 7 do steep[#steep + 1] = { 15 + i * 25, 1000, i * 25, (i + 1) * 25 } end
+for i = 0, 40 do ramp[#ramp + 1] = { 5 + i * 5, 1000, 0, (i + 1) * 4 } end -- 39 degrees
+for _, speed in ipairs({ 485, 790 }) do
+    for name, boxes in pairs({ stairs = stairs, ['steep stairs'] = steep, ['a ramp'] = ramp }) do
+        check(why(boxes, speed) == 'no step up', name .. ': run up, not vaulted, at ' .. speed)
+    end
+end
 check(why({ rail(70) }, 485, 125) == 'long drop behind', 'no vault off a ledge at a run')
 for _, speed in ipairs({ 628, 790 }) do
     local reason, off = why({ rail(100) }, speed, 170)

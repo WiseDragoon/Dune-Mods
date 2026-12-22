@@ -1,9 +1,9 @@
 -- Improved Movement (single-player), first piece: vaulting. A player running into a thin, chest-high obstacle with
 -- floor behind it (vault.lua decides, from world.lua's traces) is carried over it along a short arc that stays close to
--- it, while our side vault clip plays; then the run goes on. A sprint does not need the floor: over a drop the
--- character is let go at the top of the arc and falls, the clip playing out. While the mod carries it, the character's
--- movement is switched off and the capsule is placed each frame, without collision: the traces have already found the
--- room. Nothing is saved.
+-- it, while our side vault clip plays; then the run goes on. Something too deep to go over it gets up onto, to run on
+-- top: the character is let go at the top of the arc, the clip playing out. A sprint does not need the floor behind: it
+-- is let go the same way and falls. While the mod carries it, the character's movement is switched off and the capsule
+-- is placed each frame, without collision: the traces have already found the room. Nothing is saved.
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -30,6 +30,7 @@ local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
 local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
 local SLOW_LOAD_S = 0.003               -- a load taking longer than this is logged: it may show as a stutter
+local WHY_S = 2                         -- why something ahead is not vaulted is logged at most this often
 local LOOK_S = 0.25                     -- the player controller is looked for this often when it is not there
 local AHEAD = math.cos(math.rad(45))    -- the character must face, and be pushed, where it is going
 
@@ -46,7 +47,7 @@ local function find(path)
 end
 
 local app = { on = true }
-local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0, nextLoad = 0 }
+local S = { pcPath = nil, nextLook = 0, vault = nil, restUntil = 0, nextLoad = 0, nextWhy = 0 }
 
 local function controller(now)
     if S.pcPath then
@@ -118,7 +119,7 @@ end
 
 -- Gives the character its movement back, going on at the speed it came with: running, or falling over a drop.
 local function release(move, v)
-    move:SetMovementMode(v.plan.letGo and FALLING or WALKING, 0)
+    move:SetMovementMode(v.plan.falls and FALLING or WALKING, 0)
     move.Velocity = { X = v.dx * v.speed, Y = v.dy * v.speed, Z = 0 }
     v.released = true
 end
@@ -147,7 +148,7 @@ local function follow(pawn, move, now)
     local v = S.vault
     if pawn:GetAddress() ~= v.pawn then S.vault = nil return end -- another character now: nothing of the old one is left
     local t = now - v.at
-    if v.released then -- falling: only the clip is left to play out
+    if v.released then -- on top or falling: only the clip is left to play out
         if t >= v.plan.duration then finish(pawn, move, now) end
         return
     end
@@ -163,8 +164,9 @@ local function start(pawn, move, me, found, l, now)
     local w = math.rad(me.yaw)
     S.vault = { at = now, pawn = pawn:GetAddress(), x = l.X, y = l.Y, z = l.Z, dx = math.cos(w), dy = math.sin(w),
         speed = me.speed, plan = vault.plan(found, me) }
-    log(string.format('vault: %.0f cm high, under %.0f cm deep, %s; started %.0f cm before it at %.0f cm/s', found.height,
-        found.depth, found.drop and 'no floor behind' or string.format('floor behind at %.0f cm', found.floor),
+    local shape = found.onto and 'up onto it' or string.format('under %.0f cm deep, %s', found.depth,
+        found.drop and 'no floor behind' or string.format('floor behind at %.0f cm', found.floor))
+    log(string.format('vault: %.0f cm high, %s; started %.0f cm before it at %.0f cm/s', found.height, shape,
         found.distance, me.speed))
     move:SetMovementMode(NONE, 0)
     play(pawn, S.vault)
@@ -198,8 +200,12 @@ local function frame()
     if not me then return end
     if now >= S.nextLoad then S.nextLoad = now + LOAD_S clip() end
     local l = pawn:K2_GetActorLocation()
-    local found = vault.decide(worldAt(pawn, { x = l.X, y = l.Y, z = l.Z }, me.halfHeight, me.yaw), me)
-    if found then start(pawn, move, me, found, l, now) end
+    local found, why, tall = vault.decide(worldAt(pawn, { x = l.X, y = l.Y, z = l.Z }, me.halfHeight, me.yaw), me)
+    if found then return start(pawn, move, me, found, l, now) end
+    if why ~= 'nothing ahead' and now >= S.nextWhy then
+        S.nextWhy = now + WHY_S
+        log('no vault: ' .. why .. (tall and string.format(' (%.0f cm)', tall) or ''))
+    end
 end
 
 function app.stop()

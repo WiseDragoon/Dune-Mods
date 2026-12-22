@@ -40,8 +40,8 @@ function pawn:K2_SetActorLocation(v, sweep) check(sweep == false, 'placed withou
 function pawn:K2_GetActorLocation() return { X = 0, Y = 0, Z = self.z or 92 } end
 function pawn:K2_GetActorRotation() return { Yaw = self.yaw } end
 
-local railing, ledge = 70, nil
-local function theWorld() return boxesWorld({ { railing, railing + 55, 0, 108 } }, ledge) end
+local railing, deep, high, ledge = 70, 55, 108, nil
+local function theWorld() return boxesWorld({ { railing, railing + deep, 0, high } }, ledge) end
 local kismet = object()
 function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, _, _, hit)
     check(profile == 'Pawn', 'traced as what stops a character')
@@ -156,5 +156,27 @@ check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and the clip is stoppe
 local since = table.concat(logs, '', seen + 1)
 check(since:find('no floor behind', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
     'the log says why it fell, with no error and nothing taking over')
+
+-- a crate: up onto it, and on
+tick(0.7)
+ledge, deep, seen = nil, 400, #logs
+move.MovementMode, move.Velocity = 1, run tick(1)
+check(move.MovementMode == 0, 'a crate is vaulted up onto')
+stops = stopped
+tick(0.45)
+check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == 485,
+    'let go just over its top, running on')
+check(stopped == stops and anim.RootMotionMode == 1, 'while the clip plays out')
+tick(0.3)
+check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and is stopped after it')
+since = table.concat(logs, '', seen + 1)
+check(since:find('up onto it', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
+    'the log says so, with no error')
+
+high, seen = 189, #logs
+move.Velocity = run tick(1) tick(1) tick(1.5)
+since = table.concat(logs, '', seen + 1)
+local _, said = since:gsub('no vault: too tall %(170 cm%)', '')
+check(said == 2 and move.MovementMode == 1, 'why a wall is not vaulted is logged, now and then')
 
 io.write('main_test: ' .. passed .. ' checks passed\n')

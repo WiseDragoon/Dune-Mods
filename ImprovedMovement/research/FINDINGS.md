@@ -168,7 +168,15 @@ loaded. **A DevBridge reload cannot replace the running mod** (it has its own Lu
 sprint). At `SPRINT` (550) or more the floor is not needed. The path is the level one, followed only to its crest
 (`letGo`), where it is level and the capsule is above the obstacle; there the mod sets Falling with the sprint's speed
 and the game does the rest, while the clip plays out. Letting go at the arc's end instead would dive beside the
-obstacle and then lurch forward. Not tried in game.
+obstacle and then lurch forward. Ran cleanly twice in the user's game.
+
+**0.1.5, up onto deeper things** (the user: "bigger objects next, the player should be able to vault and continue
+running on top of it"). What is too deep to go over is got up onto: the path is that over a 60 cm rail (`AS_DEEP`,
+the one the clip's hand is fitted to) as far as its crest, then Walking with the run's speed while the clip plays out.
+The depth limit used to be what kept vaults off stairs and slopes, so this one needs a rise the game cannot walk up
+(46 cm) within 5 cm before the face. On a flat top the clip's left toe sinks 10 cm in as it lands, as it does into
+the floor behind a rail; no second clip was needed. Why something ahead is not vaulted is now logged. Not tried in
+game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
