@@ -25,7 +25,25 @@ local vault = {
     MAX_TIME = 0.6,
     ROUND = 2.6,      -- the shape of the path's arc: 2 is a parabola, more is flatter on top with steeper sides
     STEPS = 24,       -- points of the path on each side of its crest
+    -- Up onto something the clip plays at its own pace and the character goes as slowly as it shows: seconds and cm/s of
+    -- the source motion, from its take-off (anim/vault_clip.py cuts the clip to match).
+    ONTO_RATE = 1.0,  -- all of them scale with this: above 1 is faster
+    ONTO_TIME = 1.8,  -- the whole clip
+    ONTO_RISE = 0.65, -- up to the crest, where the character is let go onto the top
+    ONTO_EASE = 0.3,  -- the way up starts 1.3 times its average speed and arrives at 0.7 times it: any more and a foot
+                      -- cuts the front edge of a low box
+    ONTO_PACE = { { 0, 180 }, { 0.15, 100 }, { 0.5, 105 }, { 0.7, 170 }, { 0.85, 200 }, { 1.05, 300 } }, -- speed on top: crouch, steps
 }
+
+-- The speed on top, cm/s, `t` seconds after the character is let go there.
+function vault.pace(t)
+    local marks, rate = vault.ONTO_PACE, vault.ONTO_RATE
+    local at, i = t * rate, 2
+    while marks[i + 1] and marks[i][1] < at do i = i + 1 end
+    local a, b = marks[i - 1], marks[i]
+    local f = math.max(0, math.min(1, (at - a[1]) / (b[1] - a[1])))
+    return (a[2] + (b[2] - a[2]) * f) * rate
+end
 
 -- How far ahead of the capsule's centre an obstacle starts a vault.
 function vault.reach(me)
@@ -102,7 +120,8 @@ end
 -- The path of one vault, from what decide() found: a short arc close to the obstacle, up to its crest over the
 -- obstacle's middle and down to the floor behind, as points with their distance along it. A sprint finds the obstacle
 -- further off: the arc is then the run's own, joined by a flat run-in. Over a drop and up onto something, `letGo` is
--- when the crest is reached: the path is level there and the capsule has not started down.
+-- when the crest is reached: the path is level there and the capsule has not started down. Up onto something the way
+-- there takes the clip's time, and `duration` is the whole clip, most of it spent on top.
 function vault.plan(found, me)
     local crest, peak, length = found.height + vault.CLEAR, found.middle, found.landing
     local runIn = math.max(0, found.distance - (me.radius + vault.RUN * vault.LEAD))
@@ -120,20 +139,27 @@ function vault.plan(found, me)
     for i = 1, vault.STEPS do add(runIn + (peak - runIn) * i / vault.STEPS, 1 - i / vault.STEPS, 0) end
     local toCrest = along
     for i = 1, vault.STEPS do add(peak + (length - peak) * i / vault.STEPS, i / vault.STEPS, found.floor) end
-    local duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, (along - runIn) / math.min(me.speed, vault.RUN)))
-    return {
-        points = points, along = along, runIn = runIn, crest = crest, duration = duration, falls = found.drop,
+    local plan = { points = points, along = along, runIn = runIn, crest = crest, falls = found.drop }
+    if found.onto then
+        plan.onto, plan.toCrest = true, toCrest
+        plan.duration, plan.letGo = vault.ONTO_TIME / vault.ONTO_RATE, vault.ONTO_RISE / vault.ONTO_RATE
+    else
+        plan.duration = math.max(vault.MIN_TIME, math.min(vault.MAX_TIME, (along - runIn) / math.min(me.speed, vault.RUN)))
         -- the crest is after the run-in, so this is at()'s inverse there
-        letGo = (found.drop or found.onto) and duration * (toCrest - runIn) / (along - runIn) or nil,
-    }
+        plan.letGo = found.drop and plan.duration * (toCrest - runIn) / (along - runIn) or nil
+    end
+    return plan
 end
 
 -- Where the capsule is `t` seconds into the vault: cm ahead of its start, cm above it. The arc is followed at an even
 -- pace along its length, so the steep ends do not snap the character up or down; a sprint's run-in is made up early on
--- top of it, so it comes in fast, is slower over the top and gets its speed back when the vault ends.
+-- top of it, so it comes in fast, is slower over the top and gets its speed back when the vault ends. Up onto something
+-- the path ends at its crest (the game's own movement goes on from there), and slows down towards it.
 function vault.at(plan, t)
-    local u = math.max(0, math.min(1, t / plan.duration))
-    local s = u * (plan.along - plan.runIn) + plan.runIn * math.min(1, u / vault.RUN_IN_BY)
+    local u = math.max(0, math.min(1, t / (plan.onto and plan.letGo or plan.duration)))
+    local arc = plan.onto and (u + vault.ONTO_EASE * u * (1 - u)) * (plan.toCrest - plan.runIn)
+        or u * (plan.along - plan.runIn)
+    local s = arc + plan.runIn * math.min(1, u / vault.RUN_IN_BY)
     local points, i = plan.points, 2
     while points[i + 1] and points[i].s < s do i = i + 1 end
     local a, b = points[i - 1], points[i]

@@ -12,7 +12,6 @@ import numpy as np
 from retarget import SWAP
 
 FPS = 30
-KEYS = 43                            # 1.4 s, the length Scripts/main.lua knows for both clips
 RAIL = 108.0                         # the obstacle the clips are made for: the atreides railing
 MOD = pathlib.Path(__file__).resolve().parent.parent
 
@@ -27,7 +26,21 @@ def rest(rig, bone):
     return rig.pose(rig.rest)[rig.index[bone]][1]
 
 
-class Over:
+class Window:
+    """A clip is the source from FIRST to LAST seconds, at the source's own pace, one key per frame."""
+
+    @property
+    def keys(self):
+        return int(round((self.LAST - self.FIRST) * FPS)) + 1
+
+    def seconds(self, part):
+        return self.FIRST + (self.LAST - self.FIRST) * part
+
+    def part(self, seconds):
+        return (seconds - self.FIRST) / (self.LAST - self.FIRST)
+
+
+class Over(Window):
     """The side vault over a railing: take off, legs over, landing."""
     name = 'A_IM_Vault_Side_LeftHand01'
     motion = 'vaulting-test-1.fbx'
@@ -38,9 +51,6 @@ class Over:
     FIRST, CREST, LAST = 0.7, 1.65, 2.1  # seconds of the source
     PELVIS_AT_CREST = 48.0           # cm above the capsule's bottom (101.9 standing)
     LEG_KICK = 45.0                  # degrees the hips roll at the crest, to swing the legs out to the side and up
-
-    def seconds(self, part):
-        return self.FIRST + (self.LAST - self.FIRST) * part
 
     def edit(self, retarget, part):
         rig, seconds = retarget.rig, self.seconds(part)
@@ -58,35 +68,33 @@ class Over:
         return edit
 
 
-class Onto:
+class Onto(Window):
     """Up onto something deep and on: take off, hand down and legs tucked, crouched, the first running steps."""
     name = 'A_IM_Vault_Onto_LeftHand01'
     motion = 'vaulting-test-not-over.fbx'
     onto = True
-    # as the arm (53 cm) can reach it: the torso is low and over the top only for a moment about the crest
-    plant = (0.34, 0.48, 0.57, 0.68)
-    hand = (44.0, 36.0, 5.0)
-    # (part of the vault, second of the source): the capsule reaches the top at 0.54; the crouch after it is hurried,
-    # as the character is already running on by then
-    KNOTS = ((0.0, 0.5), (0.54, 1.15), (0.74, 1.8), (1.0, 2.25))
-    CREST = 0.54
-    BLEND_FROM = 0.3                 # from here to the crest the pelvis comes down until the feet are on the top
+    # Scripts/vault.lua's ONTO_TIME is this window, and ONTO_RISE after FIRST the capsule reaches the top, at CREST
+    FIRST, CREST, LAST = 0.5, 1.15, 2.3
+    BLEND = 0.86                     # from here to the crest the pelvis comes down until the feet are on the top
+    HAND = (0.85, 1.05, 1.3, 1.55)   # source seconds: the hand starts down, is down, lets go, is free
+    hand = (44.0, 36.0, 5.0)         # as the arm (53 cm) can reach it
     KNEE = 6.0                       # cm a knee's bone stays above what it rests on
 
-    def seconds(self, part):
-        return float(np.interp(part, *zip(*self.KNOTS)))
+    @property
+    def plant(self):
+        return tuple(self.part(seconds) for seconds in self.HAND)
 
     def edit(self, retarget, part):
         """The source's own heights wander, so only its pelvis-to-foot distance is used: on top, the pelvis is where the
         lowest sole or knee is on the capsule's bottom; on the way up it stays at standing height, the tucked feet high."""
-        rig = retarget.rig
+        rig, seconds = retarget.rig, self.seconds(part)
         standing = rest(rig, 'pelvis')
-        local, pose = retarget.pose(self.seconds(part), standing)
+        local, pose = retarget.pose(seconds, standing)
         floor = {b: rest(rig, b)[2] for b in ('foot_l', 'foot_r', 'ball_l', 'ball_r')}
         floor.update(calf_l=self.KNEE, calf_r=self.KNEE)
         low = min(pose[rig.index[bone]][1][2] - height for bone, height in floor.items())
-        grounded = smooth((part - self.BLEND_FROM) / (self.CREST - self.BLEND_FROM))
-        local, pose = retarget.pose(self.seconds(part), standing - np.array([0, 0, low * grounded]))
+        grounded = smooth((seconds - self.BLEND) / (self.CREST - self.BLEND))
+        local, pose = retarget.pose(seconds, standing - np.array([0, 0, low * grounded]))
         return retarget.edit(local, pose)
 
 
@@ -100,10 +108,10 @@ def plant_weight(part, plant):
 
 def keys(retarget, vault):
     """[(local transforms, component space pose)] for every key of the clip; retarget's motion is vault.motion."""
-    face, _, capsule = path(KEYS, vault.onto)
+    face, _, capsule = path(vault.keys, vault.onto)
     out = []
-    for k in range(KEYS):
-        part = k / (KEYS - 1)
+    for k in range(vault.keys):
+        part = k / (vault.keys - 1)
         edit = vault.edit(retarget, part)
         planted = plant_weight(part, vault.plant)
         if planted > 0:
@@ -117,14 +125,14 @@ def keys(retarget, vault):
 
 def source_pose(retarget, vault, key):
     """The source's joints at a key, about its pelvis, in game space."""
-    world = retarget.motion.at(vault.seconds(key / (KEYS - 1)))
+    world = retarget.motion.at(vault.seconds(key / (vault.keys - 1)))
     pelvis = SWAP @ world['Pelvis'][1]
     return lambda name: SWAP @ world[name][1] - pelvis
 
 
 def path(count, onto=False, speed=485, height=RAIL, depth=55, halfheight=92):
     """(face, duration, [(ahead, up) of the capsule at `count` even times of a vault]), from the mod's own vault.lua.
-    `onto`: the path to its crest, then running on over the top."""
+    `onto`: the path to its crest, then on over the top at the pace the mod holds the character to."""
     program = f'''
 local v = dofile('{MOD}/Scripts/vault.lua')
 local me = {{ speed = {speed}, radius = 36, halfHeight = {halfheight} }}
@@ -136,7 +144,11 @@ local p = v.plan(found, me)
 print(face, p.duration)
 for i = 0, {count - 1} do
     local t = p.duration * i / {count - 1}
-    if not onto or t <= p.letGo then print(v.at(p, t)) else print(v.at(p, p.letGo) + me.speed * (t - p.letGo), {height}) end
+    if not onto or t <= p.letGo then print(v.at(p, t)) else
+        local x, step = v.at(p, p.letGo), (t - p.letGo) / 200
+        for j = 1, 200 do x = x + v.pace((j - 0.5) * step) * step end
+        print(x, {height})
+    end
 end'''
     lines = subprocess.run(['lua5.4', '-e', program], check=True, capture_output=True, text=True).stdout.split('\n')
     face, duration = map(float, lines[0].split())

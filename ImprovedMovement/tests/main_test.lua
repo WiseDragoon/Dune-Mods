@@ -158,27 +158,40 @@ local since = table.concat(logs, '', seen + 1)
 check(since:find('no floor behind', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
     'the log says why it fell, with no error and nothing taking over')
 
--- a crate: up onto it, and on
+-- a crate: up onto it, and on, no faster than the clip
 tick(0.7)
 ledge, deep, seen = nil, 400, #logs
 move.MovementMode, move.Velocity = 1, run tick(1)
 check(move.MovementMode == 0, 'a crate is vaulted up onto')
 stops = stopped
-tick(0.45)
-check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == 485,
-    'let go just over its top, running on')
-check(stopped == stops and anim.RootMotionMode == 1, 'while the clip plays out')
-tick(0.3)
-check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and is stopped after it')
+tick(0.7) -- past the crest
+check(math.abs(placed[#placed].Z - (92 + 113)) < 0.01 and move.MovementMode == 1 and move.Velocity.X == 180,
+    'let go just over its top, at the speed the way up ends with')
 local up = played[#played]
-check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate * 0.6 - 1.4) < 0.01,
-    'with the clip made for getting up')
+check(up.asset.name == 'A_IM_Vault_Onto_LeftHand01' and up.trigger == -1 and math.abs(up.rate - 1) < 0.001,
+    'with the clip made for getting up, at its own pace')
+move.Velocity = { X = 485, Y = 0, Z = -10 } tick(0.1)
+check(math.abs(move.Velocity.X - 100) < 1 and move.Velocity.Z == -10, 'the run is held back to the crouch')
+move.Velocity = { X = 0, Y = 485, Z = 0 } tick()
+check(move.Velocity.X == 0 and move.Velocity.Y < 110, 'steering is kept')
+move.Velocity = { X = 20, Y = 0, Z = 0 } tick()
+check(move.Velocity.X == 20 and stopped == stops, 'so is stopping, while the clip plays on')
+tick(1)
+check(stopped == stops + 1 and anim.RootMotionMode == 3, 'and is stopped after it')
+move.Velocity = run tick()
+check(move.Velocity.X == 485, 'then the run is free again')
 since = table.concat(logs, '', seen + 1)
-check(since:find('up onto it', 1, true) and not since:find('error') and not since:find('had taken over', 1, true),
-    'the log says so, with no error')
+check(since:find('up onto it', 1, true) and since:find('on top: 0 cm covered', 1, true) and not since:find('error')
+    and not since:find('had taken over', 1, true), 'the log says so, with what was covered and no error')
+move.Velocity = run tick(0.4)
+check(move.MovementMode == 0, 'again')
+tick(0.7)
+stops = stopped
+move.MovementMode = 3 tick(0.2)
+check(stopped == stops + 1 and anim.RootMotionMode == 3 and move.MovementMode == 3, 'off its feet, the clip is over')
 
 high, seen = 189, #logs
-move.Velocity = run tick(1) tick(1) tick(1.5)
+move.MovementMode, move.Velocity = 1, run tick(1) tick(1) tick(1.5)
 since = table.concat(logs, '', seen + 1)
 local _, said = since:gsub('no vault: too tall %(170 cm%)', '')
 check(said == 2 and move.MovementMode == 1, 'why a wall is not vaulted is logged, now and then')

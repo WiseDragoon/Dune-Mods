@@ -1,9 +1,10 @@
 -- Improved Movement (single-player), first piece: vaulting. A player running into a thin, chest-high obstacle with
 -- floor behind it (vault.lua decides, from world.lua's traces) is carried over it along a short arc that stays close to
 -- it, while our side vault clip plays; then the run goes on. Something too deep to go over it gets up onto, to run on
--- top: the character is let go at the top of the arc, our second clip playing out. A sprint does not need the floor behind: it
--- is let go the same way and falls. While the mod carries it, the character's movement is switched off and the capsule
--- is placed each frame, without collision: the traces have already found the room. Nothing is saved.
+-- top: our second clip plays at its own pace, and the character is let go at the top of the arc and held to the speed
+-- the clip shows until it ends. A sprint over a drop is let go the same way and falls. While the mod carries it, the
+-- character's movement is switched off and the capsule is placed each frame, without collision: the traces have already
+-- found the room. Nothing is saved.
 --
 -- A clip with root motion (the game's climbing one) would drag the character its own way, so the animation instance is
 -- told to ignore root motion while a clip plays, and is put back after. No UObject is kept between frames except class objects.
@@ -22,7 +23,7 @@ local PLAYER = '/Script/DuneSandbox.DunePlayerCharacter'
 -- fade-out's own length, so the run takes over as it ends; the side vault waits for the end, its hand is down that late).
 local OURS = '/Game/ImprovedMovement/Animations/VaultClips/'
 local CLIPS = {
-    { folder = OURS, name = 'A_IM_Vault_Onto_LeftHand01', length = 1.4, trigger = -1.0, onto = true },
+    { folder = OURS, name = 'A_IM_Vault_Onto_LeftHand01', length = 1.8, trigger = -1.0, onto = true },
     { folder = OURS, name = 'A_IM_Vault_Side_LeftHand01', length = 1.4, trigger = 0.0 },
     { folder = '/Game/Dune/Animations/Humans/Common/NoWeapon/', name = 'A_Human_Climb_Mantle_Up_01', length = 0.75, trigger = -1.0 },
 }
@@ -31,6 +32,7 @@ local BLEND_IN, BLEND_OUT = 0.1, 0.2
 local NONE, WALKING, FALLING = 0, 1, 3  -- EMovementMode
 local IGNORE_ROOT_MOTION = 1            -- ERootMotionMode
 local REST_S = 0.3
+local SETTLE_S = 0.1                    -- let go just above the top, the character may still be falling this long
 local LOAD_S = 5                        -- while running, the clip is asked for this often, so a vault finds it loaded
 local SLOW_LOAD_S = 0.003               -- a load taking longer than this is logged: it may show as a stutter
 local WHY_S = 2                         -- why something ahead is not vaulted is logged at most this often
@@ -120,10 +122,12 @@ local function place(pawn, v, t)
     pawn:K2_SetActorLocation({ X = v.x + v.dx * ahead, Y = v.y + v.dy * ahead, Z = v.z + up }, false, {}, false)
 end
 
--- Gives the character its movement back, going on at the speed it came with: running, or falling over a drop.
+-- Gives the character its movement back: running or, over a drop, falling at the speed it came with; up onto something,
+-- at the speed the clip arrives with.
 local function release(move, v)
     move:SetMovementMode(v.plan.falls and FALLING or WALKING, 0)
-    move.Velocity = { X = v.dx * v.speed, Y = v.dy * v.speed, Z = 0 }
+    local speed = v.plan.onto and vault.pace(0) or v.speed
+    move.Velocity = { X = v.dx * speed, Y = v.dy * speed, Z = 0 }
     v.released = true
 end
 
@@ -136,6 +140,11 @@ local function finish(pawn, move, now)
     local taken = not v.released and mode ~= NONE
     log(string.format('vault over after %.2f of %.2f s%s', now - v.at, v.plan.duration,
         taken and ': movement mode ' .. tostring(mode) .. ' had taken over' or ''))
+    if v.top then
+        local l = pawn:K2_GetActorLocation()
+        log(string.format('on top: %.0f cm covered, the clip shows %.0f', math.sqrt((l.X - v.top.x) ^ 2 + (l.Y - v.top.y) ^ 2),
+            v.top.shown))
+    end
     if not v.released and not taken then release(move, v) end
     if v.playing then
         local anim = animOf(pawn)
@@ -146,20 +155,44 @@ local function finish(pawn, move, now)
     end
 end
 
+-- Up on top the character is the game's again, only no faster than the clip: it can still steer and stop. Once it is
+-- off its feet (run off the edge, or jumped) the clip is over.
+local function hold(pawn, move, now, t)
+    local v = S.vault
+    if move.MovementMode ~= WALKING then
+        if t > v.plan.letGo + SETTLE_S then return finish(pawn, move, now) end
+        return
+    end
+    local velocity, pace = move.Velocity, vault.pace(t - v.plan.letGo)
+    v.top.shown, v.top.at = v.top.shown + pace * (t - v.top.at), t
+    local speed = math.sqrt(velocity.X ^ 2 + velocity.Y ^ 2)
+    if speed > pace then
+        move.Velocity = { X = velocity.X * pace / speed, Y = velocity.Y * pace / speed, Z = velocity.Z }
+    end
+end
+
 -- A vault under way.
 local function follow(pawn, move, now)
     local v = S.vault
     if pawn:GetAddress() ~= v.pawn then S.vault = nil return end -- another character now: nothing of the old one is left
     local t = now - v.at
-    if v.released then -- on top or falling: only the clip is left to play out
-        if t >= v.plan.duration then finish(pawn, move, now) end
+    if v.released then -- on top or falling: the clip plays out
+        if t >= v.plan.duration then return finish(pawn, move, now) end
+        if v.plan.onto then hold(pawn, move, now, t) end
         return
     end
     if move.MovementMode ~= NONE then return finish(pawn, move, now) end -- something else took over
     local ending = v.plan.letGo or v.plan.duration
     if t < ending then return place(pawn, v, t) end
     call(function() place(pawn, v, ending) end) -- exactly there, however late the frame is
-    if v.plan.letGo then return release(move, v) end
+    if v.plan.letGo then
+        release(move, v)
+        if v.plan.onto then
+            local l = pawn:K2_GetActorLocation()
+            v.top = { x = l.X, y = l.Y, shown = 0, at = ending }
+        end
+        return
+    end
     finish(pawn, move, now)
 end
 

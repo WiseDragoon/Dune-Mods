@@ -185,7 +185,17 @@ has the two clips (`OVER`, `ONTO`); the side clip's compressed block is byte for
 maps vault part to source time by knots (the top at 0.54, the crouch hurried), keeps the pelvis at standing height up
 to 0.3 and then lowers it until the lowest sole or knee is on the capsule's bottom. The hand is planted only 0.48 to
 0.57, 44 cm left and 36 past the face, where the 53 cm arm reaches. Offline, on 50 to 130 cm boxes: nothing sinks into
-the top, nothing cuts the front edge, the hand is 3 to 8 cm above its spot. Not tried in game.
+the top, nothing cuts the front edge, the hand is 3 to 8 cm above its spot. The user: "it's too quick, I'd rather you
+slow the character to make the animation look better than speed up the animation".
+
+**0.1.7, the animation sets the pace up onto things** (the side vault over is unchanged). The onto clip is now source
+0.5 to 2.3 s at its own speed (55 keys, 1.8 s). The character rises along the same path as before in 0.65 s
+(`ONTO_RISE`, eased from 340 to 180 cm/s; more easing put a foot through the front edge of a 50 cm box), is let go
+onto the top, and its speed is capped each frame to `ONTO_PACE` (the source's own travel: about 100 in the crouch, 300
+with the steps) until the clip ends: steering and stopping stay, and leaving the ground ends the clip. About 190 cm on
+top, so a shorter box is run off early. `ONTO_RATE` scales it all if it should be quicker. The game can add one
+frame's acceleration (some 35 cm/s) on top of the cap; the log's "on top: N cm covered" line shows how much that is.
+Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.
