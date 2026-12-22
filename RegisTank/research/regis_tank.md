@@ -60,7 +60,7 @@ A save with a tank loaded without the mod loses the tank (tank mod's README).
 `DA_VehiclesCategoryTree`). The bar follows the order of its list `SubCategories`: Sandbike, Buggy, Sandcrawler, LightOrnithopter, MediumOrnithopter,
 TransportOrnithopter, Unique, Augment. `Categories/DA_Category_Tank` exists, with an icon (`T_UI_CatIconTank_D`), a name and a filter
 (any of the tags `Items.Holsters.Deployables.VehicleBase.TankChoam` and `...VehicleExtra.TankChoam`), and none of the category lists has it. The asset also has a baked
-`m_CategoriesHash`, whose use is unknown. 0.2.0 puts the tank after the Sandcrawler.
+`m_CategoriesHash`, whose use is unknown. 0.2.0 puts the tank after the Sandcrawler: **works in the game** (2026-12-22).
 
 ## Sound (read from the game's files, 2026-12-22)
 
@@ -79,4 +79,4 @@ the bank. The 11 missing objects are in none of the 20,600 or so sound banks of 
 | m_ShieldActivated, m_ShieldDeactivated | Shield_Start, Shield_Stop | 0 / no event / no event |
 
 Malfunction and Critical play nothing on any of the three. The tank's guns are shells too (`AK_WP_Vehicle_Tank_{Main,Side,Heavy_Dart}_Gun_Fire`).
-0.2.0 gives the first five slots the Sandcrawler's events.
+0.2.0 gives the first five slots the Sandcrawler's events: **works in the game** (2026-12-22).

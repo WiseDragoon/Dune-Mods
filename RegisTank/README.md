@@ -15,7 +15,7 @@ Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engi
 
 - Works in the game (0.1.0, 2026-12-22, build 27483329): learning the tank, all six parts with name and icon, crafting them, welding them,
   the tank's menu (drive, two passenger seats, refuel, manage), refuelling, driving, and the tank still there after a reload and after a restart.
-- New in 0.2.0, not tried yet: the tank's category in the fabricator's bar, and sound. The game never shipped the tank's own engine
+- Works too (0.2.0, the same day): the tank's category in the fabricator's bar, and sound. The game never shipped the tank's own engine
   sound, so the engine, treads, collisions and destruction use the Sandcrawler's.
 - Not in this version: the flamethrower and the shield. The game has no tech tree entry for them, and the shield has no real recipe.
 
