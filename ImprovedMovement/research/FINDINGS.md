@@ -211,7 +211,12 @@ The hand is down only 0.75 to 0.86 s: later the shoulder is out of its 53 cm rea
 travel (290 to 300 cm/s in the air, about 200 landing, 245 stepping), about 250 cm on top. The speed cap now subtracts
 the frame's own push (0.1.7 covered 243 cm where the clip showed 187). Offline: planted feet move within 15 cm; no
 leg under a box of 50 to 130 cm on the way up; the hand is within 12 cm of the top of a 78 to 108 cm box at a run,
-up to 30 cm over a 50 cm one and into a 130 cm one (more at a sprint). Not tried in game.
+up to 30 cm over a 50 cm one and into a 130 cm one (more at a sprint).
+
+**0.1.10, lower** (the user on 0.1.9: "the feet go too high up"): the source's jump put them 90 cm over the box. Over
+the top the hips stay about 92 cm up instead of 128 (`HIPS`), and a foot above the top is brought
+towards it, never much past 30 cm (`SKIM`), its leg straighter (`Edit.lower_foot`, the hand's two bone IK on the leg).
+Offline: toes at most 38 cm over the top, no foot into it. Not tried in game.
 
 **Next moves, in the user's order:** vaulting over longer (deeper) obstacles, then others; no rolling yet. Not tried in
 game with our clip: other obstacle heights, the fallback.

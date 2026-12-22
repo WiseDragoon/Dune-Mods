@@ -140,7 +140,7 @@ class Retarget:
 
 
 class Edit:
-    """Changes to one retargeted pose: turn a bone in component space, or bring a hand to a point."""
+    """Changes to one retargeted pose: turn a bone in component space, bring a hand to a point, or a foot down."""
 
     def __init__(self, retarget, local, pose):
         self.retarget, self.local, self.pose = retarget, local, pose
@@ -156,12 +156,9 @@ class Edit:
     def at(self, bone):
         return self.pose[self.retarget.rig.index[bone]]
 
-    def reach(self, side, target, weight):
-        """Two bone IK: the hand goes `weight` of the way to `target`, palm down, fingers forward."""
-        rig, rest = self.retarget.rig, self.retarget.rest
-        upper, lower, hand = f'upperarm_{side}', f'lowerarm_{side}', f'hand_{side}'
-        shoulder, elbow, wrist = self.at(upper)[1], self.at(lower)[1], self.at(hand)[1]
-        goal = wrist + (target - wrist) * weight
+    def bend(self, upper, lower, end, goal):
+        """Two bone IK: the joint `end` goes to `goal`, or as near as the limb reaches."""
+        shoulder, elbow, wrist = self.at(upper)[1], self.at(lower)[1], self.at(end)[1]
         a, b = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
         distance = min(max(np.linalg.norm(goal - shoulder), abs(a - b) + 0.1), a + b - 0.1)
         direction = unit(goal - shoulder)
@@ -169,8 +166,21 @@ class Edit:
         cos = (a * a + distance * distance - b * b) / (2 * a * distance)
         bent = shoulder + direction * a * cos + unit(pole) * a * np.sqrt(max(0.0, 1 - cos * cos))
         self.turn(upper, swing(elbow - shoulder, bent - shoulder) @ self.at(upper)[0])
-        elbow, wrist = self.at(lower)[1], self.at(hand)[1]
+        elbow, wrist = self.at(lower)[1], self.at(end)[1]
         self.turn(lower, swing(wrist - elbow, shoulder + direction * distance - elbow) @ self.at(lower)[0])
+
+    def lower_foot(self, side, drop):
+        """The foot goes `drop` cm down, the leg straighter for it, at the angle it had."""
+        angle, ankle = self.at(f'foot_{side}')
+        self.bend(f'thigh_{side}', f'calf_{side}', f'foot_{side}', ankle - np.array([0, 0, drop]))
+        self.turn(f'foot_{side}', angle)
+
+    def reach(self, side, target, weight):
+        """The hand goes `weight` of the way to `target`, palm down, fingers forward."""
+        rig, rest = self.retarget.rig, self.retarget.rest
+        hand = f'hand_{side}'
+        wrist = self.at(hand)[1]
+        self.bend(f'upperarm_{side}', f'lowerarm_{side}', hand, wrist + (target - wrist) * weight)
         flat = np.array([0.35 if side == 'l' else -0.35, 1.0, 0.0])  # fingers forward and a little out
         at = lambda name: rest[rig.index[name]][1]
         across = at(f'index_01_{side}') - at(f'pinky_01_{side}')

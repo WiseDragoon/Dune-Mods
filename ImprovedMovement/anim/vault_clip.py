@@ -79,6 +79,8 @@ class Onto(Window):
     height = 93.0                    # the crates and containers got up onto are mostly 78 to 108 cm
     BOX, ANKLE = 80.0, 5.0           # the source's own box top, and how high its ankles stand over what they rest on
     LAND = (1.55, 1.78)              # over this the pelvis goes over to "the lowest foot on the capsule's bottom"
+    HIPS = (50.0, 45.0)              # over the top, above the first the hips rise at most the second more
+    SKIM = 30.0
     HAND = (0.65, 0.75, 0.86, 1.0)   # source seconds: the hand starts down, is down, lets go, is free
     hand = (30.0, 10.0, 5.0)
 
@@ -87,9 +89,9 @@ class Onto(Window):
         return tuple(self.part(seconds) for seconds in self.HAND)
 
     def edit(self, retarget, part, up):
-        """This source's heights hold: in the air the pelvis is as high over the floor and the box as there, the box
-        brought to this obstacle's height by the crest (any sooner and the shoulder is out of the hand's reach of it);
-        once it lands, the lowest sole is on the capsule's bottom."""
+        """The source's heights, its box brought to this obstacle's height by the crest. It jumps high over the box, so
+        here the hips rise less (HIPS) and no foot goes much above SKIM over the top. Once it lands, the lowest sole is
+        on the capsule's bottom."""
         rig, seconds = retarget.rig, self.seconds(part)
         standing = rest(rig, 'pelvis')
         high = (SWAP @ retarget.motion.at(seconds)['Pelvis'][1])[2] - self.ANKLE + rest(rig, 'foot_l')[2]
@@ -97,8 +99,19 @@ class Onto(Window):
         pelvis = np.array([standing[0], standing[1], high])
         local, pose = retarget.pose(seconds, pelvis)
         low = min(pose[rig.index[b]][1][2] - rest(rig, b)[2] for b in ('foot_l', 'foot_r', 'ball_l', 'ball_r'))
-        landed = smooth((seconds - self.LAND[0]) / (self.LAND[1] - self.LAND[0]))
-        return retarget.edit(*retarget.pose(seconds, pelvis - np.array([0, 0, low * landed])))
+        pelvis[2] -= low * smooth((seconds - self.LAND[0]) / (self.LAND[1] - self.LAND[0]))
+        level, room = self.HIPS  # after the landing's rule, or that lifts the body again for the foot the cap put low
+        over = up + pelvis[2] - self.height - level
+        if over > 0:
+            pelvis[2] -= over - room * np.tanh(over / room)
+        edit = retarget.edit(*retarget.pose(seconds, pelvis))
+        for side in 'lr':
+            sole = up - self.height + min(edit.at(f'{b}_{side}')[1][2] - rest(rig, f'{b}_{side}')[2] for b in ('foot', 'ball'))
+            if sole > 0:
+                edit.lower_foot(side, sole - self.SKIM * np.tanh(sole / self.SKIM))
+            elif seconds > self.CREST:  # over the top by now: not into it
+                edit.lower_foot(side, sole)
+        return edit
 
 
 OVER, ONTO = Over(), Onto()
