@@ -1,6 +1,6 @@
 -- Read-only check of the Storage Sorter's specialized storages (Ice and Blood) against the running game:
 --   tools/bridge.sh tools/specialized_live_check.lua        (in a world, DevBridge enabled, a base with the storages built)
--- It loads the mod's own native.lua, game.lua, plan.lua and feed.lua from the repository (DIR below) and
+-- It loads the mod's own native.lua, game.lua, plan.lua and feed.lua from the repository (ROOT below) and
 --   1. reads the game's rules (DT_ItemTableContainerItems) and lists the storages found in each base,
 --   2. checks that every stack now in a specialized storage is accepted by the rule (the evaluator against the contents),
 --      and that the tags the sorter reads from the stacks give the same answers as the item tables' (the game's source),
@@ -9,16 +9,8 @@
 --      two storages, and any scrap or machine fuel a specialized storage would take.
 -- Nothing is written to the game. The item tables take a second or two to read: run it when a hitch doesn't matter.
 local ROOT = 'Z:/home/wisedragoon/Git/dune-mods/'
-local DIR = ROOT .. 'StorageSorter/'
-local OUT = DIR .. 'research/specialized_items.txt' -- the full lists, kept in the repository (rewritten at every run)
-local cache, env = {}, setmetatable({}, { __index = _G })
-local function req(n)
-    -- the native helper's Lua side is WiseCore's, shared by every mod (shared/native.lua); the rest is the Sorter's own
-    local file = n == 'native' and ROOT .. 'shared/native.lua' or DIR .. 'Scripts/' .. n .. '.lua'
-    if cache[n] == nil then cache[n] = assert(loadfile(file, 't', env))() or true end
-    return cache[n]
-end
-env.require = req
+local OUT = ROOT .. 'StorageSorter/research/specialized_items.txt' -- the full lists, kept in the repository (rewritten at every run)
+local req = assert(loadfile(ROOT .. 'tools/sorter_modules.lua'))(ROOT)
 local N, G, plan, feed = req('native'), req('game'), req('plan'), req('feed')
 local function report(ok, text) print((ok and 'OK  ' or 'BAD ') .. text) end
 local function try(f) local ok, v = pcall(f) if ok then return v end return nil end
