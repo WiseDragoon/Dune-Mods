@@ -44,9 +44,9 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
 | Item rows early enough that the fabricator keeps the PSU and tread recipes | **works** in 0.1.0, which adds the rows at the main menu (the tank mod was too late and gives the items) |
 | Clear `m_bIsDeprecated` on the tank class and on each tank as it is made | done by the tank mod |
 | Disable the unlearn step (for characters that haven't passed it) | done by the tank mod |
-| A new node (`m_RecipeID` set) for the flamethrower | made by 0.3.0, not tried in the game yet |
-| A new node for the shield | not done; no asset exists |
-| The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | the tank mod passes it off as TankBoost_7 |
+| A new node (`m_RecipeID` set) for the flamethrower | **works** in 0.3.0 |
+| A new node for the shield | made by 0.4.0, not tried in the game yet |
+| The welder accepting the shield: `DT_VehicleSchematics` row `Tank` doesn't list it | 0.4.0 lists it, not tried in the game yet (the tank mod passes it off as TankBoost_7) |
 | Names without "[DEPRECATED]" | **works** in 0.1.0 |
 
 In that test the entry showed the hull, chassis, cockpit and engine, and two parts without name or icon: the PSU and the treads,
@@ -84,7 +84,7 @@ Malfunction and Critical play nothing on any of the three. The tank's guns are s
 
 ## The flamethrower (read from the game's files, 2026-12-22)
 
-Complete, except for what 0.3.0 adds:
+Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn, craft, weld, fill with gel, fire, sound.
 
 - **Recipe** `T5_Vehicle_TankChoamFlamethrower_Recipe`: makes 1 `TankFire_6` in 20 s at the Advanced Vehicle Fabricator, from
   T6RefinedResourceA 85, MelangeSpice 81, CobaltBar 67, OldImperialComponent1 54, T3MarksmanComponent 27, T4HarkSpiceSiloComponent1 23.
@@ -99,4 +99,32 @@ Complete, except for what 0.3.0 adds:
 - **Tech node**: none. The game's vehicle weapons are nodes of their own, outside the vehicle's group (`DA_REQ_BuggyLauncher_6`: 40 intel,
   like the other extras; base parts cost 60). 0.3.0 makes a `TechTreeNodeDataRecipe` with `StaticConstructObject`, in the root set
   (`RF_MarkAsRootSet`), since nothing in the game's files refers to it.
-- `DA_ItemsAndRecipesToRemove` is empty of tank parts.
+- **Aim on slopes** (the user, 2026-12-22): the flame does not always go where the player aims; on built foundations it does. The control rig
+  `SK_CH_4MGC_UT_Flamethrower_CtrlRig` turns the yaw and pitch bones by `TurretRotation` and `AimPitch` as given, with nothing for the
+  body's tilt; the assault buggy's launcher and the tank's cannon have the same kind of rig and the same class,
+  `DuneVehicleTurretAnimInstance`, whose C++ gives the two angles. So it fits the user's idea (angles meant for a level body) and is the
+  game's own code. Not proven: whether `m_AimPitch` is measured from the world or from the body was not read.
+
+## The shield (read from the game's files, 2026-12-22)
+
+What the game still has: the module `TankChoamShield` (`DT_Tank_Modules`, `CDT_BaseVehicleModules`: model, animation, driver ability
+`VehicleShieldAbility`; its durability is 135, the other parts' 2250), its stats (`DT_VehicleShieldModules` -> `DA_VehicleShield`: energy 500,
+recharge 10), and the recipe. What is missing, and what 0.4.0 does about it:
+
+- **Item**: only `D_TankChoamShield`. A row `TankChoamShield` copied from it, with the shield's own rendered icon (the copy has the boost's).
+- **Switch**: `DT_ItemTableVehicleAbilities` has `VehicleShieldAbility` (`BP_Vehicle_Shield_Toggle`), but the item table only has
+  `D_VehicleShieldAbility`. Copied back with the tag `Items.Abilities.Vehicle`, which the game's live vehicle abilities read here have and this lacks.
+- **Welder**: `DT_VehicleSchematics` row `Tank`, `m_CraftingSchematic.m_VehicleSlots` (a map of slots), `UtilitySlot1`, `m_ModuleList`:
+  TankInventory_0/6/7 and TankBoost_0/6/7. The entries are `EVehicleModuleTemplateID`. That type, `EItemTemplateID` and `EItemCraftingRecipeId`
+  have no fields of their own and the same parent type, whose field `Name` WiseCore and this mod already write on the other two. WiseCore's
+  `ids` edit adds `TankChoamShield` there. (A module row's `m_StaticData.TemplateId` is empty in every row: copying it adds an empty entry.)
+- **Sounds**: `AK_VEH_Tank_CHO_Shield_Start` and `_Stop` play objects that are in no bank. The personal shield's
+  (`AD_GAD_Shields_Characters_Start`, `_Stop`) instead: the first starts two sounds, the second stops both.
+- **Tech node**: none; made like the flamethrower's.
+- **Recipe**: 13 T6RefinedResourceA, a placeholder. Left as it is: a real cost is the user's to choose.
+
+## The game's removal list
+
+`DA_ItemsAndRecipesToRemove` (1941 items, 463 recipes) names TankGenerator_6, TankLocomotion_6, TankChoamShield and VehicleShieldAbility. It does
+not delete them when a world loads: the user's save, read from a copy on 2026-12-22 after several loads, has the power supply unit and the four
+treads welded on. No SQL statement in the game's program uses the list either.

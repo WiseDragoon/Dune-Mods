@@ -78,13 +78,16 @@ check(#entries(tree, 2) == 1 and #made == 0, 'the tank\'s group is still loading
 tank.busy = false
 loop()
 loop()
-local FLAMETHROWER = 'T5_Vehicle_TankChoamFlamethrower_Recipe'
-local weapon = made[1]
+local FLAMETHROWER, SHIELD = 'T5_Vehicle_TankChoamFlamethrower_Recipe', 'T5_Vehicle(Ground)_TankShieldModule_Recipe'
+local weapon, shield = made[1], made[2]
 check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
-check(#made == 1 and weapon:GetFName():ToString() == 'DA_REQ_T6TankFlamethrower' and weapon.m_RecipeID.Name:ToString() == FLAMETHROWER
-    and weapon.m_IntelPointsCost == 40 and weapon.m_AdditionalChargesIntelPointsCost == 40 and weapon.m_AdditionalChargesCount == 0,
-    'the flamethrower\'s entry is made once: its recipe, for 40 intel')
-check(#entries(tree, 2) == 3 and entries(tree, 2)[3][1] == weapon and entries(tree, 2)[3][2] == true, 'and listed after the tank; each once')
+check(#made == 2, 'the flamethrower\'s and the shield\'s entries are made, once each')
+for _, e in ipairs({ { weapon, 'DA_REQ_T6TankFlamethrower', FLAMETHROWER }, { shield, 'DA_REQ_T6TankShield', SHIELD } }) do
+    check(e[1]:GetFName():ToString() == e[2] and e[1].m_RecipeID.Name:ToString() == e[3]
+        and e[1].m_IntelPointsCost == 40 and e[1].m_AdditionalChargesIntelPointsCost == 40 and e[1].m_AdditionalChargesCount == 0, e[2] .. ': its recipe, for 40 intel')
+end
+check(#entries(tree, 2) == 4 and entries(tree, 2)[3][1] == weapon and entries(tree, 2)[3][2] == true
+    and entries(tree, 2)[4][1] == shield and entries(tree, 2)[4][2] == true, 'and listed after the tank; each once')
 check(#entries(tree, 1) == 1, 'and nowhere else')
 
 -- the names the game knows
@@ -99,11 +102,11 @@ loop()
 local names = {}
 for _, e in ipairs(system.m_ItemNodeMap.items) do names[e[1]:ToString()] = (names[e[1]:ToString()] or 0) + 1 end
 check(names.DA_GRP_Tank == 1 and names.RCP_TankChassisRecipe == 1 and names.RCP_TankTreadsRecipe == 1
-    and names['RCP_' .. FLAMETHROWER] == 1 and #system.m_ItemNodeMap.items == 5,
+    and names['RCP_' .. FLAMETHROWER] == 1 and names['RCP_' .. SHIELD] == 1 and #system.m_ItemNodeMap.items == 6,
     'the missing names are added, once each')
 local second = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_2', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
 loop()
-check(#second.m_ItemNodeMap.items == 5, 'a tech system made later gets them too')
+check(#second.m_ItemNodeMap.items == 6, 'a tech system made later gets them too')
 
 -- the step that unlearns the tank
 local other = object('X', 'DA_REC_SteelWeldingMaterial')
@@ -118,8 +121,10 @@ check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the 
 tree.gone = true
 local fresh = newTree({ { crawler, true } })
 loop()
-check(#entries(fresh, 2) == 3 and entries(fresh, 2)[3][1] == weapon and #made == 1, 'both are put into a table that was loaded again, the same ones')
-check(count('the tank is in the tech tree') == 1 and count('its flamethrower is in the tech tree') == 1, 'and it is logged once')
+check(#entries(fresh, 2) == 4 and entries(fresh, 2)[3][1] == weapon and entries(fresh, 2)[4][1] == shield and #made == 2,
+    'all are put into a table that was loaded again, the same ones')
+check(count('the tank is in the tech tree') == 1 and count('its flamethrower is in the tech tree') == 1
+    and count('its shield is in the tech tree') == 1, 'and it is logged once')
 
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
@@ -135,7 +140,7 @@ check(saved.m_bIsDeprecated == false, 'a tank being made is not deprecated any m
 born(setmetatable({}, { __index = function() error('gone') end }))
 check(count('FAILED: a tank could not be kept') == 1, 'a tank that cannot be read is logged, not an error')
 
--- a flamethrower's entry that is no good: never listed nor named, tried once; the tank is there all the same
+-- an extra's entry that is no good: never listed nor named, tried once; the tank is there all the same
 for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did not take its recipe' } }) do
     broken, made, objects, logs = case[1], {}, { tank, crawler }, {}
     dofile('RegisTank/Scripts/main.lua')
@@ -143,7 +148,8 @@ for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did 
     local s = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_3', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
     loop()
     loop()
-    check(#made == 1 and count('FAILED: the flamethrower\'s entry ' .. case[2]) == 1, 'a bad entry (' .. case[1] .. ') is named, once')
+    check(#made == 2 and count('FAILED: the flamethrower\'s entry ' .. case[2]) == 1 and count('FAILED: the shield\'s entry ' .. case[2]) == 1,
+        'a bad entry (' .. case[1] .. ') is named, once')
     check(#entries(t, 2) == 2 and entries(t, 2)[2][1] == tank and #s.m_ItemNodeMap.items == 4, 'and only the tank goes into the game (' .. case[1] .. ')')
 end
 
@@ -157,5 +163,9 @@ for i, r in ipairs(rows) do
 end
 check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
     'the flamethrower is an extra of the tank, the engine a base part')
+check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShield.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true)
+    and items.VehicleShieldAbility.tags['StaticData.ItemTags'][1] == 'Items.Abilities.Vehicle', 'the shield is an extra too, and its switch a vehicle ability')
+local slot = items.Tank.ids['m_CraftingSchematic.m_VehicleSlots']
+check(slot.add == items.TankChoamShield.row and slot.with == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))
