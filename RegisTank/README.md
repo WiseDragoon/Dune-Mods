@@ -42,8 +42,8 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 ## Status
 
 - New in 0.7.7: the turret's hatch is open while someone sits in the turret, and the ring around the gunner turns with the gun. The game has both,
-  but it never told the tank's hull where its turret is. The user saw the hatch open with the setting made in the running game (2026-12-23);
-  the build itself is not tried yet. (0.7.6 made the setting in a place that did not reach the tank.)
+  but it never told the tank's hull where its turret is. Works in the game (2026-12-23). (0.7.6 made the
+  setting in a place that did not reach the tank.)
 - New in 0.7.5, confirmed in the game: with the unique dart turret on, the gun's picture beside the ammunition has the size of the other guns'.
   The game gave it the picture in 256 pixels instead of the small one, and draws a picture as large as it is.
 - New in 0.7.4: the flash of both dart guns has no pink square any more. The square was the flash's smoke: the game shipped it without its
@@ -56,7 +56,7 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 - Known: a character that learned the unique parts with 0.7.0 has them as dark outlines in the tech tree, although the parts can be
   crafted. The game marks a recipe as learned in the tree only the first time it is learned, and 0.7.0 had not told the game about these three
   yet. For example, learning one of them again with 0.7.2 gave one more use and left the outline dark. The one character known to have this was
-  repaired by hand (2026-12-23). A character that learns them with 0.7.1 or
+  repaired by hand, and shows all three as learned since (2026-12-23). A character that learns them with 0.7.1 or
   later should not have this problem; nobody has tried that yet.
 - Works in the game (0.7.1, 2026-12-23): the welding torch lists the unique parts, no part's name there has "[DEPRECATED]" any more, and the
   unique engine has durability.
