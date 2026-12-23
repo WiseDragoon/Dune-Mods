@@ -59,11 +59,16 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     glow blue, nothing pink. Pressed again within about half a minute it did nothing; the icon counted down from about 55. How long one
     boost lasts was not measured.
 - **Storage**: 5 slots, volume 250 (buggy Mk6: 20 slots, 3000). **Works live**: seen on the tank's back, took 7 Cobalt Bars.
-- **Taking a part off drops what it held** (the user on 0.6.0: "if I put ammo in the turret and then remove the regis tank inventory, the ammo
-  just disappears with it"; read from their save, 2026-12-23 UTC). The game puts the contents in a `BP_LootContainer` (type ItemDrop, life
-  1200 s) at the tank's own place, on the ground under it, where the tank hides it: the gel's bag has the tank's x and y to the unit.
-  Three bags: flamethrower off, 1278 gel; inventory off, 5799 darts; inventory off again, 1 dart. No mod of ours takes part. Open: whether
-  the darts were in the turret or in the inventory (the save keeps no record of it), and whether the buggy does the same (the user checks).
+- **Taking the storage off empties the turret too** (the user on 0.6.0: ammo put in the turret is gone once the tank's inventory is taken off,
+  and no loot bag is to be seen). The game's own code, read from the program (2026-12-23 UTC), for every vehicle: `DeleteVehicleModule`
+  (0x144f9fbf0). A weapon that comes off drops its own ammo inventory (0x144d653a0). A part with storage slots calls 0x144d67c70 with NO
+  inventory, and `FLootUtilities::DropInventory` (0x144878b10) then takes every inventory of the vehicle whose component has the byte at
+  +0x1b1 set (by its neighbours `m_bIsLootable`; not proven) and that passes a second check (0x14473a350, not read). So the buggy should do
+  the same with its launcher (not tried).
+  - In the save the contents went to a `BP_LootContainer` at the tank's place (5799 darts, then 1 dart), life 1200 s. The user, there, saw none:
+    why it does not show is not known.
+  - Possible fix, not tried: `m_bIsLootable` false on the vehicle's `AmmoInventory_<n>` components. A weapon taken off itself names its
+    inventory and skips that check, so it should still drop its ammo.
 - **Unique versions**: module and weapon rows for `TankDart_Unique_DmgIncrease_06`, `TankEngine_Unique_Accelerate_06` and
   `TankHull_Unique_ArmorIncrease_06`, with recipes and live schematic items, but no item row for the parts themselves.
 
