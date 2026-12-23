@@ -65,6 +65,8 @@ return {
         about = 'Adds a boost ability to the Tank providing a temporary increase in acceleration and top speed.' .. WELD .. 'boost to a Tank Hull.' },
     -- The game gives the tank a boost of its own: every other ground vehicle's, plus a minute's wait before the next one. So it gets theirs.
     { tables = MODULES, row = 'TankBoost_6', ids = { ['m_StaticData.AbilityItems'] = { id = 'TemplateId', add = 'BoostAbility', instead = 'BoostOneShotAbility' } } },
+    -- (twice the game's 5 slots and 250)
+    { tables = MODULES, row = 'TankInventory_6', values = { ['m_StaticData.NumInventorySlots'] = 10, ['m_StaticData.m_MaxInventoryVolume'] = 500 } },
     part { row = 'TankInventory_6', name = 'Regis Tank Inventory', tag = EXTRA, card = 'Utility_Inventory',
         about = 'Adds inventory space to a Tank.' .. WELD .. 'inventory to a Tank Hull.' },
     -- (the game has no description of the shield, and its row has the boost's picture)
@@ -83,8 +85,9 @@ return {
             ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
-    -- the dart gun's own flash is a big pink square (a material of it was never finished): the machine gun's, which fires the same darts
-    { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', soft = { ['StaticWeaponData.m_FireMuzzleFX'] =
+    -- the dart gun: four times the game's damage of 10 a dart. Its own flash is a big pink square (a material of it was never finished): the
+    -- machine gun's, which fires the same darts
+    { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', values = { ['StaticWeaponData.m_DamageValue'] = 40 }, soft = { ['StaticWeaponData.m_FireMuzzleFX'] =
         '/Game/Dune/Effects/Weapons/LMG/Niagara/NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01.NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01' } },
     -- the welder: the shield goes where the boost and the storage do, one of the three
     { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',

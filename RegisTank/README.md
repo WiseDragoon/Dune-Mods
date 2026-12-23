@@ -1,4 +1,4 @@
-# Regis Tank (0.6.1, in development)
+# Regis Tank (0.6.2, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -17,10 +17,11 @@ and the inventory.
    tank can have the dart gun and the shield, but not the shield and the turbo boost.
 5. The flamethrower is fired from the turret seat and burns Incendiary Gel, which you put into the flamethrower's own inventory once it is
    welded on. The flame reaches about 10 floor tiles.
-6. The dart gun is fired from the turret seat too. It fires Heavy Darts, which you put into its own inventory, five a second.
+6. The dart gun is fired from the turret seat too. It fires Heavy Darts, which you put into its own inventory, five a second. A dart does four times the
+   damage the game gave it: 40 on the stats card instead of 10.
 7. The driver uses the turbo boost with the vehicle's ability key (Q), the same way as in the buggy. For example, four seconds after setting
    off the tank drives 98 km/h with it and 63 km/h without it. It has no cooldown: it costs power and heat, like every other vehicle's boost.
-8. The inventory gives the tank 5 slots that hold a volume of 250.
+8. The inventory gives the tank 10 slots that hold a volume of 500, twice what the game gave it.
 9. The driver taps the ability key (Q) to switch the shield on or off. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes
    10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
    example, a shield that is down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you
@@ -42,6 +43,7 @@ and the inventory.
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Not tried in the game yet.
 - New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
   plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has
   the booster already gets the change too.

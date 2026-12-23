@@ -177,11 +177,11 @@ local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.l
     f:close()
     return text
 end)), {}
-local boostGives -- (the booster has a second edit, of what it gives the driver)
+local modules = {} -- (a part has two rows: its item, and what it does once it is on the tank)
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
-    if r.row == 'TankBoost_6' and r.ids then boostGives = r elseif r.row then items[r.row] = r end
+    if r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
 end
 check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
     'the flamethrower is an extra of the tank, the engine a base part')
@@ -198,10 +198,16 @@ end
 for _, r in ipairs({ 'TankDart_6', 'TankBoost_6', 'TankInventory_6' }) do
     check(items[r].tags['StaticData.ItemTags'][1] == items.TankFire_6.tags['StaticData.ItemTags'][1], r .. ' is an extra')
 end
-local ability = boostGives.ids['m_StaticData.AbilityItems']
-check(ability.id == 'TemplateId' and ability.add == 'BoostAbility' and ability.instead == 'BoostOneShotAbility' and #boostGives.tables == 2
-    and boostGives.tables[1]:find('CDT_BaseVehicleModules$') and boostGives.tables[2]:find('DT_Tank_Modules$'),
-    'the booster gives the boost of the other vehicles, the one without a cooldown, in both tables')
+for _, r in ipairs({ 'TankBoost_6', 'TankInventory_6' }) do
+    local t = modules[r].tables
+    check(#t == 2 and t[1]:find('CDT_BaseVehicleModules$') and t[2]:find('DT_Tank_Modules$'), r .. ': what it does is changed in both tables')
+end
+local ability = modules.TankBoost_6.ids['m_StaticData.AbilityItems']
+check(ability.id == 'TemplateId' and ability.add == 'BoostAbility' and ability.instead == 'BoostOneShotAbility',
+    'the booster gives the boost of the other vehicles, the one without a cooldown')
+local store = modules.TankInventory_6.values
+check(store['m_StaticData.NumInventorySlots'] == 10 and store['m_StaticData.m_MaxInventoryVolume'] == 500, 'the storage has twice the game\'s 5 slots and 250')
+check(items.C4GC_MainTurret_Frame_1.values['StaticWeaponData.m_DamageValue'] == 40, 'a dart does four times the game\'s 10')
 local EVENTS = '/Game/Dune/Audio/Events/AAA_NEW/'
 local shot = items.WP_Vehicle_Tank_Heavy_Dart_Gun.soft
 check(shot.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Shot.AD_WP_Gun_SmugglerRifle_Shot'

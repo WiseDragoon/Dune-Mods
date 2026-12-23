@@ -51,7 +51,7 @@
 --   row*       the row's name, as the game spells it ('OrnithopterTransportEngine_7': a name ending in _<digits> is fine here)
 --   from       a row of the same table copied as `row` when the table has no such row (the engine's AddRow); without it the row
 --              must exist already and is only edited
---   values     { m_Field = number or boolean, ['m_Struct.m_Field'] = ..., ... }: plain fields (bField too: bIsDeprecated), of the row or, by
+--   values     { m_Field = number or boolean, ['m_Struct.m_Field'] = ..., ... }: plain fields, of the row or, by
 --              a dotted path, of the structs in it. All the fields below take such a path
 --   text       { ['StaticData.Name'] = 'Text', ... }: text fields, 1 to 400 characters
 --   soft       { m_StaticMesh = '/Game/...Mesh.Mesh', ... }: soft object references, the asset loaded and kept alive by WiseCore
@@ -182,12 +182,8 @@ function P.checkRow(r)
         for step in (k .. '.'):gmatch('([^.]*)%.') do if not word(step) then return false end end
         return true
     end
-    local function field(k) -- the last step a plain field: m_Name or bName
-        local last = k:match('[^.]*$')
-        return dotted(k) and (last:match('^m_[%w_]+$') ~= nil or last:match('^b%u[%w_]*$') ~= nil)
-    end
     local function gamePath(v) return type(v) == 'string' and v:match(GAME_PATH) ~= nil end
-    map(r.values, field, function(v) return type(v) == 'number' or type(v) == 'boolean' end, "values: { ['Struct.m_Field'] = number or boolean, ... }")
+    map(r.values, dotted, function(v) return type(v) == 'number' or type(v) == 'boolean' end, "values: { ['Struct.Field'] = number or boolean, ... }")
     map(r.objects, dotted, gamePath, "objects: { ['Struct.Field'] = '/Game/...Asset.Asset', ... }")
     map(r.soft, dotted, gamePath, "soft: { ['Struct.Field'] = '/Game/...Asset.Asset', ... }")
     if r.class ~= nil or r.asset ~= nil then
