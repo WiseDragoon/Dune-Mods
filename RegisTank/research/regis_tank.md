@@ -136,6 +136,9 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   - 0.5.7 in the game, the same row: everyone from 3.7 m left to 3.4 m right burned from the first moment, those at 4.8 to 5.2 m did not.
   - The user on 0.5.7's width: "the area should be 3 enemies in that area, not more". 0.5.8: radius 500 at 5000 (5.7 degrees, 1.5 m to each side
     at 15 m, between the soldiers at 1 and at 2 m); the cone that frightens follows, 600 (6.1 degrees, up to 56 m).
+    In the game, the same row, 8.9 s at the middle one: those at -0.9, +0.1 and +1.1 m burned from the first moment, those from 2.1 m on did
+    not. The one at -1.9 m began after 6 s, when the one at +1.1 m had stopped losing health: the aim had moved to the left. 27 to 36 frames
+    a second with the damage numbers shown.
   - The frame rate is the damage numbers', not the search's or the flame's (0.5.7, the game's own search setting): seven burning with the
     numbers shown 20, 7, then 5 a second (10.6 s); seven burning with them hidden (`ToggleOverheadDebugInfoAndDamageNumbers`) 46 to 49
     (3.3 s); three burning with them shown 27 to 31 (11.9 s). Not measured: how much of it is the game drawing them (three copies of each,
