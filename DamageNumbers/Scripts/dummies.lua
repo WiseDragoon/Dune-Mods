@@ -18,7 +18,7 @@
 -- - No experience from killing it: the tag naming the XP event of a kill is cleared (an FName object, never a string).
 -- - No blood to harvest from it.
 -- - The piece's model is attached to the body (keeping its place), so it shakes with it, and it lets through
---   Visibility, combat traces and projectiles, so they reach the body; it still blocks the build tool and players.
+--   Visibility, flames, combat traces and projectiles, so they reach the body; it still blocks the build tool and players.
 -- - Never remove bones' physics bodies (HideBoneByName with PBO_Term) on it: that crashed the game.
 -- RULE: check valid(o) before using any object from a property, a lookup or a function's return. UE4SS's GetFName,
 -- GetClass and GetOuter on a null object crash the game, and pcall cannot catch that. UObjects are never kept between
@@ -38,7 +38,9 @@ D.TEAM = 12 -- the field soldiers' team, hostile to the player; another is searc
 D.HOSTILE_ATTITUDE = 2 -- ETeamAttitude::Hostile
 D.MITIGATIONS = { 'DartMitigation', 'HeavyDartMitigation', 'EnergyMitigation', 'ExplosiveMitigation', 'HeatMitigation',
     'MeleeMitigation', 'PhysicalMitigation', 'RadiationMitigation' }
-D.LET_THROUGH = { 3, 18, 20 } -- collision channels: Visibility, Trace_Combat, Weapon_Projectile
+-- Collision channels the model lets through: Visibility, the flamethrowers', Trace_Combat, Weapon_Projectile. A flame looks
+-- for people on channel 12, then draws a line to each on it too, and burns what that line meets first: the model, before.
+D.LET_THROUGH = { 3, 12, 18, 20 }
 D.EVERY_MS = 100 -- the bodies are looked after this often
 D.SCAN_EVERY = 10 -- passes between looks for placed pieces (once a second)
 

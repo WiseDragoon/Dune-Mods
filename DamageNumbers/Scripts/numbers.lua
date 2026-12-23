@@ -25,25 +25,21 @@ function R.settings(values)
         size = percent(values.Size, R.SIZE), armor = percent(values.DummyArmor, R.ARMOR) }
 end
 
--- A number's text as a whole number, or nil to leave it: the game shows up to three decimals ("2,509.04", "9,102.145!"
--- on a crit; read live, 2026-11-30), and the user wants none. The value is read from the text itself, rounded half up,
--- and grouped like the game's; what follows the number ("!", a space) is kept. Amounts under 1 (heat, thirst) keep
--- their decimals: rounded they would read 0 or 1. A text whose last separator is a comma after a dot is taken as
--- European (1.234,5).
-function R.wholeText(s)
-    if type(s) ~= 'string' then return nil end
-    local sign, num, rest = s:match('^([%-%+]?)([%d%.,]+)(.*)$')
-    if not num then return nil end
-    local dec, group = '.', ','
-    local dot, comma = num:find('%.[^%.]*$'), num:find(',[^,]*$')
-    if dot and comma and comma > dot then dec, group = ',', '.' end
-    local int, frac = num:match('^(.-)%' .. dec .. '(%d+)$')
-    if not int or int == '' then return nil end -- no decimals shown
-    local v = tonumber((int:gsub('%' .. group, '')) .. '.' .. frac)
-    if not v or v < 1 then return nil end
-    local grouped = tostring(math.floor(v + 0.5)):reverse():gsub('(%d%d%d)', '%1' .. group):reverse()
-    if grouped:sub(1, 1) == group then grouped = grouped:sub(2) end
-    return sign .. grouped .. rest
+-- The amount to show: whole, rounded half up. Amounts under 1 (heat, thirst) keep their decimals: rounded they would read
+-- 0 or 1.
+function R.whole(amount)
+    if amount < 0 then return -R.whole(-amount) end
+    return amount < 1 and amount or math.floor(amount + 0.5) + 0.0
+end
+
+-- A color of 0 to 255 as the number widget takes it (the game divides by 255, no gamma: read live, 2026-12-23), white
+-- without one. UE4SS looks a struct's fields up by their names' spelling, which depends on what the game loaded first
+-- (seen: r, G, B, A), so both spellings are given.
+R.SHIELD = { r = 0, g = 0, b = 255 }
+function R.color(c)
+    c = c or { r = 255, g = 255, b = 255 }
+    local r, g, b = c.r / 255, c.g / 255, c.b / 255
+    return { SpecifiedColor = { r = r, R = r, g = g, G = g, b = b, B = b, a = 1.0, A = 1.0 }, ColorUseRule = 0 }
 end
 
 -- The scales a new number gets: the game's own, times the size setting.
@@ -55,15 +51,6 @@ end
 -- range), so a value this mod wrote is never taken as the game's own.
 function R.own(min, max)
     if type(min) == 'number' and type(max) == 'number' and min > 0 and max >= min then return { min = min, max = max } end
-end
-
--- Which of the game's two switches to flip on a number widget. `on` is what this mod has switched on there so far
--- ({ dealt, taken }); the game builds every widget with both off. `want` is the settings.
-function R.flips(on, want)
-    local out = {}
-    if on.dealt ~= want.dealt then out[#out + 1] = 'dealt' end
-    if on.taken ~= want.taken then out[#out + 1] = 'taken' end
-    return out
 end
 
 return R

@@ -6,7 +6,6 @@ local function check(cond, what)
     passed = passed + 1
 end
 local function near(a, b) return math.abs(a - b) < 1e-9 end
-local function list(t) return table.concat(t, ',') end
 
 -- settings, as the launcher and the NBS Settings menu write them
 local s = R.settings({})
@@ -34,22 +33,17 @@ check(near(sc.min, 1.5) and near(sc.max, 4), '100% is the game\'s own')
 check(R.own(1.5, 4) and R.own(1.5, 4).min == 1.5 and R.own(1.5, 4).max == 4, 'a positive range is taken')
 check(R.own(0, 4) == nil and R.own(2, 1) == nil and R.own(nil, 4) == nil and R.own('1.5', 4) == nil, 'nothing else is')
 
--- whole numbers, from the texts the game made (read live)
-check(R.wholeText('2,509.04 ') == '2,509 ', 'decimals dropped, grouping and the trailing space kept')
-check(R.wholeText('9,102.145! ') == '9,102! ', 'a crit keeps its mark')
-check(R.wholeText('999.6 ') == '1,000 ' and R.wholeText('74.5 ') == '75 ', 'rounded half up, grouped like the game')
-check(R.wholeText('1,234,567.89') == '1,234,568', 'more groups')
-check(R.wholeText('123,456.5') == '123,457', 'a whole group of digits')
-check(R.wholeText('2,509 ') == nil and R.wholeText('75 ') == nil, 'no decimals: left alone')
-check(R.wholeText('0.5 ') == nil, 'under 1: left alone')
-check(R.wholeText('2.509,04 ') == '2.509 ', 'European separators')
-check(R.wholeText('-121.2') == '-121', 'a sign kept')
-check(R.wholeText('') == nil and R.wholeText('MISS') == nil and R.wholeText(nil) == nil, 'not a number: left alone')
+-- whole amounts
+check(R.whole(2509.04) == 2509 and R.whole(74.5) == 75 and R.whole(999.6) == 1000, 'rounded half up')
+check(R.whole(106.27500152588) == 106 and R.whole(75.0) == 75, 'the amounts seen live')
+check(R.whole(0.5) == 0.5 and R.whole(0) == 0, 'under 1: left alone')
+check(R.whole(-121.2) == -121, 'a sign kept')
+check(math.type(R.whole(2509.04)) == 'float', 'a float: the widget\'s amount is a double')
 
--- which switches to flip
-check(list(R.flips({ dealt = false, taken = false }, { dealt = true, taken = false })) == 'dealt', 'a new widget: dealt on')
-check(list(R.flips({ dealt = true, taken = false }, { dealt = true, taken = true })) == 'taken', 'taken switched on later')
-check(list(R.flips({ dealt = true, taken = true }, { dealt = false, taken = false })) == 'dealt,taken', 'both off')
-check(#R.flips({ dealt = true, taken = false }, { dealt = true, taken = false }) == 0, 'nothing to flip')
+-- colors, as the widget takes them (read live from a flame's hit: 1, 0.6667, 0.4235)
+local c = R.color({ r = 255, g = 170, b = 108 }).SpecifiedColor
+check(math.abs(c.G - 0.6667) < 1e-4 and math.abs(c.B - 0.4235) < 1e-4 and c.R == 1 and c.A == 1, 'over 255, no gamma')
+check(c.r == c.R and c.g == c.G and c.b == c.B and c.a == c.A, 'under both spellings of the names')
+check(R.color(nil).SpecifiedColor.G == 1 and R.color(false).SpecifiedColor.B == 1, 'white without one')
 
 print(passed .. ' checks passed')

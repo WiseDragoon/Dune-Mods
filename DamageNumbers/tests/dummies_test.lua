@@ -230,6 +230,8 @@ check(b1.Mesh.anim == false and b1.Mesh.visible == false and b1.Mesh.hidden == t
 check(near(b1.Mesh.scale, (219.27 + 2.7) / 184.1), 'body scaled so its head meets the dummy\'s')
 check(b1.loc.X == 1000 and b1.loc.Y == 2000 and b1.loc.Z == 388 and b1.rot.Yaw == 120, 'on the piece, facing as the model does')
 check(a1.model.responses[3] == 0 and a1.model.responses[18] == 0 and a1.model.responses[20] == 0, 'the model lets Visibility, combat traces and projectiles through')
+check(a1.model.responses[12] == 0, 'the model lets flames through')
+check(a1.model.responses[2] == nil and a1.model.responses[14] == nil, 'the model still blocks players and the build tool')
 check(a1.model.responses[2] == nil, 'and still blocks the rest (players)')
 check(a1.model.AttachParent == b1.CapsuleComponent and a1.model.rules[1] == 1, 'the model rides on the body, keeping its place')
 check(a1.model.world.loc.X == 1000 and a1.model.world.yaw == 30, 'put back on the piece first')

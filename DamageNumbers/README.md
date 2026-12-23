@@ -1,4 +1,11 @@
-# Damage Numbers (1.0.2)
+# Damage Numbers (1.0.3)
+
+**New in 1.0.3:** two fixes.
+
+- Flamethrowers hurt the Training Dummy now, and their numbers show. Before, the dummy's model stopped the flames before
+  they reached it, so nothing happened.
+- The game no longer slows to a crawl when many numbers are on screen. Before, the game drew every number three times.
+  With nine enemies burning at once, the frame rate fell from about 100 to between 3 and 12 frames per second.
 
 Single-player floating combat text for Dune: Awakening. When you hit something, a number pops up where the hit landed,
 showing the damage it did, as a whole number. Numbers are colored by damage type, and crits and shield hits are
@@ -55,30 +62,30 @@ screen this changes nothing.
 
 ## How it works
 
-All of this was measured in game first (2026-11-29, through the DevBridge, and read in the game's code):
+All of this was measured in game first (2026-11-29 and 2026-12-23, through the DevBridge, and read in the game's code):
 
-- **The numbers.** Every HUD has a damage-number layer. The game hands it every hit you deal and take (the amount,
-  where it landed, crit, shield, the damage type's color), and the layer draws a number there, but only while its two
-  switches are on: one for damage dealt, one for damage taken.
-- **The switches.** Only two developer commands flip them, through the HUD. The game builds a new HUD with both off at
-  every map load. So twice a second the mod looks for a new HUD; on one, it runs the game's own commands to flip the
-  switches to your settings. The commands run on a cheat manager object the mod makes for them, inside your player
-  controller. The command for dealt damage also flips a hidden debug setting; nothing was seen to change with it.
+- **The numbers.** Every HUD has a damage-number layer, hidden by default, that can draw a number at a place in the
+  world. Twice a second the mod looks for a new HUD (the game builds one at every map load) and shows its layer.
+- **The hits.** The game tells your player controller of every hit you deal and take: the amount, where it landed, crit,
+  shield and the damage type. The mod listens to those two calls and has the layer draw one number for each hit, in the
+  damage type's own color, and a second one in blue for the part a shield took.
+- **Why not the game's own switches.** The layer can also listen to the hits itself, with two switches that only
+  developer commands flip. The mod used them before. Switched on, the game draws every number three times, exactly on top
+  of each other, and goes through all the numbers on screen for each new one. With nine people burning at once, about 130
+  hits a second, that took the game down to 3 frames a second. With one number per hit, it stays around 40.
 - **The size.** Each number scales itself every frame by its distance, between a smallest scale (1.5 times its text, at
   30 m and beyond) and a largest (4 times, up close). New numbers start from the game's class defaults for those two
   values, and the size setting scales them.
-- **Whole numbers.** The game writes up to three decimals (2,509.04). The mod rounds each new number's text before it
-  is first drawn (2,509), keeping the crit mark (9,102!). Amounts under 1, such as heat or thirst ticks, keep theirs:
-  rounded they would read 0 or 1.
-- **A quirk of the game's left alone.** The layer listens to your hits twice, and once more after it is moved, so the
-  game draws each number three times, exactly on top of each other. On screen that's one number.
+- **Whole numbers.** The game writes up to three decimals (2,509.04), and none for a whole amount. The mod rounds the
+  amount before the number is made (2,509). Amounts under 1, such as heat or thirst ticks, keep theirs: rounded they
+  would read 0 or 1.
 
 - **The dummies.** A soldier hit by a player takes damage only when it carries the game's hostile tag, which a soldier
   with no AI never gets; the mod gives it the game's own hostile effect. It also joins the field soldiers' team, which
   lock-on abilities and area weapons look for. Its health and armor are its own attributes, written by the mod. Its
-  model is the piece's, attached to it, and lets weapons through to it.
+  model is the piece's, attached to it, and lets weapons through to it, flamethrowers included.
 
-Cost: a listing of the damage-number layers twice a second (0.35 ms); a listing of the placed dummies once a second;
+Cost: about 0.1 ms for each hit; a listing of the damage-number layers twice a second (0.35 ms); a listing of the placed dummies once a second;
 a look at each dummy's soldier ten times a second.
 
 ## Removing it

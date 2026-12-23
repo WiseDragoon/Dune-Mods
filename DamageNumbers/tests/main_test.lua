@@ -1,8 +1,8 @@
 -- Offline test of DamageNumbers/Scripts/main.lua against a fake UE4SS and a fake game, built from what was measured on
--- 2026-11-29: each HUD layer's number widget sits in the layer's 16:9 box (a grid panel) under the layer's root
--- overlay; its two flags start off at every map load, and only the two cheats flip them, for every widget bound to the
--- controller's HUD; new numbers take their scales from the class default (1.5 / 4); old HUD layers linger in FindAllOf
--- with a dead controller; the class template has no controller at all.
+-- 2026-11-29 and 2026-12-23: each HUD layer's number widget sits, hidden, in the layer's 16:9 box (a grid panel) under the
+-- layer's root overlay; the game tells the controller of each hit with two calls, which can be hooked; new numbers take
+-- their scales from the class default (1.5 / 4); old HUD layers linger in FindAllOf with a dead controller; the class
+-- template has no controller at all.
 -- Run from the repository root: lua5.4 DamageNumbers/tests/main_test.lua
 local passed = 0
 local function check(cond, what)
@@ -66,7 +66,7 @@ local function method(kind, name, fn)
 end
 
 local Class = {}
-local OVERLAY, GRID, CHEATS = new(Class, { name = 'Overlay' }), new(Class, { name = 'GridPanel' }), new(Class, { name = 'DuneCheatManager' })
+local OVERLAY, GRID = new(Class, { name = 'Overlay' }), new(Class, { name = 'GridPanel' })
 local CDO = new({}, { MinScale = 1.5, MaxScale = 4.0 })
 
 local Slot = {}
@@ -91,54 +91,42 @@ method(Widget, 'GetOuter', function(w) return w.tree or NULL end)
 method(Widget, 'GetFullName', function(w) return w.fullName end)
 method(Widget, 'GetParent', function(w) return w.parent or NULL end)
 method(Widget, 'RemoveFromParent', function(w) w.parent = nil end)
+method(Widget, 'GetVisibility', function(w) return w.visibility end)
+method(Widget, 'SetVisibility', function(w, v) w.visibility = v w.shown = (w.shown or 0) + 1 end)
+-- the game's own function: a number with the values the widget holds at that moment (none for an amount of 0)
+method(Widget, 'CreateDamageNumberWidget', function(w, color, amount, offset)
+    if amount == 0 then return end
+    local c, at = color.SpecifiedColor, w.LocalHitLocation
+    w.drawn[#w.drawn + 1] = string.format('%s at %d,%d,%d%+d color %.2f,%.2f,%.2f%s%s%s', amount, at.X, at.Y, at.Z, offset, c.r, c.G, c.B,
+        w['Local Was Crit'] and ' crit' or '', w['Local Was Shielded'] and ' shielded' or '', w['Local Incoming Damage'] and ' taken' or '')
+end)
 
 local Controller = {}
 method(Controller, 'IsLocalController', function() return true end)
-local function controller() return new(Controller, { widgets = {}, hudDebug = false }) end
-
--- The cheats, as measured: through the controller's HUD, every widget bound to it flips (the first cheat also flips
--- the HUD's debug flag). They do nothing unless the cheat manager's outer is a controller.
-local Cheats, constructed = {}, 0
-method(Cheats, 'ToggleOverheadDebugInfoAndDamageNumbers', function(cm)
-    if getmetatable(cm.outer) == nil or not cm.outer.widgets then return end
-    for _, w in ipairs(cm.outer.widgets) do w.flags.dealt = not w.flags.dealt end
-    cm.outer.hudDebug = not cm.outer.hudDebug
-end)
-method(Cheats, 'ToggleIncomingDamageNumbers', function(cm)
-    if not cm.outer.widgets then return end
-    for _, w in ipairs(cm.outer.widgets) do w.flags.taken = not w.flags.taken end
-end)
+local function controller() return new(Controller, {}) end
 
 -- ---- UE4SS globals ------------------------------------------------------------------------------------------------
 local numberClassLoaded, misses = false, 0
 local hooks = {}
 function RegisterHook(name, fn)
-    if not numberClassLoaded then error('no such function (its class is not loaded)') end
     if hooks[name] then error('hooked twice: ' .. name) end
     hooks[name] = fn
     return 1, 2
 end
-function FText(s) return { text = s } end
+local all = {}
 function StaticFindObject(path)
     if path == '/Script/UMG.Overlay' then return OVERLAY end
-    if path == '/Script/DuneSandbox.DuneCheatManager' then return CHEATS end
     if path:find('Default__W_SingleDamageNumber_C', 1, true) and numberClassLoaded then return CDO end
+    for _, w in ipairs(all) do if not w.gone and w.fullName:match('^%S+ (.+)$') == path then return w end end
     misses = misses + 1
     return NULL
 end
-function StaticConstructObject(class, outer)
-    if class ~= CHEATS then return NULL end
-    if outer.dead then touched('construct in a dead controller') end
-    constructed = constructed + 1
-    return new(Cheats, { outer = outer })
-end
-local all = {}
 function FindAllOf(name)
     if name ~= 'W_DamageNumberControllerWidget_C' then return nil end
     return #all > 0 and all or nil -- UE4SS gives nil when there are none
 end
 
--- A HUD layer, as the game builds one at a map load: the widget in the 16:9 grid, both flags off.
+-- A HUD layer, as the game builds one at a map load: the widget in the 16:9 grid, hidden.
 local layers = 0
 local function hud(pc, o)
     o = o or {}
@@ -149,10 +137,9 @@ local function hud(pc, o)
         fullName = 'W_DamageNumberControllerWidget_C /Engine/Transient.W_DuneHUDLayer_C_' .. layers
             .. '.WidgetTree.W_DamageNumberControllerWidget',
         tree = (not o.noTree) and new(Tree, { outer = layer }) or nil,
-        parent = panel(GRID), flags = { dealt = false, taken = false }, rebuilt = 0,
+        parent = panel(GRID), visibility = 1, drawn = {}, rebuilt = 0,
         m_PlayerController = { Get = function() return (pc and not pc.dead) and pc or NULL end },
     })
-    if pc then pc.widgets[#pc.widgets + 1] = w end
     all[#all + 1] = w
     numberClassLoaded = true -- the number's class loads with the HUD
     return w, root
@@ -162,109 +149,124 @@ local function apply(text)
     shared['NBS/Settings/v1/DamageNumbers/request'] = (shared['NBS/Settings/v1/DamageNumbers/request'] or 0) + 1
 end
 
+-- A hit, as the game reports it: the hooked call's parameters, each read with get().
+local DEALT, TAKEN = '/Script/DuneSandbox.DunePlayerController:ClientDealtDamage', '/Script/DuneSandbox.DunePlayerController:ClientReceiveDamage'
+local DamageType = {}
+method(DamageType, 'GetCDO', function(t) return t.cdo end)
+local HEAT = new(DamageType, { cdo = new({}, { m_DamageNumberColor = { R = 255, G = 170, B = 108, A = 255 } }) })
+local function hit(fn, amount, o)
+    o = o or {}
+    local function p(v) return { get = function() return v end } end
+    hooks[fn](p(NULL), p({ X = 10, Y = 20, Z = 30 }), p(amount), p(o.crit or false), p(o.shielded or false), p(o.type or HEAT), p(o.shield or 0.0))
+end
+
 -- ---- start: no HUD yet (main menu, loading) -----------------------------------------------------------------------
 dofile('DamageNumbers/Scripts/main.lua')
 check(loop and loop.ms == 500, 'the HUD\'s loop, twice a second')
 check(#loops == 2 and loops[2].ms == 100, 'the training dummies\' loop, ten times a second')
-check(logged('ready (1.0.2): damage dealt on, damage taken off, size 50%, dummy armor 0%'), 'ready, with the default settings')
+check(logged('ready (1.0.3): damage dealt on, damage taken off, size 50%, dummy armor 0%'), 'ready, with the default settings')
 tick(3)
 check(shared['NBS/Settings/v1/mods'] == 'DamageNumbers;', 'listed in the NBS Settings menu (on its first pass)')
-check(constructed == 0 and misses == 0, 'nothing done without a HUD, and no lookup that misses (35 ms each)')
+check(next(hooks) == nil and misses == 0, 'nothing done without a HUD, and no lookup that misses (35 ms each)')
 
 -- The class template is listed too: no controller, left alone.
 local template = new(Widget, { fullName = 'W_DamageNumberControllerWidget_C /Game/.../W_DuneHUDLayer.W_DuneHUDLayer_C:WidgetTree.W_DamageNumberControllerWidget',
-    flags = { dealt = false, taken = false }, rebuilt = 0, m_PlayerController = { Get = function() return NULL end } })
+    visibility = 1, rebuilt = 0, m_PlayerController = { Get = function() return NULL end } })
 all[#all + 1] = template
 tick()
-check(not template.flags.dealt and constructed == 0, 'the template is left alone')
+check(template.visibility == 1 and next(hooks) == nil, 'the template is left alone')
 
 -- ---- a map loads: a HUD with the number widget --------------------------------------------------------------------
 local pc1 = controller()
 local w1, root1 = hud(pc1)
 tick()
 check(w1.parent == root1 and w1.slot.h == 0 and w1.slot.v == 0, 'moved into the full-screen overlay, filling it')
-check(w1.flags.dealt and not w1.flags.taken and pc1.hudDebug, 'damage dealt on, damage taken off')
+check(w1.visibility == 3, 'shown, and never in the mouse\'s way')
 check(near(CDO.MinScale, 0.75) and near(CDO.MaxScale, 2), 'new numbers at 50% of the game\'s scales')
 check(shared['DamageNumbers/OwnMinScale'] == 1.5 and shared['DamageNumbers/OwnMaxScale'] == 4, 'the game\'s own scales kept')
-check(logged('new HUD: full screen yes, size 50%, whole numbers yes'), 'logged')
+check(logged('new HUD: full screen yes, size 50%, hits yes'), 'logged')
 
--- ---- whole numbers: a fresh number's text rounded on its next tick, once ------------------------------------------
-local NUMBER = '/Game/Dune/GUI/Widgets/HUD/DamageNumbers/W_SingleDamageNumber.W_SingleDamageNumber_C'
-check(hooks[NUMBER .. ':SetNumberData'] and hooks[NUMBER .. ':Tick'], 'hooks on the number\'s SetNumberData and Tick')
-local Text = {}
-method(Text, 'GetText', function(t) return { ToString = function() return t.s end } end)
-method(Text, 'SetText', function(t, ft) t.s = ft.text t.sets = (t.sets or 0) + 1 end)
-local function number(text) local n = new({}, { NumberText = new(Text, { s = text }) }) return n, { get = function() return n end } end
-local n1, p1 = number('2,509.04 ')
-hooks[NUMBER .. ':Tick'](p1)
-check(n1.NumberText.s == '2,509.04 ', 'not fresh: left alone')
-hooks[NUMBER .. ':SetNumberData'](p1)
-hooks[NUMBER .. ':Tick'](p1)
-check(n1.NumberText.s == '2,509 ', 'fresh: rounded on its next tick')
-n1.NumberText.s = '9,102.145! '
-hooks[NUMBER .. ':Tick'](p1)
-check(n1.NumberText.s == '9,102.145! ' and n1.NumberText.sets == 1, 'only once per new number')
-hooks[NUMBER .. ':SetNumberData'](p1)
-hooks[NUMBER .. ':Tick'](p1)
-check(n1.NumberText.s == '9,102! ', 'a pooled number given a new one: rounded again')
-local n2, p2 = number('0.5 ')
-hooks[NUMBER .. ':SetNumberData'](p2)
-hooks[NUMBER .. ':Tick'](p2)
-check(n2.NumberText.s == '0.5 ' and not n2.NumberText.sets, 'under 1: left alone')
-hooks[NUMBER .. ':SetNumberData']({ get = function() return NULL end })
-hooks[NUMBER .. ':Tick']({ get = function() return NULL end })
-local made = constructed
+-- ---- hits: one number each ---------------------------------------------------------------------------------------
+check(hooks[DEALT] and hooks[TAKEN], 'both of the game\'s hit calls hooked')
+hit(DEALT, 106.275)
+check(#w1.drawn == 1 and w1.drawn[1] == '106.0 at 10,20,30+30 color 1.00,0.67,0.42', 'one hit, one whole number, in the damage type\'s color')
+hit(DEALT, 2509.5, { crit = true })
+check(w1.drawn[2] == '2510.0 at 10,20,30+30 color 1.00,0.67,0.42 crit', 'a crit, rounded half up')
+hit(DEALT, 648.75, { shielded = true, shield = 105.25 })
+check(#w1.drawn == 4 and w1.drawn[3]:find('^649.0 .* shielded$') and w1.drawn[4] == '105.0 at 10,20,30-30 color 0.00,0.00,1.00 shielded',
+    'a shield\'s part is a second number, blue, on the other side')
+hit(DEALT, 0.0, { shielded = true, shield = 50.0 })
+check(#w1.drawn == 5 and w1.drawn[5]:find('^50.0 '), 'all of it on the shield: only the shield\'s number')
+hit(DEALT, 0.5)
+check(w1.drawn[6]:find('^0.5 '), 'under 1: the decimals kept')
+hit(DEALT, 7.0, { type = NULL })
+check(w1.drawn[7]:find('color 1.00,1.00,1.00', 1, true), 'no damage type: white')
+hit(TAKEN, 12.0)
+check(#w1.drawn == 7, 'damage taken is off')
+w1.visibility = 1
+tick()
+check(w1.visibility == 3 and w1.shown == 2, 'hidden by the game: shown again')
 tick(4)
-check(constructed == made and w1.flags.dealt and w1.rebuilt == 1, 'then left as it is: nothing flipped or moved again')
+check(w1.shown == 2 and w1.rebuilt == 1, 'then left as it is: nothing set or moved again')
 
 -- ---- settings from the NBS Settings menu, applied at once ---------------------------------------------------------
 apply((iniText:gsub('ShowDamageTaken=false', 'ShowDamageTaken=true'):gsub('Size=50', 'Size=25')))
 tick(2)
 check(near(CDO.MinScale, 0.375) and near(CDO.MaxScale, 1), 'size 25%: the scales checked live')
-check(w1.flags.taken and w1.flags.dealt, 'damage taken switched on')
+hit(TAKEN, 12.5)
+check(w1.drawn[8] == '13.0 at 10,20,30+30 color 1.00,0.67,0.42 taken', 'damage taken switched on')
 check(shared['NBS/Settings/v1/DamageNumbers/reply']:find('complete', 1, true), 'the menu told it worked')
 check(logged('settings applied: damage dealt on, damage taken on, size 25%, dummy armor 0%'), 'logged')
 
 -- ---- the next map: a new controller and HUD; the old layer lingers with a dead controller -------------------------
 pc1.dead = true
 CDO.MinScale, CDO.MaxScale = 1.5, 4.0 -- had the class been loaded again, its default would be the game's own again
+w1.gone = true
+local before = misses
+hit(DEALT, 5.0) hit(DEALT, 5.0) hit(DEALT, 5.0)
+check(#w1.drawn == 8 and misses == before + 1, 'hits while the map is left: nothing drawn, one lookup that misses')
 local pc2 = controller()
 local w2, root2 = hud(pc2)
 tick()
-check(w2.parent == root2 and w2.flags.dealt and w2.flags.taken, 'the new HUD set up: full screen, both on')
+hit(DEALT, 5.0) hit(TAKEN, 6.0)
+check(w2.parent == root2 and w2.visibility == 3 and #w2.drawn == 2, 'the new HUD set up: full screen, both kinds drawn on it')
 check(near(CDO.MinScale, 0.375) and near(CDO.MaxScale, 1), 'the size applied again, from the game\'s own scales')
-check(w1.flags.dealt and w1.flags.taken, 'the old widget left alone')
+check(#w1.drawn == 8 and w1.shown == 2, 'the old widget left alone')
 
 -- switching off
 apply((iniText:gsub('ShowDamageDealt=true', 'ShowDamageDealt=false'):gsub('ShowDamageTaken=false', 'ShowDamageTaken=true')))
 tick(2)
-check(not w2.flags.dealt and w2.flags.taken and not pc2.hudDebug, 'damage dealt switched off (and the debug flag with it)')
+hit(DEALT, 5.0) hit(TAKEN, 6.0)
+check(#w2.drawn == 3 and w2.drawn[3]:find('taken'), 'damage dealt switched off')
 apply(iniText)
 tick(2)
-check(w2.flags.dealt and not w2.flags.taken and near(CDO.MaxScale, 2), 'back to the defaults')
+hit(DEALT, 5.0) hit(TAKEN, 6.0)
+check(#w2.drawn == 4 and not w2.drawn[4]:find('taken') and near(CDO.MaxScale, 2), 'back to the defaults')
 
--- ---- a HUD the mod can't move: still switched on ------------------------------------------------------------------
+-- ---- a HUD the mod can't move: still drawn on ---------------------------------------------------------------------
 pc2.dead = true
 local pc3 = controller()
 local w3 = hud(pc3, { noTree = true })
 tick()
-check(w3.flags.dealt and w3.rebuilt == 0, 'no widget tree: not moved, still on')
+hit(DEALT, 5.0)
+check(#w3.drawn == 1 and w3.rebuilt == 0, 'no widget tree: not moved, still drawn on')
 check(logged('new HUD: full screen NO'), 'logged')
 pc3.dead = true
 local pc4 = controller()
 local w4, root4 = hud(pc4, { rootClass = GRID })
 tick()
-check(w4.flags.dealt and w4.parent ~= root4 and w4.rebuilt == 0, 'a root that is not an overlay: not moved, still on')
+hit(DEALT, 5.0)
+check(#w4.drawn == 1 and w4.parent ~= root4 and w4.rebuilt == 0, 'a root that is not an overlay: not moved, still drawn on')
 
 -- ---- the mod started again in the same session: the scales are never scaled twice ----------------------------------
 pc4.dead = true
 apply((iniText:gsub('Size=50', 'Size=50')))
-loops = {}
+loops, hooks = {}, {}
 dofile('DamageNumbers/Scripts/main.lua')
 local pc5 = controller()
 local w5 = hud(pc5)
 tick()
-check(w5.flags.dealt and near(CDO.MinScale, 0.75) and near(CDO.MaxScale, 2), 'a restart takes the game\'s scales from the shared variables')
+check(w5.visibility == 3 and near(CDO.MinScale, 0.75) and near(CDO.MaxScale, 2), 'a restart takes the game\'s scales from the shared variables')
 
 check(#touches == 0, 'no UE4SS method is ever used on a null or dead object (would crash the game)\n' .. (touches[1] or ''))
 print = function(...) io.stdout:write(table.concat({ ... }, '\t') .. '\n') end

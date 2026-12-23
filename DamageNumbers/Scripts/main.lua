@@ -1,28 +1,27 @@
 -- Damage Numbers (single-player): floating numbers where your hits land, showing the damage each did, and optionally
 -- the damage you take, at a size of your choice. They are the game's own numbers, which it ships switched off.
 --
--- How (measured in game through the DevBridge and read in the exe, 2026-11-29, build 26592269; MODDING-NOTES "Damage
--- numbers"):
--- - Every HUD layer has a W_DamageNumberControllerWidget_C. The game hands it every hit the player deals and takes
---   (amount, where it landed, crit, shield, the damage type's color), and it draws a W_SingleDamageNumber_C there, but
---   only while its two flags are on (dealt, taken). Only the developer cheats
---   DuneCheatManager:ToggleOverheadDebugInfoAndDamageNumbers and ToggleIncomingDamageNumbers flip them (through the
---   HUD), and the game builds a new HUD layer with both off at every map load. So the mod flips them on each new
---   widget, with a cheat manager it builds inside the widget's player controller. The first cheat also flips a debug
---   flag of the HUD's; nothing was seen to change with it.
+-- How (measured in game through the DevBridge and read in the game's files, 2026-11-29 and 2026-12-23, build 27483329;
+-- MODDING-NOTES "Damage numbers"):
+-- - Every HUD layer has a W_DamageNumberControllerWidget_C, which draws the numbers (a W_SingleDamageNumber_C each, up for
+--   2.5 s). The game would hand it every hit itself, but only while two flags of its are on, which only developer cheats
+--   flip. They stay OFF: that way every hit is drawn three times, and each drawing walks all the numbers up, copying their
+--   list twice a step. Nine people burning (130 hits a second) went from 52 frames a second to 3.
+-- - The game tells the player's controller of every hit with ClientDealtDamage and ClientReceiveDamage. The mod hooks the
+--   two and has the widget draw each hit once, with its own CreateDamageNumberWidget: 130 a second then cost 9 frames.
+--   The colors are the game's: the damage type's m_DamageNumberColor, and blue for what a shield took.
+-- - The game writes up to three decimals ("2,509.04"), none for a whole amount: the mod hands it the amount rounded.
 -- - The game keeps its HUD in a 16:9 box in the middle of wider screens, but places the numbers in full-screen
 --   coordinates: on a 32:9 screen they landed a quarter of the screen right of their target. The mod moves the widget
 --   out of the box into the HUD layer's full-screen root overlay, where the two agree on any screen shape.
 -- - A number scales itself every frame by its distance, between its MinScale (1.5, at 30 m and beyond) and MaxScale
 --   (4, up close). New numbers take those from their class default, so the size setting scales the class default's two
 --   values, from the game's own (kept in UE4SS shared variables, so a mod restart never scales them twice).
--- - A quirk left alone: the widget binds itself to the player's damage events twice, and once more when it is moved,
---   so the game draws each number 3 times, exactly on top of each other (one number on screen).
 -- - Training Dummies (Scripts/dummies.lua): a WiseCore piece in the build menu's Special section, with a hidden soldier
 --   inside each placed one that takes the hits and never dies or moves; its armor is a setting.
 -- Settings: mod.ini, the launcher's gear, or the NBS Settings menu (F10), which applies them at once.
--- Cost: twice a second, a listing of the number widgets (0.35 ms); once a second a listing of the placed dummies, and
--- ten times a second a look at each dummy's body. No UObject is kept between passes, except native
+-- Cost: 0.1 ms a hit; twice a second, a listing of the number widgets (0.35 ms); once a second a listing of the placed
+-- dummies, and ten times a second a look at each dummy's body. No UObject is kept between passes, except native
 -- class objects, which the engine never frees.
 --
 -- RULE (from the Elevator, and a DevBridge probe that crashed the game while this was researched): check valid(o)
@@ -35,11 +34,13 @@ local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local dummies = dofile(ROOT .. '/Scripts/dummies.lua')
 
 local WIDGET = 'W_DamageNumberControllerWidget_C'
-local NUMBER_CLASS = '/Game/Dune/GUI/Widgets/HUD/DamageNumbers/W_SingleDamageNumber.W_SingleDamageNumber_C'
 local NUMBER_DEFAULT = '/Game/Dune/GUI/Widgets/HUD/DamageNumbers/W_SingleDamageNumber.Default__W_SingleDamageNumber_C'
-local CHEATS = '/Script/DuneSandbox.DuneCheatManager'
+local HITS = { dealt = '/Script/DuneSandbox.DunePlayerController:ClientDealtDamage',
+    taken = '/Script/DuneSandbox.DunePlayerController:ClientReceiveDamage' }
 local OVERLAY = '/Script/UMG.Overlay'
 local FILL = 0               -- EHorizontalAlignment and EVerticalAlignment: Fill
+local SHOWN = 3              -- ESlateVisibility: HitTestInvisible (seen, never in the mouse's way)
+local ASIDE = 30             -- a number's place off the hit, in cm on each axis; a shield's goes to the other side
 local EVERY_MS = 500         -- the HUD is looked at this often
 local OWN_MIN, OWN_MAX = 'DamageNumbers/OwnMinScale', 'DamageNumbers/OwnMaxScale' -- shared: the game's own scales
 
@@ -88,7 +89,8 @@ local function settingsText()
 end
 
 -- ---- the game's side ---------------------------------------------------------------------------------------------
-local widgets = {} -- the number widgets set up so far, by full name (unique to each HUD layer): { on = { dealt, taken } }
+local widgets = {} -- the number widgets set up so far, by full name (unique to each HUD layer)
+local current     -- the path of the one on screen: the hits are drawn on it
 
 -- The game's own scales: from the shared variables once read, else from the class default (before this mod changes it).
 local function ownScales(cdo)
@@ -114,34 +116,39 @@ local function applySize()
     return pcall(function() cdo.MinScale, cdo.MaxScale = s.min, s.max end)
 end
 
--- Whole numbers: the game writes up to three decimals ("2,509.04"). A hook can't change a Blueprint call's values in
--- this UE4SS (it gets a copy: tried live), so the text is rewritten instead: SetNumberData marks a number as fresh, and
--- its next Tick, before it is drawn, rounds its text (numbers.lua, wholeText). Registered once the number's class is
--- loaded (with the first HUD). Cost: a table lookup per number on screen per frame.
-local fresh = {} -- number widgets given a new number since their last tick, by address
-local hooked = {}
-local function hook(fn, callback)
-    if hooked[fn] then return true end
-    hooked[fn] = pcall(RegisterHook, NUMBER_CLASS .. ':' .. fn, function(self)
-        pcall(callback, call(function() return self:get() end))
-    end)
-    return hooked[fn]
+-- One hit, drawn as one number, and a second one in blue for what a shield took. A path that no longer leads to a widget (a
+-- map being left) is dropped, not looked up again: a miss costs 35 ms.
+local function draw(which, hit)
+    if not cfg[which] or not current then return end
+    local w = call(function() return StaticFindObject(current) end)
+    if not valid(w) then current = nil return end
+    w.LocalHitLocation = hit.at
+    w['Local Was Crit'], w['Local Was Shielded'], w['Local Incoming Damage'] = hit.crit, hit.shielded, which == 'taken'
+    w:CreateDamageNumberWidget(rules.color(hit.color), rules.whole(hit.amount), ASIDE)
+    if hit.shield ~= 0 then w:CreateDamageNumberWidget(rules.color(rules.SHIELD), rules.whole(hit.shield), -ASIDE) end
 end
-local function wholeNumbers()
-    local marked = hook('SetNumberData', function(w)
-        local a = valid(w) and addressOf(w)
-        if a then fresh[a] = true end
-    end)
-    local rounded = hook('Tick', function(w)
-        local a = valid(w) and addressOf(w)
-        if not a or not fresh[a] then return end
-        fresh[a] = nil
-        local text = call(function() return w.NumberText end)
-        if not valid(text) then return end
-        local whole = rules.wholeText(call(function() return text:GetText():ToString() end))
-        if whole then text:SetText(FText(whole)) end
-    end)
-    return marked and rounded
+
+-- The damage type's color for its numbers (0 to 255 each), or nil.
+local function colorOf(damageType)
+    local cdo = valid(damageType) and call(function() return damageType:GetCDO() end)
+    local c = valid(cdo) and call(function() return cdo.m_DamageNumberColor end)
+    return c and call(function() return { r = c.R, g = c.G, b = c.B } end)
+end
+
+-- The game's two calls that tell the player's controller of a hit. Hooked once, with the first HUD.
+local hooked, lastHitError = {}, nil
+local function hookHits()
+    for which, fn in pairs(HITS) do
+        hooked[which] = hooked[which] or pcall(RegisterHook, fn, function(_, at, amount, crit, shielded, damageType, shield)
+            local ok, err = pcall(function()
+                local v = at:get()
+                draw(which, { at = { X = v.X, Y = v.Y, Z = v.Z }, amount = amount:get(), crit = crit:get(), shielded = shielded:get(),
+                    color = colorOf(damageType:get()), shield = shield:get() })
+            end)
+            if not ok and err ~= lastHitError then log('a hit could not be shown: ' .. tostring(err)) lastHitError = err end
+        end)
+    end
+    return hooked.dealt and hooked.taken
 end
 
 -- Out of the HUD's 16:9 box, into the HUD layer's full-screen root overlay, filling it. True once it is there.
@@ -165,20 +172,7 @@ local function fullScreen(w)
     return true
 end
 
--- One of the game's two switches, through a cheat manager inside the widget's player controller (the cheat wants a
--- live object whose outer is the controller). True if the cheat ran.
-local function flip(pc, which)
-    local cheats = class(CHEATS)
-    if not cheats then return false end
-    local cm = call(function() return StaticConstructObject(cheats, pc) end)
-    if not valid(cm) then return false end
-    return pcall(function()
-        if which == 'dealt' then cm:ToggleOverheadDebugInfoAndDamageNumbers() else cm:ToggleIncomingDamageNumbers() end
-    end)
-end
-
--- Every live number widget of the local player: a new one (a map load) goes full screen and gets the size, and each
--- gets its switches flipped to the settings.
+-- Every live number widget of the local player: a new one (a map load) goes full screen, gets the size and is shown.
 local function pass()
     for _, w in ipairs(call(function() return FindAllOf(WIDGET) end) or {}) do
         if valid(w) then
@@ -186,20 +180,15 @@ local function pass()
             if valid(pc) and call(function() return pc:IsLocalController() end) == true then
                 local key = call(function() return w:GetFullName() end)
                 if key then
-                    local st = widgets[key]
-                    if not st then
-                        st = { on = { dealt = false, taken = false } }
-                        widgets[key] = st
-                        local full, sized = fullScreen(w), applySize()
-                        fresh = {}
-                        local whole = sized and wholeNumbers()
-                        log(string.format('new HUD: full screen %s, size %s, whole numbers %s (%s)', full and 'yes' or 'NO',
-                            sized and (cfg.size .. '%') or 'NOT SET', whole and 'yes' or 'NO', settingsText()))
+                    current = key:match('^%S+ (.+)$')
+                    if not widgets[key] then
+                        widgets[key] = true
+                        local full, sized, hits = fullScreen(w), applySize(), hookHits()
+                        log(string.format('new HUD: full screen %s, size %s, hits %s (%s)', full and 'yes' or 'NO',
+                            sized and (cfg.size .. '%') or 'NOT SET', hits and 'yes' or 'NO', settingsText()))
                     end
-                    for _, which in ipairs(rules.flips(st.on, cfg)) do
-                        if flip(pc, which) then st.on[which] = not st.on[which]
-                        else log('could not switch the ' .. which .. ' numbers ' .. (cfg[which] and 'on' or 'off')) end
-                    end
+                    -- The game builds it hidden, and hides it whenever both of its flags are off.
+                    if call(function() return w:GetVisibility() end) ~= SHOWN then pcall(function() w:SetVisibility(SHOWN) end) end
                 end
             end
         end
@@ -223,7 +212,7 @@ local function applySettings()
     applySize()
     dummies.setArmor(cfg.armor)
     log('settings applied: ' .. settingsText())
-    return true -- the switches follow in the next pass
+    return true
 end
 local menu = NBS.new({
     id = 'DamageNumbers', name = 'Damage Numbers', version = about.version, author = about.author,
