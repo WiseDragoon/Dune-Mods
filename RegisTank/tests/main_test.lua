@@ -44,7 +44,8 @@ function FindAllOf(class)
     return #out > 0 and out or nil
 end
 local recipeClass, made, broken = {}, {}, nil -- broken: what goes wrong with the entry the mod makes
-function StaticFindObject(path) return path == '/Script/DuneSandbox.TechTreeNodeDataRecipe' and recipeClass or nil end
+local parts = {} -- the parts of an effect, by path
+function StaticFindObject(path) return path == '/Script/DuneSandbox.TechTreeNodeDataRecipe' and recipeClass or parts[path] end
 function StaticConstructObject(class, outer, n, flags)
     assert(class == recipeClass and outer.class == 'TechTreeNodeDataGroup' and flags == EObjectFlags.RF_MarkAsRootSet)
     local id = broken == 'recipe' and setmetatable({}, { __newindex = function() end, __index = { Name = name('None') } }) or { Name = name('None') }
@@ -161,6 +162,22 @@ object('TechTreeUpgrades', 'DA_TechTreeUpgrades', { Upgrades = array({ { Upgrade
 loop()
 check(#mine.EntriesToUnlearn == 0 and mine.IntelPointsToRefund == 0, 'the step no longer unlearns the tank, nor refunds it')
 check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the other steps are untouched')
+
+-- the dart guns' flash: its pink square loses its size, and nothing else of it is touched
+local flash = object('NiagaraSystem', 'NS_VFX_Veh_Tank_MGunMuzzleFlash_02', { busy = true })
+local square = object('NiagaraMeshRendererProperties', 'NiagaraMeshRendererProperties_0', { bIsEnabled = true, Meshes = array({ { Scale = { X = 1, Y = 1, Z = 1 } } }) })
+loop()
+check(square.Meshes[1].Scale.X == 1 and count('pink square') == 0, 'the flash is still loading: not touched')
+flash.busy = false
+loop()
+loop()
+check(count('FAILED: the dart guns\' flash has no pink square where it was') == 1, 'a flash without the square is named, once')
+parts[flash:GetFullName():match('%S+$') .. ':UpwardMeshBurst.NiagaraMeshRendererProperties_0'] = square
+loop()
+loop()
+local size = square.Meshes[1].Scale
+check(size.X == 0 and size.Y == 0 and size.Z == 0 and square.bIsEnabled, 'the pink square has no size; it is not switched off, which crashes the game')
+check(count('] the dart guns\' flash has no pink square\n') == 1, 'said once')
 
 -- a world load brings back the game's own table
 tree.gone = true
@@ -377,8 +394,8 @@ local shot = items.WP_Vehicle_Tank_Heavy_Dart_Gun.soft
 check(shot.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Shot.AD_WP_Gun_SmugglerRifle_Shot'
     and shot.m_AudioEventReload == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Reload.AD_WP_Gun_SmugglerRifle_Reload'
     and not shot.m_AudioEventImpact, 'the dart gun shoots and reloads with a rifle\'s sounds, and keeps its own for a hit')
-check(items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX']:find('NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01$')
-    and #items.C4GC_MainTurret_Frame_1.tables == 2, 'and flashes like the machine gun, in both tables')
+check(items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX']:find('%.' .. flash:GetFName():ToString() .. '$')
+    and #items.C4GC_MainTurret_Frame_1.tables == 2, 'its flash, the one the script takes the pink square out of, is loaded at the main menu')
 local flameSound = items.WP_Vehicle_Tank_Flamethrower.soft
 check(flameSound.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_FlameThrower/AD_WP_Gun_FlameThrower_Ignite.AD_WP_Gun_FlameThrower_Ignite', 'the flamethrower with the hand-held one\'s')
 for _, r in ipairs(rows) do
@@ -434,8 +451,8 @@ local plated, gun = modules.TankHull_Unique_ArmorIncrease_06, items.TankDart_Mai
 check(#plated.tables == 2 and plated.values['m_StaticData.ArmorValue'] == 2500 and plated.objects['m_StaticData.DamageMitigationDataAsset']:find('DmgM_Tank_Hull$'),
     'the plated hull has 2500 armor and the normal hull\'s protection, in both tables')
 check(#gun.tables == 2 and gun.values['StaticWeaponData.m_DamageValue'] == 88 and gun.soft['StaticWeaponData.m_FireTracerFX']:find('HeavyDart_$')
-    and items.TankDart_MainTurret_Unique_DmgIncrease_Ammo_06.soft['StaticWeaponData.m_FireFX'] == items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX'],
-    'the unique dart turret does four times the game\'s 22, with the normal one\'s flash and tracer')
+    and not items.TankDart_MainTurret_Unique_DmgIncrease_Ammo_06,
+    'the unique dart turret does four times the game\'s 22, with the normal one\'s tracer, and keeps the flash it has')
 check(table.concat(kept, ' ') == 'SDT_TechTreeCategories DA_GRP_Tank', 'the tech tree and the tank\'s entry are loaded at the main menu')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))

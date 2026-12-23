@@ -51,8 +51,8 @@ local function weld(add, with)
         ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = add, with = with } } }
 end
 
--- the hand-held machine gun's flash, which fires the same darts as the tank
-local FLASH = '/Game/Dune/Effects/Weapons/LMG/Niagara/NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01.NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01'
+-- the flash of both dart guns, the game's own (a hand-held gun's points to the side on a tank)
+local FLASH = '/Game/Dune/Effects/Vehicles/GroundVehicles/Tank/Niagara/NS_VFX_Veh_Tank_MGunMuzzleFlash_02.NS_VFX_Veh_Tank_MGunMuzzleFlash_02'
 
 -- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game makes a cone of these two
 -- numbers, draws the flame along it and burns what has a point inside it. A tenth of the reach: 1.5 m to each side of the aim 15 m away, so of
@@ -108,8 +108,8 @@ local edits = {
             ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
-    -- the dart gun: four times the game's damage of 10 a dart. Its own flash is a big pink square (a material of it was never finished): the
-    -- machine gun's
+    -- the dart gun: four times the game's damage of 10 a dart. Its flash is the one it has already: named here only to be loaded at the main
+    -- menu and kept, so that Scripts/main.lua takes the pink square out of it before a gun fires
     { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', values = { ['StaticWeaponData.m_DamageValue'] = 40 }, soft = { ['StaticWeaponData.m_FireMuzzleFX'] = FLASH } },
     -- the shield goes where the boost and the storage do, one of the three
     weld('TankChoamShield', 'TankBoost_6'),
@@ -137,12 +137,10 @@ local edits = {
     -- and the normal hull's protection.
     { tables = MODULES, row = 'TankHull_Unique_ArmorIncrease_06', values = { ['m_StaticData.ArmorValue'] = 2500 },
         objects = { ['m_StaticData.DamageMitigationDataAsset'] = '/Game/Dune/Systems/Vehicles/Damage_Mitigation/DmgM_Tank_Hull.DmgM_Tank_Hull' } },
-    -- four times the game's 22 a dart, like the normal gun; it has no tracer of its own. Its flash, the normal gun's pink square, is in its
-    -- ammunition's row
+    -- four times the game's 22 a dart, like the normal gun; it has no tracer of its own. Its flash, the normal gun's, is in its ammunition's row
     { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06', values = { ['StaticWeaponData.m_DamageValue'] = 88 },
         soft = { ['StaticWeaponData.m_FireTracerFX'] =
             '/Game/Dune/Effects/Weapons/DartTypes/Niagara/Heavy/NS_VFX_Wpn_TrailHitscan_HeavyDart_.NS_VFX_Wpn_TrailHitscan_HeavyDart_' } },
-    { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Ammo_06', soft = { ['StaticWeaponData.m_FireFX'] = FLASH } },
     -- The tech tree and the tank's entry for it, as the game has them: here only to be loaded at the main menu and kept, so that
     -- Scripts/main.lua has its entries in the tree before the world loads. The game makes the list its search box looks in only then.
     { tables = { TECH .. 'SDT_TechTreeCategories.SDT_TechTreeCategories' }, row = 'Vehicles', values = { m_bIncludeInSuggestedCategory = true } },

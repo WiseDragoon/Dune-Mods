@@ -51,7 +51,12 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     the factor is not the gun's (the player's or the target's; not found which). The card shows the gun's own number.
     Since 0.6.2 the gun has 40 (the user: four times), which should make it about 87 a hit. **Works** (the user, 2026-12-22; the points of a hit not reported).
   - **Pink square**: its flash `NS_VFX_Veh_Tank_MGunMuzzleFlash_02` (this gun only, material `M_VFX_Veh_Tank_RailProjectile`) covers the view at
-    each shot. `m_FireMuzzleFX` = `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` instead: gone, on a tank made after the change. The tracer is fine.
+    each shot. 0.6.0 to 0.7.2 put `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` there instead: a hand-held gun's, which points to the side on a tank (the
+    user, 2026-12-23; seen in pictures of both at the tank's `MuzzleSocket`). Since 0.7.3 the tank's own again, which points forward, with the
+    square taken out: it is one part, `UpwardMeshBurst.NiagaraMeshRendererProperties_0` (mesh `SM_VFX_Veh_Tank_RailProjectile`), and gets
+    `Meshes[1].Scale` 0 as soon as the effect is loaded. The same emitter has a light; whether that is pink too is to be seen.
+    **Never set a renderer's `bIsEnabled`**: doing it live, with the effect in use, crashed the game within a second (2026-12-23 03:56 UTC, a
+    background worker, no stack in the log). Probably the effect's list of parts, counted when it is loaded, no longer fits.
   - **Sound** (`WP_Vehicle_Tank_Heavy_Dart_Gun`): fire and reload are shells, the impact has 154 sounds. The smuggler rifle's for the two.
 - **Booster**: `DT_VehicleBoostModules` row `TankBoost_6`: force 9,000,000 (buggy Mk6 2,000,000), max time 60, cooldown 2, curve
   `C_Boost_GroundVehicle_Tank`. Ability `BoostOneShotAbility`, a live item with the tag `Items.Abilities.Vehicle`. The game's description says
@@ -105,15 +110,15 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
       offer is for sale at once: the save's `vendor_stock_state` shows the user bought all three before any restock (the "0 in stock" of
       their screenshot was after buying).
     - Restock without waiting: `DuneCheatManager:ResetVendorStockData()` (no arguments, 0x143645240) clears the player's purchase and cycle
-      records in the save, for every vendor. Read in the code, **not called yet**.
+      records in the save, for every vendor. Read in the code, never called: SpiceVendor had them on sale without it.
     - The schematic items were deprecated and had `Items.ExcludeFromPlayerBuyingFromVendor` (SpiceVendor had to take it off its resources). A
       row file can only add tags, so `Scripts/main.lua` overwrites it with `Items.ExcludeFromLootSystem`, which they have already and keep: no loot.
     - The part items are copies of the normal parts' rows, as the Sandcrawler's unique parts match its normal ones (name, texts, price and
       `Rarity.Rare` differ). The welder's list (`DT_VehicleSchematics`, `Tank`) lacked them. Their welding previews
       (`BP_Tank<Part>Placeable_Unique_...`) and the gun's class were shipped.
-    - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200), the
-      machine gun's flash and the normal gun's tracer. The game's pink square is in this turret's ammunition row, not its frame row:
-      `TankDart_MainTurret_Unique_DmgIncrease_Ammo_06`, `StaticWeaponData.m_FireFX` (0.7.1 had missed it; replaced in 0.7.2). Its hits keep the two effects it has, blood and one puff for every surface, both old
+    - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200) and the
+      normal gun's tracer. The normal gun's flash is in this turret's ammunition row, not its frame row:
+      `TankDart_MainTurret_Unique_DmgIncrease_Ammo_06`, `StaticWeaponData.m_FireFX`. Its hits keep the two effects it has, blood and one puff for every surface, both old
       ones (`Effects/Weapons/Old`): the rest is a map, which a row file can't write.
   - **Missing in 0.7.0** (the user's test; causes from the files and the game's code; corrected in 0.7.1: welder list and names and the
     durability **work**, the user, 2026-12-23). An item needs more
@@ -133,7 +138,16 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
       looks only in `TechKnowledgeSubsystem.m_CachedSearchEntries`, built together with `m_ItemNodeMap` once per world load (0x144c402e0); on the
       first load after the game starts, the mod's entries came just after it. Never append to that list from Lua: its entries have a text the
       reflection does not show, left null, which would crash. In 0.7.2 the row file has WiseCore load the tree and `DA_GRP_Tank` at the main
-      menu, so the entries are in before the world loads. Expected in the log: "in the tech tree" before the world, then no names added.
+      menu, so the entries are in before the world loads. The log shows it: "in the tech tree" before the world, then no names added.
+    - **Why the user still did not see them in 0.7.2** (read in the running game and the code, 2026-12-23): they are on the page and in the search
+      list, as **not learned**. The page draws a unique recipe that is not learned as a dark outline without a name, and the search (0x14446b500)
+      leaves it out. Learned means: in the character's `TechKnowledgePlayerComponent.m_TechKnowledge.m_TechKnowledgeData` as `RCP_<recipe>` (the
+      page's "89 / 201" is exactly that count). 0x144c1f7a0 writes it, only for a name in `m_ItemNodeMap`, when the recipe component says a recipe
+      is new. `CraftingRecipesLibraryActorComponent:AddSchematic` (0x14393d690) says so only for a recipe the character does not know; for a known one
+      it adds uses and nothing else. The user learned the three with 0.7.0, whose `teachNames` had only the optional parts' names. Nothing is
+      written later, not at a load either.
+    - Repair for such a character: `DuneCheatManager:LearnTechTreeItem('RCP_<recipe>')` (0x143632130) writes the record, then adds
+      `m_UniqueChargesFromCheat` uses to the recipe (`m_KnownItemRecipes`, `m_NumberOfRecipeUses`). Read in the code, not called yet. It changes the save.
     - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
       of suggestions may list.
 

@@ -1,4 +1,4 @@
-# Regis Tank (0.7.2, in development)
+# Regis Tank (0.7.3, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -28,7 +28,8 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
    load the world.
 10. The unique parts are in the tech tree with the game's other unique recipes, and you learn them from schematics. They are in the last
     section of the page with the unique recipes, which is in alphabetical order: High-pressure Tank Dart Turret under H, Plated Tank Body
-    Hull under P, Regis High-torque Tank Engine under R. The tree's search box finds them too. Beatriz Luna in Arrakeen and Kahraman Reis
+    Hull under P, Regis High-torque Tank Engine under R. Like the game's own unique recipes, each one is a dark outline without a name until you
+    learn it, and the tree's search box finds it only after that. Beatriz Luna in Arrakeen and Kahraman Reis
     in Harko Village sell the schematics for 300,000 Solari each. A schematic makes one part. A merchant has one of each, and gets a new
     one at the next restock, once a day.
     Hold Left Alt on a schematic to see the part's stats. You craft the part at the Advanced Vehicle Fabricator and weld it on in place of
@@ -40,10 +41,15 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 
 ## Status
 
-- New in 0.7.2, not tried in the game yet: the tech tree's search box finds the tank and its parts from the first time you load the world, and
-  the unique dart turret no longer covers the view with a pink square at each shot.
+- New in 0.7.3, not tried in the game yet: both dart guns have the tank's own flash again, which points forward, without its pink square.
+- Works in the game (0.7.2, 2026-12-23): the tech tree's search box finds the tank and its normal parts, and a merchant's window shows the
+  stats of the unique parts. The flash of both dart guns pointed to the side: it was that of a hand-held gun.
+- Known: a character that learned the unique parts with 0.7.0 has them as dark outlines in the tech tree for good, although the parts can be
+  crafted. The game marks a recipe as learned in the tree only the first time it is learned, and 0.7.0 had not told the game about these three
+  yet. For example, learning one of them again with 0.7.2 gave one more use and left the outline dark. A character that learns them with 0.7.1 or
+  later should not have this problem; nobody has tried that yet.
 - Works in the game (0.7.1, 2026-12-23): the welding torch lists the unique parts, no part's name there has "[DEPRECATED]" any more, and the
-  unique engine has durability. Not confirmed yet: the part's stats in the merchant's window with Left Alt.
+  unique engine has durability.
 - Works in the game (0.7.0, 2026-12-23): the schematics at the merchants, learning them, crafting the parts, and the stats on the parts. The
   game has the schematics, the recipes and what the parts do, but it never offered the schematics anywhere and has no item for the parts, so
   they could not be made. The hull and the dart turret are changed too. The game's plated hull had no more armor than the normal one and
@@ -77,7 +83,8 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 - New in 0.6.0: the dart gun, the turbo boost and the inventory. All three were tried in the running game on test tanks (2026-12-22): the
   dart gun reloads, fires and hurts enemies, the boost makes the tank faster, and the inventory holds items. Not tried yet: learning,
   crafting and welding them, their stats cards, and how they sound.
-  - The dart gun's own flash is a big pink square, because the game never finished it. It now has the flash of the hand-held machine gun.
+  - The dart gun's own flash has a big pink square in it, because the game never finished it. The gun got the flash of the hand-held machine
+    gun instead (until 0.7.3).
   - The game never shipped the sounds of the dart gun firing and reloading, nor those of the boost. The gun uses a hand-held rifle's and the
     boost uses the buggy's. The sound of the darts hitting is the tank's own.
 - New in 0.5.8: the flame is narrower than in 0.5.7, which burned too many at once. For example, of enemies standing 1 m apart 15 m away, it
@@ -120,10 +127,10 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 ## How it works
 
 - `WiseCore/rows.lua`: what WiseCore changes at game start. The parts in the game's item table, the tank's own deprecated flag, its
-  sounds and those of its optional parts, the flamethrower's range and width, the dart gun's flash, the shield in the tank's part list, and its
+  sounds and those of its optional parts, the flamethrower's range and width, the shield in the tank's part list, and its
   category in the fabricator's list.
-- `Scripts/main.lua`: the tech tree entries (those of the optional parts are made there), the names the game knows tech by, the upgrade step that unlearned the tank, and the
-  deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
+- `Scripts/main.lua`: the tech tree entries (those of the optional parts are made there), the names the game knows tech by, the upgrade step that unlearned the tank, the
+  pink square in the dart guns' flash, and the deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
 - `Scripts/shield.lua`: what the ability key does. The game's four functions for it are empty; this fills them in with the game's own shield
   system.
 - `research/regis_tank.md`: how the game hides the tank, read from the running game.
