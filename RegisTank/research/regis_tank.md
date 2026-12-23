@@ -166,6 +166,21 @@ none (0x142fd6e70). The buggy's body has 8 there (`UtilitySlot2`), the tank's wa
 the hatch never opened (read in the running game, 2026-12-23). Since 0.7.6 the class's default is 8. The two side doors follow their passenger seats.
 The game does not run the animation of a tank that is off the screen: measure bones only with the tank in view.
 
+## Looks: variants and colour swatches (read from the game's files and the running game, 2026-12-23)
+
+- **Variants: none for the tank.** `DT_ItemTableCustomizations` has 425 rows and `DT_BaseItems_Customizations` 427; none names the tank. Every
+  variant asset (`/Game/Dune/Systems/Customization/Vehicles/…`, `/Game/DLC/B1C3/Customization/Vehicles/…`) carries the tag of its vehicle:
+  Sandbike, Buggy, Sandcrawler, Light, Medium and Transport Ornithopter. The tank's own meshes and materials exist in one look only (CHOAM), so
+  there is no unfinished variant to bring back either.
+- **How a variant is made:** `CustomizationVariantData` with `m_MeshData` (other models) and/or `m_MaterialData` (`CustomizationMaterialSwapData`:
+  a list "this material -> that one"), an identifier, the vehicle's tag and a picture. The sandcrawler's Atreides, Harkonnen and Smuggler ones
+  are material lists only.
+- **Colour swatches: they should fit.** A vehicle's tag is built from its kind and its model (`0x144f23890`), for the tank
+  `Customization.Vehicle.Ground.Tank`; the game has that tag, below `Customization.Vehicle.Ground` (asked with `MatchesTag`), which is what the 36
+  ground swatches carry. The picker on a vehicle filters with that tag. The tank's materials are layered with tintable paint like the
+  sandcrawler's, and the parked tank already has its own copies of them. Not tried in game.
+- The cosmetics screen (`DA_CustomizationCategoryVehicles`) lists seven vehicles, the tank is not among them.
+
 ## Bringing it back
 
 | Step | Status |
