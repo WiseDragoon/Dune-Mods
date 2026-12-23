@@ -111,8 +111,10 @@ return {
         },
         objects = {
             ['m_AudioEvents.m_Impact'] = sound('Collide'),
-            ['m_AudioEvents.m_ShieldActivated'] = shield('Start'),
-            ['m_AudioEvents.m_ShieldDeactivated'] = shield('Stop'),
+            -- Scripts/shield.lua plays these itself, from the tank's camera. They are here to be kept loaded (nothing in the game does), in
+            -- slots the game doesn't play on a tank: in the slots for on and off it would play them a second time, from the tank's middle.
+            ['m_AudioEvents.m_ShieldHit'] = shield('Start'),
+            ['m_AudioEvents.m_ShieldHitMeleed'] = shield('Stop'),
             ['m_AudioEvents.m_ShieldDepleted'] = shield('Break'),
         },
     },

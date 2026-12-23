@@ -223,6 +223,10 @@ for _, r in ipairs(rows) do
             and r.soft['m_AudioEvents.m_BoostStop'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Stop.AD_VEH_Buggy_SMU_Boost_Stop'
             and r.soft['m_AudioEvents.m_EngineStart'] == EVENTS .. 'Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/AD_VEH_Sandcrawler_CHO_Engine_Start.AD_VEH_Sandcrawler_CHO_Engine_Start',
             'the tank boosts with the buggy\'s sounds and drives with the Sandcrawler\'s')
+        local o, SHIELD = r.objects, EVENTS .. 'ToolsGadgets/GAD_Shields/GAD_Shields_Characters/AD_GAD_Shields_Characters_'
+        check(o['m_AudioEvents.m_ShieldHit'] == SHIELD .. 'Start.AD_GAD_Shields_Characters_Start' and o['m_AudioEvents.m_ShieldHitMeleed'] == SHIELD .. 'Stop.AD_GAD_Shields_Characters_Stop'
+            and o['m_AudioEvents.m_ShieldDepleted'] == SHIELD .. 'Break.AD_GAD_Shields_Characters_Break', 'the shield\'s sounds are where shield.lua takes them from')
+        check(not o['m_AudioEvents.m_ShieldActivated'] and not o['m_AudioEvents.m_ShieldDeactivated'], 'and the game does not play them too')
     end
 end
 local flame = items.TankChoam_Flamethrower_Frame.values

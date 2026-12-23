@@ -1,4 +1,4 @@
-# Regis Tank (0.6.2, in development)
+# Regis Tank (0.6.3, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -43,6 +43,10 @@ and the inventory.
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.6.3: the shield is heard going on and off. Its sounds are those of the personal shield, which fade out within 20 m, and the driver
+  looks at the tank from 15 m away. They now come from the tank's camera instead of the middle of the tank. The sound of a breaking shield,
+  added in 0.5.2 for going off, never played because of an error; now it does. The user chose these sounds in the running game
+  (2026-12-22). The build itself is not tried in the game yet.
 - New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Both work in the game (2026-12-22).
 - New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
   plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has
@@ -76,7 +80,6 @@ and the inventory.
   day: the shield ran out under fire, went off by itself, and the parts took damage from then on.
   - The number on the screen follows the shield. The game drew it only when the player sat down to drive, so it stood still while the shield went down.
   - A part that still looks shielded once the shield is off is cleaned. A tread kept the look when the shield was taken off the tank while on.
-- Known: the sound of the shield going off is very quiet.
 - New in 0.5.2: the ability key really switches the shield. The game dropped a request made in the middle of a frame, which is when a key
   press comes; the mod now waits for the end of the frame. Tried with the real key in the running game (2026-12-22): a tap switches the shield
   on, with its look and sound, another tap switches it off, and letting go after a hold switches it on. Going off made no sound that could be

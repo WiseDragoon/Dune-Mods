@@ -17,6 +17,7 @@ local S = {}
 local UTIL = '/Script/DuneSandbox.VehicleAbilitiesUtil:'
 local LIBRARY = 'ShieldComponent_BlueprintAcessLibrary'
 local TOGGLE = '/Script/DuneSandbox.DuneCharacter:ServerToggleShield'
+local TANK = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.Default__BP_Tank_CHOAM_C'
 local FUNC = 0xD8 -- where a UFunction keeps the address of its code
 -- The record: its size and what is where in it. Its stats are 8 numbers, there three times: as made, as they are now, and a copy.
 local SIZE, FIRST_LIST, STATS_TYPE, MADE, NOW, STATE, SECOND_LIST, NONE, COPY = 0xC8, 0x08, 0x18, 0x20, 0x40, 0x60, 0x70, 0x8C, 0xA8
@@ -154,19 +155,31 @@ local function charge(tank, guarded)
     end)
 end
 
-local switched = {} -- the tanks switched since the game started, by address: { tank, parts as last seen with the shield on }
--- Going off, the game plays the tank's own sound for it, which ends the hum but can't be heard by itself (the user, 2026-12-22): the
--- sound of a shield that breaks is played with it.
+local switched = {} -- the tanks switched since the game started, by address: { tank, parts as last seen with the shield on, on as last heard }
 local watch
 local function switch(tank)
-    local off = tank:IsShieldActive()
+    local on = tank:IsShieldActive()
     dress(tank)
     request(tank)
-    switched[tank:GetAddress()] = switched[tank:GetAddress()] or { tank = tank }
+    switched[tank:GetAddress()] = switched[tank:GetAddress()] or { tank = tank, on = on }
     watch()
-    if not off then return end
-    local sound = tank.m_AudioEvents.m_ShieldDepleted
-    if valid(sound) then find('/Script/DuneSandbox.Default__DuneAudioStatics'):PlayAudioEvent(tank, sound, tank.RootComponent) end
+end
+
+-- The sounds of going on and off, by what the shield is, however it got there: the first starts a hum that only the second ends. They are
+-- a person's shield's, silent 20 m away, and the driver looks at the tank from 15 m: played from the tank's middle, as the game does, they
+-- are barely heard, so they are played from its camera (the user's choice, 2026-12-22). The row file keeps them on the tank's class, in
+-- slots the game doesn't play on a tank.
+local ON, OFF = { 'm_ShieldHit' }, { 'm_ShieldHitMeleed', 'm_ShieldDepleted' } -- start; stop, break
+local function sound(s)
+    local on = s.tank:IsShieldActive()
+    if on == s.on then return end
+    s.on = on
+    local player, events, camera = find('/Script/DuneSandbox.Default__DuneAudioStatics'), find(TANK).m_AudioEvents, s.tank.m_Camera
+    for _, slot in ipairs(on and ON or OFF) do
+        local event = events[slot]
+        if not (valid(event) and valid(camera)) then error('no sound or no camera to play it from', 0) end
+        player:PlayAudioEvent(s.tank, event, camera)
+    end
 end
 
 -- The condition of the tank's parts: { rel (0 to 1), max (points) } by the part's id.
@@ -194,7 +207,6 @@ end
 -- Hits: a part's points for the shield's, by the share of the damage its stats say it takes. A part that is wrecked at once stays so.
 local function absorb(s)
     local tank, was = s.tank, s.parts
-    if not valid(tank) then return end
     s.parts = tank:IsShieldActive() and condition(tank) or nil
     if not (was and s.parts) then return end
     local cost, hit = 0, {}
@@ -216,13 +228,16 @@ local function absorb(s)
     if covered < 1 or energy == cost then switch(tank) end
 end
 local watching, tell -- the loop, and what logs a failure
+local function try(s, act, problem) -- (what failed once on a tank is left alone)
+    if s[problem] or not valid(s.tank) then return end
+    local ok, why = pcall(act, s)
+    if not ok then s[problem] = true tell('FAILED: ' .. problem .. ': ' .. tostring(why)) end
+end
 function watch()
     watching = watching or LoopInGameThreadWithDelay(HIT_MS, function()
         for _, s in pairs(switched) do
-            if not s.failed then
-                local ok, why = pcall(absorb, s)
-                if not ok then s.failed = true tell('FAILED: hits go through the shield: ' .. tostring(why)) end
-            end
+            try(s, absorb, 'hits go through the shield')
+            try(s, sound, 'the shield is not heard')
         end
     end)
 end

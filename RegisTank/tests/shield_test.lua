@@ -47,6 +47,18 @@ local gameFunctions = { ['/Script/DuneSandbox.Default__ShieldComponent_Blueprint
 for n, f in pairs(functions) do gameFunctions['/Script/DuneSandbox.ShieldComponent_BlueprintAcessLibrary:Fgl' .. n .. 'ShieldComponent'] = f end
 local played = {}
 gameFunctions['/Script/DuneSandbox.Default__DuneAudioStatics'] = object({ PlayAudioEvent = function(_, actor, event, where) played[#played + 1] = { actor, event, where } end })
+local kept = { m_ShieldHit = object(), m_ShieldHitMeleed = object(), m_ShieldDepleted = object() } -- the sounds the row file puts on the tank's class
+gameFunctions['/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.Default__BP_Tank_CHOAM_C'] = object({ m_AudioEvents = kept })
+-- what was heard since the last time, each from the tank's camera
+local function heard(t)
+    local out = {}
+    for _, p in ipairs(played) do
+        check(p[1] == t and p[3] == t.m_Camera, 'a sound is played on the tank, from its camera')
+        for name, what in pairs({ m_ShieldHit = 'start', m_ShieldHitMeleed = 'stop', m_ShieldDepleted = 'break' }) do if p[2] == kept[name] then out[#out + 1] = what end end
+    end
+    played = {}
+    return table.concat(out, ' ')
+end
 function StaticFindObject(path) return gameFunctions[path] end
 local requests, faults = 0, false
 local inFrame = false -- a request made in the middle of a frame is lost
@@ -84,7 +96,7 @@ memory[WRONG] = string.rep('\x90', 0x60)
 memory[FUNC] = N.pack(JUMP)
 
 local function tank(id)
-    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false, RootComponent = object(), m_AudioEvents = { m_ShieldDepleted = object() },
+    local t = object({ EntityId = { m_Id = id }, shield = true, active = false, recharging = false, m_Camera = object(),
         m_VehicleModules = { m_Items = { { UniqueID = 11, RelativeDurability = 1, MaxDurability = 1000 }, { UniqueID = 12, RelativeDurability = 0.5, MaxDurability = 4000 } } } })
     t.IsA = function(_, class) return class == vehicleClass end
     t.HasShield = function(self) return self.shield end
@@ -170,7 +182,9 @@ local function covered(t)
     return table.concat(out, ' ')
 end
 local COVERED = 'Mesh TreadFR TreadFL TurretModule BodyShieldMesh01 CockpitShieldMesh01'
-check(#played == 0, 'going on: the game\'s own sound is enough')
+hits.fn()
+hits.fn()
+check(heard(a) == 'start', 'going on is heard, once')
 check(a.told == 1 and covered(a) == COVERED, 'its effect is made, and covers the treads, the weapon and the shells, but not the shells that hang wrong: ' .. covered(a))
 local r = records[HIGH]
 check(N.u32(r, 0x18) == 0xBC77D250 and r:sub(0x21, 0x40) == r:sub(0x41, 0x60) and r:sub(0x21, 0x40) == r:sub(0xA9, 0xC8) and N.f32(r, 0x2C) == 1
@@ -178,7 +192,9 @@ check(N.u32(r, 0x18) == 0xBC77D250 and r:sub(0x21, 0x40) == r:sub(0x41, 0x60) an
 check(memory[FUNC] == N.pack(JUMP), 'the game\'s function is as it was')
 hooks.ToggleShield()
 check(state(HIGH) == 1 and not a.active, 'another tap: off')
-check(#played == 1 and played[1][1] == a and played[1][2] == a.m_AudioEvents.m_ShieldDepleted and played[1][3] == a.RootComponent, 'and it is heard, at the tank')
+hits.fn()
+hits.fn()
+check(heard(a) == 'stop break', 'and that is heard, once: the hum ends, and the shield breaks')
 check(a.told == 1 and covered(a) == COVERED, 'the effect is made once, and each part is in its list once')
 a.parts[5].gone = true
 a.parts[#a.parts + 1] = object({ name = 'TreadFR', GetFName = a.parts[5].GetFName })
@@ -223,8 +239,12 @@ patch(HIGH, 0x08, N.pack(0))
 
 -- a shield taken off while it is on
 check(S.pass() == 'the shield is on' and a.active, 'a shield that is on and there stays on, and the log says it was seen on')
+hits.fn()
+heard(a)
 a.shield = false
 check(S.pass() == nil and not a.active and a.m_ShieldVFXComponent, 'a shield that was taken off goes off, its effect still there to end')
+hits.fn()
+check(heard(a) == 'stop break', 'and its hum ends')
 local function wear(part, name)
     part.OverlayMaterial = object({ GetFName = function() return { ToString = function() return name end } end })
     part.SetOverlayMaterial = function(self, m) self.OverlayMaterial = m end
@@ -298,10 +318,10 @@ check(near(energy(21), 250), 'a part that is welded on is no hit')
 one.RelativeDurability = 0
 hits.fn()
 check(one.RelativeDurability == 0 and near(energy(21), 250), 'a part wrecked at once stays wrecked')
-local heard = #played
+heard(h)
 two.RelativeDurability = 0.6 - 0.125
 hits.fn()
-check(near(two.RelativeDurability, 0.6 - 0.0625) and energy(21) == 0 and not h.active and #played == heard + 1, 'more than the shield has: it covers half, is empty, and goes off with its sound')
+check(near(two.RelativeDurability, 0.6 - 0.0625) and energy(21) == 0 and not h.active and heard(h) == 'stop break', 'more than the shield has: it covers half, is empty, and goes off with its sound')
 check(drawn == 0, 'and the display shows it empty')
 hits.fn()
 two.RelativeDurability = 0.4
@@ -331,6 +351,26 @@ two.RelativeDurability = 0.2
 hits.fn()
 check(#logs == said, 'once')
 setterFails = false
+
+-- a sound that is not there: logged once, and the shield works all the same
+heard(h)
+local q = tank(8)
+controller.Pawn = q
+local stopped = kept.m_ShieldHitMeleed
+kept.m_ShieldHitMeleed = nil
+hooks.ToggleShield()
+hits.fn()
+check(heard(q) == 'start', 'the sound of going on is there')
+hooks.ToggleShield()
+hits.fn()
+check(last():find('FAILED: the shield is not heard: ', 1, true) and not q.active and heard(q) == '', 'the sound of going off is not: logged')
+said = #logs
+hooks.ToggleShield()
+hits.fn()
+q.m_VehicleModules.m_Items[1].RelativeDurability = 0.9
+hits.fn()
+check(#logs == said + 1 and q.m_VehicleModules.m_Items[1].RelativeDurability == 1, 'once, and the shield still takes hits')
+kept.m_ShieldHitMeleed = stopped
 
 -- the request itself failing: the game's function is put back all the same
 local b = tank(9)

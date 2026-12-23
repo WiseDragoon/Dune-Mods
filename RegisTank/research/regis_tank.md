@@ -279,10 +279,10 @@ fills the four in:
 - The pink bar beside the key's icon is the player's spice level (the user). The vehicle display (`W_GroundVehicleHUD_C`) has a shield bar of its
   own, `m_ShieldBar`, shown for this tank and fed the right energy (`m_CachedCurrentShield`). See below for its number. That display
   has no `m_FuelBar` (nor a shield switcher): a probe that asked it for its name crashed the game on 2026-12-22.
-- `m_AudioEvents` has nine shield sounds. Set: activated, deactivated, depleted (`AD_GAD_Shields_Characters_Break`). Empty: activate fail, hit,
+- `m_AudioEvents` has nine shield sounds. Until 0.6.3 set: activated, deactivated, depleted (`AD_GAD_Shields_Characters_Break`). Empty: activate fail, hit,
   hit in melee, low, recharge start and stop. The game plays activated (field 0xda8) or deactivated (0xdb0) at each switch (0x144d7c120).
   The user heard activated (10 s) and not deactivated, which stops it and plays 1.4 s of its own; both are whole in the banks, and its
-  volume settings are no lower. `shield.lua` plays depleted as well when the shield is switched off.
+  volume settings are no lower. See "The sound of going off".
 - **Damage**: the game never takes it from a vehicle's shield. The damage step (function 0x1439bc4c0; its log texts name each part) calls the
   shield's (0x1439a07f0), which leaves at once unless the target is a `DuneCharacter` (checks at 0x1439a0904). Recorded under fire with the
   shield on: 72 s, energy 500 throughout, parts losing up to 0.9%. So `shield.lua` (absorb) looks at the parts five times a second:
@@ -315,8 +315,13 @@ fills the four in:
     `FindAllOf('AkComponent')` finds 0 a second after the sound starts), so the "five times louder" test played at normal volume. The view is
     14.9 m from the tank's centre and 0 m from `tank.m_Camera`; playing the sound on `m_Camera` is the other way tried.
   - Bug: `m_ShieldDepleted` is set on the class (Break) but empty on the user's tank, while activated and deactivated are filled on both. So the
-    Break sound that `shield.lua` plays when the shield goes off has nothing to play. Why it is empty is not known. `StaticFindObject` finds the
-    sound by its path.
+    Break sound that `shield.lua` plays when the shield goes off has nothing to play. Why it is empty is not known (a guess: the game only
+    copies to a tank the fields that its class file fills, and this one is empty there). `StaticFindObject` finds the sound by its path.
+  - **0.6.3 plays Start, Stop and Break from `m_Camera`** (the user's choice, heard live), five times a second by what `IsShieldActive` says, so
+    every way of going off ends the hum. The slots for on and off keep the tank's own silent events, or the game would play the sounds a
+    second time. No package of the game refers to the three sounds (`retoc list --store`, all containers), so nothing keeps them loaded:
+    the row file names them on the class, which WiseCore keeps loaded, in `m_ShieldHit`, `m_ShieldHitMeleed` and `m_ShieldDepleted`. All nine
+    shield slots are plain object fields. The first two are for hits, which the game never gives a vehicle's shield (see Damage).
 
 ## The game's removal list
 
