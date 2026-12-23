@@ -59,6 +59,11 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     glow blue, nothing pink. Pressed again within about half a minute it did nothing; the icon counted down from about 55. How long one
     boost lasts was not measured.
 - **Storage**: 5 slots, volume 250 (buggy Mk6: 20 slots, 3000). **Works live**: seen on the tank's back, took 7 Cobalt Bars.
+- **Taking a part off drops what it held** (the user on 0.6.0: "if I put ammo in the turret and then remove the regis tank inventory, the ammo
+  just disappears with it"; read from their save, 2026-12-23 UTC). The game puts the contents in a `BP_LootContainer` (type ItemDrop, life
+  1200 s) at the tank's own place, on the ground under it, where the tank hides it: the gel's bag has the tank's x and y to the unit.
+  Three bags: flamethrower off, 1278 gel; inventory off, 5799 darts; inventory off again, 1 dart. No mod of ours takes part. Open: whether
+  the darts were in the turret or in the inventory (the save keeps no record of it), and whether the buggy does the same (the user checks).
 - **Unique versions**: module and weapon rows for `TankDart_Unique_DmgIncrease_06`, `TankEngine_Unique_Accelerate_06` and
   `TankHull_Unique_ArmorIncrease_06`, with recipes and live schematic items, but no item row for the parts themselves.
 
