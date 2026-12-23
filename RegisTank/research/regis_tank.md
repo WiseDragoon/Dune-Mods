@@ -75,8 +75,8 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   and no loot bag is to be seen). The game's own code, read from the program (2026-12-23 UTC), for every vehicle: `DeleteVehicleModule`
   (0x144f9fbf0). A weapon that comes off drops its own ammo inventory (0x144d653a0). A part with storage slots calls 0x144d67c70 with NO
   inventory, and `FLootUtilities::DropInventory` (0x144878b10) then takes every inventory of the vehicle whose component has the byte at
-  +0x1b1 set (by its neighbours `m_bIsLootable`; not proven) and that passes a second check (0x14473a350, not read). So the buggy should do
-  the same with its launcher (not tried).
+  +0x1b1 set (by its neighbours `m_bIsLootable`; not proven) and that passes a second check (0x14473a350, not read). The buggy does the
+  same with its launcher (the user tried it, 2026-12-22), so it is the game's own bug: the user wants it left alone.
   - In the save the contents went to a `BP_LootContainer` at the tank's place (5799 darts, then 1 dart), life 1200 s. The user, there, saw none:
     why it does not show is not known.
   - Possible fix, not tried: `m_bIsLootable` false on the vehicle's `AmmoInventory_<n>` components. A weapon taken off itself names its
@@ -305,6 +305,12 @@ fills the four in:
 - **The sound of going off** is there but barely heard (the user), with the breaking shield's added. Candidates to try, all with their sounds in
   the banks: `AD_BAC_Pentashield_Off`, `AD_BAC_Pentashield_Destroy`, `AD_ENV_Ecolab_TheFacility_Tether_Shield_Button_Off`,
   `AD_ENV_Props_CargobayPentashield_PowerDown`.
+  - Why (sound banks and program, 2026-12-22): the stopping and the breaking sound are made for a character. Full to 2 m, -6 dB at 5 m, silent at
+    20 m (attenuation 495489822), and the tank's camera arm is 14 m (`TargetArmLength`, BP_TankBase), so about a fifth of it should be left (worked
+    out; that the game listens from the camera is not checked).
+  - It can be raised, not tried: `AkComponent:SetOutputBusVolume(x)` is a multiplier the program caps at 16 (0x1483f7f60), and
+    `AkComponent:SetAttenuationScalingFactor(x)` stretches the distances. Both are for everything that component plays, so the sound needs one
+    of its own (`AkGameplayStatics:SpawnAkComponentAtLocation`), or the engine gets louder too.
 
 ## The game's removal list
 
