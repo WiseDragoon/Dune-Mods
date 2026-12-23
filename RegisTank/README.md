@@ -1,8 +1,9 @@
-# Regis Tank (0.5.1, in development)
+# Regis Tank (0.6.0, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
-Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its flamethrower
-and its shield are entries of their own, right after the tank, and cost 40 intel each.
+Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
+parts are entries of their own, right after the tank, and cost 40 intel each: the flamethrower, the dart gun, the shield, the turbo boost
+and the inventory.
 
 **Keep the mod on while you own a tank.** The game deletes a tank when it loads a world without this mod.
 
@@ -11,10 +12,16 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
 1. Learn the tank in the tech tree, under Vehicles.
 2. Craft its parts at the Advanced Vehicle Fabricator, in the tank's own category.
 3. Place the chassis and weld the other parts onto it. The tank takes four treads.
-4. The flamethrower is optional: learn it, craft it at the same fabricator, and weld it on. It is fired from the turret seat and burns
-   Incendiary Gel, which you put into the flamethrower's own inventory once it is welded on. The flame reaches about 10 floor tiles.
-5. The shield is optional too: learn it, craft it at the same fabricator, and weld it on. The driver taps the vehicle's ability key (Q) to
-   switch the shield on or off. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes
+4. The other five parts are optional. You learn each one, craft it at the same fabricator and weld it on. The tank has two places for
+   them. One takes a weapon: the flamethrower or the dart gun. The other takes the shield, the turbo boost or the inventory. For example, a
+   tank can have the dart gun and the shield, but not the shield and the turbo boost.
+5. The flamethrower is fired from the turret seat and burns Incendiary Gel, which you put into the flamethrower's own inventory once it is
+   welded on. The flame reaches about 10 floor tiles.
+6. The dart gun is fired from the turret seat too. It fires Heavy Darts, which you put into its own inventory, five a second.
+7. The driver switches the turbo boost on with the vehicle's ability key (Q). For example, four seconds after setting off the tank drives
+   98 km/h with it and 63 km/h without it. The boost then has to recharge, and the key's icon counts down the seconds.
+8. The inventory gives the tank 5 slots that hold a volume of 250.
+9. The driver taps the ability key (Q) to switch the shield on or off. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes
    10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
    example, a shield that is down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you
    load the world.
@@ -35,6 +42,12 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.6.0: the dart gun, the turbo boost and the inventory. All three were tried in the running game on test tanks (2026-12-22): the
+  dart gun reloads, fires and hurts enemies, the boost makes the tank faster, and the inventory holds items. Not tried yet: learning,
+  crafting and welding them, their stats cards, and how they sound.
+  - The dart gun's own flash is a big pink square, because the game never finished it. It now has the flash of the hand-held machine gun.
+  - The game never shipped the sounds of the dart gun firing and reloading, nor those of the boost. The gun uses a hand-held rifle's and the
+    boost uses the buggy's. The sound of the darts hitting is the tank's own.
 - New in 0.5.8: the flame is narrower than in 0.5.7, which burned too many at once. For example, of enemies standing 1 m apart 15 m away, it
   burns three: the one you aim at and the one on each side. The drawn flame is narrower too. Tried in the game (2026-12-22).
 - New in 0.5.7: the flame burns the whole width it is set to. In 0.5.4 and 0.5.5 the flame was set wider, but the game first drops every target
@@ -75,13 +88,14 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
 ## How it works
 
 - `WiseCore/rows.lua`: what WiseCore changes at game start. The parts in the game's item table, the tank's own deprecated flag, its
-  sounds, the flamethrower's and the shield's, the flamethrower's range and width, the shield in the tank's part list, and its category in the
-  fabricator's list.
-- `Scripts/main.lua`: the tech tree entries (the flamethrower's and the shield's are made there), the names the game knows tech by, the upgrade step that unlearned the tank, and the
+  sounds and those of its optional parts, the flamethrower's range and width, the dart gun's flash, the shield in the tank's part list, and its
+  category in the fabricator's list.
+- `Scripts/main.lua`: the tech tree entries (those of the optional parts are made there), the names the game knows tech by, the upgrade step that unlearned the tank, and the
   deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
 - `Scripts/shield.lua`: what the ability key does. The game's four functions for it are empty; this fills them in with the game's own shield
   system.
 - `research/regis_tank.md`: how the game hides the tank, read from the running game.
-- Tests: `lua5.4 RegisTank/tests/main_test.lua` and `lua5.4 RegisTank/tests/shield_test.lua` from the repository root.
+- `Scripts/cards.lua`: the lines of the stats cards that would otherwise say something about another vehicle.
+- Tests: `lua5.4 RegisTank/tests/main_test.lua`, `cards_test.lua` and `shield_test.lua` beside it, from the repository root.
 
 It needs the WiseCore build that reads row files with tag, id, object, class and asset edits (after 1.1.6).

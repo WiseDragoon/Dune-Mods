@@ -85,16 +85,25 @@ check(#entries(tree, 2) == 1 and #made == 0, 'the tank\'s group is still loading
 tank.busy = false
 loop()
 loop()
-local FLAMETHROWER, SHIELD = 'T5_Vehicle_TankChoamFlamethrower_Recipe', 'T5_Vehicle(Ground)_TankShieldModule_Recipe'
-local weapon, shield = made[1], made[2]
-check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
-check(#made == 2, 'the flamethrower\'s and the shield\'s entries are made, once each')
-for _, e in ipairs({ { weapon, 'DA_REQ_T6TankFlamethrower', FLAMETHROWER }, { shield, 'DA_REQ_T6TankShield', SHIELD } }) do
-    check(e[1]:GetFName():ToString() == e[2] and e[1].m_RecipeID.Name:ToString() == e[3]
-        and e[1].m_IntelPointsCost == 40 and e[1].m_AdditionalChargesIntelPointsCost == 40 and e[1].m_AdditionalChargesCount == 0, e[2] .. ': its recipe, for 40 intel')
+local EXTRAS = { { 'flamethrower', 'DA_REQ_T6TankFlamethrower', 'T5_Vehicle_TankChoamFlamethrower_Recipe' },
+    { 'dart gun', 'DA_REQ_T6TankDartGun', 'T5_Vehicle_TankChoamHeavyDartCannon_Recipe' },
+    { 'shield', 'DA_REQ_T6TankShield', 'T5_Vehicle(Ground)_TankShieldModule_Recipe' },
+    { 'booster', 'DA_REQ_T6TankBoost', 'ChoamTankBoostRecipe' }, { 'storage', 'DA_REQ_T6TankInventory', 'ChoamTankInventoryRecipe' } }
+local extras = made
+-- whether the page lists the Sandcrawler, the tank and then every extra, once each, in that order
+local function complete(t)
+    local e = entries(t, 2)
+    for i, node in ipairs(extras) do if not e[i + 2] or e[i + 2][1] ~= node or e[i + 2][2] ~= true then return false end end
+    return #e == #EXTRAS + 2 and e[1][1] == crawler and e[2][1] == tank
 end
-check(#entries(tree, 2) == 4 and entries(tree, 2)[3][1] == weapon and entries(tree, 2)[3][2] == true
-    and entries(tree, 2)[4][1] == shield and entries(tree, 2)[4][2] == true, 'and listed after the tank; each once')
+check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
+check(#made == #EXTRAS, 'the weapons\' and the extras\' entries are made, once each')
+for i, x in ipairs(EXTRAS) do
+    local e = made[i]
+    check(e:GetFName():ToString() == x[2] and e.m_RecipeID.Name:ToString() == x[3]
+        and e.m_IntelPointsCost == 40 and e.m_AdditionalChargesIntelPointsCost == 40 and e.m_AdditionalChargesCount == 0, x[2] .. ': its recipe, for 40 intel')
+end
+check(complete(tree), 'and listed after the tank; each once')
 check(#entries(tree, 1) == 1, 'and nowhere else')
 
 -- the names the game knows
@@ -109,11 +118,11 @@ loop()
 local names = {}
 for _, e in ipairs(system.m_ItemNodeMap.items) do names[e[1]:ToString()] = (names[e[1]:ToString()] or 0) + 1 end
 check(names.DA_GRP_Tank == 1 and names.RCP_TankChassisRecipe == 1 and names.RCP_TankTreadsRecipe == 1
-    and names['RCP_' .. FLAMETHROWER] == 1 and names['RCP_' .. SHIELD] == 1 and #system.m_ItemNodeMap.items == 6,
-    'the missing names are added, once each')
+    and #system.m_ItemNodeMap.items == #EXTRAS + 4, 'the missing names are added, once each')
+for _, x in ipairs(EXTRAS) do check(names['RCP_' .. x[3]] == 1, 'the ' .. x[1] .. '\'s name too') end
 local second = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_2', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
 loop()
-check(#second.m_ItemNodeMap.items == 6, 'a tech system made later gets them too')
+check(#second.m_ItemNodeMap.items == #EXTRAS + 4, 'a tech system made later gets them too')
 
 -- the step that unlearns the tank
 local other = object('X', 'DA_REC_SteelWeldingMaterial')
@@ -128,10 +137,9 @@ check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the 
 tree.gone = true
 local fresh = newTree({ { crawler, true } })
 loop()
-check(#entries(fresh, 2) == 4 and entries(fresh, 2)[3][1] == weapon and entries(fresh, 2)[4][1] == shield and #made == 2,
-    'all are put into a table that was loaded again, the same ones')
-check(count('the tank is in the tech tree') == 1 and count('its flamethrower is in the tech tree') == 1
-    and count('its shield is in the tech tree') == 1, 'and it is logged once')
+check(complete(fresh) and #made == #EXTRAS, 'all are put into a table that was loaded again, the same ones')
+check(count('the tank is in the tech tree') == 1, 'and it is logged once')
+for _, x in ipairs(EXTRAS) do check(count('its ' .. x[1] .. ' is in the tech tree') == 1, 'the ' .. x[1] .. ' too') end
 
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
@@ -155,8 +163,8 @@ for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did 
     local s = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_3', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
     loop()
     loop()
-    check(#made == 2 and count('FAILED: the flamethrower\'s entry ' .. case[2]) == 1 and count('FAILED: the shield\'s entry ' .. case[2]) == 1,
-        'a bad entry (' .. case[1] .. ') is named, once')
+    check(#made == #EXTRAS, 'a bad entry (' .. case[1] .. ') is tried once')
+    for _, x in ipairs(EXTRAS) do check(count('FAILED: the ' .. x[1] .. '\'s entry ' .. case[2]) == 1, 'and named, once (' .. x[1] .. ')') end
     check(#entries(t, 2) == 2 and entries(t, 2)[2][1] == tank and #s.m_ItemNodeMap.items == 4, 'and only the tank goes into the game (' .. case[1] .. ')')
 end
 
@@ -178,6 +186,34 @@ check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, tr
     'the flamethrower is an extra of the tank, the engine a base part')
 check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShield.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true)
     and items.VehicleShieldAbility.tags['StaticData.ItemTags'][1] == 'Items.Abilities.Vehicle', 'the shield is an extra too, and its switch a vehicle ability')
+-- the parts the game ships switched off: every one on again, named and described, with a stats card
+for _, r in ipairs({ 'TankChassis_6', 'TankHull_6', 'TankHullFront_6', 'TankEngine_6', 'TankGenerator_6', 'TankLocomotion_6', 'TankFire_6',
+    'TankDart_6', 'TankBoost_6', 'TankInventory_6', 'TankChoamShield' }) do
+    local p = items[r]
+    check(p.values.bIsDeprecated == false and p.text['StaticData.Name']:find('^Regis Tank ') and #p.text['StaticData.LongDesc'] > 20
+        and p.objects['StaticData.InfoCard'] and #p.tags['StaticData.ItemTags'] == 1, r .. ' is a whole part')
+    for _, t in pairs(p.text) do check(not t:find('DEPRECATED', 1, true) and not t:find('Sandbike', 1, true), r .. ': a text of its own') end
+end
+for _, r in ipairs({ 'TankDart_6', 'TankBoost_6', 'TankInventory_6' }) do
+    check(items[r].tags['StaticData.ItemTags'][1] == items.TankFire_6.tags['StaticData.ItemTags'][1], r .. ' is an extra')
+end
+local EVENTS = '/Game/Dune/Audio/Events/AAA_NEW/'
+local shot = items.WP_Vehicle_Tank_Heavy_Dart_Gun.soft
+check(shot.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Shot.AD_WP_Gun_SmugglerRifle_Shot'
+    and shot.m_AudioEventReload == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Reload.AD_WP_Gun_SmugglerRifle_Reload'
+    and not shot.m_AudioEventImpact, 'the dart gun shoots and reloads with a rifle\'s sounds, and keeps its own for a hit')
+check(items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX']:find('NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01$')
+    and #items.C4GC_MainTurret_Frame_1.tables == 2, 'and flashes like the machine gun, in both tables')
+local flameSound = items.WP_Vehicle_Tank_Flamethrower.soft
+check(flameSound.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_FlameThrower/AD_WP_Gun_FlameThrower_Ignite.AD_WP_Gun_FlameThrower_Ignite', 'the flamethrower with the hand-held one\'s')
+for _, r in ipairs(rows) do
+    if r.class then
+        check(r.soft['m_AudioEvents.m_BoostStart'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Start.AD_VEH_Buggy_SMU_Boost_Start'
+            and r.soft['m_AudioEvents.m_BoostStop'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Stop.AD_VEH_Buggy_SMU_Boost_Stop'
+            and r.soft['m_AudioEvents.m_EngineStart'] == EVENTS .. 'Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/AD_VEH_Sandcrawler_CHO_Engine_Start.AD_VEH_Sandcrawler_CHO_Engine_Start',
+            'the tank boosts with the buggy\'s sounds and drives with the Sandcrawler\'s')
+    end
+end
 local flame = items.TankChoam_Flamethrower_Frame.values
 check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 500,
     'the flame reaches 50 m and is 1.5 m wide to each side 15 m away')

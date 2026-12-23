@@ -2,34 +2,27 @@
 -- deprecated, named "[DEPRECATED] ...", without the tag the welder looks for. The power supply unit, the tread and the shield are gone
 -- altogether, with only a D_ copy left (research/regis_tank.md).
 local ITEMS = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
+local WEAPONS = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' }
 local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
 
--- The tank's own sounds were never shipped: its events play sounds that no sound bank of the game has. The Sandcrawler's instead, the
--- other heavy vehicle on treads.
-local function sound(event)
-    local name = 'AD_VEH_Sandcrawler_CHO_' .. event
-    return '/Game/Dune/Audio/Events/AAA_NEW/Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/' .. name .. '.' .. name
-end
-
--- The tank flamethrower's two were never shipped either: the hand-held one's.
-local function flame(event)
-    local name = 'AD_WP_Gun_FlameThrower_' .. event
-    return '/Game/Dune/Audio/Events/AAA_NEW/Weapons/WP_Guns/WP_FlameThrower/' .. name .. '.' .. name
-end
-
--- The shield's two were never shipped: the personal shield's.
-local function shield(event)
-    local name = 'AD_GAD_Shields_Characters_' .. event
-    return '/Game/Dune/Audio/Events/AAA_NEW/ToolsGadgets/GAD_Shields/GAD_Shields_Characters/' .. name .. '.' .. name
-end
+-- Most of the tank's own sounds were never shipped: its events play sounds that no sound bank of the game has. Others stand in for them.
+local function event(folder, name) return '/Game/Dune/Audio/Events/AAA_NEW/' .. folder .. '/' .. name .. '.' .. name end
+-- driving: the Sandcrawler's, the other heavy vehicle on treads
+local function sound(what) return event('Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO', 'AD_VEH_Sandcrawler_CHO_' .. what) end
+-- the booster: the buggy's (the Sandcrawler has none)
+local function boost(what) return event('Vehicles/VEH_Buggy/VEH_Buggy_SMU', 'AD_VEH_Buggy_SMU_Boost_' .. what) end
+-- its weapons: a hand-held one's
+local function gun(which, what) return event('Weapons/WP_Guns/WP_' .. which, 'AD_WP_Gun_' .. which .. '_' .. what) end
+-- the shield: the personal shield's
+local function shield(what) return event('ToolsGadgets/GAD_Shields/GAD_Shields_Characters', 'AD_GAD_Shields_Characters_' .. what) end
 
 local function icon(name) return '/Game/Dune/GUI/Textures/Icons/Gameplay/Modules/' .. name .. '.' .. name end
 
 local WELD = ' Use a Welding Torch to attach the '
 
 -- One part: `about` is the game's own description, without the "[DEPRECATED]" it starts with. `card` is its stats card, one of those the
--- other vehicles' parts have: the tank's have none (Scripts/cards.lua replaces a line on three of them).
+-- other vehicles' parts have: the tank's have none (Scripts/cards.lua replaces a line on some of them).
 local function part(p)
     return { tables = { ITEMS }, row = p.row, from = p.from, values = { bIsDeprecated = false },
         text = { ['StaticData.Name'] = p.name, ['StaticData.LongDesc'] = p.about, ['StaticData.ShortDesc'] = p.short },
@@ -63,6 +56,14 @@ return {
         about = 'Defines the grip of the Tank.' .. WELD .. 'treads to a Tank Chassis. All attached treads must be of the same type.' },
     part { row = 'TankFire_6', name = 'Regis Tank Flamethrower', tag = EXTRA, card = 'Utility_Weapon',
         about = 'Adds a flamethrower to a Tank.' .. WELD .. 'flamethrower to a Tank Hull.' },
+    -- (goes where the flamethrower does: a tank has one or the other)
+    part { row = 'TankDart_6', name = 'Regis Tank Dart Gun', tag = EXTRA, card = 'Utility_Weapon',
+        about = 'Adds a projectile weapon to the Tank.' .. WELD .. 'dart gun to a Tank Hull.' },
+    -- (the booster, the storage and the shield share a place too)
+    part { row = 'TankBoost_6', name = 'Regis Tank Turbo Boost', tag = EXTRA, card = 'Utility_Boost_Buggy',
+        about = 'Adds a boost ability to the Tank providing a temporary increase in acceleration and top speed.' .. WELD .. 'boost to a Tank Hull.' },
+    part { row = 'TankInventory_6', name = 'Regis Tank Inventory', tag = EXTRA, card = 'Utility_Inventory',
+        about = 'Adds inventory space to a Tank.' .. WELD .. 'inventory to a Tank Hull.' },
     -- (the game has no description of the shield, and its row has the boost's picture)
     part { row = 'TankChoamShield', name = 'Regis Tank Shield', tag = EXTRA, from = 'D_TankChoamShield', card = 'Hull_Optional',
         short = 'Adds a shield ability to the Tank.',
@@ -73,18 +74,23 @@ return {
     part { row = 'VehicleShieldAbility', name = 'Vehicle Shield', tag = 'Items.Abilities.Vehicle', from = 'D_VehicleShieldAbility',
         short = "Switches the Tank's shield on and off.", about = "Tap to switch the Tank's shield on or off, hold to recharge it.",
         soft = { Icon = icon('T_UI_IconVehCH4MGCShield_D'), RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') } },
-    { tables = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' },
-        row = 'TankChoam_Flamethrower_Frame',
+    { tables = WEAPONS, row = 'TankChoam_Flamethrower_Frame',
         values = {
             ['StaticWeaponData.m_MaximumRange'] = REACH, ['StaticWeaponData.m_EffectiveRange'] = REACH, ['StaticWeaponData.m_FlameRadius'] = FLAME,
             ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
+    -- the dart gun's own flash is a big pink square (a material of it was never finished): the machine gun's, which fires the same darts
+    { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', soft = { ['StaticWeaponData.m_FireMuzzleFX'] =
+        '/Game/Dune/Effects/Weapons/LMG/Niagara/NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01.NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01' } },
     -- the welder: the shield goes where the boost and the storage do, one of the three
     { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
         ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },
     { tables = { '/Game/Dune/Audio/DT_WeaponModAudio.DT_WeaponModAudio' }, row = 'WP_Vehicle_Tank_Flamethrower',
-        soft = { m_AudioEventOnFire = flame('Ignite'), m_AudioEventOnFireStop = flame('Shot_End') } },
+        soft = { m_AudioEventOnFire = gun('FlameThrower', 'Ignite'), m_AudioEventOnFireStop = gun('FlameThrower', 'Shot_End') } },
+    -- (single shots, like the tank's; the sound of its darts hitting was shipped)
+    { tables = { '/Game/Dune/Audio/DT_WeaponModAudio.DT_WeaponModAudio' }, row = 'WP_Vehicle_Tank_Heavy_Dart_Gun',
+        soft = { m_AudioEventOnFire = gun('SmugglerRifle', 'Shot'), m_AudioEventReload = gun('SmugglerRifle', 'Reload') } },
     {
         class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C',
         -- the welder doesn't offer a deprecated vehicle, and the game deletes one when the world loads
@@ -94,6 +100,8 @@ return {
             ['m_AudioEvents.m_EngineStop'] = sound('Engine_Stop'),
             ['m_AudioEvents.m_Engine'] = sound('Tires'), -- (the game's vehicles have their tread or wheel sound in this field)
             ['m_AudioEvents.m_Destruction'] = sound('Explode'),
+            ['m_AudioEvents.m_BoostStart'] = boost('Start'),
+            ['m_AudioEvents.m_BoostStop'] = boost('Stop'),
         },
         objects = {
             ['m_AudioEvents.m_Impact'] = sound('Collide'),

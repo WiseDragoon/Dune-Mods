@@ -1,6 +1,6 @@
 -- Regis Tank (single-player): the tank the game ships but hides, back in the tech tree (research/regis_tank.md).
 -- Its parts are rows of the game's item table: WiseCore restores them (WiseCore/rows.lua). This script does the rest, in memory only:
---   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products), and the flamethrower and the shield, whose
+--   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products), and the tank's weapons and extras, whose
 --     entries it makes: the game has none. A weapon or an extra is an entry of its own there, like the buggy's rocket launcher
 --   * the names the game knows tech by, which it builds from the tree: adds these, else they can't be bought
 --   * the upgrade step that makes a character forget the tank: emptied
@@ -8,14 +8,17 @@
 --   * the shield's key: shield.lua
 --   * stats cards without lines that are wrong for a tank: cards.lua
 -- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.5.8'
+local TAG, VERSION = '[RegisTank] ', '0.6.0'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
 local INTEL = 40 -- (what the game asks for the buggy's launcher, boost and storage of the same tier)
 local EXTRAS = {
     { what = 'flamethrower', name = 'DA_REQ_T6TankFlamethrower', recipe = 'T5_Vehicle_TankChoamFlamethrower_Recipe' },
+    { what = 'dart gun', name = 'DA_REQ_T6TankDartGun', recipe = 'T5_Vehicle_TankChoamHeavyDartCannon_Recipe' },
     { what = 'shield', name = 'DA_REQ_T6TankShield', recipe = 'T5_Vehicle(Ground)_TankShieldModule_Recipe' },
+    { what = 'booster', name = 'DA_REQ_T6TankBoost', recipe = 'ChoamTankBoostRecipe' },
+    { what = 'storage', name = 'DA_REQ_T6TankInventory', recipe = 'ChoamTankInventoryRecipe' },
 }
 
 local function log(text) print(TAG .. text .. '\n') end

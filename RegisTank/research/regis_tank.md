@@ -32,9 +32,9 @@ the Sandcrawler's. The six recipes are complete and every ingredient is a live i
 | Flamethrower | TankFire_6 | deprecated | T5_Vehicle_TankChoamFlamethrower_Recipe | **none** |
 | Shield | TankChoamShield | **missing** (D_ copy) | T5_Vehicle(Ground)_TankShieldModule_Recipe, a stub (13 plastanium) | **none** |
 
-Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete recipes, no node).
+Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete recipes, no node; next section).
 
-### The three optional parts the mod does not bring back yet (read from the game's files, 2026-12-22)
+### Dart gun, booster and storage (read from the game's files and tried in the running game, 2026-12-22; in the mod since 0.6.0)
 
 | Part | Item | Goes in | Recipe | Ingredients |
 |---|---|---|---|---|
@@ -43,9 +43,22 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
 | Storage | TankInventory_6 | `UtilitySlot1` | ChoamTankInventoryRecipe | T6RefinedResourceA 85, CobaltBar 67, MelangeSpice 63, OldImperialComponent1 54 |
 
 - **Dart cannon**: same case as the flamethrower (deprecated item row, no tech node). Its module has a model (`SK_CH_4MGC_UT_Gun`), animation
-  (`AB_CH_4MGC_UT_MainGun`), wreck and icons of its own. Weapon not confirmed, two candidates: `BP_4MGC_TurretHeavyDart` (rows `C4GC_HeavyTurret_*`:
-  25 damage every 0.2 s, 60 in the magazine) or `BP_TankDart_0` (`C4GC_MainTurret_*_1`: 10 every 0.2 s, 250). Both burn `HeavyAmmo`, 70 m
-  effective and 150 m at most. Sounds: `DT_WeaponModAudio` has `WP_Vehicle_Tank_Heavy_Dart_Gun`, but its fire event is a shell (see Sound).
+  (`AB_CH_4MGC_UT_MainGun`), wreck and icons of its own. Weapon: `DT_VehicleWeaponModules` row `TankDart_6` names `BP_TankDart_0_C`, frame
+  `C4GC_MainTurret_Frame_1`: `m_DamageValue` 10 every 0.2 s, magazine 250, reload 5 s, 70 m effective, no explosion, falloff 1.0 to 0.5
+  (`TankTurretDart_DamageFalloff`). Fires `HeavyAmmo` ("Heavy Darts", a live item).
+  - **Works live**: takes the darts, reloads, fires. Until the first reload the display shows the ammunition of the gun used before.
+  - **Damage**: every hit took 21.8 from the test soldier, against the gun's 10. The flamethrower's took 13.1 against its 6: the same 2.18, so
+    the factor is not the gun's (the player's or the target's; not found which). The card shows the gun's own number.
+  - **Pink square**: its flash `NS_VFX_Veh_Tank_MGunMuzzleFlash_02` (this gun only, material `M_VFX_Veh_Tank_RailProjectile`) covers the view at
+    each shot. `m_FireMuzzleFX` = `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` instead: gone, on a tank made after the change. The tracer is fine.
+  - **Sound** (`WP_Vehicle_Tank_Heavy_Dart_Gun`): fire and reload are shells, the impact has 154 sounds. The smuggler rifle's for the two.
+- **Booster**: `DT_VehicleBoostModules` row `TankBoost_6`: force 9,000,000 (buggy Mk6 2,000,000), max time 60, cooldown 2, curve
+  `C_Boost_GroundVehicle_Tank`. Ability `BoostOneShotAbility`, a live item with the tag `Items.Abilities.Vehicle`. The game's description says
+  "Sandbike Hull"; the mod says Tank Hull. The card's "Boost Rating" is on the buggy's scale and should read about 450 (worked out, not seen).
+  - **Works live**, same start, key held from 0.5 s: 41, 79, 98 km/h after 1.5, 3 and 4 s, against 27, 51, 63 without. Twice each. The exhausts
+    glow blue, nothing pink. Pressed again within about half a minute it did nothing; the icon counted down from about 55. How long one
+    boost lasts was not measured.
+- **Storage**: 5 slots, volume 250 (buggy Mk6: 20 slots, 3000). **Works live**: seen on the tank's back, took 7 Cobalt Bars.
 - **Unique versions**: module and weapon rows for `TankDart_Unique_DmgIncrease_06`, `TankEngine_Unique_Accelerate_06` and
   `TankHull_Unique_ArmorIncrease_06`, with recipes and live schematic items, but no item row for the parts themselves.
 
@@ -93,7 +106,7 @@ the bank. The 11 missing objects are in none of the 20,600 or so sound banks of 
 | m_Engine | Tires | 0 / 5 / 35 |
 | m_Impact | Collide | 0 / 15 / 30 |
 | m_Destruction | Explode | 0 / 5 / 6 |
-| m_BoostStart, m_BoostStop | Boost_Start, Boost_Stop | 0 / no event / 14 and 7 |
+| m_BoostStart, m_BoostStop (the buggy's since 0.6.0) | Boost_Start, Boost_Stop | 0 / no event / 14 and 7 |
 | m_ShieldActivated, m_ShieldDeactivated | Shield_Start, Shield_Stop | 0 / no event / no event |
 
 Malfunction and Critical play nothing on any of the three. The tank's guns are shells too (`AK_WP_Vehicle_Tank_{Main,Side,Heavy_Dart}_Gun_Fire`).
@@ -121,6 +134,9 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   body's tilt; the assault buggy's launcher and the tank's cannon have the same kind of rig and the same class,
   `DuneVehicleTurretAnimInstance`, whose C++ gives the two angles. So it fits the user's idea (angles meant for a level body) and is the
   game's own code. Not proven: whether `m_AimPitch` is measured from the world or from the body was not read.
+  Measured (2026-12-22, a new tank with roll 8 and pitch 4, a soldier 15 m away, view on them): straight ahead 63 hits in
+  8 s, 80 degrees to the left 33 in 3 s, 40 and 80 degrees to the right none. Another tank (roll 6, pitch 8): none at 80 to the right. The
+  dart gun hits there on tanks with roll 8 and 9: its shots follow the view, not the nozzle (inferred).
 
 - **Range**: row `TankChoam_Flamethrower_Frame` (`CDT_WeaponsAndMods`, what the game reads, and `DT_WeaponsAndMods_Vehicle`), struct
   `StaticWeaponData`: `m_MaximumRange` and `m_EffectiveRange` 2000 cm, `m_FlameRadius` 130, both aim assist ranges 2000. The hand-held ones
@@ -171,6 +187,14 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
   `false` makes it stand still. It appears about 18 m plus the distance ahead, level with the vehicle, and falls through rock when the
   ground there is higher: give it height and move it at once with `K2_TeleportTo`. `K2_DestroyActor` removes it. `RespawnNPCs(cm)` restarts
   the spawn points of a camp.
+- **Tanks for tests**: `DuneCheatManager:SpawnVehicleAt('Tank', X, Y, Z, yaw, template, 0.0, '')`; the 0.0 keeps it out of the save (checked).
+  Templates, `DT_VehicleTemplates` row `Tank`: `T0`, `T6_CombatFire` (flamethrower, booster), `T6_CombatDart` (dart gun, storage).
+  `AddItemToVehicleInventory(FName, n)` fills the vehicle the player sits in. Make a new cheat manager for each call: a kept one is garbage
+  collected. `K2_DestroyActor` removes an empty tank without trouble (five times).
+- **Keys without the player**: `DunePlayerInputSubsystem:InjectInputVectorForAction(action, {X,Y,Z}, {}, {})` on every frame: `IA_WeaponAttack`,
+  `IA_GroundVehicleMovementDirectional`, `IA_VehicleAbilityPrimary` (Q). Seats: `ServerSwitchToVehicleSeatAtIndex(0 or 1)`, out with
+  `ServerToggleVehicleSeatExitLocationCheck(true,false)`, then a second later `ServerExitVehicleSeat()`; in with `Portals/Scripts/seat.lua`.
+- **A row edit in the running game** reaches only weapons made after it: read the table back, then make a new tank.
 
 ## Descriptions and stats cards (read from the game's files, 2026-12-22)
 
