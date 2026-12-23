@@ -459,6 +459,8 @@ check(#plated.tables == 2 and plated.values['m_StaticData.ArmorValue'] == 2500 a
 check(#gun.tables == 2 and gun.values['StaticWeaponData.m_DamageValue'] == 88 and gun.soft['StaticWeaponData.m_FireTracerFX']:find('HeavyDart_$')
     and not items.TankDart_MainTurret_Unique_DmgIncrease_Ammo_06,
     'the unique dart turret does four times the game\'s 22, with the normal one\'s tracer, and keeps the flash it has')
+check(modules.TankDart_Unique_DmgIncrease_06.soft['m_WeaponModuleStats.WeaponHudIcon']:find('T_UI_IconVehCH4MGCSideTurret_S$'),
+    'its picture beside the ammunition is the small one, like the normal gun\'s')
 check(table.concat(kept, ' ') == 'SDT_TechTreeCategories DA_GRP_Tank', 'the tech tree and the tank\'s entry are loaded at the main menu')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))

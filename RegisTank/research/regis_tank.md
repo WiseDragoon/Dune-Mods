@@ -118,6 +118,9 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     - The part items are copies of the normal parts' rows, as the Sandcrawler's unique parts match its normal ones (name, texts, price and
       `Rarity.Rare` differ). The welder's list (`DT_VehicleSchematics`, `Tank`) lacked them. Their welding previews
       (`BP_Tank<Part>Placeable_Unique_...`) and the gun's class were shipped.
+    - The gun's picture beside the ammunition (`W_WeaponStatus`, `WeaponStatusWidget.m_CurrentItemIcon`) is `DT_VehicleWeaponModules`,
+      `m_WeaponModuleStats.WeaponHudIcon`, by the module of the turret seat (0x144e4bd90), drawn at the texture's own size (0x144597680). The normal gun
+      has `T_UI_IconVehCH4MGCSideTurret_S`, the unique one `..._D` (256 px). Not the `WeaponIcon` of the frame rows, nor the item's icons.
     - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200) and the
       normal gun's tracer. The normal gun's flash is in this turret's ammunition row, not its frame row:
       `TankDart_MainTurret_Unique_DmgIncrease_Ammo_06`, `StaticWeaponData.m_FireFX`. Its hits keep the two effects it has, blood and one puff for every surface, both old

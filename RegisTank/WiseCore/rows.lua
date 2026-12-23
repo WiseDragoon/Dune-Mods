@@ -141,6 +141,9 @@ local edits = {
     { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06', values = { ['StaticWeaponData.m_DamageValue'] = 88 },
         soft = { ['StaticWeaponData.m_FireTracerFX'] =
             '/Game/Dune/Effects/Weapons/DartTypes/Niagara/Heavy/NS_VFX_Wpn_TrailHitscan_HeavyDart_.NS_VFX_Wpn_TrailHitscan_HeavyDart_' } },
+    -- its picture beside the ammunition: the game gave it the big one, 256 pixels, and draws it at that size. The normal gun has the small one
+    { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleWeaponModules.DT_VehicleWeaponModules' }, row = 'TankDart_Unique_DmgIncrease_06',
+        soft = { ['m_WeaponModuleStats.WeaponHudIcon'] = icon('T_UI_IconVehCH4MGCSideTurret_S') } },
     -- The tech tree and the tank's entry for it, as the game has them: here only to be loaded at the main menu and kept, so that
     -- Scripts/main.lua has its entries in the tree before the world loads. The game makes the list its search box looks in only then.
     { tables = { TECH .. 'SDT_TechTreeCategories.SDT_TechTreeCategories' }, row = 'Vehicles', values = { m_bIncludeInSuggestedCategory = true } },
