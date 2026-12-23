@@ -181,6 +181,89 @@ loadMap()
 second()
 check('a normal start: one ready line, no complaint, sorting', logged('ready (') == 1 and logged('NOT SORTING') == 0 and title():find('Sorting this base', 1, true) ~= nil)
 
+-- ---- the vehicle service loads each parked vehicle's gun: its own ammunition, up to the setting that counts it -----------------------------------------
+-- Every vehicle comes back from a trip into a base with a crane and a storage of each ammunition. Returns what was put into each: "count template".
+local VEHICLES = { -- the gun's part and what is in it (nil: the vehicle has no gun)
+    flamer = { class = 'BP_Tank_CHOAM_C', gun = 'TankFire_6' },
+    dart = { class = 'BP_Tank_CHOAM_C', gun = 'TankDart_6', holds = 'HeavyAmmo', count = 340 },
+    unique = { class = 'BP_Tank_CHOAM_C', gun = 'TankDart_Unique_DmgIncrease_06', holds = 'HeavyAmmo', count = 5000 },
+    buggy = { class = 'BP_Buggy_CHOAM_C', gun = 'BuggyLauncher_6', holds = 'RocketAmmo', count = 100 },
+    scout = { class = 'BP_LightOrnithopter_Choam_C', gun = 'OrnithopterLightLauncher_6' },
+    assault = { class = 'BP_MediumOrnithopter_CHOAM_C', gun = 'OrnithopterMediumLauncher_Unique_LargeExplosion_06' },
+    unread = { class = 'BP_Tank_CHOAM_C', gun = false },
+    bike = { class = 'BP_Sandbike_CHOAM_C' },
+}
+local function service(rockets, gel, darts)
+    W.logs, W.hooks, W.loops = {}, {}, {}
+    local ini = assert(io.open('StorageSorter/mod.ini')):read('a')
+    for name, value in pairs({ Enabled = 'false', UnloadVehicles = 'false', RefillGenerators = 'false', RefillCoolers = 'false', RefillDeathstills = 'false',
+        RecycleScrap = 'false', ChestLists = 'false', RocketsPerVehicle = rockets, GelPerTank = gel, DartsPerTank = darts }) do
+        local n
+        ini, n = ini:gsub('\n' .. name .. '=[^\n]*', '\n' .. name .. '=' .. value)
+        assert(n == 1, name)
+    end
+    local file = assert(io.open(dir .. '/StorageSorter/mod.ini', 'w'))
+    file:write(ini)
+    file:close()
+    start()
+    loadMap()
+    local game, seated, loaded, guns = modules.game, true, {}, {}
+    local chest = { items = {} }
+    for i, template in ipairs({ 'Ammo', 'InfantryRocketAmmo', 'RocketAmmo', 'Napalm', 'HeavyAmmo' }) do
+        chest.items[i] = { slot = i, id = i, template = template, count = 9000 }
+    end
+    for key, v in pairs(VEHICLES) do
+        guns[key] = v.gun ~= nil and { gun = v.gun or nil, inv = { key = key, items = { v.holds and { slot = 0, id = 100, template = v.holds, count = v.count } } } } or nil
+    end
+    game.player = function() return object('Controller'), object('Pawn') end
+    game.onFoot = function() return false end -- no refuel here
+    game.sorters = function() return { { actor = sorter, totem = 7 } } end
+    game.cranes = function() return { { actor = sorter, totem = 7 } } end
+    game.fitCrane = function() end
+    game.baseArea = function() return { { x = 0, y = 0, z = 0, yaw = 0, ex = 9000, ey = 9000, ez = 9000 } } end
+    game.seatedFuel = function() end
+    game.vehicleModules = function() return {} end
+    game.context = function() return {} end
+    game.leftovers = function() end
+    game.storages = function() return { { id = 'chest', kind = 'storage', name = '', slots = 9, volume = 0, inv = chest } }, 0 end
+    game.catalogEntry = function() end
+    game.items = function(_, inv) return inv.items end
+    game.vehicleAmmo = function(path) return guns[path] end
+    game.moveStack = function(_, id, template, count, to, from)
+        local stack = chest.items[id]
+        assert(from == chest and stack.template == template and stack.count > count)
+        stack.count = stack.count - count
+        to.items[#to.items + 1] = { slot = 0, id = 200, template = template, count = count }
+        loaded[to.key] = (loaded[to.key] and loaded[to.key] .. ' + ' or '') .. count .. ' ' .. template
+        return true, 'split and moved'
+    end
+    game.vehicles = function()
+        local list = {}
+        for key, v in pairs(VEHICLES) do list[#list + 1] = { key = key, path = key, class = v.class, x = 1, y = 1, z = 1, seated = seated, attached = false } end
+        return list
+    end
+    second()
+    seated = false
+    for _ = 1, 6 do second() end
+    return loaded
+end
+local function same(got, want)
+    for key in pairs(VEHICLES) do if got[key] ~= want[key] then return false end end
+    return true
+end
+check('every gun gets its own ammunition, up to its own setting', same(service(500, 1000, 800), { flamer = '1000 Napalm', dart = '460 HeavyAmmo',
+    buggy = '400 RocketAmmo', scout = '500 RocketAmmo', assault = '500 RocketAmmo' }))
+check('the log names what was loaded', logged('Regis Tank: 1000 Incendiary Gel loaded') == 1 and logged('Regis Tank: 460 Heavy Darts loaded') == 1
+    and logged('Buggy: 400 rockets loaded') == 1)
+check('a gun that cannot be read is left alone, and the log says so', logged('Regis Tank: its gun could not be read (tried again in a minute)') == 1)
+check('the ready line has the three settings', logged("vehicle service on (rockets up to 500, a tank's gel up to 1000, its darts up to 800)") == 1)
+check('0 gel: the flamethrower is left alone, the other guns are not', same(service(500, 0, 1000), { dart = '660 HeavyAmmo',
+    buggy = '400 RocketAmmo', scout = '500 RocketAmmo', assault = '500 RocketAmmo' }))
+check('0 darts: the dart guns are left alone, the other guns are not', same(service(500, 1000, 0), { flamer = '1000 Napalm',
+    buggy = '400 RocketAmmo', scout = '500 RocketAmmo', assault = '500 RocketAmmo' }))
+check('0 rockets: only the tanks', same(service(0, 1000, 1000), { flamer = '1000 Napalm', dart = '660 HeavyAmmo' }))
+check('the service runs without an error', logged('error') == 0 and logged('failed') == 0)
+
 -- ---- a UE4SS without the map load hooks: checked at the start, as before -------------------------------------------------------------------------------
 W.logs, W.hooks, W.loops = {}, {}, {}
 RegisterLoadMapPreHook, RegisterLoadMapPostHook = nil, nil

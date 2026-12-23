@@ -1926,8 +1926,12 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
   A Welding Wire is 25 raw points. The wires are deleted from the storage with the game's own `InventoryActionDeleteItem`
   (`m_Inventory`, `m_ItemIndex`, `m_Quantity`, `m_ItemAddReason` 15, `m_InventoryChecksum`, `m_ItemDatabaseId`) through
   `PlayerActionSystemHandler:ServerPerformAction` with the owner actor's `Role` byte (offset read by reflection) set to 1 around the call.
-- **Rockets:** a vehicle with a launcher has a component `AmmoInventory_<n>` (class `VehicleModuleInventory`, `.m_Inventory`); one
-  without has none. Stacks move with the ordinary move.
+- **Ammunition:** a vehicle with a gun has a component `AmmoInventory_<n>` (class `VehicleModuleInventory`, `.m_Inventory`); one
+  without has none. Stacks move with the ordinary move. Which gun it is (2026-12-23): the component's `m_VehicleModuleUniqueId` is the
+  `UniqueID` of a record in `m_VehicleModules.m_Items`, and `vehicle:GetModuleIdFromModuleRowIndex(record.ModuleRowIdx).Name` is the
+  part's row (`TankFire_6`, `BuggyLauncher_6`). What it fires is `StaticWeaponData.m_AmmoInventoryItem` of its frame row in
+  `DT_WeaponsAndMods_Vehicle`: `RocketAmmo` for every launcher, `Napalm` for the tank's flamethrower, `HeavyAmmo` for its dart guns (a part's
+  row does not name its frame row). An unmodded stack is 250 rockets, 1000 gel, 1000 heavy darts.
 - **Refuel:** `DunePlayerController:ServerRefuelVehicle(vehicle)`, called with the player next to the vehicle (`withPlayerNear`; it
   works for a vehicle 393 m away), takes ONE Vehicle Fuel Cell per call (`FuelCanister` 200, `FuelCanister_Medium` 400,
   `FuelCanister_Large` 800), the one with the least fuel, ONLY from `BackpackInventory_Inner` (not the bank, not the trading

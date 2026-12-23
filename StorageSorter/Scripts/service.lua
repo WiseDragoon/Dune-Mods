@@ -1,5 +1,5 @@
 -- Storage Sorter: the vehicle service's rules (pure Lua, no game calls: tests/service_test.lua). A base with a Vehicle
--- Service Crane keeps its parked vehicles repaired, fuelled and stocked with rockets after each trip, from the base's
+-- Service Crane keeps its parked vehicles repaired, fuelled and their guns loaded after each trip, from the base's
 -- storage. Scripts/main.lua runs it, Scripts/game.lua does what the game needs.
 -- The user's rules (2026-12-08): repair spends ONE wire at a time on the most damaged part, until the wires or the damage
 -- run out, so that if the storage runs out of wires every part at least works; a wrecked part (0%) counts as the most
@@ -43,6 +43,21 @@ function S.damaged(modules)
         if m.max and m.max > 0 and m.rel and (1 - math.min(1, m.rel)) * m.max > 0.5 then return true end
     end
     return false
+end
+
+-- What each vehicle gun is loaded with: the item's template, the setting (a field of main.lua's cfg) that says how many, and its
+-- name in the log. The game's own weapon rows say so (DT_WeaponsAndMods_Vehicle's m_AmmoInventoryItem, read live 2026-12-23).
+local ROCKETS = { template = 'RocketAmmo', limit = 'rockets', name = 'rockets' }
+local GEL = { template = 'Napalm', limit = 'gel', name = 'Incendiary Gel' }
+local DARTS = { template = 'HeavyAmmo', limit = 'darts', name = 'Heavy Darts' }
+
+-- The ammunition of a gun, by the name of the part it is: TankFire_6 (the Regis Tank's flamethrower), TankDart_6 and
+-- TankDart_Unique_DmgIncrease_06 (its two dart guns), BuggyLauncher_6, OrnithopterMediumLauncher_6... Every gun but the tank's
+-- is a rocket launcher. nil for another gun of the tank: nothing is put in it.
+function S.ammoFor(part)
+    if part:find('^TankFire_') then return GEL end
+    if part:find('^TankDart_') then return DARTS end
+    if not part:find('^Tank') then return ROCKETS end
 end
 
 -- Which stacks to take `need` items from. stacks: { { id, count } } (any order). Returns { { stack, take } } covering

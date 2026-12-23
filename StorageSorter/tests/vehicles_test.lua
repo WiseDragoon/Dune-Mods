@@ -103,6 +103,7 @@ check('a vehicle first seen with someone in it, then parked: unloaded', due.sand
 -- ---- names --------------------------------------------------------------------------------------------------------
 check('names: the CHOAM buggy', V.label('BP_Buggy_CHOAM_C') == 'Buggy')
 check('names: the Assault Ornithopter is the medium one', V.label('BP_MediumOrnithopter_CHOAM_C') == 'Assault Ornithopter')
+check('names: the Regis Tank', V.label('BP_Tank_CHOAM_C') == 'Regis Tank')
 check('names: the Cargo Container', V.label('BP_ContainerVehicle_C') == 'Cargo Container')
 check('tanks: the Cargo Container has none, the others do', not V.hasTank('BP_ContainerVehicle_C') and V.hasTank('BP_TransportOrnithopter_CHOAM_C')
     and V.hasTank('BP_Sandbike_CHOAM_C') and V.hasTank('BP_SandCrawler_CHOAM_C'))

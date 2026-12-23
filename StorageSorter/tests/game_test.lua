@@ -276,6 +276,29 @@ do
     check('cargo: not while someone sits in it', G.vehicleCargo(driven.path, 'Sandbike') == nil)
     check('cargo: not while carried', G.vehicleCargo(container.path, 'Cargo Container') == nil)
     check('cargo: not once the vehicle is gone', G.vehicleCargo('/World/Gone_1', 'Buggy') == nil)
+
+    -- a gun's ammunition inventory, with the name of the part it belongs to
+    local ROWS = { [433] = 'TankFire_6', [50] = 'TankHull_6' }
+    local magazine = obj({ path = '/magazine' })
+    local tank = pawn('Tank_1', 'BP_Tank_CHOAM_C', { id = 55, comp = obj({ path = '/c5', m_Inventory = cargo }) })
+    pawns[#pawns + 1] = tank
+    local function part(name, fields)
+        fields.path, fields.GetFName = '/' .. name, function() return { ToString = function() return name end } end
+        local o = obj(fields)
+        return { get = function() return o end }
+    end
+    local parts = { part('ChassisMesh', {}), part('AmmoInventory_686', { m_Inventory = magazine, m_VehicleModuleUniqueId = 11 }) }
+    tank.K2_GetComponentsByClass = function() return parts end
+    tank.m_VehicleModules = { m_Items = setmetatable({ { UniqueID = 1, ModuleRowIdx = 50 }, { UniqueID = 11, ModuleRowIdx = 433 } },
+        { __index = { GetArrayNum = function(t) return #t end } }) }
+    tank.GetModuleIdFromModuleRowIndex = function(_, row) return { Name = { ToString = function() return ROWS[row] end } } end
+    local gun = G.vehicleAmmo(tank.path)
+    check('ammunition: the gun\'s inventory and its part', gun and gun.inv == magazine and gun.gun == 'TankFire_6')
+    tank.GetModuleIdFromModuleRowIndex = nil
+    gun = G.vehicleAmmo(tank.path)
+    check('ammunition: a part that cannot be read has no name', gun and gun.inv == magazine and gun.gun == nil)
+    parts[2] = nil
+    check('ammunition: no gun, no inventory', G.vehicleAmmo(tank.path) == nil)
     StaticFindObject = realFind
 end
 

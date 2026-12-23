@@ -1557,17 +1557,29 @@ function G.vehicleModules(path)
     return list
 end
 
--- The rocket magazine of a parked vehicle as a record { inv, label, slots }, or nil (no rocket launcher: the ammo
--- inventory goes with it). A component named AmmoInventory_<n> (the number differs per vehicle: 300, 427, 428) of the
--- class VehicleModuleInventory, whose m_Inventory is the magazine (one slot, no volume limit; live 2026-12-08).
-function G.vehicleAmmo(path, label)
+-- The name of a vehicle's part (its row in the game's module tables, such as TankFire_6), by its UniqueID, or nil.
+local function partName(v, uid)
+    local items = call(function() return v.m_VehicleModules.m_Items end)
+    for i = 1, items and call(function() return items:GetArrayNum() end) or 0 do
+        if call(function() return items[i].UniqueID end) == uid then
+            return call(function() return v:GetModuleIdFromModuleRowIndex(items[i].ModuleRowIdx).Name:ToString() end)
+        end
+    end
+    return nil
+end
+
+-- The ammunition inventory of a parked vehicle's gun as { inv, gun (the name of the part, nil when it can't be read) }, or nil
+-- when the vehicle has no gun: the inventory comes and goes with it. A component named AmmoInventory_<n> (the number differs per
+-- vehicle: 300, 427, 428) of the class VehicleModuleInventory: m_Inventory is the magazine (one slot, no volume limit; live
+-- 2026-12-08), m_VehicleModuleUniqueId the gun's UniqueID (live 2026-12-23).
+function G.vehicleAmmo(path)
     local v = find(path)
     if not v then return nil end
     for _, e in ipairs(call(function() return v:K2_GetComponentsByClass(StaticFindObject('/Script/Engine.ActorComponent')) end) or {}) do
         local c = call(function() return e:get() end)
         if valid(c) and (call(function() return c:GetFName():ToString() end) or ''):find('^AmmoInventory_') then
             local inv = call(function() return c.m_Inventory end)
-            if valid(inv) then return { inv = inv, label = label, slots = call(function() return inv.m_InitialMaxItemCount end) or 1 } end
+            if valid(inv) then return { inv = inv, gun = partName(v, call(function() return c.m_VehicleModuleUniqueId end)) } end
         end
     end
     return nil

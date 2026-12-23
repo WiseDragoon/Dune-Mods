@@ -1,4 +1,4 @@
--- Offline checks for Scripts/service.lua: the repair order (one wire at a time on the most damaged part), the rocket stacks to
+-- Offline checks for Scripts/service.lua: the repair order (one wire at a time on the most damaged part), what each gun is loaded with, the stacks to
 -- take from, and the vehicles waiting for the service.
 --   lua5.4 StorageSorter/tests/service_test.lua      (from the repo root)
 local here = arg[0]:match('^(.*)/tests/') or 'StorageSorter'
@@ -41,7 +41,19 @@ check('half a raw point is whole', not S.damaged({ { uid = 2, max = 1000, rel = 
 check('a part without a max is skipped', #S.repair({ { uid = 2, rel = 0 } }, 10) == 0)
 check('a relative value over 1 is whole', #S.repair({ { uid = 2, max = 1000, rel = 1.2 } }, 10) == 0)
 
--- ---- rocket stacks -------------------------------------------------------------------------------------------------
+-- ---- which ammunition a gun takes (the names are the game's, read live 2026-12-23) ----------------------------------
+local function takes(part) local a = S.ammoFor(part) return a and a.template .. ' ' .. a.limit end
+check('the flamethrower takes gel', takes('TankFire_6') == 'Napalm gel')
+check('both dart guns take heavy darts', takes('TankDart_6') == 'HeavyAmmo darts' and takes('TankDart_Unique_DmgIncrease_06') == 'HeavyAmmo darts')
+local launchers = true
+for _, part in ipairs({ 'BuggyLauncher_3', 'BuggyLauncher_6', 'OrnithopterLightLauncher_4', 'OrnithopterLightLauncher_Unique_RapidFire_06',
+    'OrnithopterMediumLauncher_6', 'OrnithopterMediumLauncher_Unique_LargeExplosion_05' }) do
+    launchers = launchers and takes(part) == 'RocketAmmo rockets'
+end
+check('the launchers of the buggy and the ornithopters take rockets', launchers)
+check('another gun of the tank takes nothing', S.ammoFor('TankChoamTurretRepeater') == nil)
+
+-- ---- ammunition stacks -------------------------------------------------------------------------------------------------
 local stacks = { { id = 1, count = 100 }, { id = 2, count = 6000 }, { id = 3, count = 300 } }
 local plan, short = S.take(stacks, 250)
 check('one move when a stack holds it: the smallest that does', #plan == 1 and plan[1].stack.id == 3 and plan[1].take == 250 and short == 0)

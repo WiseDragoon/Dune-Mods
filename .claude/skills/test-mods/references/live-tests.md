@@ -48,6 +48,12 @@ If the script stops with the character still in the ornithopter, look at the gam
 Getting off from Lua takes two chunks: `ServerToggleVehicleSeatExitLocationCheck(true, false)`, a pause, then
 `ServerExitVehicleSeat()`. The exit call alone does nothing. Ground vehicles are not covered.
 
+**Guns** - `tools/bridge.sh StorageSorter/research/try_stock_ammo.lua` loads the guns of the parked vehicles with the mod's own code (it writes:
+read its header first). For a gun the save has none of, make a vehicle that is not saved, outside the base's plots:
+`cm:SpawnVehicleAt('Buggy', X, Y, Z, 0.0, 'T6_Combat', 0.0, '')` on a new `DuneCheatManager` (also `'OrnithopterLight'` with `'T6_Combat'`, and
+`'Tank'` with `'T6_CombatDart'` or `'T6_CombatFire'`). Put its ammunition back in a storage, then `K2_DestroyActor` by its exact name; the
+game lists it a while longer, at 0 0 0.
+
 ## Blood Tanks (`blood_test.py`)
 
 Writes the tank's amount the way a Deposit does, waits for the mod, then writes the old amounts back. If it is
@@ -82,7 +88,7 @@ bringing materials from other bases cannot be tested.
 
 ## Never exercised
 
-Vehicles through portals, Trash Bin recycling, Quick Deposit, unloading a parked vehicle's cargo, rocket reloading, the
+Vehicles through portals, Trash Bin recycling, Quick Deposit, unloading a parked vehicle's cargo, the
 Blood Tank's own window, a Model Viewer console (none built), Elevator rides, Better Building, Placement Snap, Game
 Tweaks values and Improved Movement. Report them as not tested unless you do test them; when you do, add the steps
 here.

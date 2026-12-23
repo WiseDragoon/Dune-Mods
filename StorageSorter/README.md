@@ -1,4 +1,11 @@
-# Storage Sorter (1.9.4)
+# Storage Sorter (1.9.5)
+
+**New in 1.9.5: the Vehicle Service Crane loads the guns of the Regis Tank.** After each trip, the tank's flamethrower is filled up
+with Incendiary Gel, and its dart gun, the normal or the unique one, with Heavy Darts, from the base's storages. Two new settings say
+how much: "Incendiary Gel per tank" and "Heavy Darts per tank", both 1000 by default. For example, a dart gun that comes back with 340 Heavy
+Darts gets 660 more. Set one to 0 and that gun is left alone. Before, the crane tried to load rockets into the tank and tried again
+every minute. The game refused them each time and nothing was lost, but the tank never got its own ammunition. The rockets of buggies
+and ornithopters work as before.
 
 **New in 1.9.4:** one fix. Sometimes the sorter did nothing and the Storage Terminal showed no items until you closed the game and
 opened it again. When the game opens, the sorter checks that it can read the game's items. It made that check only once, and on some
@@ -382,7 +389,7 @@ base's storage like a refinery's output, by the same rules. What you load into i
 trip, until you drive it (or it is carried) again.
 
 - Every vehicle with a cargo module counts: sandbike, buggy, sandcrawler, light and assault ornithopters, the Carrier
-  Ornithopter's Cargo Container. Rockets are in an inventory of their own and are never taken.
+  Ornithopter's Cargo Container. A gun's ammunition is in an inventory of its own and is never taken.
 - "In the base" is the game's own base area: the totem's claimed plots.
 - A vehicle the sorter sees for the first time (when the world loads, when you come back to the base, a new one) is
   left as it is: what is in it may be packed for a trip. Unless someone sits in it or a carrier carries it: then it
@@ -401,8 +408,16 @@ that base is served once after each trip, wherever the crane stands in it:
   every part at least works. A wire restores 25 points of durability (the torch's own). Nothing has to be in your
   inventory, and no torch: the mod takes the wires out of the storage and sets the durability. It does not wear the
   vehicle's maximum durability down, as the welding torch does. It needs you on foot and nobody in the vehicle.
-- **Rockets.** A vehicle with a rocket launcher gets its rocket magazine topped up to "Rockets per vehicle" (250) from
-  the rockets in the base's storages.
+- **Ammunition.** A vehicle's gun is topped up with what it fires, and nothing else, from the base's storages:
+
+  | Gun | Ammunition | How many |
+  |---|---|---|
+  | rocket launcher (buggy, light and assault ornithopters) | Rockets | "Rockets per vehicle" (250) |
+  | the Regis Tank's flamethrower | Incendiary Gel | "Incendiary Gel per tank" (1000) |
+  | the Regis Tank's dart gun, the normal and the unique one | Heavy Darts | "Heavy Darts per tank" (1000) |
+
+  For example, with 1000, a tank whose dart gun comes back with 340 Heavy Darts gets 660 more. The Regis Tank is a mod of its
+  own. Each number is one stack of an unmodded game.
 - **Fuel.** The game's own refuel, with the Vehicle Fuel Cells of the base's storages: the cell with the least fuel
   first, one after the other, until the game says the tank is full or the cells run out. Your own fuel cells (your
   emergency fuel) are never used: while it works they are kept in a storage of the base, and they are back in the
@@ -410,7 +425,7 @@ that base is served once after each trip, wherever the crane stands in it:
   cannot lose them: the mod puts them back at the next start). If no storage of the base has room to keep them, it
   waits. It needs you on foot, takes a few seconds a cell, and never touches your bank. A vehicle you left with a
   full tank is not refuelled. The mod never assumes a fuel capacity (augments change it): the game says when it is full.
-- Whatever the base cannot give (no wires, no rockets, no fuel cells) is tried again every round, so it happens once
+- Whatever the base cannot give (no wires, no ammunition, no fuel cells) is tried again every round, so it happens once
   the stock arrives.
 - **Its build preview shows the whole crane.** The game's own preview of the piece shows only the base, so while you hold the
   crane out to place it, the arm, the claws and the three props are drawn beside it as translucent green ghosts (the same
@@ -627,6 +642,8 @@ your values; they show in the menus from then on (the launcher's gear: the next 
 | Unload parked vehicles | on | empty a vehicle's cargo once after each trip (above) |
 | Vehicle service | on | a base with a Vehicle Service Crane repairs, restocks and refuels its parked vehicles (above) |
 | Rockets per vehicle | 250 | how many rockets each vehicle's launcher is topped up to; 0 leaves them alone |
+| Incendiary Gel per tank | 1000 | how much gel a Regis Tank's flamethrower is topped up to; 0 leaves it alone |
+| Heavy Darts per tank | 1000 | how many darts a Regis Tank's dart gun is topped up to; 0 leaves it alone |
 | Every (seconds) | 10 | how often it goes through the base |
 | Moves per round | 20 | the most moves each time (a split stack counts once per part) |
 | Log moves | on | every move in UE4SS.log (failures are always logged) |

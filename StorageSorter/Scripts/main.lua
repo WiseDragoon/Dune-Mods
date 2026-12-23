@@ -139,6 +139,8 @@ local function loadSettings()
     cfg.scrap = flag('RecycleScrap', true)
     cfg.service = flag('ServiceVehicles', true)
     cfg.rockets = number('RocketsPerVehicle', 250, 0, 100000)
+    cfg.gel = number('GelPerTank', 1000, 0, 100000)
+    cfg.darts = number('DartsPerTank', 1000, 0, 100000)
     cfg.quickDeposit = flag('QuickDeposit', true)
     cfg.chestLists = flag('ChestLists', true)
     -- the favorite key is an Unreal key name (the launcher's keybind type stores T, F7, SpaceBar...); it is read once, at the start
@@ -148,6 +150,7 @@ end
 loadSettings()
 
 local function settingsText()
+    local function upTo(n) return n > 0 and 'up to ' .. n or 'left alone' end
     return string.format('%s, every %d s, up to %d moves a round, moves %s, parked vehicles %s, building %s, crafting %s, '
         .. 'generators %s, cooling systems %s, deathstills %s, scrap %s, vehicle service %s, quick deposit %s, Blacklist and Trash chests %s', cfg.enabled and 'on' or 'off',
         cfg.interval, cfg.moves, cfg.logMoves and 'logged' or 'not logged',
@@ -157,7 +160,7 @@ local function settingsText()
         cfg.generators and ('refilled, ' .. (cfg.bestFirst and 'best' or 'lowest') .. ' quality first') or 'left alone',
         cfg.coolers and 'refilled' or 'left alone',
         cfg.deathstills and 'refilled' or 'left alone', cfg.scrap and 'sent to a Trash Bin' or 'sorted',
-        cfg.service and (cfg.rockets > 0 and string.format('on (rockets up to %d)', cfg.rockets) or 'on (rockets left alone)') or 'off',
+        cfg.service and string.format('on (rockets %s, a tank\'s gel %s, its darts %s)', upTo(cfg.rockets), upTo(cfg.gel), upTo(cfg.darts)) or 'off',
         cfg.quickDeposit and 'takes what every storage holds' or 'the game\'s own', cfg.chestLists and 'on' or 'off')
 end
 
@@ -369,7 +372,7 @@ local function finishVehicles(pawn, unloading, limited)
     end
 end
 
--- ---- the vehicle service: rockets, then repair (fuel comes later) -------------------------------------------------
+-- ---- the vehicle service: ammunition, then repair (fuel comes later) -------------------------------------------------
 -- The base's stacks of an item, from its storages (not outputs, machines or bins: a refinery's output is emptied by the
 -- sorter, and what the player keeps in a machine is the machine's): { { id, slot, count, store } }, and their total.
 local function stocksOf(list, byId, template)
@@ -387,29 +390,33 @@ local function stocksOf(list, byId, template)
     return stacks, total
 end
 
-local ROCKETS, WIRE = 'RocketAmmo', 'WeldingMaterial'
+local WIRE = 'WeldingMaterial'
 
--- Tops the vehicle's rocket magazine up to cfg.rockets from the base's stacks. Returns what it did: { moved (rockets),
--- failed (reason) } and whether the magazine is full (or the vehicle has none).
-local function stockRockets(ctx, pawn, v, list, byId)
-    local ammo = game.vehicleAmmo(v.path, vehicles.label(v.class))
-    if not ammo then return {}, true end
-    local items = game.items(pawn, ammo.inv)
+-- Tops the vehicle's gun up from the base's stacks of what it fires (service.ammoFor), to the number its setting says. Returns
+-- what it did: { moved (how many), name (of what), failed (reason) } and whether nothing is left to load (full, no gun, or the
+-- setting is 0).
+local function stockAmmo(ctx, pawn, v, list, byId)
+    local gun = game.vehicleAmmo(v.path)
+    if not gun then return {}, true end
+    if not gun.gun then return { failed = 'its gun could not be read' }, false end
+    local ammo = service.ammoFor(gun.gun)
+    if not ammo or cfg[ammo.limit] == 0 then return {}, true end
+    local items = game.items(pawn, gun.inv)
     if not items then return {}, false end
     local have = 0
-    for _, it in ipairs(items) do if it.template == ROCKETS then have = have + it.count end end
-    local need = cfg.rockets - have
+    for _, it in ipairs(items) do if it.template == ammo.template then have = have + it.count end end
+    local need = cfg[ammo.limit] - have
     if need <= 0 then return {}, true end
-    local stacks = stocksOf(list, byId, ROCKETS)
+    local stacks = stocksOf(list, byId, ammo.template)
     local parts, short = service.take(stacks, need)
     local moved = 0
     for _, part in ipairs(parts) do
-        local ok, how = game.moveStack(ctx, part.stack.id, ROCKETS, part.take, ammo.inv,
+        local ok, how = game.moveStack(ctx, part.stack.id, ammo.template, part.take, gun.inv,
             part.take < part.stack.count and part.stack.store.inv or nil)
-        if not ok then return { moved = moved, failed = 'rockets: ' .. tostring(how) }, false end
+        if not ok then return { moved = moved, name = ammo.name, failed = ammo.name .. ': ' .. tostring(how) }, false end
         moved = moved + part.take
     end
-    return { moved = moved }, short == 0 and moved >= need
+    return { moved = moved, name = ammo.name }, short == 0 and moved >= need
 end
 
 -- Repairs the vehicle's modules with Welding Wire from the base's storages: the wires first (deleted from the storage
@@ -562,23 +569,21 @@ local function fuelSecond(now)
     fuelTries = 0
 end
 
--- One vehicle waiting in this base: rockets, repair and fuel. Returns the number of things done.
+-- One vehicle waiting in this base: ammunition, repair and fuel. Returns the number of things done.
 local function serveVehicle(pc, pawn, ctx, v, list, byId, now)
     if fuel and fuel.key == v.key then return 0 end -- its refuel is going on: the rest waits
     local name = vehicles.label(v.class)
     local did, complete = 0, true
-    if cfg.rockets > 0 then
-        local r, full = stockRockets(ctx, pawn, v, list, byId)
-        if r.moved and r.moved > 0 then
-            did = did + 1
-            log(string.format('%s: %d rockets loaded', name, r.moved))
-        end
-        if r.failed then
-            svcRetry[v.key] = now + SVC_RETRY_S
-            log(string.format('%s: %s (tried again in a minute)', name, r.failed))
-        end
-        complete = complete and full
+    local r, full = stockAmmo(ctx, pawn, v, list, byId)
+    if r.moved and r.moved > 0 then
+        did = did + 1
+        log(string.format('%s: %d %s loaded', name, r.moved, r.name))
     end
+    if r.failed then
+        svcRetry[v.key] = now + SVC_RETRY_S
+        log(string.format('%s: %s (tried again in a minute)', name, r.failed))
+    end
+    complete = complete and full
     local rep, whole = repairVehicle(pc, pawn, ctx, v, list, byId, now)
     if rep.wires then
         did = did + 1

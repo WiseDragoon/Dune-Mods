@@ -69,7 +69,7 @@ return {
         },
     },
     {
-        -- 1.5.0: the Vehicle Service Crane. A base with one keeps its parked vehicles repaired, fuelled and stocked with rockets
+        -- 1.5.0: the Vehicle Service Crane. A base with one keeps its parked vehicles repaired, fuelled and their guns loaded
         -- (Scripts/service.lua). The crane's base is the model (75% of its size); Scripts/game.lua adds its arm, claws and three
         -- props at run time (components are not saved: a scan adds them again after every load), as the Elevator's buttons.
         row = 'WC_VehicleCrane',

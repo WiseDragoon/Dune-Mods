@@ -71,6 +71,7 @@ local NAMES = {
     { 'ContainerVehicle', 'Cargo Container' }, { 'TransportOrnithopter', 'Carrier Ornithopter' },
     { 'MediumOrnithopter', 'Assault Ornithopter' }, { 'LightOrnithopter', 'Light Ornithopter' },
     { 'SandCrawler', 'Sandcrawler' }, { 'Sandbike', 'Sandbike' }, { 'Buggy', 'Buggy' }, { 'TreadWheel', 'Treadwheel' },
+    { 'Tank', 'Regis Tank' },
 }
 function V.label(className)
     for _, n in ipairs(NAMES) do if className:find(n[1], 1, true) then return n[2] end end
