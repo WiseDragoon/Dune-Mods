@@ -35,6 +35,8 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.5.8: the flame is narrower than in 0.5.7, which burned too many at once. For example, of enemies standing 1 m apart 15 m away, it
+  should burn three: the one you aim at and the one on each side. The drawn flame is narrower too. Not tried in the game yet.
 - New in 0.5.7: the flame burns the whole width it is set to. In 0.5.4 and 0.5.5 the flame was set wider, but the game first drops every target
   outside a second, thinner area (the one that frightens people), which the mod had not changed. For example, 15 m away only what was within
   about 50 cm of the point you aimed at burned, whatever the flame's width. That second area now covers the whole flame: 15 m away it burns

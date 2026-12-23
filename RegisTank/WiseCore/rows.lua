@@ -38,10 +38,10 @@ local function part(p)
 end
 
 -- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game makes a cone of these two
--- numbers, draws the flame along it and burns what has a point inside it. The tank's own cone is 3.7 degrees to each side, so thin that it
--- hits like a gun. The hand-held flamethrower's 8.5 (800 and 120) was still too small an area for the user: this is twice as wide, 16.7.
+-- numbers, draws the flame along it and burns what has a point inside it. A tenth of the reach: 1.5 m to each side of the aim 15 m away, so of
+-- enemies 1 m apart it burns three, what the user asked for (three tenths burned seven).
 local REACH = 5000
-local FLAME = REACH * 2 * 120 / 800
+local FLAME = REACH // 10
 -- The game has a second cone, for frightening, and drops every target outside it before it looks at the flame's: whatever the flame's width,
 -- nobody beyond this one burns. It is this radius over the reach plus this radius. The game's 100 over 5100 left 1.1 degrees, 30 cm to each
 -- side 15 m away. So: just wide enough to cover the flame, rounded up to whole meters.

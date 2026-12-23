@@ -179,8 +179,8 @@ check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, tr
 check(items.TankChoamShield.from == 'D_TankChoamShield' and items.TankChoamShield.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true)
     and items.VehicleShieldAbility.tags['StaticData.ItemTags'][1] == 'Items.Abilities.Vehicle', 'the shield is an extra too, and its switch a vehicle ability')
 local flame = items.TankChoam_Flamethrower_Frame.values
-check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 1500,
-    'the flame reaches 50 m and is twice as wide as the hand-held one\'s')
+check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 500,
+    'the flame reaches 50 m and is 1.5 m wide to each side 15 m away')
 -- The game first drops every target outside the cone that frightens (its radius over the reach plus that radius), then looks at the flame's.
 local reach, scare = flame['StaticWeaponData.m_MaximumRange'], flame['StaticWeaponData.m_FlameIntimidationRadius'] or 100
 check(scare / (reach + scare) > flame['StaticWeaponData.m_FlameRadius'] / reach, 'the cone that frightens covers the whole flame')
