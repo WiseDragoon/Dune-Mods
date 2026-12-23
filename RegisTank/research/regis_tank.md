@@ -132,8 +132,12 @@ Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn,
     as the game is, two bursts (6.8 and 20.5 s) hurt only the one aimed at. With `SetNarrowPhaseTracingType` 0 (by body parts, 0x143bd9220, which
     has no such filter) everyone from 3.7 m left to 3.3 m right died and those at 4.8 and 5.2 m were unhurt: 16.7 degrees is 4.5 m.
   - Frame rate in that burst (Hitch Meter): 51 a second before, 5 from two seconds after the fire started until it stopped (48 s), then
-    normal again. With one person burning: no slow frames. Open: whether the setting costs it or burning seven people at once does. In the
-    second case 0.5.7 has it too.
+    normal again. With one person burning: no slow frames.
+  - 0.5.7 in the game, the same row: everyone from 3.7 m left to 3.4 m right burned from the first moment, those at 4.8 to 5.2 m did not.
+  - The frame rate is the damage numbers', not the search's or the flame's (0.5.7, the game's own search setting): seven burning with the
+    numbers shown 20, 7, then 5 a second (10.6 s); seven burning with them hidden (`ToggleOverheadDebugInfoAndDamageNumbers`) 46 to 49
+    (3.3 s); three burning with them shown 27 to 31 (11.9 s). Not measured: how much of it is the game drawing them (three copies of each,
+    see DamageNumbers) and how much is Damage Numbers' own hook, which runs for every number on every frame.
 - **Without its rows the tank loses parts, in the save too** (2026-12-22): 0.5.6's row file used `math`, WiseCore gives a row file no globals, so
   the file failed and the game started with none of the mod's rows. Comparing the saves (`game.db`: 8 bytes, then zlib, then SQLite; table
   `vehicle_modules`): before 11 parts, after the load 6. Gone: chassis, both hulls, engine, flamethrower, whose rows exist in the game marked

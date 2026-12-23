@@ -37,8 +37,11 @@ and its shield are entries of their own, right after the tank, and cost 40 intel
   not use 0.5.6; 0.5.7 corrects it.
 - New in 0.5.7: the flame burns the whole width it is set to. In 0.5.4 and 0.5.5 the flame was set wider, but the game first drops every target
   outside a second, thinner area (the one that frightens people), which the mod had not changed. For example, 15 m away only what was within
-  about 50 cm of the point you aimed at burned, whatever the flame's width. That second area now covers the whole flame: 15 m away it should
-  burn what is within about 4 m of the point you aim at. Not tried in the game yet.
+  about 50 cm of the point you aimed at burned, whatever the flame's width. That second area now covers the whole flame: 15 m away it burns
+  what is within about 4 m of the point you aim at. Tried in the game (2026-12-22): of nine enemies in a row 15 m away, the seven within 3.7 m
+  of the aim burned and the two at about 5 m did not.
+- Known: with the Damage Numbers mod showing the damage you deal, burning many enemies at once is slow. With seven burning, the game ran at 5
+  frames a second with the numbers shown and at 46 to 49 with them hidden. The tank itself does not cause it.
 - 0.5.5: the flame was set twice as wide again. It changed nothing in the game, for the reason above.
 - New in 0.5.4: three stats cards no longer say something wrong. Every number on the tank's cards is the tank's own, but some lines were made for
   another vehicle.
