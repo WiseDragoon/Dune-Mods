@@ -84,7 +84,7 @@ local function newTree(entries, uniques)
         return { m_ItemNodes = nodes }
     end
     local pages = { Vehicles = { m_SubCategories = array({ section({ { object('X', 'DA_GRP_SandbikePack'), true } }), section(entries) }) },
-        Uniques = { m_SubCategories = array({ section({ { object('X', 'DA_GRP_Mentat'), true } }), section({}), section(uniques or { { sand, true } }) }) } }
+        Uniques = { m_SubCategories = array({ section({ { object('X', 'DA_GRP_Mentat'), true } }), section({}), section(uniques or { { sand, false } }) }) } }
     return object('DataTable', 'SDT_TechTreeCategories', { FindRow = function(_, r) return pages[r] end, pages = pages })
 end
 local tree = newTree({ { crawler, true } })
@@ -112,7 +112,7 @@ end
 -- the same for the page of unique recipes: the Sandcrawler's, then the tank's three
 local function uniques(t)
     local e = entries(t, 3, 'Uniques')
-    for i = 1, #UNIQUES do if not e[i + 1] or e[i + 1][1] ~= all[#EXTRAS + i] or e[i + 1][2] ~= true then return false end end
+    for i = 1, #UNIQUES do if not e[i + 1] or e[i + 1][1] ~= all[#EXTRAS + i] or e[i + 1][2] ~= false then return false end end
     return #e == #UNIQUES + 1 and e[1][1] == sand and #entries(t, 1, 'Uniques') == 1 and #entries(t, 2, 'Uniques') == 0
 end
 check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
@@ -334,7 +334,7 @@ local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.l
     f:close()
     return text
 end)), {}
-local modules, welds, placed, copies = {}, {}, {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
+local modules, welds, placed, copies, kept = {}, {}, {}, {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
@@ -342,6 +342,7 @@ for i, r in ipairs(rows) do
         local slot = r.ids['m_CraftingSchematic.m_VehicleSlots']
         welds[slot.add] = slot.with
     end
+    kept[#kept + 1] = (r.asset or r.tables and r.tables[1] or ''):match('(SDT_TechTreeCategories)$') or (r.asset or ''):match('(DA_GRP_Tank)$')
     if r.row and r.tables[1]:find('CDT_PlaceableData$') and r.tables[2]:find('DT_PlaceableData_Vehicle$') then placed[r.row] = r.text.m_DisplayName
     elseif r.row and r.tables[1]:find('DT_ItemTable') then copies[r.row] = r
     elseif r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
@@ -433,7 +434,8 @@ local plated, gun = modules.TankHull_Unique_ArmorIncrease_06, items.TankDart_Mai
 check(#plated.tables == 2 and plated.values['m_StaticData.ArmorValue'] == 2500 and plated.objects['m_StaticData.DamageMitigationDataAsset']:find('DmgM_Tank_Hull$'),
     'the plated hull has 2500 armor and the normal hull\'s protection, in both tables')
 check(#gun.tables == 2 and gun.values['StaticWeaponData.m_DamageValue'] == 88 and gun.soft['StaticWeaponData.m_FireTracerFX']:find('HeavyDart_$')
-    and gun.soft['StaticWeaponData.m_FireMuzzleFX'] == items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX'],
+    and items.TankDart_MainTurret_Unique_DmgIncrease_Ammo_06.soft['StaticWeaponData.m_FireFX'] == items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX'],
     'the unique dart turret does four times the game\'s 22, with the normal one\'s flash and tracer')
+check(table.concat(kept, ' ') == 'SDT_TechTreeCategories DA_GRP_Tank', 'the tech tree and the tank\'s entry are loaded at the main menu')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))

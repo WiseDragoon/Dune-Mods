@@ -101,17 +101,22 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
       `KahramanReis` (Harko Village). `VehicleVendor` is an empty list and the name of a map marker, not theirs.
     - The offer: `SpecificItemsThatPlayerCanBuy`, key the schematic, `DataPerQualityLevel` {0 = price, 1 in stock, Solaris}, no
       `QualityLevelRange` (byte for byte what the list's own unique schematics have). The price field is multiplied with the item's
-      `BaseBuyFromVendorPrice`, which is 1 for a schematic. The list restocks every 86,400 s counted from 1724666400, so at 10:00 UTC; a new
-      offer is listed at once, greyed out with 0 in stock, until then (the user's screenshot).
+      `BaseBuyFromVendorPrice`, which is 1 for a schematic. The list restocks every 86,400 s counted from 1724666400, so at 10:00 UTC. A new
+      offer is for sale at once: the save's `vendor_stock_state` shows the user bought all three before any restock (the "0 in stock" of
+      their screenshot was after buying).
+    - Restock without waiting: `DuneCheatManager:ResetVendorStockData()` (no arguments, 0x143645240) clears the player's purchase and cycle
+      records in the save, for every vendor. Read in the code, **not called yet**.
     - The schematic items were deprecated and had `Items.ExcludeFromPlayerBuyingFromVendor` (SpiceVendor had to take it off its resources). A
       row file can only add tags, so `Scripts/main.lua` overwrites it with `Items.ExcludeFromLootSystem`, which they have already and keep: no loot.
     - The part items are copies of the normal parts' rows, as the Sandcrawler's unique parts match its normal ones (name, texts, price and
       `Rarity.Rare` differ). The welder's list (`DT_VehicleSchematics`, `Tank`) lacked them. Their welding previews
       (`BP_Tank<Part>Placeable_Unique_...`) and the gun's class were shipped.
     - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200), the
-      machine gun's flash and the normal gun's tracer. Its hits keep the two effects it has, blood and one puff for every surface, both old
+      machine gun's flash and the normal gun's tracer. The game's pink square is in this turret's ammunition row, not its frame row:
+      `TankDart_MainTurret_Unique_DmgIncrease_Ammo_06`, `StaticWeaponData.m_FireFX` (0.7.1 had missed it; replaced in 0.7.2). Its hits keep the two effects it has, blood and one puff for every surface, both old
       ones (`Effects/Weapons/Old`): the rest is a map, which a row file can't write.
-  - **Missing in 0.7.0** (the user's test; causes from the files and the game's code; corrected in 0.7.1, not tried yet). An item needs more
+  - **Missing in 0.7.0** (the user's test; causes from the files and the game's code; corrected in 0.7.1: welder list and names and the
+    durability **work**, the user, 2026-12-23). An item needs more
     than its row in `CDT_BaseItems`:
     - `Systems/Items/DT_ItemTableBuildables`, `BuildableStats.BuildableType` (a plain name): the placeable the welder puts on for the item. No row,
       and the welder does not list the item. The three unique parts had none; their placeables (`Tank<Part>Placeable_Unique_...`) exist. A row
@@ -123,6 +128,14 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
       for all three intel numbers.
     - "Show Stats" (Left Alt) on a schematic looks for the recipe's entry in `TechKnowledgeSubsystem.m_ItemNodeMap` and shows that entry's
       product. No entry, and the key does nothing: so the entry corrects the tree and the shop.
+    - Still not found in the tree in 0.7.1 (the user), though the log has them on the page. Two reasons, from the code. A section is sorted by
+      the window (0x144443b10): groups, then intel cost, then the displayed name, so they are spread over some 200 entries. And the search box
+      looks only in `TechKnowledgeSubsystem.m_CachedSearchEntries`, built together with `m_ItemNodeMap` once per world load (0x144c402e0); on the
+      first load after the game starts, the mod's entries came just after it. Never append to that list from Lua: its entries have a text the
+      reflection does not show, left null, which would crash. In 0.7.2 the row file has WiseCore load the tree and `DA_GRP_Tank` at the main
+      menu, so the entries are in before the world loads. Expected in the log: "in the tech tree" before the world, then no names added.
+    - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
+      of suggestions may list.
 
 ## Bringing it back
 

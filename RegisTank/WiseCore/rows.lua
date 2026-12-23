@@ -10,6 +10,7 @@ local PLACEABLES = { '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_Pla
 local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
 local UNIQUE = 'Rarity.Rare' -- (what the game's own unique parts and their schematics have)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
+local TECH = '/Game/Dune/Systems/TechKnowledge/Data/'
 
 -- Most of the tank's own sounds were never shipped: its events play sounds that no sound bank of the game has. Others stand in for them.
 local function event(folder, name) return '/Game/Dune/Audio/Events/AAA_NEW/' .. folder .. '/' .. name .. '.' .. name end
@@ -136,10 +137,16 @@ local edits = {
     -- and the normal hull's protection.
     { tables = MODULES, row = 'TankHull_Unique_ArmorIncrease_06', values = { ['m_StaticData.ArmorValue'] = 2500 },
         objects = { ['m_StaticData.DamageMitigationDataAsset'] = '/Game/Dune/Systems/Vehicles/Damage_Mitigation/DmgM_Tank_Hull.DmgM_Tank_Hull' } },
-    -- four times the game's 22 a dart, like the normal gun; it has no flash and no tracer of its own
+    -- four times the game's 22 a dart, like the normal gun; it has no tracer of its own. Its flash, the normal gun's pink square, is in its
+    -- ammunition's row
     { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06', values = { ['StaticWeaponData.m_DamageValue'] = 88 },
-        soft = { ['StaticWeaponData.m_FireMuzzleFX'] = FLASH, ['StaticWeaponData.m_FireTracerFX'] =
+        soft = { ['StaticWeaponData.m_FireTracerFX'] =
             '/Game/Dune/Effects/Weapons/DartTypes/Niagara/Heavy/NS_VFX_Wpn_TrailHitscan_HeavyDart_.NS_VFX_Wpn_TrailHitscan_HeavyDart_' } },
+    { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Ammo_06', soft = { ['StaticWeaponData.m_FireFX'] = FLASH } },
+    -- The tech tree and the tank's entry for it, as the game has them: here only to be loaded at the main menu and kept, so that
+    -- Scripts/main.lua has its entries in the tree before the world loads. The game makes the list its search box looks in only then.
+    { tables = { TECH .. 'SDT_TechTreeCategories.SDT_TechTreeCategories' }, row = 'Vehicles', values = { m_bIncludeInSuggestedCategory = true } },
+    { asset = TECH .. 'TechTreeNodes/Vehicles/Groups/DA_GRP_Tank.DA_GRP_Tank', soft = { m_IconOverride = icon('T_UI_IconVehCHTank_D') } },
     schematic('TankEngine_Unique_Accelerate_06_Schematic', 'VehicleBase'),
     schematic('TankHull_Unique_ArmorIncrease_06_Schematic', 'VehicleBase'),
     schematic('TankDart_Unique_DmgIncrease_06_Schematic', 'VehicleExtra'),

@@ -197,7 +197,7 @@ if r.ok then
         check('offer count ' .. spec.row, n == spec.count, n)
         offers = offers + n
     end
-    check('offers', offers == (FIX_ONLY and 1005 or 1023), offers) -- 1023: our 18 added schematics
+    check('offers', offers == (FIX_ONLY and 1005 or 1026), offers) -- 1026: our 21 added schematics (three of them the Regis Tank's)
     local ok, ready, again = pcall(r.catalog.ensure, r.catalog, r.dt)
     check('second pass idle', ok and ready == true and again == 0, ok and again or ready)
 

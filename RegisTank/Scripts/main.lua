@@ -4,7 +4,9 @@
 --     entries it makes: the game has none. A weapon or an extra is an entry of its own there, like the buggy's rocket launcher
 --   * the tree's page of unique recipes: the unique parts', made the same way. The game finds what a schematic makes through its entry too:
 --     without one the shop shows no stats
---   * the names the game knows tech by, which it builds from the tree: adds these, else they can't be bought
+--   * the names the game knows tech by and the list its search box looks in, both built from the tree when a world loads: WiseCore has the
+--     tree loaded at the main menu (WiseCore/rows.lua), so the entries are in it by then. If a world loads first, adds the names, else they
+--     can't be bought; only the search box misses them, until the next world load
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
 --   * the shield's key: shield.lua
@@ -14,7 +16,7 @@
 --   * stats cards without lines that are wrong for a tank: cards.lua
 -- Cost: every 2 s, the length of two lists of the tree (their 500 names are read once), the shield's recipe, the unique parts' three links and the
 -- merchants' ten offers. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.7.1'
+local TAG, VERSION = '[RegisTank] ', '0.7.2'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK = 'DA_GRP_Tank'
@@ -47,11 +49,12 @@ local MERCHANTS = 'Vehicle_Default' -- the list of goods of Beatriz Luna (Arrake
 local PRICE, STOCK = 300000, 1 -- (Solari; the game multiplies the first with the item's own price, 1 for a schematic)
 local NOT_SOLD, NOT_LOOT = 'Items.ExcludeFromPlayerBuyingFromVendor', 'Items.ExcludeFromLootSystem'
 
--- The tree's pages the entries go on, each in the section that has the entry `beside`.
+-- The tree's pages the entries go on, each in the section that has the entry `beside` (the game sorts a section itself: by cost, then by name).
+-- `suggested` is what the game has for its own there: whether the page of suggestions may list them.
 local GROUP = { what = 'tank' }
 local PAGES = {
-    { name = 'Vehicles', beside = 'DA_GRP_Sandcrawler', entries = { GROUP, table.unpack(EXTRAS) } },
-    { name = 'Uniques', beside = 'DA_REQ_Plastanium_High-speedSandcrawlerEngine', entries = UNIQUES },
+    { name = 'Vehicles', beside = 'DA_GRP_Sandcrawler', suggested = true, entries = { GROUP, table.unpack(EXTRAS) } },
+    { name = 'Uniques', beside = 'DA_REQ_Plastanium_High-speedSandcrawlerEngine', suggested = false, entries = UNIQUES },
 }
 
 local function log(text) print(TAG .. text .. '\n') end
@@ -113,7 +116,7 @@ local function show(page)
     local nodes, added = sections[home].m_ItemNodes, {}
     for _, entry in ipairs(page.entries) do
         if entry.node and not there[nameOf(entry.node):lower()] then
-            nodes:Add(entry.node, true)
+            nodes:Add(entry.node, page.suggested)
             added[#added + 1] = entry.what
         end
     end

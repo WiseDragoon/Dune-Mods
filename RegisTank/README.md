@@ -1,4 +1,4 @@
-# Regis Tank (0.7.1, in development)
+# Regis Tank (0.7.2, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -26,9 +26,11 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
    10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
    example, a shield that is down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you
    load the world.
-10. The unique parts are in the tech tree with the game's other unique recipes, and you learn them from schematics. Beatriz Luna in Arrakeen
-    and Kahraman Reis in Harko Village sell the schematics for 300,000 Solari each. A schematic makes one part, and a merchant has one of
-    each until the next restock, once a day. Until the first restock after you install the mod, the schematics are listed but out of stock.
+10. The unique parts are in the tech tree with the game's other unique recipes, and you learn them from schematics. They are in the last
+    section of the page with the unique recipes, which is in alphabetical order: High-pressure Tank Dart Turret under H, Plated Tank Body
+    Hull under P, Regis High-torque Tank Engine under R. The tree's search box finds them too. Beatriz Luna in Arrakeen and Kahraman Reis
+    in Harko Village sell the schematics for 300,000 Solari each. A schematic makes one part. A merchant has one of each, and gets a new
+    one at the next restock, once a day.
     Hold Left Alt on a schematic to see the part's stats. You craft the part at the Advanced Vehicle Fabricator and weld it on in place of
     the normal one:
     - Regis High-torque Tank Engine: more power, so the tank picks up speed faster and climbs better.
@@ -38,9 +40,10 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 
 ## Status
 
-- New in 0.7.1, not tried in the game yet: what was missing from the unique parts in 0.7.0. The welding torch lists them, the tech tree has
-  them with the other unique recipes, the merchant's window shows their stats, and the unique engine has durability. The welding torch's list
-  no longer has "[DEPRECATED]" in the names of the tank's parts. An engine crafted with 0.7.0 may stay without durability.
+- New in 0.7.2, not tried in the game yet: the tech tree's search box finds the tank and its parts from the first time you load the world, and
+  the unique dart turret no longer covers the view with a pink square at each shot.
+- Works in the game (0.7.1, 2026-12-23): the welding torch lists the unique parts, no part's name there has "[DEPRECATED]" any more, and the
+  unique engine has durability. Not confirmed yet: the part's stats in the merchant's window with Left Alt.
 - Works in the game (0.7.0, 2026-12-23): the schematics at the merchants, learning them, crafting the parts, and the stats on the parts. The
   game has the schematics, the recipes and what the parts do, but it never offered the schematics anywhere and has no item for the parts, so
   they could not be made. The hull and the dart turret are changed too. The game's plated hull had no more armor than the normal one and
