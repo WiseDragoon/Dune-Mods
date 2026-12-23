@@ -59,7 +59,7 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - **Works live**, same start, key held from 0.5 s: 41, 79, 98 km/h after 1.5, 3 and 4 s, against 27, 51, 63 without. Twice each. The exhausts
     glow blue, nothing pink. Pressed again within about half a minute it did nothing; the icon counted down from about 55. How long one
     boost lasts was not measured.
-  - **The cooldown** (the user wants none; replaced in 0.6.1; the edit goes in at the game's start, the boost itself not tried yet). All other ground vehicles' boosters give the driver
+  - **The cooldown** (the user wants none; replaced in 0.6.1; **works**, the user, 2026-12-22). All other ground vehicles' boosters give the driver
     `BoostAbility` (class `Vehicle_Boost_Held_Ability_C`), only TankBoost_0/6/7 give `BoostOneShotAbility`
     (`GA_Vehicle_Boost_OneShot_Ability_C`). Both come from `Vehicle_Boost_Base_Ability`, which holds the whole script: the boost runs while the
     key is held, or from press to press when the game's boost setting is on toggle. The one-shot class only adds the cooldown
@@ -67,7 +67,7 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     nothing else. So 0.6.1 puts `BoostAbility` in the row's `m_StaticData.AbilityItems[0].TemplateId` (both module tables). The stats card's
     boost type goes by that id too. The save keeps a vehicle's parts, not its abilities: a tank that has the booster gets the change.
   - Every boost weakens while it is held: the buggy's force goes from 0.75 to 0 in 60 s, the tank's from 1.5 to 1.0 in 15 s and, by its curve,
-    on in a straight line, 0 at 45 s and below 0 after. Whether the tank really brakes then is not known (heat may end the boost first).
+    on in a straight line, 0 at 45 s and below 0 after. Held past 45 s in the game it is fine (the user, 2026-12-22).
 - **Storage**: 5 slots, volume 250 (buggy Mk6: 20 slots, 3000). **Works live**: seen on the tank's back, took 7 Cobalt Bars. Since 0.6.2 10 slots
   and 500 (the user: twice): `NumInventorySlots` and `m_MaxInventoryVolume` of the module row, both tables: **works** (the user, 2026-12-22). The save
   has the size of a vehicle's storage (`inventories.max_item_count`, `max_item_volume`), so one welded on before may keep the old size (not tried).

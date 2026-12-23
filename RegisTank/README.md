@@ -52,7 +52,7 @@ and the inventory.
   (2026-12-22), and the build works.
 - New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Both work in the game (2026-12-22).
 - New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
-  plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has
+  plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Works in the game (2026-12-22). A tank that has
   the booster already gets the change too.
 - New in 0.6.0: the dart gun, the turbo boost and the inventory. All three were tried in the running game on test tanks (2026-12-22): the
   dart gun reloads, fires and hurts enemies, the boost makes the tank faster, and the inventory holds items. Not tried yet: learning,
@@ -83,6 +83,7 @@ and the inventory.
   day: the shield ran out under fire, went off by itself, and the parts took damage from then on.
   - The number on the screen follows the shield. The game drew it only when the player sat down to drive, so it stood still while the shield went down.
   - A part that still looks shielded once the shield is off is cleaned. A tread kept the look when the shield was taken off the tank while on.
+    Works in the game (2026-12-22).
 - New in 0.5.2: the ability key really switches the shield. The game dropped a request made in the middle of a frame, which is when a key
   press comes; the mod now waits for the end of the frame. Tried with the real key in the running game (2026-12-22): a tap switches the shield
   on, with its look and sound, another tap switches it off, and letting go after a hold switches it on. Going off made no sound that could be
