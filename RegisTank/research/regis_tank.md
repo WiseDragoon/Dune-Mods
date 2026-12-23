@@ -34,6 +34,21 @@ the Sandcrawler's. The six recipes are complete and every ingredient is a live i
 
 Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete recipes, no node).
 
+### The three optional parts the mod does not bring back yet (read from the game's files, 2026-12-22)
+
+| Part | Item | Goes in | Recipe | Ingredients |
+|---|---|---|---|---|
+| Dart cannon | TankDart_6 | `UtilitySlot2`, instead of the flamethrower | T5_Vehicle_TankChoamHeavyDartCannon_Recipe | T6RefinedResourceA 85, MelangeSpice 81, CobaltBar 67, OldImperialComponent1 54, T3MarksmanComponent 27, T4HarkSpiceSiloComponent2 23 |
+| Booster | TankBoost_6 | `UtilitySlot1`, with the shield and the storage | ChoamTankBoostRecipe | T6RefinedResourceA 95, MelangeSpice 81, OldImperialComponent2 68, T6HoltzmanActuator 17 |
+| Storage | TankInventory_6 | `UtilitySlot1` | ChoamTankInventoryRecipe | T6RefinedResourceA 85, CobaltBar 67, MelangeSpice 63, OldImperialComponent1 54 |
+
+- **Dart cannon**: same case as the flamethrower (deprecated item row, no tech node). Its module has a model (`SK_CH_4MGC_UT_Gun`), animation
+  (`AB_CH_4MGC_UT_MainGun`), wreck and icons of its own. Weapon not confirmed, two candidates: `BP_4MGC_TurretHeavyDart` (rows `C4GC_HeavyTurret_*`:
+  25 damage every 0.2 s, 60 in the magazine) or `BP_TankDart_0` (`C4GC_MainTurret_*_1`: 10 every 0.2 s, 250). Both burn `HeavyAmmo`, 70 m
+  effective and 150 m at most. Sounds: `DT_WeaponModAudio` has `WP_Vehicle_Tank_Heavy_Dart_Gun`, but its fire event is a shell (see Sound).
+- **Unique versions**: module and weapon rows for `TankDart_Unique_DmgIncrease_06`, `TankEngine_Unique_Accelerate_06` and
+  `TankHull_Unique_ArmorIncrease_06`, with recipes and live schematic items, but no item row for the parts themselves.
+
 ## Bringing it back
 
 | Step | Status |
