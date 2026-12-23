@@ -50,13 +50,15 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - **Damage**: every hit took 21.8 from the test soldier, against the gun's 10. The flamethrower's took 13.1 against its 6: the same 2.18, so
     the factor is not the gun's (the player's or the target's; not found which). The card shows the gun's own number.
     Since 0.6.2 the gun has 40 (the user: four times), which should make it about 87 a hit. **Works** (the user, 2026-12-22; the points of a hit not reported).
-  - **Pink square**: its flash `NS_VFX_Veh_Tank_MGunMuzzleFlash_02` (this gun only, material `M_VFX_Veh_Tank_RailProjectile`) covers the view at
-    each shot. 0.6.0 to 0.7.2 put `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` there instead: a hand-held gun's, which points to the side on a tank (the
-    user, 2026-12-23; seen in pictures of both at the tank's `MuzzleSocket`). Since 0.7.3 the tank's own again, which points forward, with the
-    square taken out: it is one part, `UpwardMeshBurst.NiagaraMeshRendererProperties_0` (mesh `SM_VFX_Veh_Tank_RailProjectile`), and gets
-    `Meshes[1].Scale` 0 as soon as the effect is loaded. The same emitter has a light; whether that is pink too is to be seen.
-    **Never set a renderer's `bIsEnabled`**: doing it live, with the effect in use, crashed the game within a second (2026-12-23 03:56 UTC, a
-    background worker, no stack in the log). Probably the effect's list of parts, counted when it is loaded, no longer fits.
+  - **Pink square**: its flash `NS_VFX_Veh_Tank_MGunMuzzleFlash_02` (this gun only) covers the view at each shot. It is the smoke: the sprite
+    part `NE_VFX_Wpn_Smug_EjectionSteam_01001_1.NiagaraSpriteRendererProperties_0` was shipped with no `Material`, and the engine's stand-in is drawn.
+    `NS_VFX_Wpn_ScoutRifle_Muzzle_01` has the same smoke with `MI_VFX_Wpn_MuzzleSmoke`. With that one set in the running game (2026-12-23) no picture
+    of the flash has any pink, with every other part as the game has it. In the mod since 0.7.4.
+    - 0.6.0 to 0.7.2 had `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` in its place: a hand-held gun's, which points to the side on a tank (the user,
+      2026-12-23; seen in pictures of both at the tank's `MuzzleSocket`). The tank's own points forward.
+    - 0.7.3 took the wrong part for the square, the mesh of `UpwardMeshBurst`, and gave it size 0: the square stayed (the user).
+    - **Never set a renderer's `bIsEnabled`**: doing it live, with the effect in use, crashed the game within a second (2026-12-23 03:56 UTC, a
+      background worker, no stack in the log). Probably the effect's list of parts, counted when it is loaded, no longer fits.
   - **Sound** (`WP_Vehicle_Tank_Heavy_Dart_Gun`): fire and reload are shells, the impact has 154 sounds. The smuggler rifle's for the two.
 - **Booster**: `DT_VehicleBoostModules` row `TankBoost_6`: force 9,000,000 (buggy Mk6 2,000,000), max time 60, cooldown 2, curve
   `C_Boost_GroundVehicle_Tank`. Ability `BoostOneShotAbility`, a live item with the tag `Items.Abilities.Vehicle`. The game's description says
@@ -146,8 +148,9 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
       is new. `CraftingRecipesLibraryActorComponent:AddSchematic` (0x14393d690) says so only for a recipe the character does not know; for a known one
       it adds uses and nothing else. The user learned the three with 0.7.0, whose `teachNames` had only the optional parts' names. Nothing is
       written later, not at a load either.
-    - Repair for such a character: `DuneCheatManager:LearnTechTreeItem('RCP_<recipe>')` (0x143632130) writes the record, then adds
-      `m_UniqueChargesFromCheat` uses to the recipe (`m_KnownItemRecipes`, `m_NumberOfRecipeUses`). Read in the code, not called yet. It changes the save.
+    - Repair for such a character, **done for the user's, with their yes** (2026-12-23): `DuneCheatManager:LearnTechTreeItem('<recipe>')`
+      (0x143632130), with the recipe's plain name (with `RCP_` in front it does nothing). It writes the record and adds 100 uses to the recipe
+      (`m_KnownItemRecipes`, `m_NumberOfRecipeUses`), which were set back to 1. The three records were there right after.
     - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
       of suggestions may list.
 

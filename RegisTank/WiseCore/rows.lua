@@ -109,7 +109,7 @@ local edits = {
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
     -- the dart gun: four times the game's damage of 10 a dart. Its flash is the one it has already: named here only to be loaded at the main
-    -- menu and kept, so that Scripts/main.lua takes the pink square out of it before a gun fires
+    -- menu and kept, so that Scripts/main.lua gives it its smoke before a gun fires
     { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', values = { ['StaticWeaponData.m_DamageValue'] = 40 }, soft = { ['StaticWeaponData.m_FireMuzzleFX'] = FLASH } },
     -- the shield goes where the boost and the storage do, one of the three
     weld('TankChoamShield', 'TankBoost_6'),

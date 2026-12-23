@@ -163,21 +163,27 @@ loop()
 check(#mine.EntriesToUnlearn == 0 and mine.IntelPointsToRefund == 0, 'the step no longer unlearns the tank, nor refunds it')
 check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the other steps are untouched')
 
--- the dart guns' flash: its pink square loses its size, and nothing else of it is touched
+-- the dart guns' flash: its smoke gets the material the game left out
+local SMOKE = '/Game/Dune/Effects/Weapons/Ranged/Weapons/HeavyPistol/MI_VFX_Wpn_MuzzleSmoke.MI_VFX_Wpn_MuzzleSmoke'
 local flash = object('NiagaraSystem', 'NS_VFX_Veh_Tank_MGunMuzzleFlash_02', { busy = true })
-local square = object('NiagaraMeshRendererProperties', 'NiagaraMeshRendererProperties_0', { bIsEnabled = true, Meshes = array({ { Scale = { X = 1, Y = 1, Z = 1 } } }) })
+local smoke = object('NiagaraSpriteRendererProperties', 'NiagaraSpriteRendererProperties_0', { bIsEnabled = true })
+local material, asked = object('MaterialInstanceConstant', 'MI_VFX_Wpn_MuzzleSmoke', {}), 0
+local shipped = false
+function LoadAsset(path) asked = asked + 1 return path == SMOKE and shipped and material or nil end
 loop()
-check(square.Meshes[1].Scale.X == 1 and count('pink square') == 0, 'the flash is still loading: not touched')
+check(smoke.Material == nil and asked == 0 and count('flash') == 0, 'the flash is still loading: not touched')
 flash.busy = false
 loop()
 loop()
-check(count('FAILED: the dart guns\' flash has no pink square where it was') == 1, 'a flash without the square is named, once')
-parts[flash:GetFullName():match('%S+$') .. ':UpwardMeshBurst.NiagaraMeshRendererProperties_0'] = square
+check(count('FAILED: the dart guns\' flash has no smoke where it was') == 1, 'a flash without that part is named, once')
+parts[flash:GetFullName():match('%S+$') .. ':NE_VFX_Wpn_Smug_EjectionSteam_01001_1.NiagaraSpriteRendererProperties_0'] = smoke
+loop()
+check(smoke.Material == nil and count('FAILED: the smoke for the dart guns\' flash was not found') == 1, 'no such material in the game: said, nothing written')
+shipped, asked = true, 0
 loop()
 loop()
-local size = square.Meshes[1].Scale
-check(size.X == 0 and size.Y == 0 and size.Z == 0 and square.bIsEnabled, 'the pink square has no size; it is not switched off, which crashes the game')
-check(count('] the dart guns\' flash has no pink square\n') == 1, 'said once')
+check(smoke.Material == material and smoke.bIsEnabled, 'the smoke has its material; the part is not switched off, which crashes the game')
+check(asked == 1 and count('] the dart guns\' flash has its smoke\n') == 1, 'loaded and said once')
 
 -- a world load brings back the game's own table
 tree.gone = true
@@ -395,7 +401,7 @@ check(shot.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_
     and shot.m_AudioEventReload == EVENTS .. 'Weapons/WP_Guns/WP_SmugglerRifle/AD_WP_Gun_SmugglerRifle_Reload.AD_WP_Gun_SmugglerRifle_Reload'
     and not shot.m_AudioEventImpact, 'the dart gun shoots and reloads with a rifle\'s sounds, and keeps its own for a hit')
 check(items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX']:find('%.' .. flash:GetFName():ToString() .. '$')
-    and #items.C4GC_MainTurret_Frame_1.tables == 2, 'its flash, the one the script takes the pink square out of, is loaded at the main menu')
+    and #items.C4GC_MainTurret_Frame_1.tables == 2, 'its flash, the one the script gives its smoke, is loaded at the main menu')
 local flameSound = items.WP_Vehicle_Tank_Flamethrower.soft
 check(flameSound.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_FlameThrower/AD_WP_Gun_FlameThrower_Ignite.AD_WP_Gun_FlameThrower_Ignite', 'the flamethrower with the hand-held one\'s')
 for _, r in ipairs(rows) do

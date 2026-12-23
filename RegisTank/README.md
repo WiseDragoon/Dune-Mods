@@ -1,4 +1,4 @@
-# Regis Tank (0.7.3, in development)
+# Regis Tank (0.7.4, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -41,12 +41,17 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 
 ## Status
 
-- New in 0.7.3, not tried in the game yet: both dart guns have the tank's own flash again, which points forward, without its pink square.
+- New in 0.7.4: the flash of both dart guns has no pink square any more. The square was the flash's smoke: the game shipped it without its
+  material. It now has the smoke of the game's hand-held guns. Seen in the running game (2026-12-23) with the flash drawn at the tank's gun;
+  the build itself is not tried yet.
+- New in 0.7.3: both dart guns have the tank's own flash again, which points forward. It made the wrong part of the flash invisible, so the
+  pink square stayed.
 - Works in the game (0.7.2, 2026-12-23): the tech tree's search box finds the tank and its normal parts, and a merchant's window shows the
   stats of the unique parts. The flash of both dart guns pointed to the side: it was that of a hand-held gun.
-- Known: a character that learned the unique parts with 0.7.0 has them as dark outlines in the tech tree for good, although the parts can be
+- Known: a character that learned the unique parts with 0.7.0 has them as dark outlines in the tech tree, although the parts can be
   crafted. The game marks a recipe as learned in the tree only the first time it is learned, and 0.7.0 had not told the game about these three
-  yet. For example, learning one of them again with 0.7.2 gave one more use and left the outline dark. A character that learns them with 0.7.1 or
+  yet. For example, learning one of them again with 0.7.2 gave one more use and left the outline dark. The one character known to have this was
+  repaired by hand (2026-12-23). A character that learns them with 0.7.1 or
   later should not have this problem; nobody has tried that yet.
 - Works in the game (0.7.1, 2026-12-23): the welding torch lists the unique parts, no part's name there has "[DEPRECATED]" any more, and the
   unique engine has durability.
@@ -84,7 +89,7 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
   dart gun reloads, fires and hurts enemies, the boost makes the tank faster, and the inventory holds items. Not tried yet: learning,
   crafting and welding them, their stats cards, and how they sound.
   - The dart gun's own flash has a big pink square in it, because the game never finished it. The gun got the flash of the hand-held machine
-    gun instead (until 0.7.3).
+    gun instead (until 0.7.3; see 0.7.4).
   - The game never shipped the sounds of the dart gun firing and reloading, nor those of the boost. The gun uses a hand-held rifle's and the
     boost uses the buggy's. The sound of the darts hitting is the tank's own.
 - New in 0.5.8: the flame is narrower than in 0.5.7, which burned too many at once. For example, of enemies standing 1 m apart 15 m away, it
@@ -130,7 +135,7 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
   sounds and those of its optional parts, the flamethrower's range and width, the shield in the tank's part list, and its
   category in the fabricator's list.
 - `Scripts/main.lua`: the tech tree entries (those of the optional parts are made there), the names the game knows tech by, the upgrade step that unlearned the tank, the
-  pink square in the dart guns' flash, and the deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
+  smoke of the dart guns' flash, and the deprecated flag of every tank that is made. All of it is in memory; no game file is changed.
 - `Scripts/shield.lua`: what the ability key does. The game's four functions for it are empty; this fills them in with the game's own shield
   system.
 - `research/regis_tank.md`: how the game hides the tank, read from the running game.

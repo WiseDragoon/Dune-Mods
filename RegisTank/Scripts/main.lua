@@ -14,10 +14,10 @@
 --   * the unique parts' schematics: on sale at the vehicle merchants, the game has them nowhere
 --   * the unique parts in the welder: each linked to what the welder puts on the tank for it
 --   * stats cards without lines that are wrong for a tank: cards.lua
---   * the dart guns' flash: without the pink square the game never finished
+--   * the dart guns' flash: the smoke the game left out, which showed as a pink square
 -- Cost: every 2 s, the length of two lists of the tree (their 500 names are read once), the shield's recipe, the unique parts' three links and the
 -- merchants' ten offers. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.7.3'
+local TAG, VERSION = '[RegisTank] ', '0.7.4'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK = 'DA_GRP_Tank'
@@ -49,6 +49,7 @@ for _, u in ipairs(UNIQUES) do u.name, u.recipe = 'DA_REQ_' .. u.part, u.part ..
 local MERCHANTS = 'Vehicle_Default' -- the list of goods of Beatriz Luna (Arrakeen) and Kahraman Reis (Harko Village)
 local PRICE, STOCK = 300000, 1 -- (Solari; the game multiplies the first with the item's own price, 1 for a schematic)
 local FLASH = 'NS_VFX_Veh_Tank_MGunMuzzleFlash_02'
+local SMOKE = '/Game/Dune/Effects/Weapons/Ranged/Weapons/HeavyPistol/MI_VFX_Wpn_MuzzleSmoke.MI_VFX_Wpn_MuzzleSmoke'
 local NOT_SOLD, NOT_LOOT = 'Items.ExcludeFromPlayerBuyingFromVendor', 'Items.ExcludeFromLootSystem'
 
 -- The tree's pages the entries go on, each in the section that has the entry `beside` (the game sorts a section itself: by cost, then by name).
@@ -204,19 +205,20 @@ local function link()
     return linked
 end
 
--- The pink square is one part of the flash, a mesh without its finished material. It gets no size. Switching the part off (bIsEnabled)
--- crashed the game (2026-12-23): the effect counts its parts when it is loaded.
-local function hideSquare()
+-- The flash's smoke has no material: the game shipped the tank's flash without it, and draws a big pink square for each puff. It gets the
+-- smoke of the game's hand-held guns. Never switch a part of an effect off instead (bIsEnabled): that crashed the game (2026-12-23).
+local function giveSmoke()
     local flash = loaded('NiagaraSystem', FLASH)
     if not flash then return end
-    local square = StaticFindObject(flash:GetFullName():match('%S+$') .. ':UpwardMeshBurst.NiagaraMeshRendererProperties_0')
-    if not valid(square) then error('the dart guns\' flash has no pink square where it was', 0) end
-    local size = square.Meshes[1].Scale
-    if size.X == 0 then return end
-    size.X, size.Y, size.Z = 0, 0, 0
-    size = square.Meshes[1].Scale
-    if size.X ~= 0 or size.Y ~= 0 or size.Z ~= 0 then error('the pink square of the dart guns\' flash kept its size', 0) end
-    return 'the dart guns\' flash has no pink square'
+    local smoke = StaticFindObject(flash:GetFullName():match('%S+$') .. ':NE_VFX_Wpn_Smug_EjectionSteam_01001_1.NiagaraSpriteRendererProperties_0')
+    if not valid(smoke) then error('the dart guns\' flash has no smoke where it was', 0) end
+    if valid(smoke.Material) then return end
+    local material = StaticFindObject(SMOKE)
+    if not valid(material) then material = LoadAsset(SMOKE) end
+    if not valid(material) then error('the smoke for the dart guns\' flash was not found', 0) end
+    smoke.Material = material
+    if not valid(smoke.Material) then error('the dart guns\' flash did not take its smoke', 0) end
+    return 'the dart guns\' flash has its smoke'
 end
 
 local taught = {} -- the tech systems done, by address
@@ -271,7 +273,7 @@ STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned
 STEPS[#STEPS + 1] = link
 STEPS[#STEPS + 1] = sell
-STEPS[#STEPS + 1] = hideSquare
+STEPS[#STEPS + 1] = giveSmoke
 for _, step in ipairs(require('cards')(loaded)) do STEPS[#STEPS + 1] = step end
 STEPS[#STEPS + 1] = shield.pass
 
