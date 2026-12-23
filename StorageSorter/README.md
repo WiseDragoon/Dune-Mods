@@ -1,4 +1,16 @@
-# Storage Sorter (1.9.2)
+# Storage Sorter (1.9.3)
+
+**New in 1.9.3: storage names work in every language of the game.** Before, the sorter only understood letters of the English
+alphabet, so in a Russian game a chest named "слиток" (ingot) took nothing. Now you can name your storages in any of the game's
+14 languages, and that chest takes every ingot. The Terminal's search box also ignores capital letters in every language now.
+The special chests Dump, Blacklist, Trash and Trashlist have a name in each language too ("Where an item goes", below,
+has the table).
+Three things about names changed as well. First, a chest named after a metal takes every item with that metal in its name.
+Before, "Iron" took only Scrap Iron, because "Scrap" counted as a quality of iron. Now it takes Iron Ore, Iron Ingots,
+Spice-infused Iron Dust and Scrap Iron. The same goes for Steel, Aluminum, Duraluminum and Plastanium. Second, little words
+like "of", "the" and "my" no longer count by themselves, so a chest named "Stuff of John" is yours and the sorter leaves it
+alone. Third, the names of your character's skills no longer count as item names, so a chest named "Mine" is yours too, although
+"Gravity Mine" is a skill.
 
 **New in 1.9.2:** three fixes, and nothing else changed.
 First, the stutter once a second that appeared after travelling from a base to a map without one, such as Arrakeen or Smuggler's
@@ -467,6 +479,37 @@ keyword is one of three things:
   word is one word, so "Spice-infused" takes spice-infused materials only), and part of category names ("Tools" takes
   every kind of tool, "Resources" the raw and refined ones, "Blades" short and long blades).
 
+**Every language of the game works.** Name your storages in the language you play in. The mod reads the item names in
+that language, and it knows the names the game gives to its categories there. Plurals, capital letters, tiers and
+grades don't count, as in English. For example, with the game in Russian, a storage named "слиток" or "Слитки" takes
+every ingot, "Железный слиток" takes only Iron Ingots, "Аптечка" takes every Healkit, and "Боеприпасы" takes all the
+ammunition. In German, "Barren" takes "Eisenbarren". In Chinese, "铁" takes "铁锭". Items go by the name your game shows,
+so "Iron" takes nothing in a Russian game. The English category names below ("Ammo", "Tools") work in every language.
+The mod reads the item names once, so restart the game after you change its language.
+
+**The special chests have a name in every language too.** The English names Dump, Blacklist, Trash and Trashlist work in
+every language, and each language has its own names for them in the table below. The names of a language work only while
+your game is in that language, and the whole name must match (capital letters don't matter). For example, in a Russian
+game a storage named "Свалка" is a Dump, and "Мусор Ивана" is a name of your own. If you already have a chest with one of
+these names, it becomes a special chest. A chest named "Мусор" then lists items to throw away, so rename it first if you
+only use it to keep things.
+
+| Language | Dump | Blacklist | Trash | Trashlist |
+|---|---|---|---|---|
+| Deutsch | Ablage | Schwarze Liste | Müll | Müllliste |
+| Français | Vrac | Liste noire | Poubelle | Liste poubelle |
+| Español | Volcado | Lista negra | Basura | Lista de basura |
+| Italiano | Scarico | Lista nera | Spazzatura | Lista spazzatura |
+| Polski | Zrzut | Czarna lista | Śmieci | Lista śmieci |
+| Українська | Звалище | Чорний список | Сміття | Список сміття |
+| Русский | Свалка | Чёрный список | Мусор | Список мусора |
+| Português (Brasil) | Despejo | Lista negra | Lixo | Lista de lixo |
+| Türkçe | Boşaltma | Kara liste | Çöp | Çöp listesi |
+| 简体中文 | 待整理 | 黑名单 | 垃圾 | 垃圾清单 |
+| 繁體中文 | 待整理 | 黑名單 | 垃圾 | 垃圾清單 |
+| 한국어 | 미분류 | 블랙리스트 | 쓰레기 | 쓰레기 목록 |
+| 日本語 | 未整理 | ブラックリスト | ゴミ | ゴミリスト |
+
 **Specialized storages come first.** The Ice and Blood storages hold only some items, by a rule of the game's own (the
 sorter reads it from the game's data, so it follows the game's updates). When your base has one, it beats every name
 and category: an item it can hold goes there, and nothing else is ever put in, not even as the last resort. Its name
@@ -506,11 +549,16 @@ split as needed, down to the default ones. Among equals, the storage already hol
 **A named storage keeps only what its name takes;** anything else in it is sorted out. Stacks of one item in one
 storage are merged into one. A name that takes nothing in
 the game ("Misc", "Alfred", "My Stuff") is yours: that storage is never filled nor emptied, and nothing in the mod puts anything
-into it (not the Storage Terminal, not building with other bases' storage, not Quick Deposit). Only items you can hold count as
-names: the game's unused placeholder rows and its quest items do not, so a word that appears only in a quest note ("my" in
-"Important Note for My Relief") does not make a name of yours a name of an item. Between storages, an item only moves
-to a storage that ranks strictly better for it, so nothing moves back and forth; among default storages, smaller
-piles join the bigger one.
+into it (not the Storage Terminal, not building with other bases' storage, not Quick Deposit). Little words like "of" and "the"
+don't count by themselves, so "Stuff of John" is yours too, although "Cup of Water" has an "of" in its name. Only items
+you can hold count as names. The game's unused placeholder rows, its quest items and your character's skills do not
+count, although the game keeps them all in its list of items. So a storage named "Important" is yours, although there is
+a quest note called "Important Note for My Relief", and one named "Mine" is yours, although "Gravity Mine" is a skill.
+Between storages, an item only moves to a storage that ranks strictly better for it, so nothing moves back and forth;
+among default storages, smaller piles join the bigger one.
+
+**A metal's name takes every item with that metal in its name.** A storage named "Iron" takes Iron Ore, Iron Ingots,
+Spice-infused Iron Dust and Scrap Iron, and one named "Scrap Iron" takes only the scrap.
 
 ### Categories
 

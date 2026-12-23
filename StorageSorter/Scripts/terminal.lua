@@ -17,6 +17,8 @@
 -- Every gathered stack is recorded before it moves, by what lasts across loads: its database id, the storage it came
 -- from (that inventory's entity id), its base, and the terminal holding it. The records are saved in terminal.txt, so
 -- a crash or a reload while the window is open still sends everything home (the next time the terminal is seen closed).
+local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
+local lower = dofile(DIR .. '/text.lua').lower
 local T = {}
 
 T.MOVES_PER_TICK = 50 -- stacks moved per tick at most (a tick is 100 ms; a move with its check takes well under 1 ms)
@@ -54,7 +56,7 @@ end
 -- What is typed as its words: lower case, split at spaces ({} for none).
 function T.words(text)
     local list = {}
-    for w in tostring(text or ''):lower():gmatch('%S+') do list[#list + 1] = w end
+    for w in lower(tostring(text or '')):gmatch('%S+') do list[#list + 1] = w end
     return list
 end
 
@@ -65,9 +67,9 @@ end
 
 -- Whether every word is part of an item's name (no words: every name).
 function T.matches(name, words)
-    local lower = tostring(name or ''):lower()
+    local text = lower(tostring(name or ''))
     for _, w in ipairs(words) do
-        if not lower:find(w, 1, true) then return false end
+        if not text:find(w, 1, true) then return false end
     end
     return true
 end

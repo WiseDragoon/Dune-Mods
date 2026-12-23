@@ -284,8 +284,10 @@ local function findItemTables()
 end
 
 -- What an item table row is: a schematic (its tags say so, or its description does: a hundred schematics are named like the
--- item, "Sandbike", "Suspensor Belt", and some have no schematic tag; read live 2026-11-28) and a quest item (tagged
--- plan.QUEST_TAG: a Landsraad note, a contract's cargo; read live 2026-12-13). Both answers, from one pass over the tags.
+-- item, "Sandbike", "Suspensor Belt", and some have no schematic tag; read live 2026-11-28) and a quest item or
+-- a skill (plan.namesNothing: a Landsraad note, a contract's cargo, read live 2026-12-13; "Dash"). Both answers, from one pass over
+-- the tags.
+-- The description only tells it in English; for the other languages, plan.isSchematicId goes by the row's name (see G.itemNames).
 local function rowKind(row)
     local desc = call(function() return row.StaticData.ShortDesc:ToString() end) or ''
     local schematic, quest = desc:find('^Schematic') ~= nil, false
@@ -293,19 +295,19 @@ local function rowKind(row)
         row.StaticData.ItemTags.GameplayTags:ForEach(function(_, t)
             local tag = t:get().TagName:ToString()
             if tag:find('^Items%.Schematics') then schematic = true end
-            if tag == plan.QUEST_TAG then quest = true end
+            if plan.namesNothing(tag) then quest = true end
         end)
     end)
     return schematic, quest
 end
 
 -- Every item's display name in the game, from the item tables (read once, about 4000 rows): { name, ...,
--- schematic = { [name] = true } (names only schematics have), quest = { [name] = true } (names only quest items have) }.
+-- schematic = { [name] = true } (names only schematics have), quest = { [name] = true } (names only quest items and skills have) }.
 -- Also fills the template -> name cache. The planner uses them so that a storage named after an item reads as that item
 -- even when nobody holds it (plan.lua, which also leaves out the quest names and the placeholder rows).
 function G.itemNames()
     if allNames then return allNames end
-    local list, seen, schematic, real, quest, usual = {}, {}, {}, {}, {}, {}
+    local list, seen, schematic, byId, real, quest, usual = {}, {}, {}, {}, {}, {}, {}
     for _, path in ipairs(findItemTables()) do
         local dt = find(path)
         if dt then
@@ -316,13 +318,18 @@ function G.itemNames()
                         names[template] = names[template] or name
                         if not seen[name] then seen[name] = true list[#list + 1] = name end
                         local isSchematic, isQuest = rowKind(row)
-                        if isSchematic then schematic[name] = true else real[name] = true end
+                        if isSchematic then schematic[name] = true
+                        elseif plan.isSchematicId(template) then byId[name] = true
+                        else real[name] = true end
                         if isQuest then quest[name] = true else usual[name] = true end
                     end
                 end)
             end)
         end
     end
+    list.language = plan.languageOf(list)
+    local said = list.language.english and real or schematic -- what a row is that only its name calls a schematic
+    for name in pairs(byId) do said[name] = true end
     for name in pairs(real) do schematic[name] = nil end
     for name in pairs(usual) do quest[name] = nil end
     list.schematic, list.quest = schematic, quest
@@ -707,7 +714,7 @@ local function isOwnName(name)
     return plan.isLabel(name, ownContext)
 end
 
--- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name, slots, volume,
+-- The base's storages: { id (inventory path), inv, kind ('storage' | 'output'), row, label, name (plan.special), slots, volume,
 -- specialized (the rule, for a specialized storage) }, and how many specialized ones were left out because the game's rule
 -- for them could not be read (without it nothing is known about what they take: they are left alone).
 -- The Blacklist and Trash chests (Scripts/lists.lua) are left out, unless withLists: nothing but the lists' own code may
@@ -749,13 +756,14 @@ function G.storages(totem, withLists)
                 if valid(inv) then
                     local name = call(function() return a.m_PlaceableDisplayCustomName:ToString() end) or ''
                     -- never renamed ('##<row>'), or named just its own kind ("Medium Storage Container"): unnamed
-                    local own = (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]):lower()
-                    if name:sub(1, 2) == '##' or name:lower():match('^%s*(.-)%s*$') == own then name = '' end
+                    local label = G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]
+                    if name:sub(1, 2) == '##' or plan.isKind(G.itemNames().language, name, label) then name = '' end
+                    if name ~= '' then label = '"' .. name .. '"' end
+                    name = plan.special(G.itemNames().language, name)
                     local listKind = kind == 'storage' and lists.kind(name) or nil
                     if withLists or not listKind then
                         list[#list + 1] = { id = pathOf(inv), inv = inv, kind = kind, row = row,
-                            label = name ~= '' and ('"' .. name .. '"') or (G.STORAGE_ROWS[row] or G.OUTPUT_ROWS[row]),
-                            name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
+                            label = label, name = name, slots = call(function() return inv.m_InitialMaxItemCount end) or 0,
                             volume = call(function() return inv.m_MaxItemVolume end) or 0, specialized = rule, list = listKind, base = owner,
                             own = (kind == 'storage' and not listKind and isOwnName(name)) or nil }
                     end
@@ -2477,7 +2485,7 @@ function G.listChests(pawn)
 end
 
 -- ---- Quick Deposit on a Terminal or a Dump (Scripts/plan.lua M.deposit; main.lua serves it) ---------------------------
--- What a piece is, for a Quick Deposit tapped on it: { row, name (as given in Manage, '' when never renamed), totem (its
+-- What a piece is, for a Quick Deposit tapped on it: { row, name (as given in Manage, but plan.special; '' when never renamed), totem (its
 -- base's console entity id), id (its inventory's path, nil when it has none) }, or nil for a build preview, or a piece
 -- outside any base.
 function G.depositFacts(actor)
@@ -2486,7 +2494,7 @@ function G.depositFacts(actor)
     if not totem or totem == 0 then return nil end
     local comp = call(function() return actor.m_ContainerInventoryComponent end)
     local inv = valid(comp) and call(function() return comp.m_Inventory end)
-    return { row = rowOf(actor), name = G.customName(actor), totem = totem, id = valid(inv) and pathOf(inv) or nil }
+    return { row = rowOf(actor), name = plan.special(G.itemNames().language, G.customName(actor)), totem = totem, id = valid(inv) and pathOf(inv) or nil }
 end
 
 -- Whether the player may use the base with this console entity id (their land: the game's own check).

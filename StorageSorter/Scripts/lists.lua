@@ -19,7 +19,8 @@ local L = {}
 
 L.BLACK, L.TRASH = 'black', 'trash'
 
--- What a chest's name makes it: 'black' (the one word Blacklist), 'trash' (the one word Trash or Trashlist), or nil. Any case.
+-- What a chest's name makes it: 'black' (the one word Blacklist), 'trash' (the one word Trash or Trashlist), or nil. Any case. The names
+-- of the game's other languages come here in English already (languages.lua's special).
 function L.kind(name)
     local w = plan.words(name)
     if #w ~= 1 then return nil end

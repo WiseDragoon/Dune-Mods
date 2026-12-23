@@ -72,7 +72,11 @@ local function level(name, template) return rank(name, template)[1] end
 local function beats(a, b, template) return plan.better(rank(a, template), rank(b, template)) end
 
 -- ---- words and names -----------------------------------------------------------------------------------------------
-local function trim(name) return table.concat(plan.trimmed(plan.words(name)), ' ') end
+local languages = dofile('StorageSorter/Scripts/languages.lua')
+local function trim(name)
+    local w = plan.words(name)
+    return table.concat(w, ' ', languages.trim(languages.english, w, w))
+end
 check(trim('Medium Sized Vehicle Fuel Cell') == 'vehicle fuel cell' and trim('Large Vehicle Fuel Cell') == 'vehicle fuel cell',
     'sizes are trimmed')
 check(trim('Regis Drillshot FK7') == 'drillshot fk7' and trim('Scrap Sandbike Engine') == 'sandbike engine', 'grades are trimmed')
@@ -509,14 +513,27 @@ local TABLES = { 'Wine Bottle', 'Important Note for My Relief', 'XX_NOTUSED_Misc
 TABLES.quest = { ['Important Note for My Relief'] = true, ['Business Contract'] = true }
 local live = plan.context(catalog, TABLES)
 check(plan.isLabel('My Stuff', live) and plan.isLabel('my stuff', live) and plan.isLabel('My-Stuff', live) and plan.isLabel('Misc', live)
-    and plan.isLabel('Contract', live) and plan.isLabel('Missing', live), 'a quest item or a placeholder row names nothing: the chest is the player\'s own')
+    and plan.isLabel('Important', live) and plan.isLabel('Contract', live) and plan.isLabel('Missing', live), 'a quest item or a placeholder row names nothing: the chest is the player\'s own')
 check(not plan.isLabel('Bottles', live) and not plan.isLabel('Water Stuff', live), 'real names still count ("Bottles", "Water")')
-check(not plan.isLabel('My Stuff', plan.context(catalog, { 'Wine Bottle', 'Important Note for My Relief' })),
-    '(without the quest set the note names "my": the test is sound)')
-check(plan.isLabel('My Stuff', plan.context({ Note = item('Important Note for My Relief', { 'Items.Contract', 'Items.HideFromExchange' }, 1, 0.1) }, {})),
+check(not plan.isLabel('Important', plan.context(catalog, { 'Wine Bottle', 'Important Note for My Relief' })),
+    '(without the quest set the note names "important": the test is sound)')
+check(plan.isLabel('Important', plan.context({ Note = item('Important Note for My Relief', { 'Items.Contract', 'Items.HideFromExchange' }, 1, 0.1) }, {})),
     'a quest item held in a chest teaches no name either (its tag)')
-check(not plan.isLabel('My Stuff', plan.context({ Note = item('Important Note for My Relief', { 'Items.HideFromExchange' }, 1, 0.1) }, {})),
+check(not plan.isLabel('Important', plan.context({ Note = item('Important Note for My Relief', { 'Items.HideFromExchange' }, 1, 0.1) }, {})),
     '(an item with the tag missing does: the test is sound)')
+-- The game keeps the player's skills in its item table too (the user, 2026-12-23: "Explosive mines are not real items a player can obtain")
+check(plan.namesNothing('Items.Abilities.Player') and plan.namesNothing('Items.Contract') and not plan.namesNothing('Items.RawResources.Metal'), 'skills and quest items name nothing')
+check(plan.isLabel('Mine', plan.context({ Mine = item('Explosive Mine', { 'Items.Abilities.Player' }, 1, 0.1) }, {})), 'a skill is no item: "Mine" is the player\'s own')
+do -- "Scrap" is a grade of vehicle parts, but the scrap metals are items of their own (the user, 2026-12-23)
+    local cat = { Ingot = item('Iron Ingot', { 'Items.RefinedResources.Metal' }, 1, 1), Ore = item('Iron Ore', { 'Items.RawResources.Metal' }, 1, 1),
+        Scrap = item('Scrap Iron', { 'Items.RawResources.Metal' }, 1, 1), Engine = item('Scrap Sandbike Engine', { 'Items.Vehicles' }, 1, 1) }
+    local c = plan.context(cat, { 'Iron Ingot', 'Iron Ore', 'Scrap Iron', 'Scrap Steel', 'Steel Ingot', 'Scrap Sandbike Engine' })
+    local function level(name, id) return plan.rank({ name = name }, cat[id], 0, c)[1] end
+    check(level('Iron', 'Ingot') == 4 and level('Iron', 'Ore') == 4 and level('Iron', 'Scrap') == 4, '"Iron" takes ingots, ore and scrap, though there is a Scrap Iron')
+    check(level('Scrap Iron', 'Scrap') == 6 and level('Scrap Iron', 'Ingot') < 2, '"Scrap Iron" takes only the scrap')
+    check(level('Scrap', 'Scrap') == 4 and level('Scrap', 'Engine') == 4, '"Scrap" takes all of it')
+    check(level('Sandbike Engine', 'Engine') == 5, 'a scrap vehicle part is still a grade of the part')
+end
 -- such a chest is never filled nor emptied, and holds no blacklisted item for Quick Deposit
 local function runLive(list) return plan.plan(list, catalog, 20, TABLES) end
 moves = runLive({ out('a-out', { { 'Battery', 3 } }), st('b-stuff', 'My Stuff'), st('c-plain', '') })
@@ -563,6 +580,30 @@ do
     -- and the planner agrees: with these inputs it has nothing to move (so a round could be skipped), and with a storage's
     -- contents changed (the checksum stands for that) it has something
     check(#plan.plan(list0, cat0, 20, NAMES, avoid0) == 0, 'the idle round the signature stands for finds nothing')
+end
+
+-- ---- names in the game's language (the user, 2026-12-23: a chest named "слиток" got no iron ingots) -------------------
+do
+    local RUSSIAN = { 'Железный слиток', 'Медный слиток', 'Железная руда' }
+    local cat = {
+        IronIngot = item('Железный слиток', { 'Items.RefinedResources.Metal' }, 500, 1),
+        CopperIngot = item('Медный слиток', { 'Items.RefinedResources.Metal' }, 500, 1),
+        IronOre = item('Железная руда', { 'Items.RawResources.Metal' }, 500, 0.5),
+    }
+    local function goes(chest)
+        local list = {}
+        for _, m in ipairs(plan.plan({ out('a-out', { { 'IronIngot', 10 }, { 'CopperIngot', 10 }, { 'IronOre', 10 } }),
+            st('b-named', chest), st('c-plain', '') }, cat, 20, RUSSIAN)) do
+            list[#list + 1] = m.template .. '>' .. (m.to == 'b-named' and 'named' or 'plain')
+        end
+        table.sort(list)
+        return table.concat(list, ' ')
+    end
+    check(goes('слиток') == 'CopperIngot>named IronIngot>named IronOre>plain', 'the chest "слиток" takes the ingots and only them: ' .. goes('слиток'))
+    check(goes('СЛИТОК') == goes('слиток'), 'in any case')
+    check(goes('Железный слиток') == 'CopperIngot>plain IronIngot>named IronOre>plain', 'a whole Russian name takes that item only')
+    local c = plan.context(cat, RUSSIAN)
+    check(plan.isLabel('Разное', c) and not plan.isLabel('слиток', c), 'a Russian name that is part of no item is the player\'s own')
 end
 
 io.stdout:write(passed .. ' checks passed\n')

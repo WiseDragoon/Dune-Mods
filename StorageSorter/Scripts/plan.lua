@@ -37,87 +37,47 @@
 -- game ("Misc", "Alfred") is the player's own: that storage is never filled nor emptied, by any part of the mod (game.lua marks
 -- it `own`; the Terminal, building, corpses and Quick Deposit leave it out as a place to put things).
 -- What a name can match is what a player can hold: the item tables also hold placeholder rows ("XX_Cut", "NA_...", "<MISSING STRING
--- TABLE ENTRY>", about 780) and quest items (tagged Items.Contract, 240: "Important Note for My Relief"), and those are no item
--- names here (the user, 2026-12-13: "My Stuff" counted as named because "my" is in that note). See M.isJunkName, M.QUEST_TAG.
+-- TABLE ENTRY>", about 780), quest items (tagged Items.Contract, 240: "Important Note for My Relief") and the player's skills
+-- (Items.Abilities, 56: "Gravity Mine"), and those are no item names here (the user, 2026-12-13: "My Stuff" counted as named because "my" is in that note). See M.isJunkName, M.namesNothing.
 -- Between storages, an item only moves to a storage that ranks strictly better for it, so nothing moves back and
 -- forth; among default storages, the one holding more of it is better, so piles gather. Stacks of one item in one
 -- storage are merged (the user, 2026-11-29: granite left beside granite).
+-- Item names come in the language the game is in, and so do the names of the storages: Scripts/languages.lua tells what a word, a
+-- plural, a tier, a grade and a category's name are in each (the user, 2026-12-23). The examples here are the English ones.
+local DIR = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^/]+$') or '.'
+local languages = dofile(DIR .. '/languages.lua')
 local M = {}
 
 -- ---- words -------------------------------------------------------------------------------------------------------
 -- A text's words, lower case. Dots and any other mark split words like a space does (the game allows only . - ' in names).
--- A hyphen or an apostrophe inside a word keeps it whole: "Spice-infused" is one word,
+-- A hyphen or an apostrophe inside an English word keeps it whole: "Spice-infused" is one word,
 -- so a storage named so takes spice-infused materials, not everything with "spice" in it (the user, 2026-11-28).
-local function words(text)
-    local list = {}
-    for w in tostring(text or ''):lower():gsub("[^%w%-']+", ' '):gmatch('%S+') do
-        w = w:gsub("^[%-']+", ''):gsub("[%-']+$", '')
-        if w ~= '' then list[#list + 1] = w end
-    end
-    return list
-end
+local function words(text) return (languages.words(languages.english, text)) end
 M.words = words
 
--- A word's singular, roughly: batteries -> battery, ores -> ore, ingots -> ingot; glass stays glass. A few plurals in
--- -ves are listed: the game's own words in -ves are plain plurals (gloves, greaves, sleeves, grooves; read live).
-local IRREGULAR = { knives = 'knife', halves = 'half', shelves = 'shelf' }
-local function stem(w)
-    if IRREGULAR[w] then return IRREGULAR[w] end
-    if #w > 4 and w:sub(-3) == 'ies' then return w:sub(1, -4) .. 'y' end
-    if #w > 3 and w:sub(-1) == 's' and w:sub(-2) ~= 'ss' then return w:sub(1, -2) end
-    return w
-end
-local function same(a, b) return a == b or stem(a) == stem(b) end
-M.sameWord = same
+-- Stems (languages.lua: a word without its plural) i..j as one text: what tells names apart ("Iron Ingots" and "iron ingot" are
+-- the same name).
+local function key(stems, i, j) return table.concat(stems, ' ', i, j) end
 
--- Words i..j as one stemmed text: what tells names apart ("Iron Ingots" and "iron ingot" are the same name).
-local function key(list, i, j)
-    local parts = {}
-    for k = i or 1, j or #list do parts[#parts + 1] = stem(list[k]) end
-    return table.concat(parts, ' ')
-end
-
--- Where the phrase (a list of words) first appears in the words `text`: the index of its first word, or nil. A
--- one-word phrase also matches the last part of a hyphenated word (the user: "Knives" takes the Jolt-knife, while
+-- Where a phrase first appears in a name: the index of its first word, or nil. Both as { words, stems } (languages.lua). A
+-- one-word phrase also matches the last part of an English hyphenated word (the user: "Knives" takes the Jolt-knife, while
 -- "Spice" still doesn't take "Spice-infused").
-local function find(text, phrase)
-    for i = 1, #text - #phrase + 1 do
+local function find(lang, name, phrase)
+    local text, stems = name.stems, phrase.stems
+    for i = 1, #text - #stems + 1 do
         local all = true
-        for j = 1, #phrase do
-            if not same(text[i + j - 1], phrase[j]) then all = false break end
+        for j = 1, #stems do
+            if text[i + j - 1] ~= stems[j] then all = false break end
         end
         if all then return i end
     end
-    if #phrase == 1 then
-        for i, w in ipairs(text) do
+    if #stems == 1 and lang.english then
+        for i, w in ipairs(name.words) do
             local last = w:match('%-([^%-]+)$')
-            if last and same(last, phrase[1]) then return i end
+            if last and languages.stem(lang, last) == stems[1] then return i end
         end
     end
     return nil
-end
-
--- ---- an item's name without its size, grade and tier ---------------------------------------------------------------
--- In front: sizes, and the grades of weapons and vehicle parts; at the end: the tier (read live 2026-11-28: "Medium
--- Sized Vehicle Fuel Cell", "Regis Drillshot FK7", "Scrap Sandbike Engine", "Healkit Mk2"). Never trimmed to nothing.
-M.FRONT = { { 'medium', 'sized' }, { 'small' }, { 'medium' }, { 'large' },
-    { 'regis' }, { 'adept' }, { 'house' }, { 'artisan' }, { 'scrap' } }
-
-function M.trimmed(list)
-    local i, j = 1, #list
-    if j > i and list[j]:match('^mk%d+$') then j = j - 1 end
-    local again = true
-    while again do
-        again = false
-        for _, f in ipairs(M.FRONT) do
-            if j - i + 1 > #f then
-                local all = true
-                for k = 1, #f do if list[i + k - 1] ~= f[k] then all = false break end end
-                if all then i, again = i + #f, true break end
-            end
-        end
-    end
-    return { table.unpack(list, i, j) }
 end
 
 -- ---- categories --------------------------------------------------------------------------------------------------
@@ -190,28 +150,41 @@ M.CATEGORIES = {
 }
 
 local CATEGORY = {}     -- by name
-local BY_NAME = {}      -- a category's name or alias, as text -> the category
-local BY_PART = {}      -- a run of words in a name or alias, as text -> { categories }
-local CATEGORY_LONGEST = 1
 for _, c in ipairs(M.CATEGORIES) do c.name = c[1]; CATEGORY[c.name] = c end
 for _, c in ipairs(M.CATEGORIES) do
     local depth, p = 1, c.parent
     while p do depth, p = depth + 1, CATEGORY[p].parent end
     c.depth = depth
-    for _, n in ipairs({ c.name, table.unpack(c.aliases or {}) }) do
-        local w = words(n)
-        BY_NAME[key(w)] = c
-        CATEGORY_LONGEST = math.max(CATEGORY_LONGEST, #w)
+end
+
+-- The categories' names in a language, the game's and the English ones: { byName (a name or alias, as text -> the category),
+-- byPart (a run of words in one, as text -> { categories }), stems (every word in one -> { categories }), longest }.
+local function categoryNames(lang)
+    if lang.categoryNames then return lang.categoryNames end
+    local C = { byName = {}, byPart = {}, stems = {}, longest = 1 }
+    lang.categoryNames = C
+    local function put(map, k, c)
+        local list = map[k] or {}
+        map[k] = list
+        for _, x in ipairs(list) do if x == c then return end end
+        list[#list + 1] = c
+    end
+    local function add(c, n)
+        local w = languages.stems(lang, (languages.words(lang, n)))
+        C.byName[key(w)] = c
+        C.longest = math.max(C.longest, #w)
         for i = 1, #w do
-            for j = i, #w do
-                local list = BY_PART[key(w, i, j)] or {}
-                BY_PART[key(w, i, j)] = list
-                local seen = false
-                for _, x in ipairs(list) do seen = seen or x == c end
-                if not seen then list[#list + 1] = c end
-            end
+            put(C.stems, w[i], c)
+            for j = i, #w do put(C.byPart, key(w, i, j), c) end
         end
     end
+    for _, c in ipairs(M.CATEGORIES) do
+        for _, n in ipairs({ c.name, table.unpack(c.aliases or {}) }) do add(c, n) end
+    end
+    for _, c in ipairs(M.CATEGORIES) do
+        for _, n in ipairs(lang.categories and lang.categories[c.name] or {}) do add(c, n) end
+    end
+    return C
 end
 
 -- Is tag inside (or equal to) tag q?
@@ -248,8 +221,8 @@ end
 
 -- ---- what the item names tell --------------------------------------------------------------------------------------
 -- From a list of names: { full = { [text] = true } (the names of real items, not schematics), trim = (the same,
--- trimmed), runs = (every run of up to MAX_RUN words in any name, schematics too), longest }. The game's list is read
--- once (game.lua), so what it tells is worked out once too.
+-- trimmed), runs = (every run of up to MAX_RUN words in any name, schematics too), stems = { [stem] = true } (every word), longest,
+-- lang (the language they are in) }. The game's list is read once (game.lua), so what it tells is worked out once too.
 local MAX_RUN = 8
 
 -- A name no player can hold: a placeholder row of the item tables (read live 2026-12-13: 782 of 4741 rows, none of them
@@ -261,26 +234,46 @@ function M.isJunkName(name)
 end
 
 -- Quest items carry this tag (240 of the 241 rows with it have no item category tag; the 241st is a ceremonial sword).
-M.QUEST_TAG = 'Items.Contract'
+local NO_NAMES_FROM = { 'Items.Contract', 'Items.Abilities' }
+-- Is an item with this tag nothing a chest can be named after? Quest items, and the player's skills, which the game keeps in its item
+-- table too ("Explosive Mine", "Dash"; read in its files 2026-12-23).
+function M.namesNothing(tag)
+    for _, q in ipairs(NO_NAMES_FROM) do if under(tag, q) then return true end end
+    return false
+end
+
+-- Does the name of an item table's row say it is a schematic ("D_SandbikeEngine_Schematic", "D_AmmoBlueprint", "Schematic_UniqueDirk",
+-- "D_T2_Vehicle(Ground)_SandBike_Set")? Read in the game's files 2026-12-23: with the tags it finds every row whose English description
+-- starts with "Schematic", but for a jacket that is no schematic. In English the description is asked instead, as always: the names
+-- of about 300 unused rows say more than it does.
+function M.isSchematicId(id)
+    id = tostring(id):lower()
+    return id:find('schematics?$') ~= nil or id:find('blueprint$') ~= nil or id:find('^schematic_') ~= nil or id:find('^d_.*_set$') ~= nil
+end
+M.languageOf, M.isKind, M.special = languages.of, languages.isKind, languages.special -- (for game.lua)
 
 local function learn(K, name, schematic)
-    local w = words(name)
-    if #w == 0 then return end
+    local list = languages.words(K.lang, name)
+    if #list == 0 then return end
+    local w = languages.stems(K.lang, list)
     if not schematic then
         K.full[key(w)] = true
-        K.trim[key(M.trimmed(w))] = true
+        K.trim[key(w, languages.trim(K.lang, list, w))] = true
+        K.longest = math.max(K.longest, #w)
     end
     for i = 1, #w do
+        K.stems[w[i]] = true
         for j = i, math.min(#w, i + MAX_RUN - 1) do K.runs[key(w, i, j)] = true end
     end
     K.longest = math.max(K.longest, math.min(#w, MAX_RUN))
 end
+local function nothing(lang) return { full = {}, trim = {}, runs = {}, stems = {}, pieces = {}, longest = 1, lang = lang } end
 
 local learned = setmetatable({}, { __mode = 'k' })
 local function knowledge(names)
     local K = learned[names]
     if not K then
-        K = { full = {}, trim = {}, runs = {}, longest = 1 }
+        K = nothing(languages.of(names))
         local schematic, quest = names.schematic or {}, names.quest or {}
         for _, n in ipairs(names) do
             if not (M.isJunkName(n) or quest[n]) then learn(K, n, schematic[n]) end
@@ -295,14 +288,15 @@ local NO_NAMES = {}
 -- storage names' keywords, and how each storage name takes each item. catalog and names as for M.plan.
 function M.context(catalog, names)
     names = names or NO_NAMES
-    local ctx = { K = knowledge(names), own = { full = {}, trim = {}, runs = {}, longest = 1 },
+    local K = knowledge(names)
+    local ctx = { K = K, lang = K.lang, own = nothing(K.lang), categories = categoryNames(K.lang),
         schematic = names.schematic or {}, facts = {}, keywords = {}, matches = {}, accepted = {} }
     for _, info in pairs(catalog or {}) do
         local isQuest = false
-        for _, t in ipairs(info.tags or {}) do isQuest = isQuest or under(t, M.QUEST_TAG) end
+        for _, t in ipairs(info.tags or {}) do isQuest = isQuest or M.namesNothing(t) end
         if not (isQuest or M.isJunkName(info.name)) then learn(ctx.own, info.name, isSchematic(info, ctx.schematic)) end
     end
-    ctx.longest = math.max(ctx.K.longest, ctx.own.longest, CATEGORY_LONGEST)
+    ctx.longest = math.max(ctx.K.longest, ctx.own.longest, ctx.categories.longest)
     return ctx
 end
 local function known(ctx, field, text) return ctx.K[field][text] or ctx.own[field][text] or false end
@@ -310,8 +304,9 @@ local function known(ctx, field, text) return ctx.K[field][text] or ctx.own[fiel
 local function facts(ctx, info)
     local f = ctx.facts[info]
     if not f then
-        local w = words(info.name)
-        f = { words = w, full = key(w), trim = key(M.trimmed(w)), tags = info.tags or {},
+        local w = languages.words(ctx.lang, info.name)
+        local stems = languages.stems(ctx.lang, w)
+        f = { words = w, stems = stems, full = key(stems), trim = key(stems, languages.trim(ctx.lang, w, stems)), tags = info.tags or {},
             schematic = isSchematic(info, ctx.schematic) }
         ctx.facts[info] = f
     end
@@ -319,29 +314,60 @@ local function facts(ctx, info)
 end
 
 -- ---- a storage's name ----------------------------------------------------------------------------------------------
--- A storage name's keywords: { { words, key, item (a real item's name, whole or trimmed), category (the category it
--- names), part (neither: part of names), parts (the categories whose names it is part of), takes (it takes something in
--- the game) } }, with .takes for the whole name (false: the player's own name).
+-- Is the stem the start or the end of a longer word of an item's name, in a language where that counts ("Eisen" in "Eisenbarren")?
+-- Remembered with the names: it asks every word of them.
+local function isPieceOfNames(K, stem)
+    local hit = K.pieces[stem]
+    if hit == nil then
+        hit = false
+        for w in pairs(K.stems) do if languages.isPiece(K.lang, w, stem, K.runs[stem]) then hit = true break end end
+        K.pieces[stem] = hit
+    end
+    return hit
+end
+
+-- A storage name's keywords: { { words, stems, key, item (a real item's name, whole or trimmed), category (the category it
+-- names), part (neither: part of names), parts (the categories whose names it is part of), piece (it is also
+-- the start or end of a longer word: isPieceOfNames), takes (it takes something in the game) } }, with .takes for the whole name (false: the player's own name).
 function M.keywords(name, ctx)
     local hit = ctx.keywords[name]
     if hit then return hit end
     local out = { takes = false }
-    local w = words(name)
+    local lang, names = ctx.lang, ctx.categories
+    local w, alone = languages.words(lang, name)
+    local stems = languages.stems(lang, w)
     local i = 1
     while i <= #w do
         local took = 1
         for n = math.min(#w - i + 1, ctx.longest), 2, -1 do
-            local k = key(w, i, i + n - 1)
-            if BY_NAME[k] or BY_PART[k] or known(ctx, 'runs', k) then took = n break end
+            local k = key(stems, i, i + n - 1)
+            if names.byName[k] or names.byPart[k] or known(ctx, 'runs', k) or known(ctx, 'full', k) then took = n break end
         end
-        local list = { table.unpack(w, i, i + took - 1) }
-        local k = key(list)
-        local kw = { words = list, key = k, category = BY_NAME[k] }
-        kw.item = known(ctx, 'full', k) or known(ctx, 'trim', k)
-        if not (kw.item or kw.category) then kw.part, kw.parts = true, BY_PART[k] end
-        kw.takes = kw.item or kw.category ~= nil or kw.parts ~= nil or known(ctx, 'runs', k)
-        out.takes = out.takes or kw.takes
-        out[#out + 1] = kw
+        local kw = { words = { table.unpack(w, i, i + took - 1) }, stems = { table.unpack(stems, i, i + took - 1) } }
+        -- Small words ("de") say nothing by themselves, nor does one Chinese character in the middle of others ("我的东西")
+        local says = false
+        for _, x in ipairs(kw.words) do says = says or not languages.isSmall(lang, x) end
+        if took == 1 and not alone[i] and languages.isHan(w[i]) then says = false end
+        if says then
+            local k = key(kw.stems)
+            kw.key, kw.category = k, names.byName[k]
+            kw.item = known(ctx, 'full', k) or known(ctx, 'trim', k)
+            local run = known(ctx, 'runs', k)
+            if not (kw.item or kw.category) then
+                kw.part, kw.parts = true, names.byPart[k]
+                if took == 1 and lang.starts then
+                    kw.piece = isPieceOfNames(ctx.K, k)
+                    local parts = { table.unpack(kw.parts or {}) }
+                    for stem, list in pairs(names.stems) do
+                        if languages.isPiece(lang, stem, k, run) then table.move(list, 1, #list, #parts + 1, parts) end
+                    end
+                    if #parts > 0 then kw.parts = parts end
+                end
+            end
+            kw.takes = kw.item or kw.category ~= nil or kw.parts ~= nil or kw.piece or run
+            out.takes = out.takes or kw.takes
+            out[#out + 1] = kw
+        end
         i = i + took
     end
     ctx.keywords[name] = out
@@ -396,8 +422,14 @@ local function match(ctx, name, info)
             if d then offer({ 3, d, kw.category.depth, 0 }) end
         end
         if kw.part then
-            local at = find(f.words, kw.words)
-            if at then offer({ 4, #kw.words, -at, #list == 1 and 1 or 0 }) end
+            local at = find(ctx.lang, f, kw)
+            if at then
+                offer({ 4, #kw.words, -at, #list == 1 and 1 or 0 })
+            elseif kw.piece then -- a whole word goes before a piece of one
+                for i, w in ipairs(f.stems) do
+                    if languages.isPiece(ctx.lang, w, kw.key, ctx.K.runs[kw.key]) then offer({ 4, 0.5, -i, #list == 1 and 1 or 0 }) break end
+                end
+            end
             for _, c in ipairs(kw.parts or {}) do
                 local d = categoryDepth(c, f.tags, f.schematic)
                 if d then offer({ 2, d, c.depth, 0 }) end

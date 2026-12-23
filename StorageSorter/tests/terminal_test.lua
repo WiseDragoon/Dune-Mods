@@ -274,6 +274,8 @@ check('words: lower case, split at spaces', table.concat(T.words('  Iron  ORE ')
 check('query: lower case, single spaces', T.query('  Iron  ORE ') == 'iron ore' and T.query(nil) == '')
 check('matches: every word part of the name, in any order', T.matches('Iron Ore', T.words('iron')) and T.matches('Iron Ore', T.words('ron re'))
     and T.matches('Iron Ore', T.words('ORE iron')) and not T.matches('Iron Ore', T.words('iron ingot')) and T.matches('Iron Ore', {}))
+check('matches: Russian in any case', T.matches('Слиток железа', T.words('слиток')) and T.matches('Слиток железа', T.words('ЖЕЛЕЗА слит'))
+    and not T.matches('Слиток железа', T.words('медь')))
 
 local function total(w)
     local n = 0
