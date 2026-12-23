@@ -1,9 +1,9 @@
-# Regis Tank (0.6.4, in development)
+# Regis Tank (0.7.0, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
 parts are entries of their own, right after the tank, and cost 40 intel each: the flamethrower, the dart gun, the shield, the turbo boost
-and the inventory.
+and the inventory. Three unique parts, a stronger engine, hull and dart turret, are made from schematics that the vehicle merchants sell.
 
 **Keep the mod on while you own a tank.** The game deletes a tank when it loads a world without this mod.
 
@@ -26,9 +26,21 @@ and the inventory.
    10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
    example, a shield that is down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you
    load the world.
+10. The unique parts are not in the tech tree. Beatriz Luna in Arrakeen and Kahraman Reis in Harko Village sell their schematics for 300,000
+    Solari each. A schematic makes one part, and a merchant has one of each until the next restock, once a day. You craft the part at the
+    Advanced Vehicle Fabricator and weld it on in place of the normal one:
+    - Regis High-torque Tank Engine: more power, so the tank picks up speed faster and climbs better.
+    - Plated Tank Body Hull: 2500 armor. The normal hull has 1500.
+    - High-pressure Tank Dart Turret: 88 damage a dart and 2.5 darts a second. The normal dart gun does 40 with five a second. The turret holds
+      60 darts instead of 250, reloads in one second instead of five, and firing it makes no heat.
 
 ## Status
 
+- New in 0.7.0, not tried in the game yet: the three unique parts and their schematics at the merchants. The game has the schematics, the
+  recipes and what the parts do, but it never offered the schematics anywhere and has no item for the parts, so they could not be made. The
+  hull and the dart turret are changed too. The game's plated hull had no more armor than the normal one and stopped a little less of each
+  hit. The game's turret did 22 damage a dart and had no flash and no visible darts. A new offer shows at a merchant only after its next
+  restock: the shop window has a timer for it.
 - Works in the game (0.1.0, 2026-12-22, build 27483329): learning the tank, all six parts with name and icon, crafting them, welding them,
   the tank's menu (drive, two passenger seats, refuel, manage), refuelling, driving, and the tank still there after a reload and after a restart.
 - Works too (0.2.0, the same day): the tank's category in the fabricator's bar, and sound. The game never shipped the tank's own engine

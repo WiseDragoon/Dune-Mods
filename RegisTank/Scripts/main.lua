@@ -7,9 +7,10 @@
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
 --   * the shield's key: shield.lua
 --   * the shield's price: the game's recipe for it is a stub (13 Plastanium Ingots)
+--   * the unique parts' schematics: on sale at the vehicle merchants, the game has them nowhere
 --   * stats cards without lines that are wrong for a tank: cards.lua
--- Cost: every 2 s, two looks at the tree's 45 vehicle entries and one at the shield's recipe. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.6.4'
+-- Cost: every 2 s, two looks at the tree's 45 vehicle entries, one at the shield's recipe and one at the merchants' ten offers. A world load can bring back the game's own table, so it goes on.
+local TAG, VERSION = '[RegisTank] ', '0.7.0'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
@@ -29,6 +30,12 @@ local EXTRAS = {
     { what = 'booster', name = 'DA_REQ_T6TankBoost', recipe = 'ChoamTankBoostRecipe' },
     { what = 'storage', name = 'DA_REQ_T6TankInventory', recipe = 'ChoamTankInventoryRecipe' },
 }
+
+-- The unique parts: a schematic makes one part, and one of each is in stock until the merchant restocks (once a day). The user's price (2026-12-22).
+local UNIQUES = { 'TankEngine_Unique_Accelerate_06', 'TankHull_Unique_ArmorIncrease_06', 'TankDart_Unique_DmgIncrease_06' }
+local MERCHANTS = 'Vehicle_Default' -- the list of goods of Beatriz Luna (Arrakeen) and Kahraman Reis (Harko Village)
+local PRICE, STOCK = 300000, 1 -- (Solari; the game multiplies the first with the item's own price, 1 for a schematic)
+local NOT_SOLD, NOT_LOOT = 'Items.ExcludeFromPlayerBuyingFromVendor', 'Items.ExcludeFromLootSystem'
 
 local function log(text) print(TAG .. text .. '\n') end
 local function valid(o)
@@ -106,6 +113,47 @@ local function price(extra)
     return 'the ' .. extra.what .. ' has its price'
 end
 
+-- The unique parts' schematics at the vehicle merchants. None is offered before WiseCore has switched it and its part on: the game would delete
+-- what the player paid for.
+local function sell()
+    local vendors, items = loaded('DataTable', 'DT_VendorTable'), loaded('CompositeDataTable', 'CDT_BaseItems')
+    if not (vendors and items) then return end
+    local list = vendors:FindRow(MERCHANTS)
+    if not list then error('the vehicle merchants have no list of goods', 0) end
+    local offers = list.SpecificItemsThatPlayerCanBuy
+    local function each(act) -- act(the schematic, its offer) for each of ours on the list
+        offers:ForEach(function(item, offer)
+            local name = item:get().Name:ToString():lower() -- (a name's case is that of whoever used it first)
+            for _, part in ipairs(UNIQUES) do if name == (part .. '_Schematic'):lower() then act(part, offer:get().DataPerQualityLevel) end end
+        end)
+    end
+    local function onSale()
+        local n = 0
+        each(function(_, grades) grades:ForEach(function(_, g)
+            if g:get().PercentToApplyOnBaseItemPrice == PRICE and g:get().StockAmount == STOCK then n = n + 1 end
+        end) end)
+        return n == #UNIQUES
+    end
+    if onSale() then return end
+    for _, part in ipairs(UNIQUES) do
+        local item, permit = items:FindRow(part), items:FindRow(part .. '_Schematic')
+        if not (item and permit) or item.bIsDeprecated or permit.bIsDeprecated then return end
+        -- The tag that keeps it out of the shops makes way for one it has already: a list can't be made shorter from here.
+        local tags = permit.StaticData.ItemTags.GameplayTags
+        for i = 1, #tags do
+            if tags[i].TagName:ToString() == NOT_SOLD then
+                tags[i] = { TagName = FName(NOT_LOOT) }
+                if tags[i].TagName:ToString() ~= NOT_LOOT then error('a schematic did not take its tag', 0) end
+            end
+        end
+    end
+    for _, part in ipairs(UNIQUES) do offers:Add({ Name = FName(part .. '_Schematic') }, {}) end
+    -- (grade 0: a schematic without grades. Filled in place: an offer's grades are a map inside the map)
+    each(function(_, grades) grades:Add(0, { PercentToApplyOnBaseItemPrice = PRICE, StockAmount = STOCK, Currency = { Name = FName('Solaris') } }) end)
+    if not onSale() then error('the schematics did not go on sale', 0) end
+    return 'the schematics of its unique parts are on sale at the vehicle merchants'
+end
+
 local taught = {} -- the tech systems done, by address
 local function teachNames()
     local tank = loaded('TechTreeNodeDataGroup', TANK)
@@ -153,6 +201,7 @@ for _, extra in ipairs(EXTRAS) do
 end
 STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned
+STEPS[#STEPS + 1] = sell
 for _, step in ipairs(require('cards')(loaded)) do STEPS[#STEPS + 1] = step end
 STEPS[#STEPS + 1] = shield.pass
 

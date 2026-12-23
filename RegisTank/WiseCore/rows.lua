@@ -5,6 +5,7 @@ local ITEMS = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
 local WEAPONS = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' }
 local MODULES = { '/Game/Dune/Systems/Vehicles/CDT_BaseVehicleModules.CDT_BaseVehicleModules', '/Game/Dune/Systems/Vehicles/Modules/DT_Tank_Modules.DT_Tank_Modules' }
 local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
+local UNIQUE = 'Rarity.Rare' -- (what the game's own unique parts and their schematics have)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
 
 -- Most of the tank's own sounds were never shipped: its events play sounds that no sound bank of the game has. Others stand in for them.
@@ -28,8 +29,23 @@ local function part(p)
     return { tables = { ITEMS }, row = p.row, from = p.from, values = { bIsDeprecated = false },
         text = { ['StaticData.Name'] = p.name, ['StaticData.LongDesc'] = p.about, ['StaticData.ShortDesc'] = p.short },
         objects = p.card and { ['StaticData.InfoCard'] = '/Game/Dune/GUI/Data/InfoCardData/Items/DA_Vehicle_Module_' .. p.card .. '.DA_Vehicle_Module_' .. p.card },
-        tags = { ['StaticData.ItemTags'] = { p.tag } }, soft = p.soft }
+        tags = { ['StaticData.ItemTags'] = { p.tag, p.rarity } }, soft = p.soft }
 end
+
+-- A unique part's schematic, switched off like the parts. It has a name and texts of its own. (Scripts/main.lua puts it on sale.)
+local function schematic(row, kind)
+    return { tables = { ITEMS }, row = row, values = { bIsDeprecated = false },
+        tags = { ['StaticData.ItemTags'] = { 'Items.Schematics.Deployables.' .. kind, 'LootTier.6', UNIQUE } } }
+end
+
+-- The welder: a part goes where another one does.
+local function weld(add, with)
+    return { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
+        ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = add, with = with } } }
+end
+
+-- the hand-held machine gun's flash, which fires the same darts as the tank
+local FLASH = '/Game/Dune/Effects/Weapons/LMG/Niagara/NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01.NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01'
 
 -- The flamethrower: how far it reaches and the flame's radius there, in cm (the game's: 2000 and 130). The game makes a cone of these two
 -- numbers, draws the flame along it and burns what has a point inside it. A tenth of the reach: 1.5 m to each side of the aim 15 m away, so of
@@ -86,12 +102,36 @@ return {
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
     -- the dart gun: four times the game's damage of 10 a dart. Its own flash is a big pink square (a material of it was never finished): the
-    -- machine gun's, which fires the same darts
-    { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', values = { ['StaticWeaponData.m_DamageValue'] = 40 }, soft = { ['StaticWeaponData.m_FireMuzzleFX'] =
-        '/Game/Dune/Effects/Weapons/LMG/Niagara/NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01.NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01' } },
-    -- the welder: the shield goes where the boost and the storage do, one of the three
-    { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
-        ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },
+    -- machine gun's
+    { tables = WEAPONS, row = 'C4GC_MainTurret_Frame_1', values = { ['StaticWeaponData.m_DamageValue'] = 40 }, soft = { ['StaticWeaponData.m_FireMuzzleFX'] = FLASH } },
+    -- the shield goes where the boost and the storage do, one of the three
+    weld('TankChoamShield', 'TankBoost_6'),
+    -- The three unique parts: the game has what they do and their recipes, but no item for any of them. The names are their schematics'.
+    part { row = 'TankEngine_Unique_Accelerate_06', name = 'Regis High-torque Tank Engine', tag = BASE, rarity = UNIQUE, from = 'TankEngine_6',
+        card = 'Engine_Sandcrawler', short = 'Tank engine with optimized acceleration rate.',
+        about = 'This <Unique>Unique</> tank engine has been optimized to increase its acceleration rate.' .. WELD .. 'engine to a Tank Chassis.' },
+    part { row = 'TankHull_Unique_ArmorIncrease_06', name = 'Plated Tank Body Hull', tag = BASE, rarity = UNIQUE, from = 'TankHull_6',
+        card = 'Hull', short = 'Tank body hull that is reinforced.',
+        about = "This <Unique>Unique</> tank body hull is reinforced with additional plating, increasing its overall combat durability. A gunner's "
+            .. 'seat and two passenger seats.' .. WELD .. 'hull to a Tank Chassis.' },
+    part { row = 'TankDart_Unique_DmgIncrease_06', name = 'High-pressure Tank Dart Turret', tag = EXTRA, rarity = UNIQUE, from = 'TankDart_6',
+        card = 'Utility_Weapon', short = 'Tank Dart turret with increased damage.',
+        about = 'This <Unique>Unique</> tank dart turret utilizes a high-pressure dart launcher, significantly increasing the damage dealt at the '
+            .. 'cost of fire rate.' .. WELD .. 'dart turret to a Tank Hull.' },
+    weld('TankEngine_Unique_Accelerate_06', 'TankEngine_6'),
+    weld('TankHull_Unique_ArmorIncrease_06', 'TankHull_6'),
+    weld('TankDart_Unique_DmgIncrease_06', 'TankDart_6'),
+    -- The game's plated hull has the normal hull's armor (1500) and stops less of a hit than it. So: the armor of the Sandcrawler's plated hull,
+    -- and the normal hull's protection.
+    { tables = MODULES, row = 'TankHull_Unique_ArmorIncrease_06', values = { ['m_StaticData.ArmorValue'] = 2500 },
+        objects = { ['m_StaticData.DamageMitigationDataAsset'] = '/Game/Dune/Systems/Vehicles/Damage_Mitigation/DmgM_Tank_Hull.DmgM_Tank_Hull' } },
+    -- four times the game's 22 a dart, like the normal gun; it has no flash and no tracer of its own
+    { tables = WEAPONS, row = 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06', values = { ['StaticWeaponData.m_DamageValue'] = 88 },
+        soft = { ['StaticWeaponData.m_FireMuzzleFX'] = FLASH, ['StaticWeaponData.m_FireTracerFX'] =
+            '/Game/Dune/Effects/Weapons/DartTypes/Niagara/Heavy/NS_VFX_Wpn_TrailHitscan_HeavyDart_.NS_VFX_Wpn_TrailHitscan_HeavyDart_' } },
+    schematic('TankEngine_Unique_Accelerate_06_Schematic', 'VehicleBase'),
+    schematic('TankHull_Unique_ArmorIncrease_06_Schematic', 'VehicleBase'),
+    schematic('TankDart_Unique_DmgIncrease_06_Schematic', 'VehicleExtra'),
     { tables = { '/Game/Dune/Audio/DT_WeaponModAudio.DT_WeaponModAudio' }, row = 'WP_Vehicle_Tank_Flamethrower',
         soft = { m_AudioEventOnFire = gun('FlameThrower', 'Ignite'), m_AudioEventOnFireStop = gun('FlameThrower', 'Shot_End') } },
     -- (single shots, like the tank's; the sound of its darts hitting was shipped)

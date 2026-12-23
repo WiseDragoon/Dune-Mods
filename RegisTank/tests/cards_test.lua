@@ -42,7 +42,7 @@ end
 
 local SPEED, HEAT = 'BP_VehicleModuleGroundEngineMaxPowerSandcrawler/Bar', 'BP_VehicleGeneratorPowerToTempSandcrawler/Bar'
 local engineCard, powerCard, weaponCard, hull, rows, items, made, broken
-local weapon, dart, weapons -- (weapons: nil until its test, further down)
+local weapon, dart, uniqueDart, weapons -- (weapons: nil until its test, further down)
 local function world()
     made, broken = {}, nil
     engineCard = newCard('DA_Vehicle_Module_Engine_Sandcrawler', 'BP_ItemDurability/Bar', SPEED, 'BP_VehicleModulePowerConsumptionPerSecond/Text')
@@ -51,6 +51,7 @@ local function world()
     hull = newCard('DA_Vehicle_Module_Hull', 'BP_ItemDurability/Bar', 'BP_VehicleModuleArmor/Text', 'BP_VehicleHullSeats/Text')
     rows = { TankEngine_6 = { StaticData = { InfoCard = engineCard } }, TankGenerator_6 = { StaticData = { InfoCard = powerCard } },
         TankFire_6 = { StaticData = { InfoCard = weaponCard } }, TankDart_6 = { StaticData = { InfoCard = weaponCard } } }
+    -- (the unique engine and dart turret come later, in a test of their own)
     items = object('CDT_BaseItems', { FindRow = function(_, r) return rows[r] end })
 end
 function StaticConstructObject(cls, outer, name, flags, internal, transients, archetype, template)
@@ -114,6 +115,16 @@ for _, case in ipairs({ { 'root', 'card could not be kept alive' }, { 'stuck', '
     check(pass(steps) == '' and #made == 4 and rows.TankEngine_6.StaticData.InfoCard == engineCard, 'tried once, and the part keeps the card it had (' .. case[1] .. ')')
 end
 
+-- the unique parts' cards
+world()
+steps = start(loaded)
+pass(steps)
+rows.TankEngine_Unique_Accelerate_06 = { StaticData = { InfoCard = engineCard } }
+rows.TankDart_Unique_DmgIncrease_06 = { StaticData = { InfoCard = weaponCard } }
+check(pass(steps) == 'the unique engine has its own stats card; the unique dart turret has its own stats card' and #made == 6, 'the unique engine and dart turret get theirs')
+check(shown(rows.TankEngine_Unique_Accelerate_06.StaticData.InfoCard) == shown(rows.TankEngine_6.StaticData.InfoCard)
+    and shown(rows.TankDart_Unique_DmgIncrease_06.StaticData.InfoCard) == shown(rows.TankDart_6.StaticData.InfoCard), 'with the lines of the normal ones')
+
 -- the weapons' damage
 world()
 steps = start(loaded)
@@ -121,7 +132,7 @@ pass(steps)
 local function flame(fields) weapon = { m_DamageValue = 6, m_bDealsRadialDamage = false, m_RadialDamageConfig = { BaseDamage = 0, OuterRadius = 0 } }
     for k, v in pairs(fields or {}) do weapon[k] = v end end
 weapons = object('CDT_WeaponsAndMods', { FindRow = function(_, r)
-    local w = r == 'TankChoam_Flamethrower_Frame' and weapon or r == 'C4GC_MainTurret_Frame_1' and dart
+    local w = r == 'TankChoam_Flamethrower_Frame' and weapon or r == 'C4GC_MainTurret_Frame_1' and dart or r == 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06' and uniqueDart
     return w and { StaticWeaponData = w } or nil
 end })
 check(pass(steps) == '', 'no weapon row yet: nothing')
@@ -138,5 +149,7 @@ end
 
 weapon, dart = nil, { m_DamageValue = 10, m_bDealsRadialDamage = false, m_RadialDamageConfig = { BaseDamage = 0, OuterRadius = 0 } }
 check(pass(steps) == 'the dart gun\'s card shows its damage (10)' and dart.m_RadialDamageConfig.BaseDamage == 10, 'the dart gun\'s damage is its own')
+dart, uniqueDart = nil, { m_DamageValue = 88, m_bDealsRadialDamage = false, m_RadialDamageConfig = { BaseDamage = 0, OuterRadius = 0 } }
+check(pass(steps) == 'the unique dart turret\'s card shows its damage (88)' and uniqueDart.m_RadialDamageConfig.BaseDamage == 88, 'and so is the unique one\'s')
 
 io.write(string.format('RegisTank cards_test: %d checks passed\n', passed))

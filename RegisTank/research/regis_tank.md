@@ -95,7 +95,22 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - Not at the Landsraad (the user, 2026-12-22). Others with unique vehicle schematics (`DT_VendorTable`), for Solari: `Vehicle_Default`
     (`OrnithopterLightLocomotion_Unique_Speed_5` 55,000, `OrnithopterMediumBoost_Unique_LessHeat_5` 220,000, one in stock each) and
     `Exchange_Replacement_Vendor` (the same boost, 105,000). `B1C4_PolarCap_Ice_Vendor` has the Mk6 unique generators, 4,500 to 7,500 of its
-    own currency. Which merchants in the world use `Vehicle_Default` is not checked.
+    own currency.
+  - **In the mod since 0.7.0, not tried in the game** (the user, 2026-12-22: merchants, 300,000 Solari, no chests, no Landsraad).
+    - Who sells from `Vehicle_Default`: `DA_NPCDialogues` gives each NPC its `VendorId`. Two have this one: `BeatrizLuna` (Arrakeen) and
+      `KahramanReis` (Harko Village). `VehicleVendor` is an empty list and the name of a map marker, not theirs.
+    - The offer: `SpecificItemsThatPlayerCanBuy`, key the schematic, `DataPerQualityLevel` {0 = price, 1 in stock, Solaris}, no
+      `QualityLevelRange` (byte for byte what the list's own unique schematics have). The price field is multiplied with the item's
+      `BaseBuyFromVendorPrice`, which is 1 for a schematic. The list restocks every 86,400 s counted from 1724666400, so at 10:00 UTC; that a new
+      offer waits for it was seen at SpiceVendor's shops (MODDING-NOTES.md).
+    - The schematic items were deprecated and had `Items.ExcludeFromPlayerBuyingFromVendor` (SpiceVendor had to take it off its resources). A
+      row file can only add tags, so `Scripts/main.lua` overwrites it with `Items.ExcludeFromLootSystem`, which they have already and keep: no loot.
+    - The part items are copies of the normal parts' rows, as the Sandcrawler's unique parts match its normal ones (name, texts, price and
+      `Rarity.Rare` differ). The welder's list (`DT_VehicleSchematics`, `Tank`) lacked them. Their welding previews
+      (`BP_Tank<Part>Placeable_Unique_...`) and the gun's class were shipped.
+    - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200), the
+      machine gun's flash and the normal gun's tracer. Its hits keep the two effects it has, blood and one puff for every surface, both old
+      ones (`Effects/Weapons/Old`): the rest is a map, which a row file can't write.
 
 ## Bringing it back
 

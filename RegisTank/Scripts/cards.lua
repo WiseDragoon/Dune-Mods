@@ -9,12 +9,15 @@
 -- there too, for the card alone: they have no explosion (m_bDealsRadialDamage is off, and the radius stays 0).
 local ARMOR, SEATS = 'BP_VehicleModuleArmor', 'BP_VehicleHullSeats' -- (the hull's card has both lines)
 local HULL = 'DA_Vehicle_Module_Hull'
-local WEAPONS = { { row = 'TankChoam_Flamethrower_Frame', what = 'flamethrower' }, { row = 'C4GC_MainTurret_Frame_1', what = 'dart gun' } }
+local WEAPONS = { { row = 'TankChoam_Flamethrower_Frame', what = 'flamethrower' }, { row = 'C4GC_MainTurret_Frame_1', what = 'dart gun' },
+    { row = 'TankDart_MainTurret_Unique_DmgIncrease_Frame_06', what = 'unique dart turret' } }
 local CARDS = {
     { row = 'TankEngine_6', what = 'engine', wrong = 'BP_VehicleModuleGroundEngineMaxPowerSandcrawler', right = ARMOR },
     { row = 'TankGenerator_6', what = 'power supply unit', wrong = 'BP_VehicleGeneratorPowerToTempSandcrawler', right = ARMOR },
     { row = 'TankFire_6', what = 'flamethrower', wrong = 'BP_VehicleWeaponDamageOuterRadius', right = SEATS },
     { row = 'TankDart_6', what = 'dart gun', wrong = 'BP_VehicleWeaponDamageOuterRadius', right = SEATS },
+    { row = 'TankEngine_Unique_Accelerate_06', what = 'unique engine', wrong = 'BP_VehicleModuleGroundEngineMaxPowerSandcrawler', right = ARMOR },
+    { row = 'TankDart_Unique_DmgIncrease_06', what = 'unique dart turret', wrong = 'BP_VehicleWeaponDamageOuterRadius', right = SEATS },
 }
 
 -- A card's entry for a line, or nil.

@@ -14,6 +14,7 @@ local function get(v) return { get = function() return v end } end
 local Array = {}
 Array.__index = function(a, k) return type(k) == 'number' and a.items[k] or Array[k] end
 Array.__len = function(a) return #a.items end
+Array.__newindex = function(a, k, v) a.items[k] = v end
 function Array.ForEach(a, fn) for i, v in ipairs(a.items) do fn(i, get(v)) end end
 function Array.Empty(a) a.items = {} end
 local function array(items) return setmetatable({ items = items }, Array) end
@@ -178,6 +179,74 @@ check(count('FAILED: the shield did not take its price') == 1 and recipes.asks()
     'a price that did not go in whole is logged, once, and the shield is not free')
 recipes.gone = true
 
+-- the unique parts' schematics, at the vehicle merchants
+local UNIQUES = { 'TankEngine_Unique_Accelerate_06', 'TankHull_Unique_ArmorIncrease_06', 'TankDart_Unique_DmgIncrease_06' }
+local function gameMap(value) -- a map as the game's: a key that is there gets the new value, and a struct has all its fields
+    local m = map({})
+    m.Add = function(_, k, v)
+        if value then v = value(v) end
+        local id = type(k) == 'table' and k.Name:ToString():lower() or k
+        for _, e in ipairs(m.items) do if (type(e[1]) == 'table' and e[1].Name:ToString():lower() or e[1]) == id then e[2] = v return end end
+        m.items[#m.items + 1] = { k, v }
+    end
+    return m
+end
+local function newShop(stuck)
+    local offers = gameMap(function()
+        local grades = gameMap()
+        if stuck then grades.Add = function() end end
+        return { DataPerQualityLevel = grades, QualityLevelRange = array({}) }
+    end)
+    offers:Add({ Name = name('OrnithopterMediumBoost_Unique_LessHeat_5_Schematic') })
+    offers.items[1][2].DataPerQualityLevel.items = { { 0, { PercentToApplyOnBaseItemPrice = 220000.0, StockAmount = 1 } } }
+    return object('DataTable', 'DT_VendorTable', { offers = offers, FindRow = function(_, r) return r == 'Vehicle_Default' and { SpecificItemsThatPlayerCanBuy = offers } or nil end })
+end
+local rowsOf = {}
+local itemTable = object('CompositeDataTable', 'CDT_BaseItems', { FindRow = function(_, r) return rowsOf[r] end })
+for _, part in ipairs(UNIQUES) do
+    rowsOf[part .. '_Schematic'] = { bIsDeprecated = true, StaticData = { ItemTags = { GameplayTags = array({ { TagName = name('Items.ExcludeFromExchange') },
+        { TagName = name('Items.ExcludeFromPlayerBuyingFromVendor') }, { TagName = name('Items.ExcludeFromLootSystem') } }) } } }
+end
+local shop = newShop()
+loop()
+check(#shop.offers.items == 1, 'no schematic is sold while its part does not exist')
+for _, part in ipairs(UNIQUES) do rowsOf[part] = { bIsDeprecated = false } end
+loop()
+check(#shop.offers.items == 1, 'nor while the schematic is switched off')
+for _, part in ipairs(UNIQUES) do rowsOf[part .. '_Schematic'].bIsDeprecated = false end
+loop()
+loop()
+local function sold(s, text)
+    for i, part in ipairs(UNIQUES) do
+        local e = s.offers.items[i + 1]
+        check(e and e[1].Name:ToString() == part .. '_Schematic' and #e[2].DataPerQualityLevel.items == 1, part .. ' is offered once' .. text)
+        local g = e[2].DataPerQualityLevel.items[1]
+        check(g[1] == 0 and g[2].PercentToApplyOnBaseItemPrice == 300000 and g[2].StockAmount == 1 and g[2].Currency.Name:ToString() == 'Solaris',
+            part .. ': one in stock, for 300,000 Solari' .. text)
+    end
+    check(#s.offers.items == #UNIQUES + 1 and s.offers.items[1][2].DataPerQualityLevel.items[1][2].PercentToApplyOnBaseItemPrice == 220000, 'the merchants\' own offers are as they were' .. text)
+end
+sold(shop, '')
+for _, part in ipairs(UNIQUES) do
+    local tags = {}
+    for _, t in ipairs(rowsOf[part .. '_Schematic'].StaticData.ItemTags.GameplayTags.items) do tags[#tags + 1] = t.TagName:ToString() end
+    check(table.concat(tags, ' ') == 'Items.ExcludeFromExchange Items.ExcludeFromLootSystem Items.ExcludeFromLootSystem', part .. ': may be sold now, and is still no loot')
+end
+shop.gone = true
+shop = newShop()
+loop()
+sold(shop, ', in a table that was loaded again too')
+shop.offers.items[3][1] = { Name = name('TANKHULL_unique_armorincrease_06_schematic') }
+loop()
+check(#shop.offers.items == #UNIQUES + 1, 'a name the game spells another way is known')
+check(count('on sale at the vehicle merchants') == 1, 'and it is logged once')
+shop.gone = true
+shop = newShop(true)
+loop()
+loop()
+check(count('FAILED: the schematics did not go on sale') == 1, 'an offer that did not take its price is named, once')
+shop.gone, itemTable.gone = true, true
+
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
 newTree({})
@@ -214,10 +283,14 @@ local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.l
     f:close()
     return text
 end)), {}
-local modules = {} -- (a part has two rows: its item, and what it does once it is on the tank)
+local modules, welds = {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
+    if r.row == 'Tank' then
+        local slot = r.ids['m_CraftingSchematic.m_VehicleSlots']
+        welds[slot.add] = slot.with
+    end
     if r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
 end
 check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
@@ -272,7 +345,24 @@ check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponDa
 -- The game first drops every target outside the cone that frightens (its radius over the reach plus that radius), then looks at the flame's.
 local reach, scare = flame['StaticWeaponData.m_MaximumRange'], flame['StaticWeaponData.m_FlameIntimidationRadius'] or 100
 check(scare / (reach + scare) > flame['StaticWeaponData.m_FlameRadius'] / reach, 'the cone that frightens covers the whole flame')
-local slot = items.Tank.ids['m_CraftingSchematic.m_VehicleSlots']
-check(slot.add == items.TankChoamShield.row and slot.with == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
+check(welds.TankChoamShield == 'TankBoost_6', 'the welder takes the shield where it takes the boost')
+
+-- the unique parts
+for part, normal in pairs({ TankEngine_Unique_Accelerate_06 = 'TankEngine_6', TankHull_Unique_ArmorIncrease_06 = 'TankHull_6', TankDart_Unique_DmgIncrease_06 = 'TankDart_6' }) do
+    local p, permit = items[part], items[part .. '_Schematic']
+    local tags, own = p.tags['StaticData.ItemTags'], permit.tags['StaticData.ItemTags']
+    check(p.from == normal and welds[part] == normal, part .. ' is made from the normal part and is welded on where that one is')
+    check(p.values.bIsDeprecated == false and #p.text['StaticData.LongDesc'] > 20 and #p.text['StaticData.ShortDesc'] > 10
+        and p.objects['StaticData.InfoCard'] == items[normal].objects['StaticData.InfoCard'], part .. ' is a whole part')
+    check(#tags == 2 and tags[1] == items[normal].tags['StaticData.ItemTags'][1] and tags[2] == 'Rarity.Rare', part .. ' has the normal part\'s tag and the unique one')
+    check(permit.values.bIsDeprecated == false and permit.from == nil and own[1]:gsub('Schematics', 'Holsters') .. '.TankChoam' == tags[1] and own[3] == 'Rarity.Rare',
+        part .. '\'s schematic is on, among those of the same kind of part')
+end
+local plated, gun = modules.TankHull_Unique_ArmorIncrease_06, items.TankDart_MainTurret_Unique_DmgIncrease_Frame_06
+check(#plated.tables == 2 and plated.values['m_StaticData.ArmorValue'] == 2500 and plated.objects['m_StaticData.DamageMitigationDataAsset']:find('DmgM_Tank_Hull$'),
+    'the plated hull has 2500 armor and the normal hull\'s protection, in both tables')
+check(#gun.tables == 2 and gun.values['StaticWeaponData.m_DamageValue'] == 88 and gun.soft['StaticWeaponData.m_FireTracerFX']:find('HeavyDart_$')
+    and gun.soft['StaticWeaponData.m_FireMuzzleFX'] == items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX'],
+    'the unique dart turret does four times the game\'s 22, with the normal one\'s flash and tracer')
 
 io.write(string.format('RegisTank main_test: %d checks passed\n', passed))
