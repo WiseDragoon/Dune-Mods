@@ -92,6 +92,10 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - Where the schematics come from: **nowhere**. No loot table (1285 under `Systems/LootTables`) and no merchant (`DT_VendorTable`, 82) names
     them. The Sandcrawler's: tracks and spice container at `LandsraadVendor`, hull at `LandsraadVendor_Utilities`, engine only as loot
     (`DT_LootTable_Unique_T6_3`, `_T6_8`, `DT_LootTable_DD_Unique_CavePvE_W`).
+  - Not at the Landsraad (the user, 2026-12-22). Others with unique vehicle schematics (`DT_VendorTable`), for Solari: `Vehicle_Default`
+    (`OrnithopterLightLocomotion_Unique_Speed_5` 55,000, `OrnithopterMediumBoost_Unique_LessHeat_5` 220,000, one in stock each) and
+    `Exchange_Replacement_Vendor` (the same boost, 105,000). `B1C4_PolarCap_Ice_Vendor` has the Mk6 unique generators, 4,500 to 7,500 of its
+    own currency. Which merchants in the world use `Vehicle_Default` is not checked.
 
 ## Bringing it back
 
