@@ -157,6 +157,18 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
       of suggestions may list.
 
+## Not in the mod: a side gun and a grenade launcher (read from the game's files, 2026-12-23)
+
+Two weapons the developers left unfinished. Neither was tried.
+
+- **Side gun** ("light dart repeater", `TankChoamTurretRepeater`). There: the model `SK_CH_4MGC_UT_SideTurret` with its material and icon, the weapon
+  `BP_4MGC_TurretRepeater`, its row in `DT_VehicleWeaponModules`, the gun's numbers (`C4GC_SideTurret_Frame_1`: 25 damage every 0.3 s, 100 m, reload 0,
+  no flash), the recipe `T5_Vehicle_TankChoamLightDartRepeater_Recipe` and a deprecated schematic. Missing: a row in `DT_Tank_Modules` (so the tank
+  has no such part), an item and a place in the tank's part list. The hull has placeholder plates on its sides
+  (`SM_CH_4MGC_UT_SideTurret_Placeholder`). The two passenger seats are plain `PassengerSeatComponent`s, not weapon seats like the turret's.
+- **Grenade launcher** (`TankGrenadeAbility`, a vehicle ability like the boost, 4 s cooldown). There: `4MGC_Grenade_Ability`, its cooldown, recoil
+  and sound cue, an icon, a deprecated item row. Missing: a part that gives it.
+
 ## The turret's hatch
 
 The hull (`SK_CH_4MGC_Body`, animation `AB_CH_4MGC_Body`, both hulls) has the bones `Turret_Cap` and `Turret_Cap_Mechanic` and the animation
