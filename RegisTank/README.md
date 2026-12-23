@@ -43,7 +43,7 @@ and the inventory.
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
-- New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Not tried in the game yet.
+- New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Both work in the game (2026-12-22).
 - New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
   plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has
   the booster already gets the change too.

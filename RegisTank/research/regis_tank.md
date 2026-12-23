@@ -49,7 +49,7 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - **Works live**: takes the darts, reloads, fires. Until the first reload the display shows the ammunition of the gun used before.
   - **Damage**: every hit took 21.8 from the test soldier, against the gun's 10. The flamethrower's took 13.1 against its 6: the same 2.18, so
     the factor is not the gun's (the player's or the target's; not found which). The card shows the gun's own number.
-    Since 0.6.2 the gun has 40 (the user: four times), which should make it about 87 a hit; not tried in the game yet.
+    Since 0.6.2 the gun has 40 (the user: four times), which should make it about 87 a hit. **Works** (the user, 2026-12-22; the points of a hit not reported).
   - **Pink square**: its flash `NS_VFX_Veh_Tank_MGunMuzzleFlash_02` (this gun only, material `M_VFX_Veh_Tank_RailProjectile`) covers the view at
     each shot. `m_FireMuzzleFX` = `NS_VFX_Wpn_LMG_TrailHitscan_Muzzle_01` instead: gone, on a tank made after the change. The tracer is fine.
   - **Sound** (`WP_Vehicle_Tank_Heavy_Dart_Gun`): fire and reload are shells, the impact has 154 sounds. The smuggler rifle's for the two.
@@ -69,7 +69,7 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
   - Every boost weakens while it is held: the buggy's force goes from 0.75 to 0 in 60 s, the tank's from 1.5 to 1.0 in 15 s and, by its curve,
     on in a straight line, 0 at 45 s and below 0 after. Whether the tank really brakes then is not known (heat may end the boost first).
 - **Storage**: 5 slots, volume 250 (buggy Mk6: 20 slots, 3000). **Works live**: seen on the tank's back, took 7 Cobalt Bars. Since 0.6.2 10 slots
-  and 500 (the user: twice): `NumInventorySlots` and `m_MaxInventoryVolume` of the module row, both tables; not tried in the game yet. The save
+  and 500 (the user: twice): `NumInventorySlots` and `m_MaxInventoryVolume` of the module row, both tables: **works** (the user, 2026-12-22). The save
   has the size of a vehicle's storage (`inventories.max_item_count`, `max_item_volume`), so one welded on before may keep the old size (not tried).
 - **Taking the storage off empties the turret too** (the user on 0.6.0: ammo put in the turret is gone once the tank's inventory is taken off,
   and no loot bag is to be seen). The game's own code, read from the program (2026-12-23 UTC), for every vehicle: `DeleteVehicleModule`
