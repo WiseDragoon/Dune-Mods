@@ -63,7 +63,7 @@ the log (the version should match `mod.json`):
 | Mod | Line to find | Live test |
 |---|---|---|
 | WiseCore | `[WiseCore] WC_... (added, from ...)` | covered by the others' pieces |
-| Storage Sorter | `[StorageSorter] ready (x)` | `vehicle_test.py`; Storage Terminal by hand |
+| Storage Sorter | `[StorageSorter] started (x)`, then `ready (x)` once a map has loaded | `vehicle_test.py`; Storage Terminal by hand |
 | Portals | `[Portals] ready (x)` | `portal_hop.py` |
 | Blood Tanks | `[BloodTanks] ready (x)` | `blood_test.py` |
 | ATM | `[ATM] ready (x)` | by hand |

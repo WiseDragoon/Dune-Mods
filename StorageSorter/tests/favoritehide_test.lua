@@ -215,7 +215,11 @@ check('a failing removal is not counted and does not raise', U.pass(api({ ['db-a
 world()
 W.add(1000, 'Scanner_Efficient_1', 'db-a')
 local o = api({ ['db-a'] = 'Scanner_Efficient_1' })
+local active = false
+o.active = function() return active end
 check('install starts a loop of its own', U.install(o) == true and W.delay == U.DELAY_MS and type(W.loop) == 'function')
+check('while items cannot be read yet: the windows are left alone', W.loop() == false and #W.inner.items == 1 and #W.logs == 0)
+active = true
 check('the loop takes the favorite off and keeps going', W.loop() == false and #W.inner.items == 0)
 o.staticAt = function() error('boom') end
 W.add(5000, 'X', 'db-x')

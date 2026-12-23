@@ -1145,6 +1145,10 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     old items' database ids, were all refused. Actor names change too (`BP_DunePlayerCharacter_C_<n>` was different
     after each load), so paths don't carry over either. A placed piece's `EntityId` and its base's totem id do
     persist (across reloads and restarts: BloodTanks' `converted.txt` kept its one totem).
+- **Look the FGL accessors up when a map has loaded, not while the mods load** (a reporter's log, 2026-12-22, the Microsoft Store game): at one
+  start the lookup of the libraries (`Default__*_BlueprintAcessLibrary`, their functions and layouts) failed while the mods loaded, and passed
+  69 s later in the same run (Portals) and at the next start of the same game file. Hooks on `/Script/DuneSandbox` functions registered fine at
+  that same moment. Which object was missing was not logged; the default objects are the likely ones (the engine makes them last).
 - **Calling the FGL item accessors (read from the game's code, 2026-11-28):**
   - Each `FglGet<X>Component(WorldContextObject, InEntityId, Out)` follows one pattern:
     `GEngine->GetWorldFromContextObject(ctx, ReturnNull)`, then the world's registry, a scoped access, a `Has(entity)`

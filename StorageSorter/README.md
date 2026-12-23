@@ -1,4 +1,10 @@
-# Storage Sorter (1.9.3)
+# Storage Sorter (1.9.4)
+
+**New in 1.9.4:** one fix. Sometimes the sorter did nothing and the Storage Terminal showed no items until you closed the game and
+opened it again. When the game opens, the sorter checks that it can read the game's items. It made that check only once, and on some
+starts it came before the game was ready. The check then failed, and everything the mod does stayed off, although the next start of
+the same game could be fine. Now the sorter makes the check when a map has loaded, which starts with the main menu. If the check
+fails there, the sorter makes it again when your save loads and each time you travel, until it passes. Nothing else changed.
 
 **New in 1.9.3: storage names work in every language of the game.** Before, the sorter only understood letters of the English
 alphabet, so in a Russian game a chest named "слиток" (ingot) took nothing. Now you can name your storages in any of the game's
@@ -595,6 +601,10 @@ Spice Sand and Spice Residue by name.
   fine: the game numbers items anew at every load, so the sorter forgets what it knew about the last world's items
   and starts over. 0.4.1 didn't: after a reload it read items under the old numbers' names, armor as weapons and
   ammo as armor, and moved them by those names. 0.4.2 sorts them back.
+- **At a map load, the sorter checks that the game is one it can read**, until the check passes (after that it is not made again).
+  UE4SS.log then has its `ready` line. If the line ends with `NOT SORTING:` and a reason, the sorter's title says `Not sorting:`
+  with the same reason, and nothing is moved. Until 1.9.3 the check was made once, while the game was still starting: when it came
+  too early, the sorter and the Storage Terminal stayed off until the game was closed.
 - UE4SS.log lists every move: `[StorageSorter] merged: 1428 Fuel Cell from Large Ore Refinery to "Fuel Cells"`.
 - **The Blacklist and Trash chests write a few lines too, only when something changes** (never every round): when the lists
   change (`Blacklist and Trash chests: blacklist: 2 kinds, trash: 1 kind (blacklist +Healkit)`), when a Dump keeps a

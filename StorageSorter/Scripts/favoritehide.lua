@@ -164,6 +164,7 @@ end
 -- o.isFavorite(template, db) -> true when the item (its template name and 8 raw database id bytes) is a favorite
 -- o.staticAt(address), o.staticAtPointer(address) -> { template, db } of the GameItemStaticData at that address / behind the pointer stored
 --   there, or nil
+-- o.active() -> false while items cannot be read yet: the windows are not looked at
 -- o.log(text)
 -- One look at every open window (a closed one can linger, valid but hidden, until the game frees it: it is not touched). Returns how many
 -- favorites it took off.
@@ -182,6 +183,7 @@ end
 function U.install(o)
     local state = {}
     LoopInGameThreadWithDelay(U.DELAY_MS, function()
+        if not o.active() then return false end
         local ok, err = pcall(U.pass, o, state)
         if not ok and not state.failed then
             state.failed = true

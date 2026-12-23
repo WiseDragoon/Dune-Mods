@@ -874,6 +874,9 @@ local function feedDeathstills(pc, pawn, totem, list, byId)
     return done
 end
 
+-- Whether this game's item functions are the ones the mod knows, and if not, why: asked when a map has loaded (checkGame, below). Until
+-- then nothing here touches an item. The hooks, the key and the loops are registered while the game starts, and ask this first.
+local ready, why = false, 'no map has loaded yet'
 local parkrun -- the favorites set aside for the game's Quick Deposit (Scripts/parkrun.lua), made below once the favorites are known
 local markers -- the Blacklist and Trash chests' items set aside while the game pays from the chests (the same), made below
 -- A journal of an earlier game is waiting to be returned: the favorites an earlier version set aside in the trading inventory must not be swept
@@ -1157,14 +1160,14 @@ local sup = newSupplyState()
 -- lend the materials at once. Keys call none of these (live 2026-12-03): supply.craftTick lends ahead for them.
 do
     local function order(self)
-        if not game.hookPanel(self) then return end -- the personal crafting window's button: none of ours
+        if not (ready and game.hookPanel(self)) then return end -- the personal crafting window's button: none of ours
         if markers then pcall(markers.tick) end -- the Blacklist and Trash chests' items away before the game takes its materials
         local ok, err = pcall(supply.order, game, cfg, sup, log, warnOnce, os.time())
         if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
     end
     local hooks = {
         { 'CraftingPanel:OnRecipeSelected', function(self, id)
-            if not game.hookPanel(self) then return end -- the personal crafting window (no fabricator) selects too: none of ours
+            if not (ready and game.hookPanel(self)) then return end -- the personal crafting window (no fabricator) selects too: none of ours
             local rec
             pcall(function()
                 local v = id:get()
@@ -1175,7 +1178,7 @@ do
             local ok, err = pcall(supply.craftBefore, game, cfg, sup, rec) -- its counts before the game draws it
             if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
         end, function(self) -- after the game drew it: put right if anything still differs
-            if not game.hookPanel(self) then return end
+            if not (ready and game.hookPanel(self)) then return end
             local ok, err = pcall(supply.craftNow, game, cfg, sup, log, warnOnce)
             if not ok then warnOnce('crafting with every base\'s storage: error: ' .. tostring(err)) end
         end },
@@ -1277,13 +1280,7 @@ end
 
 -- ---- start -------------------------------------------------------------------------------------------------------
 local about = manifest()
-local ready, why
-if nativeLoaded then
-    ready, why = game.init(N)
-else
-    ready, why = false, 'WiseCore\'s native.lua did not load (' .. tostring(N) .. '): is WiseCore installed and up to date?'
-end
-if ready then -- what the game says when a refuel call ends (the vehicle's fuel after the cell was used up)
+do -- what the game says when a refuel call ends (the vehicle's fuel after the cell was used up)
     local hooked, hookWhy = game.hookRefuel()
     if not hooked then log('refuel: the game\'s answer to a refuel could not be hooked (' .. tostring(hookWhy) .. '): a full tank is read from the cell instead') end
 end
@@ -1304,7 +1301,20 @@ local linked, linkWhy = pcall(function()
     dofile(NativeSharedFolder() .. '/mod_settings_link.lua').start({ id = 'StorageSorter', root = ROOT, log = log, onApply = applySettings })
 end)
 if not linked then log('Mod Settings link: ' .. tostring(linkWhy)) end
-pcall(menu.status, menu, ready and 'on' or 'error', ready and '' or why)
+
+-- The check behind `ready`, made when a map has loaded, until it passes: the game has made all its own classes and functions before it
+-- opens any map. Made once while the mods load (up to 1.9.3), it could come before the game was done, and the sorter then stayed off until
+-- the game was closed (a reporter's log, 2026-12-22: "an item accessor has changed" at one start, fine at the next, same game file).
+local function checkGame()
+    if ready then return end
+    if nativeLoaded then
+        ready, why = game.init(N)
+    else
+        ready, why = false, 'WiseCore\'s native.lua did not load (' .. tostring(N) .. '): is WiseCore installed and up to date?'
+    end
+    pcall(menu.status, menu, ready and 'on' or 'error', ready and '' or why)
+    log(string.format('ready (%s): %s%s', about.version, settingsText(), ready and '' or ('; NOT SORTING: ' .. tostring(why))))
+end
 
 -- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter; hold E for the next ----------
 local L = { list = looks.list(), chosen = looks.parse(readFile(LOOKS_FILE)), shown = {}, at = {} }
@@ -1361,6 +1371,7 @@ local REPORT_RESTART_S = 60
 local reportPages = {} -- sorter key -> { page, at }
 
 local function showReport(actor)
+    if not ready then return end -- the prompt's title says why
     local _, pawn = game.player()
     local totem = call(function() return actor.m_TotemOwnerEntityId.m_Id end)
     local text
@@ -1425,7 +1436,7 @@ local favStore = favorites.parse(readFile(FAVORITES_FILE))
 
 -- The database id (text) and the name of an item by its entity id, or nil when it cannot be read.
 local function favoriteKeyOf(pawn, id)
-    local d = game.item(pawn, id)
+    local d = ready and game.item(pawn, id)
     if not d then return nil end
     local key = favorites.idOf(d.db)
     if not key then return nil end
@@ -1523,10 +1534,10 @@ local okTap, tapErr = pcall(prompt.installQuickDeposit, quickDeposit, log, funct
 if not okTap then log('Quick Deposit on the Terminal and Dump: the game\'s interactions could not be hooked: ' .. tostring(tapErr)) end
 
 -- The tooltip's Favorite line and its key, and the Recycler and vendor windows without the favorites.
-if ready then
+do
     local okUi, uiErr = pcall(favoriteui.install, { key = cfg.favoriteKey, favorite = isFavorite, toggle = toggleFavorite, log = log })
     if not okUi then log('favorites: ' .. tostring(uiErr)) end
-    local okHide, hideErr = pcall(favoritehide.install, { log = log, staticAt = game.staticAt, staticAtPointer = game.staticAtPointer, isFavorite = function(template, db)
+    local okHide, hideErr = pcall(favoritehide.install, { log = log, active = function() return ready end, staticAt = game.staticAt, staticAtPointer = game.staticAtPointer, isFavorite = function(template, db)
         local key = favorites.idOf(db)
         return key ~= nil and favorites.has(favStore, key, template)
     end })
@@ -1560,16 +1571,19 @@ if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) 
         tstate = terminal.newState()
         tstate.records, tstate.saved = records, saved
         loading = false
+        checkGame()
     end)
+    log('started (' .. about.version .. '): the game is checked when a map has loaded')
 else
     log('this UE4SS has no map load hooks: restart the game after loading another world, or the sorter misreads items')
+    checkGame()
 end
 
 -- The favorites set aside for the game's Quick Deposit come back (Scripts/park.lua): a short loop, idle unless some are set aside.
-if ready then
+do
     local parkFailed = false
     LoopInGameThreadWithDelay(50, function()
-        if loading then return false end
+        if loading or not ready then return false end
         local ok, err = pcall(parkrun.step)
         if not ok and not parkFailed then
             parkFailed = true
@@ -1580,7 +1594,7 @@ if ready then
     -- The Blacklist and Trash chests' items: set aside while the game could pay from their base, put back after (idle without list chests).
     local markersFailed
     LoopInGameThreadWithDelay(100, function()
-        if loading then return false end
+        if loading or not ready then return false end
         local ok, err = pcall(markers.tick)
         if not ok and markersFailed ~= tostring(err) then
             markersFailed = tostring(err)
@@ -1716,5 +1730,3 @@ do
             .. (okGhosts and 'it is too old' or tostring(ghosts)) .. '), update WiseCore')
     end
 end
-
-log(string.format('ready (%s): %s%s', about.version, settingsText(), ready and '' or ('; NOT SORTING: ' .. tostring(why))))
