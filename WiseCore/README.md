@@ -121,7 +121,8 @@ return {
     -- an id in a list: the tank's slot that takes the boost takes the shield too
     { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleSchematics.DT_VehicleSchematics' }, row = 'Tank',
       ids = { ['m_CraftingSchematic.m_VehicleSlots'] = { list = 'm_ModuleList', add = 'TankChoamShield', with = 'TankBoost_6' } } },
-    -- a default value of a game class: everything made from it later starts with it
+    -- a default value of a game class, for what is made from it later. A plain value the blueprint had in common with its native class may not
+    -- reach new objects (seen with an animation class, 2026-12-23): then set it on each object as it is made
     { class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C', values = { m_bIsDeprecated = false } },
     -- a data asset: an entry put in one of its lists, after another entry
     { asset = CATEGORIES .. 'DA_AdvVehiclesCategoryTree.DA_AdvVehiclesCategoryTree',

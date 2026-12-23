@@ -163,7 +163,11 @@ The hull (`SK_CH_4MGC_Body`, animation `AB_CH_4MGC_Body`, both hulls) has the bo
 `A_CH_4MGC_Body_TurretCap_Open`, played while `m_bIsTurretPossessed` is true; its control rig turns the bone `Turret` by `m_TurretRotation`. Its native parent
 `DuneVehicleTurretSeatAnimInstance` sets both each frame (0x142fe4080) from the turret in the module slot `m_TurretModuleType`, looked up again whenever it has
 none (0x142fd6e70). The buggy's body has 8 there (`UtilitySlot2`), the tank's was left at 0, for which the look-up stops. So `m_VehicleTurret` was empty and
-the hatch never opened (read in the running game, 2026-12-23). Since 0.7.6 the class's default is 8. The two side doors follow their passenger seats.
+the hatch never opened (read in the running game, 2026-12-23). Setting the class's default to 8
+(0.7.6) did not help: the class showed 8 and the user's hull still 0. A new object takes over only those defaults of its blueprint that differed from
+the native class's when the blueprint was loaded, and this one did not. Set on the hull itself in the running game, the turret was found at once, the
+lid rose 25 cm and swung, and the ring followed the gun; the user saw it open (2026-12-23). Since 0.7.7 the script sets it on each hull as the game
+makes it. The two side doors follow their passenger seats.
 The game does not run the animation of a tank that is off the screen: measure bones only with the tank in view.
 
 ## Looks: variants and colour swatches (read from the game's files and the running game, 2026-12-23)
@@ -182,7 +186,8 @@ The game does not run the animation of a tank that is off the screen: measure bo
 - **Colour swatches: they should fit.** A vehicle's tag is built from its kind and its model (`0x144f23890`), for the tank
   `Customization.Vehicle.Ground.Tank`; the game has that tag, below `Customization.Vehicle.Ground` (asked with `MatchesTag`), which is what the 36
   ground swatches carry. The picker on a vehicle filters with that tag. The tank's materials are layered with tintable paint like the
-  sandcrawler's, and the parked tank already has its own copies of them. Not tried in game.
+  sandcrawler's, and the parked tank already has its own copies of them. The user
+  has been using them on the tank (2026-12-23).
 - The cosmetics screen (`DA_CustomizationCategoryVehicles`) lists seven vehicles, the tank is not among them.
 
 ## Bringing it back

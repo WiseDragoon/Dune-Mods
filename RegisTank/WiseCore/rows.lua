@@ -156,9 +156,6 @@ local edits = {
     -- (single shots, like the tank's; the sound of its darts hitting was shipped)
     { tables = { '/Game/Dune/Audio/DT_WeaponModAudio.DT_WeaponModAudio' }, row = 'WP_Vehicle_Tank_Heavy_Dart_Gun',
         soft = { m_AudioEventOnFire = gun('SmugglerRifle', 'Shot'), m_AudioEventReload = gun('SmugglerRifle', 'Reload') } },
-    -- The hull opens its hatch and turns its ring when the turret is manned, but the game never told it where its turret is (0, not set).
-    -- 8 is EVehicleModuleType::UtilitySlot2, where the tank's weapon goes; the buggy's body has it.
-    { class = '/Game/Dune/Vehicles/GroundVehicles/GroundCar/ChoamFaction/4Man/Mesh/AB_CH_4MGC_Body.AB_CH_4MGC_Body_C', values = { m_TurretModuleType = 8 } },
     {
         class = '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C',
         -- the welder doesn't offer a deprecated vehicle, and the game deletes one when the world loads

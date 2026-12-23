@@ -15,9 +15,10 @@
 --   * the unique parts in the welder: each linked to what the welder puts on the tank for it
 --   * stats cards without lines that are wrong for a tank: cards.lua
 --   * the dart guns' flash: the smoke the game left out, which showed as a pink square
+--   * the turret's hatch: open while someone sits in the turret
 -- Cost: every 2 s, the length of two lists of the tree (their 500 names are read once), the shield's recipe, the unique parts' three links and the
 -- merchants' ten offers. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.7.6'
+local TAG, VERSION = '[RegisTank] ', '0.7.7'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK = 'DA_GRP_Tank'
@@ -289,6 +290,17 @@ end)
 NotifyOnNewObject('/Script/DuneSandbox.DuneTankVehicle', function(tank)
     local ok, why = pcall(function() if tank.m_bIsDeprecated then tank.m_bIsDeprecated = false end end)
     if not ok then say('FAILED: a tank could not be kept: ' .. tostring(why)) end
+end)
+-- The hull opens its hatch and turns its ring when its turret is manned, but the game never told the tank's where its turret is. The buggy's
+-- knows. Set on each hull as it is made: the default of its class doesn't reach it (research/regis_tank.md).
+local HULL, WEAPON_SLOT = 'AB_CH_4MGC_Body_C', 8 -- (EVehicleModuleType::UtilitySlot2, where the tank's weapon goes)
+NotifyOnNewObject('/Script/DuneSandbox.DuneVehicleTurretSeatAnimInstance', function(body)
+    local ok, why = pcall(function()
+        if nameOf(body:GetClass()) ~= HULL then return end
+        body.m_TurretModuleType = WEAPON_SLOT
+        return 'the hull knows its turret, so its hatch opens'
+    end)
+    if why then say(ok and why or ('FAILED: a hull does not know its turret: ' .. tostring(why))) end
 end)
 shield.start(log) -- (every press is logged, not only the first)
 log('ready (' .. VERSION .. ')')

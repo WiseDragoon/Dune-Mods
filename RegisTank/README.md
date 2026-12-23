@@ -1,4 +1,4 @@
-# Regis Tank (0.7.6, in development)
+# Regis Tank (0.7.7, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -41,9 +41,10 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 
 ## Status
 
-- New in 0.7.6, not tried in the game yet: the turret's hatch is open while someone sits in the turret, and the ring around the gunner turns with
-  the gun. The game has both, but it never told the tank's hull where its turret is.
-- New in 0.7.5, not tried in the game yet: with the unique dart turret on, the gun's picture beside the ammunition has the size of the other guns'.
+- New in 0.7.7: the turret's hatch is open while someone sits in the turret, and the ring around the gunner turns with the gun. The game has both,
+  but it never told the tank's hull where its turret is. The user saw the hatch open with the setting made in the running game (2026-12-23);
+  the build itself is not tried yet. (0.7.6 made the setting in a place that did not reach the tank.)
+- New in 0.7.5, confirmed in the game: with the unique dart turret on, the gun's picture beside the ammunition has the size of the other guns'.
   The game gave it the picture in 256 pixels instead of the small one, and draws a picture as large as it is.
 - New in 0.7.4: the flash of both dart guns has no pink square any more. The square was the flash's smoke: the game shipped it without its
   material. It now has the smoke of the game's hand-held guns. Seen in the running game (2026-12-23) with the flash drawn at the tank's gun;

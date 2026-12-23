@@ -54,11 +54,11 @@ function StaticConstructObject(class, outer, n, flags)
     made[#made + 1] = o
     return o
 end
-local logs, loop, born = {}, nil, nil
+local logs, loop, born = {}, nil, {} -- born: what is told of a new object, by its class
 print = function(s) logs[#logs + 1] = s end
 local function count(text) local n = 0 for _, l in ipairs(logs) do if l:find(text, 1, true) then n = n + 1 end end return n end
 function LoopInGameThreadWithDelay(_, fn) loop = fn end
-function NotifyOnNewObject(path, fn) assert(path == '/Script/DuneSandbox.DuneTankVehicle') born = fn end
+function NotifyOnNewObject(path, fn) born[path:match('^/Script/DuneSandbox%.(.+)$')] = fn end
 
 local shield = { passes = 0 } -- (its own test: shield_test.lua)
 local cards = { passes = 0 } -- (its own test: cards_test.lua)
@@ -329,10 +329,27 @@ check(#entries(bare, 2) == 0 and #entries(bare, 3, 'Uniques') == 0, 'and nothing
 
 -- tanks as they are made
 local saved = { m_bIsDeprecated = true }
-born(saved)
+born.DuneTankVehicle(saved)
 check(saved.m_bIsDeprecated == false, 'a tank being made is not deprecated any more')
-born(setmetatable({}, { __index = function() error('gone') end }))
+born.DuneTankVehicle(setmetatable({}, { __index = function() error('gone') end }))
 check(count('FAILED: a tank could not be kept') == 1, 'a tank that cannot be read is logged, not an error')
+
+-- hulls as they are made: the tank's is told where its turret is, another vehicle's is left alone
+do
+    local tell = born.DuneVehicleTurretSeatAnimInstance
+    local function body(class, slot)
+        local kind = object('AnimBlueprintGeneratedClass', class)
+        return object(class, class .. '_1', { m_TurretModuleType = slot, GetClass = function() return kind end })
+    end
+    local hull, buggy = body('AB_CH_4MGC_Body_C', 0), body('AB_CH_Buggy_Body_C', 3)
+    tell(hull) tell(buggy)
+    check(hull.m_TurretModuleType == 8, 'the tank\'s hull knows where its turret is, so its hatch opens')
+    check(buggy.m_TurretModuleType == 3, 'another vehicle\'s is left as it is')
+    tell(body('AB_CH_4MGC_Body_C', 0))
+    check(count('the hull knows its turret') == 1, 'said once')
+    tell(setmetatable({}, { __index = function() error('gone') end }))
+    check(count('FAILED: a hull does not know its turret') == 1, 'a hull that cannot be read is logged, not an error')
+end
 
 -- an extra's entry that is no good: never listed nor named, tried once; the tank is there all the same
 for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did not take its recipe' } }) do
@@ -406,7 +423,6 @@ local flameSound = items.WP_Vehicle_Tank_Flamethrower.soft
 check(flameSound.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_FlameThrower/AD_WP_Gun_FlameThrower_Ignite.AD_WP_Gun_FlameThrower_Ignite', 'the flamethrower with the hand-held one\'s')
 local classes = {}
 for _, r in ipairs(rows) do if r.class then classes[r.class:match('[^.]+$')] = r end end
-check(classes.AB_CH_4MGC_Body_C.values.m_TurretModuleType == 8, 'the hull knows where its turret is, so its hatch opens')
 do
     local r = classes.BP_Tank_CHOAM_C
     check(r.soft['m_AudioEvents.m_BoostStart'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Start.AD_VEH_Buggy_SMU_Boost_Start'
