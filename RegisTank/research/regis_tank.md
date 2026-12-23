@@ -311,6 +311,12 @@ fills the four in:
   - It can be raised, not tried: `AkComponent:SetOutputBusVolume(x)` is a multiplier the program caps at 16 (0x1483f7f60), and
     `AkComponent:SetAttenuationScalingFactor(x)` stretches the distances. Both are for everything that component plays, so the sound needs one
     of its own (`AkGameplayStatics:SpawnAkComponentAtLocation`), or the engine gets louder too.
+  - Live, 2026-12-22, on the user's tank: `PlayAudioEvent(tank, sound, tank.RootComponent)` leaves no AkComponent to turn up (none on the tank,
+    `FindAllOf('AkComponent')` finds 0 a second after the sound starts), so the "five times louder" test played at normal volume. The view is
+    14.9 m from the tank's centre and 0 m from `tank.m_Camera`; playing the sound on `m_Camera` is the other way tried.
+  - Bug: `m_ShieldDepleted` is set on the class (Break) but empty on the user's tank, while activated and deactivated are filled on both. So the
+    Break sound that `shield.lua` plays when the shield goes off has nothing to play. Why it is empty is not known. `StaticFindObject` finds the
+    sound by its path.
 
 ## The game's removal list
 
