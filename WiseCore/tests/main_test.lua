@@ -857,6 +857,23 @@ check(not okId and whyId:find('did not go in', 1, true) and idText(rear.m_List) 
 T2.editRow(tbls2, ITEMS_PATH, hulkEdit('Boost_6'))
 check(idText(rear.m_List) == 'Boost_6,Shield', 'and its empty entry is the one used once it does')
 
+-- ids: put in the place of another one, in the entry that has it, however often the edit is applied
+local function gives(...) local out = {} for i, v in ipairs({ ... }) do out[i] = { TemplateId = { Name = name(v) }, SeatName = 'Seat' .. i } end return array(out) end
+local function givesText(list) local out = {} for i = 1, #list do out[i] = list[i].TemplateId.Name:ToString() .. '@' .. list[i].SeatName end return table.concat(out, ',') end
+itemsTable.rows.Hulk.m_StaticData = { AbilityItems = gives('Horn', 'OneShot') }
+local function swapEdit(old) return { tables = { ITEMS_PATH }, row = 'Hulk', ids = { ['m_StaticData.AbilityItems'] = { id = 'TemplateId', add = 'Held', instead = old } } } end
+local function hulkGives() return givesText(itemsTable.rows.Hulk.m_StaticData.AbilityItems) end
+FName = function(t, ...) return realName(t == 'Held' and 'None' or t, ...) end
+okId, whyId = pcall(T2.editRow, tbls2, ITEMS_PATH, swapEdit('OneShot'))
+FName = realName
+check(not okId and whyId == 'm_StaticData.AbilityItems: the id Held did not go in', 'an id that does not go in the other\'s place is said: ' .. tostring(whyId))
+itemsTable.rows.Hulk.m_StaticData.AbilityItems = gives('Horn', 'OneShot')
+for _ = 1, 2 do T2.editRow(tbls2, ITEMS_PATH, swapEdit('OneShot')) end
+check(hulkGives() == 'Horn@Seat1,Held@Seat2', 'an id takes the other one\'s place, the rest of the entry and the other entries stay: ' .. hulkGives())
+itemsTable.rows.Hulk.m_StaticData.AbilityItems = gives('Horn')
+okId, whyId = pcall(T2.editRow, tbls2, ITEMS_PATH, swapEdit('OneShot'))
+check(not okId and whyId == 'm_StaticData.AbilityItems has no OneShot' and hulkGives() == 'Horn@Seat1', 'no entry with the other id: said, nothing changed')
+
 -- the numbered row is also looked for by its name and number in the presence check: a row lost from the items table is noticed
 local rowEdit = dofile(mods .. '/Rows/WiseCore/rows.lua')[1]
 check(T2.editRow(tbls2, ITEMS_PATH, rowEdit) == 'there' and T2.present(tbls2, {}), 'present: a row edit\'s row is there')

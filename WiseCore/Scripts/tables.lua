@@ -359,6 +359,23 @@ local function addId(row, dotted, what)
     if not found then error(dotted .. ' has no list with ' .. what.with, 0) end
 end
 
+-- Puts one id in the place of another in a list of structs (what a vehicle's part gives its driver), in the field `what.id` of each.
+local function swapId(row, dotted, what)
+    local at, last = holder(row, dotted)
+    local found = false
+    at[last]:ForEach(function(_, v)
+        local entry = v:get()
+        local id = entry[what.id].Name:ToString()
+        if id == what.instead then
+            entry[what.id].Name = FName(what.add)
+            id = entry[what.id].Name:ToString()
+            if id ~= what.add then error(dotted .. ': the id ' .. what.add .. ' did not go in', 0) end
+        end
+        found = found or id == what.add -- (there already: the edit is applied again)
+    end)
+    if not found then error(dotted .. ' has no ' .. what.instead, 0) end
+end
+
 -- One row edit (pieces.lua: the row file) in one table: the row copied from `edit.from` when the table has none, then its values,
 -- texts and references; the table kept alive and the row noted for T.present. Returns what happened to the row ('added', 'there'
 -- when it was in the table already, 'edited' when there is nothing to copy).
@@ -377,7 +394,7 @@ function T.editRow(tbls, path, edit)
     end
     for dotted, assetPath in pairs(edit.objects or {}) do setObject(row, dotted, T.asset(assetPath)) end
     for dotted, tags in pairs(edit.tags or {}) do addTags(row, dotted, tags) end
-    for dotted, what in pairs(edit.ids or {}) do addId(row, dotted, what) end
+    for dotted, what in pairs(edit.ids or {}) do (what.instead and swapId or addId)(row, dotted, what) end
     for field, assetPath in pairs(edit.soft or {}) do setSoft(tbl, edit.row, field, T.asset(assetPath)) end
     local kept, why = WC_Root(tbl:GetAddress())
     if not kept then error(path .. ' could not be kept: ' .. tostring(why), 0) end

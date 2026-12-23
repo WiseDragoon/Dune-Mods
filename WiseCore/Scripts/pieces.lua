@@ -58,7 +58,9 @@
 --   objects    { ['StaticData.InfoCard'] = '/Game/...Asset.Asset', ... }: plain object references, the asset loaded and kept alive too
 --   tags       { ['StaticData.ItemTags'] = { 'Items.A.B', ... }, ... }: tags added to a tag container (1 to 8), with their parents
 --   ids        { ['m_Struct.m_Map'] = { list = 'm_List', add = 'NewId', with = 'OtherId' }, ... }: an id added to the id lists that have another
---              one already, in a map of structs (DT_VehicleSchematics: each slot of a vehicle lists the modules that go there)
+--              one already, in a map of structs (DT_VehicleSchematics: each slot of a vehicle lists the modules that go there); or
+--              { id = 'Field', add = 'NewId', instead = 'OldId' }: an id put in the place of another, in a list of structs that have it in
+--              that field (a vehicle module's m_StaticData.AbilityItems: the abilities it gives)
 -- An edit with none of from, values, text, soft, objects, tags or ids does nothing and is skipped. Which tables to list is the mod's decision: the
 -- composite table alone to add a row to it (the game reads its rows from there), a plain table together with its composite to
 -- edit a row that exists in both (the game keeps a copy of it in each).
@@ -209,8 +211,11 @@ function P.checkRow(r)
         for _, tag in ipairs(good and v or {}) do if type(tag) ~= 'string' or not dotted(tag) then good = false end end
         return good
     end, "tags: { ['Struct.Field'] = { 1 to 8 tags like 'Items.A.B' }, ... }")
-    map(r.ids, dotted, function(v) return type(v) == 'table' and word(v.list) and word(v.add) and word(v.with) and v.add ~= v.with end,
-        "ids: { ['Struct.Map'] = { list = 'Field', add = 'NewId', with = 'OtherId' }, ... }")
+    map(r.ids, dotted, function(v)
+        if type(v) ~= 'table' or not word(v.add) then return false end
+        if v.instead ~= nil then return word(v.id) and word(v.instead) and v.add ~= v.instead and v.list == nil and v.with == nil end
+        return word(v.list) and word(v.with) and v.add ~= v.with and v.id == nil
+    end, "ids: { ['Struct.Map'] = { list = 'Field', add = 'NewId', with = 'OtherId' }, ['Struct.List'] = { id = 'Field', add = 'NewId', instead = 'OldId' }, ... }")
     need(r.from ~= nil or r.values ~= nil or r.text ~= nil or r.soft ~= nil or r.objects ~= nil or r.tags ~= nil or r.ids ~= nil,
         'nothing to do: give from, values, text, soft, objects, tags or ids')
     return bad

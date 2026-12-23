@@ -199,6 +199,11 @@ badEdit(function(e) e.soft = { ['m_A..m_B'] = '/Game/A/B.B' } end, 'a soft path 
 badEdit(function(e) e.ids = { ['m_A.m_Slots'] = { list = 'm_List', add = 'Shield' } } end, 'an id without the one it goes with')
 badEdit(function(e) e.ids = { ['m_A.m_Slots'] = { list = 'm_List', add = 'Shield', with = 'Shield' } } end, 'an id that goes with itself')
 badEdit(function(e) e.ids = { ['m_A.m_Slots'] = 'Shield' } end, 'an id with no list')
+badEdit(function(e) e.ids = { ['m_A.m_Items'] = { add = 'Held', instead = 'OneShot' } } end, 'an id in the place of another without its field')
+badEdit(function(e) e.ids = { ['m_A.m_Items'] = { id = 'TemplateId', add = 'Held', instead = 'Held' } } end, 'an id in its own place')
+badEdit(function(e) e.ids = { ['m_A.m_Items'] = { id = 'TemplateId', add = 'Held', instead = 'OneShot', with = 'Boost_6' } } end, 'an id added and replaced at once')
+check(#P.checkRow({ tables = { MODULES }, row = 'Hulk', ids = { ['m_A.m_Items'] = { id = 'TemplateId', add = 'Held', instead = 'OneShot' } } }) == 0,
+    'an id in the place of another')
 check(#P.checkRow({ tables = { MODULES }, row = 'Hulk', ids = { ['m_A.m_Slots'] = { list = 'm_List', add = 'Shield', with = 'Boost_6' } } }) == 0,
     'an id added to a list is an edit of its own')
 check(#P.checkRow({ tables = { ITEMS }, row = 'Part_7', soft = { RenderedIcon = '/Game/A/B.B', ['m_A.m_B'] = '/Game/A/B.B' } }) == 0, 'soft references by path')

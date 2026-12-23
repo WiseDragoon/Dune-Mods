@@ -1,4 +1,4 @@
-# Regis Tank (0.6.0, in development)
+# Regis Tank (0.6.1, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -18,8 +18,8 @@ and the inventory.
 5. The flamethrower is fired from the turret seat and burns Incendiary Gel, which you put into the flamethrower's own inventory once it is
    welded on. The flame reaches about 10 floor tiles.
 6. The dart gun is fired from the turret seat too. It fires Heavy Darts, which you put into its own inventory, five a second.
-7. The driver switches the turbo boost on with the vehicle's ability key (Q). For example, four seconds after setting off the tank drives
-   98 km/h with it and 63 km/h without it. The boost then has to recharge, and the key's icon counts down the seconds.
+7. The driver uses the turbo boost with the vehicle's ability key (Q), the same way as in the buggy. For example, four seconds after setting
+   off the tank drives 98 km/h with it and 63 km/h without it. It has no cooldown: it costs power and heat, like every other vehicle's boost.
 8. The inventory gives the tank 5 slots that hold a volume of 250.
 9. The driver taps the ability key (Q) to switch the shield on or off. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes
    10 seconds from empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For
@@ -42,6 +42,9 @@ and the inventory.
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
+  plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has
+  the booster already gets the change too.
 - New in 0.6.0: the dart gun, the turbo boost and the inventory. All three were tried in the running game on test tanks (2026-12-22): the
   dart gun reloads, fires and hurts enemies, the boost makes the tank faster, and the inventory holds items. Not tried yet: learning,
   crafting and welding them, their stats cards, and how they sound.
@@ -98,4 +101,4 @@ and the inventory.
 - `Scripts/cards.lua`: the lines of the stats cards that would otherwise say something about another vehicle.
 - Tests: `lua5.4 RegisTank/tests/main_test.lua`, `cards_test.lua` and `shield_test.lua` beside it, from the repository root.
 
-It needs the WiseCore build that reads row files with tag, id, object, class and asset edits (after 1.1.6).
+It needs the WiseCore build that reads row files with tag, id (added and replaced), object, class and asset edits (after 1.1.6).

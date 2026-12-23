@@ -3,6 +3,7 @@
 -- altogether, with only a D_ copy left (research/regis_tank.md).
 local ITEMS = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
 local WEAPONS = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' }
+local MODULES = { '/Game/Dune/Systems/Vehicles/CDT_BaseVehicleModules.CDT_BaseVehicleModules', '/Game/Dune/Systems/Vehicles/Modules/DT_Tank_Modules.DT_Tank_Modules' }
 local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
 
@@ -62,6 +63,8 @@ return {
     -- (the booster, the storage and the shield share a place too)
     part { row = 'TankBoost_6', name = 'Regis Tank Turbo Boost', tag = EXTRA, card = 'Utility_Boost_Buggy',
         about = 'Adds a boost ability to the Tank providing a temporary increase in acceleration and top speed.' .. WELD .. 'boost to a Tank Hull.' },
+    -- The game gives the tank a boost of its own: every other ground vehicle's, plus a minute's wait before the next one. So it gets theirs.
+    { tables = MODULES, row = 'TankBoost_6', ids = { ['m_StaticData.AbilityItems'] = { id = 'TemplateId', add = 'BoostAbility', instead = 'BoostOneShotAbility' } } },
     part { row = 'TankInventory_6', name = 'Regis Tank Inventory', tag = EXTRA, card = 'Utility_Inventory',
         about = 'Adds inventory space to a Tank.' .. WELD .. 'inventory to a Tank Hull.' },
     -- (the game has no description of the shield, and its row has the boost's picture)
