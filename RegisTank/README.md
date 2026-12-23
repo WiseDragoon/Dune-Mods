@@ -45,7 +45,8 @@ and the inventory.
   not use 0.5.6; 0.5.7 corrects it.
 - New in 0.6.4: the shield costs 119 Plastanium Ingots, 138 Particle Capacitors, 88 Cobalt Paste, 44 Improved Holtzman Actuators, 102 Spice
   Melange and 2125 water. The game's own recipe for it was a placeholder of 13 Plastanium Ingots and 500 water. The price is that of the best
-  personal shield, multiplied by how much more the tank's power supply unit costs than the best power pack. Not tried in the game yet.
+  personal shield, multiplied by how much more the tank's power supply unit costs than the best power pack. The
+  fabricator shows it (2026-12-22).
 - New in 0.6.3: the shield is heard going on and off. Its sounds are those of the personal shield, which fade out within 20 m, and the driver
   looks at the tank from 15 m away. They now come from the tank's camera instead of the middle of the tank. The sound of a breaking shield,
   added in 0.5.2 for going off, never played because of an error; now it does. The user chose these sounds in the running game

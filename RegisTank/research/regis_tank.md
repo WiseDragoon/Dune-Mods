@@ -83,6 +83,15 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     inventory and skips that check, so it should still drop its ammo.
 - **Unique versions**: module and weapon rows for `TankDart_Unique_DmgIncrease_06`, `TankEngine_Unique_Accelerate_06` and
   `TankHull_Unique_ArmorIncrease_06`, with recipes and live schematic items, but no item row for the parts themselves.
+  - How they differ from the normal ones, as shipped (files, 2026-12-22): **dart gun** 22 a shot instead of 10, at half the rate of fire (0.4 s
+    instead of 0.2), so 55 a second instead of 50; 60 darts instead of 250, reload 1 s instead of 5, no heat; no flash, tracer or most impact
+    effects. (With 0.6.2's x4 the normal one does 200 a second.) **Engine**: the curves `C_Tank_PowerSpeed_HighAcceleration` and
+    `C_Tank_PowerSlope_Strong`, nothing else. **Hull**: same armor (1500) and durability, and `DmgM_Tank_Base` instead of `DmgM_Tank_Hull`, which
+    stops less (darts 0.97 instead of 0.99, heavy darts 0.94 instead of 0.96; `DmgM_Tank_Weak` has 0.95 and 0.9). So as shipped it is worse
+    than the normal hull. The Sandcrawler's armored hull has 2500 armor instead of 1500.
+  - Where the schematics come from: **nowhere**. No loot table (1285 under `Systems/LootTables`) and no merchant (`DT_VendorTable`, 82) names
+    them. The Sandcrawler's: tracks and spice container at `LandsraadVendor`, hull at `LandsraadVendor_Utilities`, engine only as loot
+    (`DT_LootTable_Unique_T6_3`, `_T6_8`, `DT_LootTable_DD_Unique_CavePvE_W`).
 
 ## Bringing it back
 
