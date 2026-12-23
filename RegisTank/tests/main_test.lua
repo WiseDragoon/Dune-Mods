@@ -404,17 +404,19 @@ check(items.C4GC_MainTurret_Frame_1.soft['StaticWeaponData.m_FireMuzzleFX']:find
     and #items.C4GC_MainTurret_Frame_1.tables == 2, 'its flash, the one the script gives its smoke, is loaded at the main menu')
 local flameSound = items.WP_Vehicle_Tank_Flamethrower.soft
 check(flameSound.m_AudioEventOnFire == EVENTS .. 'Weapons/WP_Guns/WP_FlameThrower/AD_WP_Gun_FlameThrower_Ignite.AD_WP_Gun_FlameThrower_Ignite', 'the flamethrower with the hand-held one\'s')
-for _, r in ipairs(rows) do
-    if r.class then
-        check(r.soft['m_AudioEvents.m_BoostStart'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Start.AD_VEH_Buggy_SMU_Boost_Start'
-            and r.soft['m_AudioEvents.m_BoostStop'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Stop.AD_VEH_Buggy_SMU_Boost_Stop'
-            and r.soft['m_AudioEvents.m_EngineStart'] == EVENTS .. 'Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/AD_VEH_Sandcrawler_CHO_Engine_Start.AD_VEH_Sandcrawler_CHO_Engine_Start',
-            'the tank boosts with the buggy\'s sounds and drives with the Sandcrawler\'s')
-        local o, SHIELD = r.objects, EVENTS .. 'ToolsGadgets/GAD_Shields/GAD_Shields_Characters/AD_GAD_Shields_Characters_'
-        check(o['m_AudioEvents.m_ShieldHit'] == SHIELD .. 'Start.AD_GAD_Shields_Characters_Start' and o['m_AudioEvents.m_ShieldHitMeleed'] == SHIELD .. 'Stop.AD_GAD_Shields_Characters_Stop'
-            and o['m_AudioEvents.m_ShieldDepleted'] == SHIELD .. 'Break.AD_GAD_Shields_Characters_Break', 'the shield\'s sounds are where shield.lua takes them from')
-        check(not o['m_AudioEvents.m_ShieldActivated'] and not o['m_AudioEvents.m_ShieldDeactivated'], 'and the game does not play them too')
-    end
+local classes = {}
+for _, r in ipairs(rows) do if r.class then classes[r.class:match('[^.]+$')] = r end end
+check(classes.AB_CH_4MGC_Body_C.values.m_TurretModuleType == 8, 'the hull knows where its turret is, so its hatch opens')
+do
+    local r = classes.BP_Tank_CHOAM_C
+    check(r.soft['m_AudioEvents.m_BoostStart'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Start.AD_VEH_Buggy_SMU_Boost_Start'
+        and r.soft['m_AudioEvents.m_BoostStop'] == EVENTS .. 'Vehicles/VEH_Buggy/VEH_Buggy_SMU/AD_VEH_Buggy_SMU_Boost_Stop.AD_VEH_Buggy_SMU_Boost_Stop'
+        and r.soft['m_AudioEvents.m_EngineStart'] == EVENTS .. 'Vehicles/VEH_Sandcrawler/VEH_Sandcrawler_CHO/AD_VEH_Sandcrawler_CHO_Engine_Start.AD_VEH_Sandcrawler_CHO_Engine_Start',
+        'the tank boosts with the buggy\'s sounds and drives with the Sandcrawler\'s')
+    local o, SHIELD = r.objects, EVENTS .. 'ToolsGadgets/GAD_Shields/GAD_Shields_Characters/AD_GAD_Shields_Characters_'
+    check(o['m_AudioEvents.m_ShieldHit'] == SHIELD .. 'Start.AD_GAD_Shields_Characters_Start' and o['m_AudioEvents.m_ShieldHitMeleed'] == SHIELD .. 'Stop.AD_GAD_Shields_Characters_Stop'
+        and o['m_AudioEvents.m_ShieldDepleted'] == SHIELD .. 'Break.AD_GAD_Shields_Characters_Break', 'the shield\'s sounds are where shield.lua takes them from')
+    check(not o['m_AudioEvents.m_ShieldActivated'] and not o['m_AudioEvents.m_ShieldDeactivated'], 'and the game does not play them too')
 end
 local flame = items.TankChoam_Flamethrower_Frame.values
 check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 500,

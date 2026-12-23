@@ -157,6 +157,15 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
       of suggestions may list.
 
+## The turret's hatch
+
+The hull (`SK_CH_4MGC_Body`, animation `AB_CH_4MGC_Body`, both hulls) has the bones `Turret_Cap` and `Turret_Cap_Mechanic` and the animation
+`A_CH_4MGC_Body_TurretCap_Open`, played while `m_bIsTurretPossessed` is true; its control rig turns the bone `Turret` by `m_TurretRotation`. Its native parent
+`DuneVehicleTurretSeatAnimInstance` sets both each frame (0x142fe4080) from the turret in the module slot `m_TurretModuleType`, looked up again whenever it has
+none (0x142fd6e70). The buggy's body has 8 there (`UtilitySlot2`), the tank's was left at 0, for which the look-up stops. So `m_VehicleTurret` was empty and
+the hatch never opened (read in the running game, 2026-12-23). Since 0.7.6 the class's default is 8. The two side doors follow their passenger seats.
+The game does not run the animation of a tank that is off the screen: measure bones only with the tank in view.
+
 ## Bringing it back
 
 | Step | Status |
