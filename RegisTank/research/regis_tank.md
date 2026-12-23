@@ -96,13 +96,13 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     (`OrnithopterLightLocomotion_Unique_Speed_5` 55,000, `OrnithopterMediumBoost_Unique_LessHeat_5` 220,000, one in stock each) and
     `Exchange_Replacement_Vendor` (the same boost, 105,000). `B1C4_PolarCap_Ice_Vendor` has the Mk6 unique generators, 4,500 to 7,500 of its
     own currency.
-  - **In the mod since 0.7.0, not tried in the game** (the user, 2026-12-22: merchants, 300,000 Solari, no chests, no Landsraad).
+  - **In the mod since 0.7.0** (tried by the user, 2026-12-23: on sale, learned, crafted, right stats; the rest is under "Missing in 0.7.0") (the user, 2026-12-22: merchants, 300,000 Solari, no chests, no Landsraad).
     - Who sells from `Vehicle_Default`: `DA_NPCDialogues` gives each NPC its `VendorId`. Two have this one: `BeatrizLuna` (Arrakeen) and
       `KahramanReis` (Harko Village). `VehicleVendor` is an empty list and the name of a map marker, not theirs.
     - The offer: `SpecificItemsThatPlayerCanBuy`, key the schematic, `DataPerQualityLevel` {0 = price, 1 in stock, Solaris}, no
       `QualityLevelRange` (byte for byte what the list's own unique schematics have). The price field is multiplied with the item's
-      `BaseBuyFromVendorPrice`, which is 1 for a schematic. The list restocks every 86,400 s counted from 1724666400, so at 10:00 UTC; that a new
-      offer waits for it was seen at SpiceVendor's shops (MODDING-NOTES.md).
+      `BaseBuyFromVendorPrice`, which is 1 for a schematic. The list restocks every 86,400 s counted from 1724666400, so at 10:00 UTC; a new
+      offer is listed at once, greyed out with 0 in stock, until then (the user's screenshot).
     - The schematic items were deprecated and had `Items.ExcludeFromPlayerBuyingFromVendor` (SpiceVendor had to take it off its resources). A
       row file can only add tags, so `Scripts/main.lua` overwrites it with `Items.ExcludeFromLootSystem`, which they have already and keep: no loot.
     - The part items are copies of the normal parts' rows, as the Sandcrawler's unique parts match its normal ones (name, texts, price and
@@ -111,6 +111,18 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     - Hull: `m_StaticData.ArmorValue` 2500 and `DmgM_Tank_Hull`. Dart turret: 88 a dart (x4, 220 a second against the normal gun's 200), the
       machine gun's flash and the normal gun's tracer. Its hits keep the two effects it has, blood and one puff for every surface, both old
       ones (`Effects/Weapons/Old`): the rest is a map, which a row file can't write.
+  - **Missing in 0.7.0** (the user's test; causes from the files and the game's code; corrected in 0.7.1, not tried yet). An item needs more
+    than its row in `CDT_BaseItems`:
+    - `Systems/Items/DT_ItemTableBuildables`, `BuildableStats.BuildableType` (a plain name): the placeable the welder puts on for the item. No row,
+      and the welder does not list the item. The three unique parts had none; their placeables (`Tank<Part>Placeable_Unique_...`) exist. A row
+      file can't write a name, so WiseCore copies the normal part's row and `Scripts/main.lua` sets the name.
+    - `CDT_PlaceableData` / `DT_PlaceableData_Vehicle`, `m_DisplayName`: the name in the welder, apart from the item's. Eleven of the tank's 14
+      said "[DEPRECATED]" (not the shield, the plated hull and the dart turret).
+    - `Systems/Items/DT_ItemTableWeapons`, `DeteriorationStats`: the durability. The unique engine had no row, the other two do.
+    - The tech tree: unique recipes are entries on the page `Uniques` of `SDT_TechTreeCategories` (the Sandcrawler's in its last section), with 0
+      for all three intel numbers.
+    - "Show Stats" (Left Alt) on a schematic looks for the recipe's entry in `TechKnowledgeSubsystem.m_ItemNodeMap` and shows that entry's
+      product. No entry, and the key does nothing: so the entry corrects the tree and the shop.
 
 ## Bringing it back
 

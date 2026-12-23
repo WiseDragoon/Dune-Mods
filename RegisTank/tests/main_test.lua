@@ -20,6 +20,7 @@ function Array.Empty(a) a.items = {} end
 local function array(items) return setmetatable({ items = items }, Array) end
 local Map = {}
 Map.__index = Map
+Map.__len = function(m) return #m.items end
 function Map.ForEach(m, fn) for _, e in ipairs(m.items) do fn(get(e[1]), get(e[2])) end end
 function Map.Add(m, k, v) m.items[#m.items + 1] = { k, v } end
 local function map(items) return setmetatable({ items = items }, Map) end
@@ -74,13 +75,20 @@ local function recipe(n, id) return object('TechTreeNodeDataRecipe', n, { m_Reci
 local chassis, treads = recipe('DA_REQ_T6TankChassis', 'TankChassisRecipe'), recipe('DA_REQ_T6TankTreads', 'TankTreadsRecipe')
 local tank = object('TechTreeNodeDataGroup', 'DA_GRP_Tank', { m_GroupNodes = array({ chassis, treads }), busy = true })
 local crawler = object('TechTreeNodeDataGroup', 'DA_GRP_Sandcrawler', { m_GroupNodes = array({}) })
-local function newTree(entries)
-    local pages = { Vehicles = { m_SubCategories = array({ { m_ItemNodes = map({ { object('X', 'DA_GRP_SandbikePack'), true } }) },
-        { m_ItemNodes = map(entries) } }) } }
+local sand = recipe('DA_REQ_Plastanium_High-speedSandcrawlerEngine', 'SandcrawlerEngine_Unique_Speed_06_recipe')
+local walked = 0 -- how often the tree's lists were read through
+local function newTree(entries, uniques)
+    local function section(items)
+        local nodes = map(items)
+        nodes.ForEach = function(m, fn) walked = walked + 1 Map.ForEach(m, fn) end
+        return { m_ItemNodes = nodes }
+    end
+    local pages = { Vehicles = { m_SubCategories = array({ section({ { object('X', 'DA_GRP_SandbikePack'), true } }), section(entries) }) },
+        Uniques = { m_SubCategories = array({ section({ { object('X', 'DA_GRP_Mentat'), true } }), section({}), section(uniques or { { sand, true } }) }) } }
     return object('DataTable', 'SDT_TechTreeCategories', { FindRow = function(_, r) return pages[r] end, pages = pages })
 end
 local tree = newTree({ { crawler, true } })
-local function entries(t, i) return t.pages.Vehicles.m_SubCategories[i].m_ItemNodes.items end
+local function entries(t, i, page) return t.pages[page or 'Vehicles'].m_SubCategories[i].m_ItemNodes.items end
 loop()
 check(#entries(tree, 2) == 1 and #made == 0, 'the tank\'s group is still loading: not touched')
 tank.busy = false
@@ -90,21 +98,40 @@ local EXTRAS = { { 'flamethrower', 'DA_REQ_T6TankFlamethrower', 'T5_Vehicle_Tank
     { 'dart gun', 'DA_REQ_T6TankDartGun', 'T5_Vehicle_TankChoamHeavyDartCannon_Recipe' },
     { 'shield', 'DA_REQ_T6TankShield', 'T5_Vehicle(Ground)_TankShieldModule_Recipe' },
     { 'booster', 'DA_REQ_T6TankBoost', 'ChoamTankBoostRecipe' }, { 'storage', 'DA_REQ_T6TankInventory', 'ChoamTankInventoryRecipe' } }
-local extras = made
+local UNIQUES = { { 'unique engine', 'TankEngine_Unique_Accelerate_06', 'TankEnginePlaceable_Unique_Accelerate_06' },
+    { 'unique hull', 'TankHull_Unique_ArmorIncrease_06', 'TankHullPlaceable_Unique_ArmorIncrease_06' },
+    { 'unique dart turret', 'TankDart_Unique_DmgIncrease_06', 'TankDartPlaceable_Unique_DmgIncrease_06' } }
+local ALL = #EXTRAS + #UNIQUES
+local all = made
 -- whether the page lists the Sandcrawler, the tank and then every extra, once each, in that order
 local function complete(t)
     local e = entries(t, 2)
-    for i, node in ipairs(extras) do if not e[i + 2] or e[i + 2][1] ~= node or e[i + 2][2] ~= true then return false end end
+    for i = 1, #EXTRAS do if not e[i + 2] or e[i + 2][1] ~= all[i] or e[i + 2][2] ~= true then return false end end
     return #e == #EXTRAS + 2 and e[1][1] == crawler and e[2][1] == tank
 end
+-- the same for the page of unique recipes: the Sandcrawler's, then the tank's three
+local function uniques(t)
+    local e = entries(t, 3, 'Uniques')
+    for i = 1, #UNIQUES do if not e[i + 1] or e[i + 1][1] ~= all[#EXTRAS + i] or e[i + 1][2] ~= true then return false end end
+    return #e == #UNIQUES + 1 and e[1][1] == sand and #entries(t, 1, 'Uniques') == 1 and #entries(t, 2, 'Uniques') == 0
+end
 check(entries(tree, 2)[2][1] == tank and entries(tree, 2)[2][2] == true, 'the tank is listed beside the Sandcrawler')
-check(#made == #EXTRAS, 'the weapons\' and the extras\' entries are made, once each')
+check(#made == ALL, 'the weapons\', the extras\' and the unique parts\' entries are made, once each')
 for i, x in ipairs(EXTRAS) do
     local e = made[i]
     check(e:GetFName():ToString() == x[2] and e.m_RecipeID.Name:ToString() == x[3]
         and e.m_IntelPointsCost == 40 and e.m_AdditionalChargesIntelPointsCost == 40 and e.m_AdditionalChargesCount == 0, x[2] .. ': its recipe, for 40 intel')
 end
+for i, u in ipairs(UNIQUES) do
+    local e = made[#EXTRAS + i]
+    check(e:GetFName():ToString() == 'DA_REQ_' .. u[2] and e.m_RecipeID.Name:ToString() == u[2] .. '_recipe'
+        and e.m_IntelPointsCost == 0 and e.m_AdditionalChargesIntelPointsCost == 0 and e.m_AdditionalChargesCount == 0, u[1] .. ': its recipe, for no intel, like the game\'s own')
+end
 check(complete(tree), 'and listed after the tank; each once')
+check(uniques(tree), 'the unique ones on the page of unique recipes, beside the Sandcrawler\'s')
+local reads = walked
+loop()
+check(walked == reads, 'a page that is as it was left is not read through again')
 check(#entries(tree, 1) == 1, 'and nowhere else')
 
 -- the names the game knows
@@ -119,11 +146,12 @@ loop()
 local names = {}
 for _, e in ipairs(system.m_ItemNodeMap.items) do names[e[1]:ToString()] = (names[e[1]:ToString()] or 0) + 1 end
 check(names.DA_GRP_Tank == 1 and names.RCP_TankChassisRecipe == 1 and names.RCP_TankTreadsRecipe == 1
-    and #system.m_ItemNodeMap.items == #EXTRAS + 4, 'the missing names are added, once each')
+    and #system.m_ItemNodeMap.items == ALL + 4, 'the missing names are added, once each')
 for _, x in ipairs(EXTRAS) do check(names['RCP_' .. x[3]] == 1, 'the ' .. x[1] .. '\'s name too') end
+for _, u in ipairs(UNIQUES) do check(names['RCP_' .. u[2] .. '_recipe'] == 1, 'and the ' .. u[1] .. '\'s: the shop finds its stats by it') end
 local second = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_2', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
 loop()
-check(#second.m_ItemNodeMap.items == #EXTRAS + 4, 'a tech system made later gets them too')
+check(#second.m_ItemNodeMap.items == ALL + 4, 'a tech system made later gets them too')
 
 -- the step that unlearns the tank
 local other = object('X', 'DA_REC_SteelWeldingMaterial')
@@ -138,9 +166,28 @@ check(#welding.EntriesToUnlearn == 1 and welding.IntelPointsToRefund == 5, 'the 
 tree.gone = true
 local fresh = newTree({ { crawler, true } })
 loop()
-check(complete(fresh) and #made == #EXTRAS, 'all are put into a table that was loaded again, the same ones')
-check(count('the tank is in the tech tree') == 1, 'and it is logged once')
-for _, x in ipairs(EXTRAS) do check(count('its ' .. x[1] .. ' is in the tech tree') == 1, 'the ' .. x[1] .. ' too') end
+check(complete(fresh) and uniques(fresh) and #made == ALL, 'all are put into a table that was loaded again, the same ones')
+check(count('in the tech tree, page Vehicles: tank, flamethrower, dart gun, shield, booster, storage') == 1
+    and count('in the tech tree, page Uniques: unique engine, unique hull, unique dart turret') == 1, 'and it is logged once')
+entries(fresh, 3, 'Uniques')[5] = { object('X', 'DA_REQ_SomeoneElses'), true }
+loop()
+check(#entries(fresh, 3, 'Uniques') == 5 and complete(fresh), 'an entry another mod adds later changes nothing')
+
+-- the unique parts in the welder
+local linked, stubborn = {}, false
+local links = object('DataTable', 'DT_ItemTableBuildables', { FindRow = function(_, r) return linked[r] end })
+loop()
+check(count('the welder knows') == 0, 'no row of theirs yet: WiseCore has not been here')
+for _, u in ipairs(UNIQUES) do linked[u[2]] = { BuildableStats = { BuildableType = name('the normal part') } } end
+loop()
+loop()
+for _, u in ipairs(UNIQUES) do check(linked[u[2]].BuildableStats.BuildableType:ToString() == u[3], 'the ' .. u[1] .. ' is welded on as itself, not as the normal part') end
+check(count('the welder knows the unique parts') == 1, 'logged once')
+linked[UNIQUES[2][2]].BuildableStats = setmetatable({}, { __index = function() return name('the normal part') end, __newindex = function() end })
+loop()
+loop()
+check(count('FAILED: the unique hull could not be linked') == 1, 'a link that does not hold is named, once')
+links.gone = true
 
 -- the shield's price
 local function newRecipes(stuck)
@@ -180,7 +227,8 @@ check(count('FAILED: the shield did not take its price') == 1 and recipes.asks()
 recipes.gone = true
 
 -- the unique parts' schematics, at the vehicle merchants
-local UNIQUES = { 'TankEngine_Unique_Accelerate_06', 'TankHull_Unique_ArmorIncrease_06', 'TankDart_Unique_DmgIncrease_06' }
+local PARTS = {}
+for i, u in ipairs(UNIQUES) do PARTS[i] = u[2] end
 local function gameMap(value) -- a map as the game's: a key that is there gets the new value, and a struct has all its fields
     local m = map({})
     m.Add = function(_, k, v)
@@ -203,31 +251,31 @@ local function newShop(stuck)
 end
 local rowsOf = {}
 local itemTable = object('CompositeDataTable', 'CDT_BaseItems', { FindRow = function(_, r) return rowsOf[r] end })
-for _, part in ipairs(UNIQUES) do
+for _, part in ipairs(PARTS) do
     rowsOf[part .. '_Schematic'] = { bIsDeprecated = true, StaticData = { ItemTags = { GameplayTags = array({ { TagName = name('Items.ExcludeFromExchange') },
         { TagName = name('Items.ExcludeFromPlayerBuyingFromVendor') }, { TagName = name('Items.ExcludeFromLootSystem') } }) } } }
 end
 local shop = newShop()
 loop()
 check(#shop.offers.items == 1, 'no schematic is sold while its part does not exist')
-for _, part in ipairs(UNIQUES) do rowsOf[part] = { bIsDeprecated = false } end
+for _, part in ipairs(PARTS) do rowsOf[part] = { bIsDeprecated = false } end
 loop()
 check(#shop.offers.items == 1, 'nor while the schematic is switched off')
-for _, part in ipairs(UNIQUES) do rowsOf[part .. '_Schematic'].bIsDeprecated = false end
+for _, part in ipairs(PARTS) do rowsOf[part .. '_Schematic'].bIsDeprecated = false end
 loop()
 loop()
 local function sold(s, text)
-    for i, part in ipairs(UNIQUES) do
+    for i, part in ipairs(PARTS) do
         local e = s.offers.items[i + 1]
         check(e and e[1].Name:ToString() == part .. '_Schematic' and #e[2].DataPerQualityLevel.items == 1, part .. ' is offered once' .. text)
         local g = e[2].DataPerQualityLevel.items[1]
         check(g[1] == 0 and g[2].PercentToApplyOnBaseItemPrice == 300000 and g[2].StockAmount == 1 and g[2].Currency.Name:ToString() == 'Solaris',
             part .. ': one in stock, for 300,000 Solari' .. text)
     end
-    check(#s.offers.items == #UNIQUES + 1 and s.offers.items[1][2].DataPerQualityLevel.items[1][2].PercentToApplyOnBaseItemPrice == 220000, 'the merchants\' own offers are as they were' .. text)
+    check(#s.offers.items == #PARTS + 1 and s.offers.items[1][2].DataPerQualityLevel.items[1][2].PercentToApplyOnBaseItemPrice == 220000, 'the merchants\' own offers are as they were' .. text)
 end
 sold(shop, '')
-for _, part in ipairs(UNIQUES) do
+for _, part in ipairs(PARTS) do
     local tags = {}
     for _, t in ipairs(rowsOf[part .. '_Schematic'].StaticData.ItemTags.GameplayTags.items) do tags[#tags + 1] = t.TagName:ToString() end
     check(table.concat(tags, ' ') == 'Items.ExcludeFromExchange Items.ExcludeFromLootSystem Items.ExcludeFromLootSystem', part .. ': may be sold now, and is still no loot')
@@ -238,7 +286,7 @@ loop()
 sold(shop, ', in a table that was loaded again too')
 shop.offers.items[3][1] = { Name = name('TANKHULL_unique_armorincrease_06_schematic') }
 loop()
-check(#shop.offers.items == #UNIQUES + 1, 'a name the game spells another way is known')
+check(#shop.offers.items == #PARTS + 1, 'a name the game spells another way is known')
 check(count('on sale at the vehicle merchants') == 1, 'and it is logged once')
 shop.gone = true
 shop = newShop(true)
@@ -249,10 +297,12 @@ shop.gone, itemTable.gone = true, true
 
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
-newTree({})
+local bare = newTree({}, {})
 loop()
 loop()
-check(count('FAILED: the Sandcrawler is not in the tech tree') == 1, 'a tree that changed is named, once')
+check(count('FAILED: the Sandcrawler is not on the tech tree\'s page Vehicles') == 1 and count('FAILED: the Sandcrawler is not on the tech tree\'s page Uniques') == 1,
+    'a tree that changed is named, once a page')
+check(#entries(bare, 2) == 0 and #entries(bare, 3, 'Uniques') == 0, 'and nothing is put anywhere')
 
 -- tanks as they are made
 local saved = { m_bIsDeprecated = true }
@@ -269,8 +319,9 @@ for _, case in ipairs({ { 'root', 'could not be kept alive' }, { 'recipe', 'did 
     local s = object('TechKnowledgeSubsystem', 'TechKnowledgeSubsystem_3', { m_ItemNodeMap = map({ { name('A'), crawler } }) })
     loop()
     loop()
-    check(#made == #EXTRAS, 'a bad entry (' .. case[1] .. ') is tried once')
+    check(#made == ALL, 'a bad entry (' .. case[1] .. ') is tried once')
     for _, x in ipairs(EXTRAS) do check(count('FAILED: the ' .. x[1] .. '\'s entry ' .. case[2]) == 1, 'and named, once (' .. x[1] .. ')') end
+    check(#entries(t, 3, 'Uniques') == 1, 'and no unique one is listed (' .. case[1] .. ')')
     check(#entries(t, 2) == 2 and entries(t, 2)[2][1] == tank and #s.m_ItemNodeMap.items == 4, 'and only the tank goes into the game (' .. case[1] .. ')')
 end
 
@@ -283,7 +334,7 @@ local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.l
     f:close()
     return text
 end)), {}
-local modules, welds = {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
+local modules, welds, placed, copies = {}, {}, {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
@@ -291,7 +342,9 @@ for i, r in ipairs(rows) do
         local slot = r.ids['m_CraftingSchematic.m_VehicleSlots']
         welds[slot.add] = slot.with
     end
-    if r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
+    if r.row and r.tables[1]:find('CDT_PlaceableData$') and r.tables[2]:find('DT_PlaceableData_Vehicle$') then placed[r.row] = r.text.m_DisplayName
+    elseif r.row and r.tables[1]:find('DT_ItemTable') then copies[r.row] = r
+    elseif r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
 end
 check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
     'the flamethrower is an extra of the tank, the engine a base part')
@@ -358,6 +411,24 @@ for part, normal in pairs({ TankEngine_Unique_Accelerate_06 = 'TankEngine_6', Ta
     check(permit.values.bIsDeprecated == false and permit.from == nil and own[1]:gsub('Schematics', 'Holsters') .. '.TankChoam' == tags[1] and own[3] == 'Rarity.Rare',
         part .. '\'s schematic is on, among those of the same kind of part')
 end
+-- the welder: each part under the name its item has, none with the game's "[DEPRECATED]"
+local PLACED = { TankChoamShield = 'TankChoam_Shield_Placeable' }
+for _, u in ipairs(UNIQUES) do PLACED[u[2]] = u[3] end
+local shown = 0
+for id, r in pairs(items) do
+    if r.text and id ~= 'VehicleShieldAbility' then
+        local at = PLACED[id] or id:gsub('_6$', 'Placeable_6')
+        check(placed[at] == r.text['StaticData.Name'], id .. ' has its item\'s name in the welder')
+        shown = shown + 1
+    end
+end
+check(shown == 14, 'all fourteen parts')
+for _, u in ipairs(UNIQUES) do
+    local c = copies[u[2]]
+    check(c.from == items[u[2]].from and c.tables[1]:find('DT_ItemTableBuildables$'), 'the welder is told of the ' .. u[1])
+end
+check(copies.TankEngine_Unique_Accelerate_06.tables[2]:find('DT_ItemTableWeapons$') and not copies.TankHull_Unique_ArmorIncrease_06.tables[2],
+    'the unique engine gets the condition the game forgot, the other two have theirs')
 local plated, gun = modules.TankHull_Unique_ArmorIncrease_06, items.TankDart_MainTurret_Unique_DmgIncrease_Frame_06
 check(#plated.tables == 2 and plated.values['m_StaticData.ArmorValue'] == 2500 and plated.objects['m_StaticData.DamageMitigationDataAsset']:find('DmgM_Tank_Hull$'),
     'the plated hull has 2500 armor and the normal hull\'s protection, in both tables')

@@ -4,6 +4,9 @@
 local ITEMS = '/Game/Dune/Systems/Items/CDT_BaseItems.CDT_BaseItems'
 local WEAPONS = { '/Game/Dune/Weapons/CDT_WeaponsAndMods.CDT_WeaponsAndMods', '/Game/Dune/Weapons/DT_WeaponsAndMods_Vehicle.DT_WeaponsAndMods_Vehicle' }
 local MODULES = { '/Game/Dune/Systems/Vehicles/CDT_BaseVehicleModules.CDT_BaseVehicleModules', '/Game/Dune/Systems/Vehicles/Modules/DT_Tank_Modules.DT_Tank_Modules' }
+-- What an item has besides its row: its condition, and what the welder puts on the vehicle for it
+local CONDITIONS, WELDED = '/Game/Dune/Systems/Items/DT_ItemTableWeapons.DT_ItemTableWeapons', '/Game/Dune/Systems/Items/DT_ItemTableBuildables.DT_ItemTableBuildables'
+local PLACEABLES = { '/Game/Dune/Systems/Building/Data/CDT_PlaceableData.CDT_PlaceableData', '/Game/Dune/Systems/Building/Data/PlaceableData/DT_PlaceableData_Vehicle.DT_PlaceableData_Vehicle' }
 local BASE, EXTRA = 'Items.Holsters.Deployables.VehicleBase.TankChoam', 'Items.Holsters.Deployables.VehicleExtra.TankChoam' -- (a weapon is an extra)
 local UNIQUE = 'Rarity.Rare' -- (what the game's own unique parts and their schematics have)
 local CATEGORIES = '/Game/Dune/GUI/Data/ItemCategories/'
@@ -24,8 +27,11 @@ local function icon(name) return '/Game/Dune/GUI/Textures/Icons/Gameplay/Modules
 local WELD = ' Use a Welding Torch to attach the '
 
 -- One part: `about` is the game's own description, without the "[DEPRECATED]" it starts with. `card` is its stats card, one of those the
--- other vehicles' parts have: the tank's have none (Scripts/cards.lua replaces a line on some of them).
+-- other vehicles' parts have: the tank's have none (Scripts/cards.lua replaces a line on some of them). `welded` is the part in the welder,
+-- which has a name of its own: that gets the item's too.
+local names = {}
 local function part(p)
+    if p.welded then names[#names + 1] = { tables = PLACEABLES, row = p.welded, text = { m_DisplayName = p.name } } end
     return { tables = { ITEMS }, row = p.row, from = p.from, values = { bIsDeprecated = false },
         text = { ['StaticData.Name'] = p.name, ['StaticData.LongDesc'] = p.about, ['StaticData.ShortDesc'] = p.short },
         objects = p.card and { ['StaticData.InfoCard'] = '/Game/Dune/GUI/Data/InfoCardData/Items/DA_Vehicle_Module_' .. p.card .. '.DA_Vehicle_Module_' .. p.card },
@@ -57,36 +63,36 @@ local FLAME = REACH // 10
 -- side 15 m away. So: just wide enough to cover the flame, rounded up to whole meters.
 local SCARE = -(-(FLAME * REACH / (REACH - FLAME)) // 100) * 100
 
-return {
-    part { row = 'TankChassis_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',
+local edits = {
+    part { row = 'TankChassis_6', welded = 'TankChassisPlaceable_6', name = 'Regis Tank Chassis', tag = BASE, card = 'Chassis',
         about = 'The chassis is the starting point for assembling vehicles as it provides the base framework to which all other components are '
             .. 'attached. Use a Welding Torch to place the Tank chassis.' },
-    part { row = 'TankHull_6', name = 'Regis Tank Hull', tag = BASE, card = 'Hull',
+    part { row = 'TankHull_6', welded = 'TankHullPlaceable_6', name = 'Regis Tank Hull', tag = BASE, card = 'Hull',
         about = "Armored Hull for the Tank. A gunner's seat and two passenger seats." .. WELD .. 'hull to a Tank Chassis.' },
-    part { row = 'TankHullFront_6', name = 'Regis Tank Cockpit', tag = BASE, card = 'Hull',
+    part { row = 'TankHullFront_6', welded = 'TankHullFrontPlaceable_6', name = 'Regis Tank Cockpit', tag = BASE, card = 'Hull',
         about = "Enclosed cockpit for the Tank. Includes a driver's seat." .. WELD .. 'cockpit to a Tank Hull.' },
-    part { row = 'TankEngine_6', name = 'Regis Tank Engine', tag = BASE, card = 'Engine_Sandcrawler',
+    part { row = 'TankEngine_6', welded = 'TankEnginePlaceable_6', name = 'Regis Tank Engine', tag = BASE, card = 'Engine_Sandcrawler',
         about = 'Defines the acceleration and maximum speed of a Tank.' .. WELD .. 'engine to a Tank Chassis.' },
-    part { row = 'TankGenerator_6', name = 'Regis Tank Power Supply Unit', tag = BASE, from = 'D_TankGenerator_6', card = 'Generator_Sandcrawler',
+    part { row = 'TankGenerator_6', welded = 'TankGeneratorPlaceable_6', name = 'Regis Tank Power Supply Unit', tag = BASE, from = 'D_TankGenerator_6', card = 'Generator_Sandcrawler',
         about = 'Defines the power efficiency and manages the heat dissipation of a Tank.' .. WELD .. 'PSU to a Tank Chassis.' },
-    part { row = 'TankLocomotion_6', name = 'Regis Tank Tread', tag = BASE, from = 'D_TankLocomotion_6', card = 'Locomotion_Ground',
+    part { row = 'TankLocomotion_6', welded = 'TankLocomotionPlaceable_6', name = 'Regis Tank Tread', tag = BASE, from = 'D_TankLocomotion_6', card = 'Locomotion_Ground',
         about = 'Defines the grip of the Tank.' .. WELD .. 'treads to a Tank Chassis. All attached treads must be of the same type.' },
-    part { row = 'TankFire_6', name = 'Regis Tank Flamethrower', tag = EXTRA, card = 'Utility_Weapon',
+    part { row = 'TankFire_6', welded = 'TankFirePlaceable_6', name = 'Regis Tank Flamethrower', tag = EXTRA, card = 'Utility_Weapon',
         about = 'Adds a flamethrower to a Tank.' .. WELD .. 'flamethrower to a Tank Hull.' },
     -- (goes where the flamethrower does: a tank has one or the other)
-    part { row = 'TankDart_6', name = 'Regis Tank Dart Gun', tag = EXTRA, card = 'Utility_Weapon',
+    part { row = 'TankDart_6', welded = 'TankDartPlaceable_6', name = 'Regis Tank Dart Gun', tag = EXTRA, card = 'Utility_Weapon',
         about = 'Adds a projectile weapon to the Tank.' .. WELD .. 'dart gun to a Tank Hull.' },
     -- (the booster, the storage and the shield share a place too)
-    part { row = 'TankBoost_6', name = 'Regis Tank Turbo Boost', tag = EXTRA, card = 'Utility_Boost_Buggy',
+    part { row = 'TankBoost_6', welded = 'TankBoostPlaceable_6', name = 'Regis Tank Turbo Boost', tag = EXTRA, card = 'Utility_Boost_Buggy',
         about = 'Adds a boost ability to the Tank providing a temporary increase in acceleration and top speed.' .. WELD .. 'boost to a Tank Hull.' },
     -- The game gives the tank a boost of its own: every other ground vehicle's, plus a minute's wait before the next one. So it gets theirs.
     { tables = MODULES, row = 'TankBoost_6', ids = { ['m_StaticData.AbilityItems'] = { id = 'TemplateId', add = 'BoostAbility', instead = 'BoostOneShotAbility' } } },
     -- (twice the game's 5 slots and 250)
     { tables = MODULES, row = 'TankInventory_6', values = { ['m_StaticData.NumInventorySlots'] = 10, ['m_StaticData.m_MaxInventoryVolume'] = 500 } },
-    part { row = 'TankInventory_6', name = 'Regis Tank Inventory', tag = EXTRA, card = 'Utility_Inventory',
+    part { row = 'TankInventory_6', welded = 'TankInventoryPlaceable_6', name = 'Regis Tank Inventory', tag = EXTRA, card = 'Utility_Inventory',
         about = 'Adds inventory space to a Tank.' .. WELD .. 'inventory to a Tank Hull.' },
     -- (the game has no description of the shield, and its row has the boost's picture)
-    part { row = 'TankChoamShield', name = 'Regis Tank Shield', tag = EXTRA, from = 'D_TankChoamShield', card = 'Hull_Optional',
+    part { row = 'TankChoamShield', welded = 'TankChoam_Shield_Placeable', name = 'Regis Tank Shield', tag = EXTRA, from = 'D_TankChoamShield', card = 'Hull_Optional',
         short = 'Adds a shield ability to the Tank.',
         about = 'Adds a shield ability to the Tank. Tap the ability key to switch the shield on or off, hold it to recharge.' .. WELD .. 'shield to a Tank Hull.',
         soft = { RenderedIcon = icon('T_UI_IconVehCH4MGCShieldR_D') } },
@@ -107,17 +113,22 @@ return {
     -- the shield goes where the boost and the storage do, one of the three
     weld('TankChoamShield', 'TankBoost_6'),
     -- The three unique parts: the game has what they do and their recipes, but no item for any of them. The names are their schematics'.
-    part { row = 'TankEngine_Unique_Accelerate_06', name = 'Regis High-torque Tank Engine', tag = BASE, rarity = UNIQUE, from = 'TankEngine_6',
+    part { row = 'TankEngine_Unique_Accelerate_06', welded = 'TankEnginePlaceable_Unique_Accelerate_06', name = 'Regis High-torque Tank Engine', tag = BASE, rarity = UNIQUE, from = 'TankEngine_6',
         card = 'Engine_Sandcrawler', short = 'Tank engine with optimized acceleration rate.',
         about = 'This <Unique>Unique</> tank engine has been optimized to increase its acceleration rate.' .. WELD .. 'engine to a Tank Chassis.' },
-    part { row = 'TankHull_Unique_ArmorIncrease_06', name = 'Plated Tank Body Hull', tag = BASE, rarity = UNIQUE, from = 'TankHull_6',
+    part { row = 'TankHull_Unique_ArmorIncrease_06', welded = 'TankHullPlaceable_Unique_ArmorIncrease_06', name = 'Plated Tank Body Hull', tag = BASE, rarity = UNIQUE, from = 'TankHull_6',
         card = 'Hull', short = 'Tank body hull that is reinforced.',
         about = "This <Unique>Unique</> tank body hull is reinforced with additional plating, increasing its overall combat durability. A gunner's "
             .. 'seat and two passenger seats.' .. WELD .. 'hull to a Tank Chassis.' },
-    part { row = 'TankDart_Unique_DmgIncrease_06', name = 'High-pressure Tank Dart Turret', tag = EXTRA, rarity = UNIQUE, from = 'TankDart_6',
+    part { row = 'TankDart_Unique_DmgIncrease_06', welded = 'TankDartPlaceable_Unique_DmgIncrease_06', name = 'High-pressure Tank Dart Turret', tag = EXTRA, rarity = UNIQUE, from = 'TankDart_6',
         card = 'Utility_Weapon', short = 'Tank Dart turret with increased damage.',
         about = 'This <Unique>Unique</> tank dart turret utilizes a high-pressure dart launcher, significantly increasing the damage dealt at the '
             .. 'cost of fire rate.' .. WELD .. 'dart turret to a Tank Hull.' },
+    -- (Scripts/main.lua makes the welder's rows name the unique part instead of the normal one. The game has the hull's and the dart turret's
+    -- condition, not the engine's)
+    { tables = { WELDED, CONDITIONS }, row = 'TankEngine_Unique_Accelerate_06', from = 'TankEngine_6' },
+    { tables = { WELDED }, row = 'TankHull_Unique_ArmorIncrease_06', from = 'TankHull_6' },
+    { tables = { WELDED }, row = 'TankDart_Unique_DmgIncrease_06', from = 'TankDart_6' },
     weld('TankEngine_Unique_Accelerate_06', 'TankEngine_6'),
     weld('TankHull_Unique_ArmorIncrease_06', 'TankHull_6'),
     weld('TankDart_Unique_DmgIncrease_06', 'TankDart_6'),
@@ -165,3 +176,5 @@ return {
             after = CATEGORIES .. 'Categories/DA_Category_Sandcrawler.DA_Category_Sandcrawler' } },
     },
 }
+for i = 1, #names do edits[#edits + 1] = names[i] end
+return edits

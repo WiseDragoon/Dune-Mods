@@ -2,18 +2,22 @@
 -- Its parts are rows of the game's item table: WiseCore restores them (WiseCore/rows.lua). This script does the rest, in memory only:
 --   * the tree: lists the tank's group beside the Sandcrawler's (Vehicles, Plastanium Products), and the tank's weapons and extras, whose
 --     entries it makes: the game has none. A weapon or an extra is an entry of its own there, like the buggy's rocket launcher
+--   * the tree's page of unique recipes: the unique parts', made the same way. The game finds what a schematic makes through its entry too:
+--     without one the shop shows no stats
 --   * the names the game knows tech by, which it builds from the tree: adds these, else they can't be bought
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
 --   * the shield's key: shield.lua
 --   * the shield's price: the game's recipe for it is a stub (13 Plastanium Ingots)
 --   * the unique parts' schematics: on sale at the vehicle merchants, the game has them nowhere
+--   * the unique parts in the welder: each linked to what the welder puts on the tank for it
 --   * stats cards without lines that are wrong for a tank: cards.lua
--- Cost: every 2 s, two looks at the tree's 45 vehicle entries, one at the shield's recipe and one at the merchants' ten offers. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.7.0'
+-- Cost: every 2 s, the length of two lists of the tree (their 500 names are read once), the shield's recipe, the unique parts' three links and the
+-- merchants' ten offers. A world load can bring back the game's own table, so it goes on.
+local TAG, VERSION = '[RegisTank] ', '0.7.1'
 local PASS_MS = 2000
 local shield = require('shield')
-local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
+local TANK = 'DA_GRP_Tank'
 local INTEL = 40 -- (what the game asks for the buggy's launcher, boost and storage of the same tier)
 local EXTRAS = {
     { what = 'flamethrower', name = 'DA_REQ_T6TankFlamethrower', recipe = 'T5_Vehicle_TankChoamFlamethrower_Recipe' },
@@ -32,10 +36,23 @@ local EXTRAS = {
 }
 
 -- The unique parts: a schematic makes one part, and one of each is in stock until the merchant restocks (once a day). The user's price (2026-12-22).
-local UNIQUES = { 'TankEngine_Unique_Accelerate_06', 'TankHull_Unique_ArmorIncrease_06', 'TankDart_Unique_DmgIncrease_06' }
+-- `welded` is the part in the welder.
+local UNIQUES = {
+    { what = 'unique engine', part = 'TankEngine_Unique_Accelerate_06', welded = 'TankEnginePlaceable_Unique_Accelerate_06' },
+    { what = 'unique hull', part = 'TankHull_Unique_ArmorIncrease_06', welded = 'TankHullPlaceable_Unique_ArmorIncrease_06' },
+    { what = 'unique dart turret', part = 'TankDart_Unique_DmgIncrease_06', welded = 'TankDartPlaceable_Unique_DmgIncrease_06' },
+}
+for _, u in ipairs(UNIQUES) do u.name, u.recipe = 'DA_REQ_' .. u.part, u.part .. '_recipe' end
 local MERCHANTS = 'Vehicle_Default' -- the list of goods of Beatriz Luna (Arrakeen) and Kahraman Reis (Harko Village)
 local PRICE, STOCK = 300000, 1 -- (Solari; the game multiplies the first with the item's own price, 1 for a schematic)
 local NOT_SOLD, NOT_LOOT = 'Items.ExcludeFromPlayerBuyingFromVendor', 'Items.ExcludeFromLootSystem'
+
+-- The tree's pages the entries go on, each in the section that has the entry `beside`.
+local GROUP = { what = 'tank' }
+local PAGES = {
+    { name = 'Vehicles', beside = 'DA_GRP_Sandcrawler', entries = { GROUP, table.unpack(EXTRAS) } },
+    { name = 'Uniques', beside = 'DA_REQ_Plastanium_High-speedSandcrawlerEngine', entries = UNIQUES },
+}
 
 local function log(text) print(TAG .. text .. '\n') end
 local function valid(o)
@@ -59,8 +76,8 @@ local function loaded(class, name)
 end
 
 -- The steps: each returns what it did, or nil when there is nothing to do or the game isn't there yet.
--- An extra's `node` is its entry: nil until it is made, false when that failed (tried once).
-local function make(extra)
+-- An extra's or a unique part's `node` is its entry: nil until it is made, false when that failed (tried once).
+local function make(extra, intel)
     if extra.node ~= nil then return end
     local tank = loaded('TechTreeNodeDataGroup', TANK)
     if not tank then return end
@@ -69,31 +86,40 @@ local function make(extra)
     local node = StaticConstructObject(StaticFindObject('/Script/DuneSandbox.TechTreeNodeDataRecipe'), tank, FName(extra.name), EObjectFlags.RF_MarkAsRootSet)
     if not valid(node) or not node:HasAnyInternalFlags(EInternalObjectFlags.RootSet) then error('the ' .. extra.what .. '\'s entry could not be kept alive', 0) end
     node.m_RecipeID.Name = FName(extra.recipe)
-    node.m_IntelPointsCost = INTEL
-    node.m_AdditionalChargesIntelPointsCost = INTEL
+    node.m_IntelPointsCost = intel
+    node.m_AdditionalChargesIntelPointsCost = intel
     node.m_AdditionalChargesCount = 0
     if node.m_RecipeID.Name:ToString() ~= extra.recipe then error('the ' .. extra.what .. '\'s entry did not take its recipe', 0) end
     extra.node = node
 end
 
-local function list(node, what)
+local function show(page)
     local tree = loaded('DataTable', 'SDT_TechTreeCategories')
-    if not (tree and node) then return end
-    local row = tree:FindRow('Vehicles')
-    if not row then error('the tech tree has no Vehicles page', 0) end
-    local own, home, there = nameOf(node), nil, nil
-    row.m_SubCategories:ForEach(function(i, e)
+    GROUP.node = loaded('TechTreeNodeDataGroup', TANK)
+    if not (tree and GROUP.node) then return end
+    local row = tree:FindRow(page.name)
+    if not row then error('the tech tree has no page ' .. page.name, 0) end
+    local sections = row.m_SubCategories
+    if page.home and #sections >= page.home and #sections[page.home].m_ItemNodes == page.length then return end -- (as it was left)
+    local home, there = nil, {}
+    sections:ForEach(function(i, e)
         e:get().m_ItemNodes:ForEach(function(k)
-            local name = nameOf(k:get())
-            if name == NEIGHBOUR then home = i elseif name == own then there = true end
+            local name = nameOf(k:get()):lower() -- (a name's case is that of whoever used it first)
+            if name == page.beside:lower() then home = i end
+            there[name] = true
         end)
     end)
-    if there then return end
-    if not home then error('the Sandcrawler is not in the tech tree: no place to put the tank', 0) end
-    row.m_SubCategories[home].m_ItemNodes:Add(node, true)
-    return what .. ' is in the tech tree'
+    if not home then error('the Sandcrawler is not on the tech tree\'s page ' .. page.name .. ': no place to put the tank', 0) end
+    local nodes, added = sections[home].m_ItemNodes, {}
+    for _, entry in ipairs(page.entries) do
+        if entry.node and not there[nameOf(entry.node):lower()] then
+            nodes:Add(entry.node, true)
+            added[#added + 1] = entry.what
+        end
+    end
+    page.home, page.length = home, #nodes
+    if #added > 0 then return 'in the tech tree, page ' .. page.name .. ': ' .. table.concat(added, ', ') end
 end
-local function showTank() return list(loaded('TechTreeNodeDataGroup', TANK), 'the tank') end
 
 -- Added to what the recipe asks for already (the stub's ingots get their new number), so it is never free. The water goes last: with it in
 -- place the price is whole.
@@ -121,22 +147,22 @@ local function sell()
     local list = vendors:FindRow(MERCHANTS)
     if not list then error('the vehicle merchants have no list of goods', 0) end
     local offers = list.SpecificItemsThatPlayerCanBuy
-    local function each(act) -- act(the schematic, its offer) for each of ours on the list
+    local function each(act) -- act(its offer) for each of ours on the list
         offers:ForEach(function(item, offer)
-            local name = item:get().Name:ToString():lower() -- (a name's case is that of whoever used it first)
-            for _, part in ipairs(UNIQUES) do if name == (part .. '_Schematic'):lower() then act(part, offer:get().DataPerQualityLevel) end end
+            local name = item:get().Name:ToString():lower()
+            for _, u in ipairs(UNIQUES) do if name == (u.part .. '_Schematic'):lower() then act(offer:get().DataPerQualityLevel) end end
         end)
     end
     local function onSale()
         local n = 0
-        each(function(_, grades) grades:ForEach(function(_, g)
+        each(function(grades) grades:ForEach(function(_, g)
             if g:get().PercentToApplyOnBaseItemPrice == PRICE and g:get().StockAmount == STOCK then n = n + 1 end
         end) end)
         return n == #UNIQUES
     end
     if onSale() then return end
-    for _, part in ipairs(UNIQUES) do
-        local item, permit = items:FindRow(part), items:FindRow(part .. '_Schematic')
+    for _, u in ipairs(UNIQUES) do
+        local item, permit = items:FindRow(u.part), items:FindRow(u.part .. '_Schematic')
         if not (item and permit) or item.bIsDeprecated or permit.bIsDeprecated then return end
         -- The tag that keeps it out of the shops makes way for one it has already: a list can't be made shorter from here.
         local tags = permit.StaticData.ItemTags.GameplayTags
@@ -147,11 +173,30 @@ local function sell()
             end
         end
     end
-    for _, part in ipairs(UNIQUES) do offers:Add({ Name = FName(part .. '_Schematic') }, {}) end
+    for _, u in ipairs(UNIQUES) do offers:Add({ Name = FName(u.part .. '_Schematic') }, {}) end
     -- (grade 0: a schematic without grades. Filled in place: an offer's grades are a map inside the map)
-    each(function(_, grades) grades:Add(0, { PercentToApplyOnBaseItemPrice = PRICE, StockAmount = STOCK, Currency = { Name = FName('Solaris') } }) end)
+    each(function(grades) grades:Add(0, { PercentToApplyOnBaseItemPrice = PRICE, StockAmount = STOCK, Currency = { Name = FName('Solaris') } }) end)
     if not onSale() then error('the schematics did not go on sale', 0) end
     return 'the schematics of its unique parts are on sale at the vehicle merchants'
+end
+
+-- The welder takes an item for the part its row here names. WiseCore copies the normal parts' rows, which name the normal part.
+local function link()
+    local items = loaded('DataTable', 'DT_ItemTableBuildables')
+    if not items then return end
+    local linked
+    for _, u in ipairs(UNIQUES) do
+        local row = items:FindRow(u.part)
+        if not row then return end -- (WiseCore has not been here yet)
+        local welder = row.BuildableStats
+        local function done() return welder.BuildableType:ToString():lower() == u.welded:lower() end
+        if not done() then
+            welder.BuildableType = FName(u.welded)
+            if not done() then error('the ' .. u.what .. ' could not be linked to its part in the welder', 0) end
+            linked = 'the welder knows the unique parts'
+        end
+    end
+    return linked
 end
 
 local taught = {} -- the tech systems done, by address
@@ -168,7 +213,9 @@ local function teachNames()
                 end
                 add(TANK, tank)
                 tank.m_GroupNodes:ForEach(function(_, e) add('RCP_' .. e:get().m_RecipeID.Name:ToString(), e:get()) end)
-                for _, extra in ipairs(EXTRAS) do if extra.node then add('RCP_' .. extra.recipe, extra.node) end end
+                for _, page in ipairs(PAGES) do
+                    for _, entry in ipairs(page.entries) do if entry.recipe and entry.node then add('RCP_' .. entry.recipe, entry.node) end end
+                end
                 taught[system:GetAddress()] = true
                 return string.format('the tank can be bought: %d of its names added to the %d the game knows', added, total)
             end
@@ -193,14 +240,16 @@ local function keepLearned()
     return emptied
 end
 
-local STEPS = { showTank }
+local STEPS = {}
 for _, extra in ipairs(EXTRAS) do
-    STEPS[#STEPS + 1] = function() return make(extra) end
-    STEPS[#STEPS + 1] = function() return list(extra.node, 'its ' .. extra.what) end
+    STEPS[#STEPS + 1] = function() return make(extra, INTEL) end
     if extra.price then STEPS[#STEPS + 1] = function() return price(extra) end end
 end
+for _, u in ipairs(UNIQUES) do STEPS[#STEPS + 1] = function() return make(u, 0) end end -- (0: learned from a schematic, like the game's own)
+for _, page in ipairs(PAGES) do STEPS[#STEPS + 1] = function() return show(page) end end
 STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned
+STEPS[#STEPS + 1] = link
 STEPS[#STEPS + 1] = sell
 for _, step in ipairs(require('cards')(loaded)) do STEPS[#STEPS + 1] = step end
 STEPS[#STEPS + 1] = shield.pass
