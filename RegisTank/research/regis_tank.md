@@ -243,7 +243,10 @@ recharge 10), and the recipe. What is missing, and what 0.4.0 does about it:
 - **Sounds**: `AK_VEH_Tank_CHO_Shield_Start` and `_Stop` play objects that are in no bank. The personal shield's
   (`AD_GAD_Shields_Characters_Start`, `_Stop`) instead: the first starts two sounds, the second stops both.
 - **Tech node**: none; made like the flamethrower's.
-- **Recipe**: 13 T6RefinedResourceA, a placeholder. Left as it is: a real cost is the user's to choose.
+- **Recipe**: 13 T6RefinedResourceA and 500 water, a placeholder. Since 0.6.4 the user's price (2026-12-22), written by `Scripts/main.lua` into
+  `DT_ItemsCraftingRecipes` (`Recipe.IngredientsPerQuality[1]`; the shield's row has that one grade). It is `HoltzmanShieldActiveDrain4_Recipe`
+  (45 T6RefinedResourceA, 54 OldImperialComponent2, 33 CobaltBar, 17 T6HoltzmanActuator, 42 MelangeSpice, 830 water) times
+  `TankPSURecipe` over `T6_PowerPack4_Recipe` (water 1050 / 410), as the user worked it out.
 
 ### Its key (read from the program and tried in the running game, 2026-12-22, build 27483329)
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "version": "0.6.3",
+  "version": "0.6.4",
   "author": "WiseDragoon",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "27483329" ] } ] },
   "id": "RegisTank",

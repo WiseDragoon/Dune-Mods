@@ -6,9 +6,10 @@
 --   * the upgrade step that makes a character forget the tank: emptied
 --   * a tank being made, a saved one too: its deprecated flag cleared before the game looks at it, else the game deletes the tank
 --   * the shield's key: shield.lua
+--   * the shield's price: the game's recipe for it is a stub (13 Plastanium Ingots)
 --   * stats cards without lines that are wrong for a tank: cards.lua
--- Cost: every 2 s, two looks at the tree's 45 vehicle entries. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.6.3'
+-- Cost: every 2 s, two looks at the tree's 45 vehicle entries and one at the shield's recipe. A world load can bring back the game's own table, so it goes on.
+local TAG, VERSION = '[RegisTank] ', '0.6.4'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK, NEIGHBOUR = 'DA_GRP_Tank', 'DA_GRP_Sandcrawler'
@@ -16,7 +17,15 @@ local INTEL = 40 -- (what the game asks for the buggy's launcher, boost and stor
 local EXTRAS = {
     { what = 'flamethrower', name = 'DA_REQ_T6TankFlamethrower', recipe = 'T5_Vehicle_TankChoamFlamethrower_Recipe' },
     { what = 'dart gun', name = 'DA_REQ_T6TankDartGun', recipe = 'T5_Vehicle_TankChoamHeavyDartCannon_Recipe' },
-    { what = 'shield', name = 'DA_REQ_T6TankShield', recipe = 'T5_Vehicle(Ground)_TankShieldModule_Recipe' },
+    { what = 'shield', name = 'DA_REQ_T6TankShield', recipe = 'T5_Vehicle(Ground)_TankShieldModule_Recipe',
+        -- the user's price (2026-12-22): the best personal shield's, times what the tank's power supply unit costs over the best power pack
+        water = 2125, price = {
+            { 'T6RefinedResourceA', 119 }, -- Plastanium Ingot
+            { 'OldImperialComponent2', 138 }, -- Particle Capacitor
+            { 'CobaltBar', 88 }, -- Cobalt Paste
+            { 'T6HoltzmanActuator', 44 }, -- Improved Holtzman Actuator
+            { 'MelangeSpice', 102 }, -- Spice Melange
+        } },
     { what = 'booster', name = 'DA_REQ_T6TankBoost', recipe = 'ChoamTankBoostRecipe' },
     { what = 'storage', name = 'DA_REQ_T6TankInventory', recipe = 'ChoamTankInventoryRecipe' },
 }
@@ -79,6 +88,24 @@ local function list(node, what)
 end
 local function showTank() return list(loaded('TechTreeNodeDataGroup', TANK), 'the tank') end
 
+-- Added to what the recipe asks for already (the stub's ingots get their new number), so it is never free. The water goes last: with it in
+-- place the price is whole.
+local function price(extra)
+    local recipes = loaded('DataTable', 'DT_ItemsCraftingRecipes')
+    if not recipes then return end
+    local row = recipes:FindRow(extra.recipe)
+    if not row then error('the ' .. extra.what .. ' has no recipe', 0) end
+    local cost = row.Recipe.IngredientsPerQuality[1]
+    if cost.m_WaterIngredientAmount == extra.water then return end
+    for _, p in ipairs(extra.price) do cost.Ingredients:Add({ Name = FName(p[1]) }, { Amount = p[2] }) end
+    local has, n = {}, 0
+    cost.Ingredients:ForEach(function(item, needed) has[item:get().Name:ToString()] = needed:get().Amount n = n + 1 end)
+    for _, p in ipairs(extra.price) do if has[p[1]] ~= p[2] then n = 0 end end
+    if n ~= #extra.price then error('the ' .. extra.what .. ' did not take its price', 0) end
+    cost.m_WaterIngredientAmount = extra.water
+    return 'the ' .. extra.what .. ' has its price'
+end
+
 local taught = {} -- the tech systems done, by address
 local function teachNames()
     local tank = loaded('TechTreeNodeDataGroup', TANK)
@@ -122,6 +149,7 @@ local STEPS = { showTank }
 for _, extra in ipairs(EXTRAS) do
     STEPS[#STEPS + 1] = function() return make(extra) end
     STEPS[#STEPS + 1] = function() return list(extra.node, 'its ' .. extra.what) end
+    if extra.price then STEPS[#STEPS + 1] = function() return price(extra) end end
 end
 STEPS[#STEPS + 1] = teachNames
 STEPS[#STEPS + 1] = keepLearned

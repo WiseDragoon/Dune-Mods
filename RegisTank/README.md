@@ -1,4 +1,4 @@
-# Regis Tank (0.6.3, in development)
+# Regis Tank (0.6.4, in development)
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -39,14 +39,17 @@ and the inventory.
 - Known: on uneven ground the flame does not always go where you aim. On built foundations it does. The mod does not touch the aiming
   (`research/regis_tank.md`).
 - Works too (0.4.0, the same day): learning, crafting and welding the shield. Its own sounds were never shipped; it uses those of the
-  personal shield. The game's recipe for it is a placeholder: 13 Plastanium Ingots and nothing else. The ability key did nothing in 0.4.0.
+  personal shield. The game's recipe for it was a placeholder (see 0.6.4). The ability key did nothing in 0.4.0.
 - **Do not start the game without this mod while you own a tank.** The game then removes the tank's chassis, hulls, engine and flamethrower
   when it loads your world, and saves it that way. Seen on 2026-12-22 with 0.5.6, which had an error that kept the parts from loading. Do
   not use 0.5.6; 0.5.7 corrects it.
+- New in 0.6.4: the shield costs 119 Plastanium Ingots, 138 Particle Capacitors, 88 Cobalt Paste, 44 Improved Holtzman Actuators, 102 Spice
+  Melange and 2125 water. The game's own recipe for it was a placeholder of 13 Plastanium Ingots and 500 water. The price is that of the best
+  personal shield, multiplied by how much more the tank's power supply unit costs than the best power pack. Not tried in the game yet.
 - New in 0.6.3: the shield is heard going on and off. Its sounds are those of the personal shield, which fade out within 20 m, and the driver
   looks at the tank from 15 m away. They now come from the tank's camera instead of the middle of the tank. The sound of a breaking shield,
   added in 0.5.2 for going off, never played because of an error; now it does. The user chose these sounds in the running game
-  (2026-12-22). The build itself is not tried in the game yet.
+  (2026-12-22), and the build works.
 - New in 0.6.2: the dart gun does four times the damage, and the inventory has twice the slots and volume. Both work in the game (2026-12-22).
 - New in 0.6.1: the turbo boost has no cooldown any more. The game gave the tank a boost of its own, which is every other ground vehicle's
   plus a wait of 60 seconds before the next one. The tank now has the same boost as the others. Not tried in the game yet. A tank that has

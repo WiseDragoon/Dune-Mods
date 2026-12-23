@@ -141,6 +141,43 @@ check(complete(fresh) and #made == #EXTRAS, 'all are put into a table that was l
 check(count('the tank is in the tech tree') == 1, 'and it is logged once')
 for _, x in ipairs(EXTRAS) do check(count('its ' .. x[1] .. ' is in the tech tree') == 1, 'the ' .. x[1] .. ' too') end
 
+-- the shield's price
+local function newRecipes(stuck)
+    local items = {} -- a map as the game's: a key that is there gets the new value
+    local ingredients = { items = items, ForEach = Map.ForEach, Add = function(_, k, v)
+        if stuck == k.Name:ToString() then return end
+        for _, e in ipairs(items) do if e[1].Name:ToString() == k.Name:ToString() then e[2] = v return end end
+        items[#items + 1] = { k, v }
+    end }
+    ingredients:Add({ Name = name('T6RefinedResourceA') }, { Amount = 13 })
+    local cost = { Ingredients = ingredients, m_WaterIngredientAmount = 500 }
+    local dt = object('DataTable', 'DT_ItemsCraftingRecipes', { cost = cost, FindRow = function(_, r)
+        return r == 'T5_Vehicle(Ground)_TankShieldModule_Recipe' and { Recipe = { IngredientsPerQuality = array({ cost }) } } or nil
+    end })
+    dt.asks = function()
+        local out = {}
+        for _, e in ipairs(items) do out[#out + 1] = e[1].Name:ToString() .. ' ' .. e[2].Amount end
+        return table.concat(out, ', ') .. ', water ' .. cost.m_WaterIngredientAmount
+    end
+    return dt
+end
+local PRICE = 'T6RefinedResourceA 119, OldImperialComponent2 138, CobaltBar 88, T6HoltzmanActuator 44, MelangeSpice 102, water 2125'
+local recipes = newRecipes()
+loop()
+loop()
+check(recipes.asks() == PRICE, 'the shield costs what the user chose: ' .. recipes.asks())
+recipes.gone = true
+recipes = newRecipes()
+loop()
+check(recipes.asks() == PRICE and count('the shield has its price') == 1, 'in a table that was loaded again too, logged once')
+recipes.gone = true
+recipes = newRecipes('CobaltBar')
+loop()
+loop()
+check(count('FAILED: the shield did not take its price') == 1 and recipes.asks():find('^T6RefinedResourceA 119') and recipes.asks():find('water 500$'),
+    'a price that did not go in whole is logged, once, and the shield is not free')
+recipes.gone = true
+
 -- a tree without the Sandcrawler (a game update)
 fresh.gone = true
 newTree({})
