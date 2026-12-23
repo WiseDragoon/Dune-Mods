@@ -175,6 +175,10 @@ The game does not run the animation of a tank that is off the screen: measure bo
 - **How a variant is made:** `CustomizationVariantData` with `m_MeshData` (other models) and/or `m_MaterialData` (`CustomizationMaterialSwapData`:
   a list "this material -> that one"), an identifier, the vehicle's tag and a picture. The sandcrawler's Atreides, Harkonnen and Smuggler ones
   are material lists only.
+  The sandbike's, the buggy's and the sandcrawler's Sandflies one bring their own models (the Harkonnen bike has wheels instead of treads).
+- **Decided with the user (2026-12-23): no variants of our own.** A real variant needs new shapes, and the game has none to borrow: the only folder
+  of tank models is `GroundCar/ChoamFaction/4Man`. `SM_Env_Prop_Atre_Monument_AtreidesTank_01` is scenery, a single piece about 2 m long, without
+  separate parts.
 - **Colour swatches: they should fit.** A vehicle's tag is built from its kind and its model (`0x144f23890`), for the tank
   `Customization.Vehicle.Ground.Tank`; the game has that tag, below `Customization.Vehicle.Ground` (asked with `MatchesTag`), which is what the 36
   ground swatches carry. The picker on a vehicle filters with that tag. The tank's materials are layered with tintable paint like the
