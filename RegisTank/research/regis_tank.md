@@ -157,15 +157,21 @@ Also there: TankBoost_6, TankInventory_6, TankDart_6 (deprecated rows, complete 
     - The true or false of an entry on a page: false for all 446 of the game's on `Uniques`, so false for ours too. It only marks what the page
       of suggestions may list.
 
-## Not in the mod: a side gun and a grenade launcher (read from the game's files, 2026-12-23)
+## Not in the mod: two guns and a grenade launcher (read from the game's files, 2026-12-23)
 
-Two weapons the developers left unfinished. Neither was tried.
+Weapons the developers left unfinished. None was tried. The user, 2026-12-23: no new parts for now, maybe in a later version.
 
-- **Side gun** ("light dart repeater", `TankChoamTurretRepeater`). There: the model `SK_CH_4MGC_UT_SideTurret` with its material and icon, the weapon
-  `BP_4MGC_TurretRepeater`, its row in `DT_VehicleWeaponModules`, the gun's numbers (`C4GC_SideTurret_Frame_1`: 25 damage every 0.3 s, 100 m, reload 0,
-  no flash), the recipe `T5_Vehicle_TankChoamLightDartRepeater_Recipe` and a deprecated schematic. Missing: a row in `DT_Tank_Modules` (so the tank
-  has no such part), an item and a place in the tank's part list. The hull has placeholder plates on its sides
-  (`SM_CH_4MGC_UT_SideTurret_Placeholder`). The two passenger seats are plain `PassengerSeatComponent`s, not weapon seats like the turret's.
+The tank's part list has two optional slots and no more: `UtilitySlot1` on the back (inventory, boost; the mod adds the shield) and `UtilitySlot2`, the
+turret (flamethrower, dart gun).
+
+- **Repeater** (`TankChoamTurretRepeater`): a lighter dart gun for the **turret slot**: its row in `DT_VehicleWeaponModules` says turret weapon and has
+  the dart gun's animation. It has the dart gun's model too. `C4GC_RepeaterTurret_Frame`: 4 damage every 0.08 s with light darts, reload 1 s, no flash. There: the weapon
+  `BP_4MGC_TurretRepeater`, the recipe `T5_Vehicle_TankChoamLightDartRepeater_Recipe`, a deprecated schematic. Missing: a row in
+  `DT_Tank_Modules`, an item, its name in the slot's list.
+- **Side guns** (`SK_CH_4MGC_UT_SideTurret`, one model with two guns, `SideTurret_01` and `_02`): for the hull's sides, where the hull has a mount `SideTurret`
+  that carries plates (`SM_CH_4MGC_UT_SideTurret_Placeholder`). `C4GC_SideTurret_Frame_1`: 25 damage every 0.3 s with heavy darts. **No slot**, no weapon,
+  no part, no recipe. The two passenger seats are plain `PassengerSeatComponent`s, not weapon seats like the turret's. The game has free slot
+  types (`UtilitySlot3` to `5`), whether the tank takes another slot is not known.
 - **Grenade launcher** (`TankGrenadeAbility`, a vehicle ability like the boost, 4 s cooldown). There: `4MGC_Grenade_Ability`, its cooldown, recoil
   and sound cue, an icon, a deprecated item row. Missing: a part that gives it.
 

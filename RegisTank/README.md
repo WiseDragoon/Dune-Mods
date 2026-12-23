@@ -47,8 +47,7 @@ and the inventory. Three unique parts, a stronger engine, hull and dart turret, 
 - New in 0.7.5, confirmed in the game: with the unique dart turret on, the gun's picture beside the ammunition has the size of the other guns'.
   The game gave it the picture in 256 pixels instead of the small one, and draws a picture as large as it is.
 - New in 0.7.4: the flash of both dart guns has no pink square any more. The square was the flash's smoke: the game shipped it without its
-  material. It now has the smoke of the game's hand-held guns. Seen in the running game (2026-12-23) with the flash drawn at the tank's gun;
-  the build itself is not tried yet.
+  material. It now has the smoke of the game's hand-held guns. Works in the game, for both guns (2026-12-23).
 - New in 0.7.3: both dart guns have the tank's own flash again, which points forward. It made the wrong part of the flash invisible, so the
   pink square stayed.
 - Works in the game (0.7.2, 2026-12-23): the tech tree's search box finds the tank and its normal parts, and a merchant's window shows the
