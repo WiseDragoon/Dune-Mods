@@ -43,7 +43,7 @@
 --              piece in other data tables the game reads by the piece's row name (the Blood Tank's
 --              DT_PlaceableBlood_Settings row): a copy of `from` named like the piece, with these values
 --
--- The row file (added after 1.1.5): <Mod>/WiseCore/rows.lua returns a list of row edits, for a mod that changes rows of the game's own data
+-- The row file (since 1.1.7): <Mod>/WiseCore/rows.lua returns a list of row edits, for a mod that changes rows of the game's own data
 -- tables and has no piece of its own to hang them on (Dropship: its vehicle parts are rows of the item and vehicle-module tables).
 -- It runs like a piece file (no globals but `setting`) and WiseCore applies it at game start with the pieces, keeps the tables alive
 -- and puts the rows back if the game rebuilds a table. An edit (fields marked * are required):

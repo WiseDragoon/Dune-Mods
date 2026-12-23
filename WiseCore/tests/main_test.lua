@@ -410,7 +410,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.6' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.7' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -419,7 +419,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.6): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
+check(logged('[WiseCore] ready (1.1.7): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
 check(logged('Rows class: BP_Hulk_C loading') and hulkDefaults.m_bIsDeprecated == true, 'a class is not touched in the pass that loads it')
 check(logged('Rows asset: DA_Tree loading') and #categories.SubCategories == 3, 'an asset edit waits, too')
 run(500)

@@ -68,7 +68,7 @@ the log (the version should match `mod.json`):
 | Blood Tanks | `[BloodTanks] ready (x)` | `blood_test.py` |
 | ATM | `[ATM] ready (x)` | by hand |
 | Damage Numbers | `[DamageNumbers] ready (x)` | by hand |
-| Elevator, Better Building (DragBuild), Placement Snap, Game Tweaks, Model Viewer, Improved Movement | `ready` | none yet |
+| Elevator, Better Building (DragBuild), Placement Snap, Game Tweaks, Model Viewer, Improved Movement, Regis Tank | `ready` | none yet |
 | More Plots | `limit set: 25 plots per base` | none yet |
 | Hitch Meter | `ready: logs frames ...` | use its `HITCH` lines to spot stutters |
 | Dev Bridge | `ready: watching ...` | the bridge itself |

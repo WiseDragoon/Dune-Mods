@@ -1,4 +1,9 @@
-# WiseCore (1.1.6)
+# WiseCore (1.1.7)
+
+**New in 1.1.7:** row files. A mod can now change the game's own data, not only add pieces: it ships `WiseCore/rows.lua`, a list of changes to
+rows of the game's data tables, to the default values of its classes and to its data assets, and WiseCore makes them at game start and
+puts them back if the game rebuilds a table (see "Row files" below). The Regis Tank is the first mod to use it, so it needs WiseCore 1.1.7
+or newer. Pieces, and the mods that add them, work as before.
 
 **New in 1.1.6:**
 
@@ -44,6 +49,9 @@ icon there.
 example a Small Storage Container) plus its WiseCore name. Loaded without WiseCore, or without the mod that defines
 it, it comes back as that game piece (the game's own recovery: it logs "Loaded a placeable whose BuildingType has no
 Placeables DataTable row, recovered it from its class"), and stays one once the world is saved. Nothing crashes.
+
+The exception is the Regis Tank, which is a game vehicle and not a piece: without WiseCore or the Regis Tank mod the game deletes the tank
+when the world loads.
 
 ## For mod authors
 
@@ -102,7 +110,7 @@ groups were lost is not known: the table may have been freed and loaded again, o
 replaced or loses our rows, WiseCore finds the table the game reads now and adds the pieces again, so such a refusal
 lasts a few seconds at most.
 
-**Row files** (added after 1.1.6): a mod that changes rows of the game's own data tables, with no piece to hang them on, ships
+**Row files** (since 1.1.7): a mod that changes rows of the game's own data tables, with no piece to hang them on, ships
 `<YourMod>/WiseCore/rows.lua`, a list of edits. WiseCore applies them at game start with the pieces, keeps the tables alive, and puts
 the rows back if the game rebuilds a table. `../RegisTank/WiseCore/rows.lua` is a complete example:
 

@@ -18,7 +18,7 @@
 --   * the turret's hatch: open while someone sits in the turret
 -- Cost: every 2 s, the length of two lists of the tree (their 500 names are read once), the shield's recipe, the unique parts' three links and the
 -- merchants' ten offers. A world load can bring back the game's own table, so it goes on.
-local TAG, VERSION = '[RegisTank] ', '0.7.7'
+local TAG, VERSION = '[RegisTank] ', '1.0.0'
 local PASS_MS = 2000
 local shield = require('shield')
 local TANK = 'DA_GRP_Tank'
