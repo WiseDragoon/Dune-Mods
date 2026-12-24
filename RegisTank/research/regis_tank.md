@@ -258,6 +258,35 @@ the bank. The 11 missing objects are in none of the 20,600 or so sound banks of 
 Malfunction and Critical play nothing on any of the three. The tank's guns are shells too (`AK_WP_Vehicle_Tank_{Main,Side,Heavy_Dart}_Gun_Fire`).
 0.2.0 gives the first five slots the Sandcrawler's events: **works in the game** (2026-12-22).
 
+## Polar Cap, cold, boost and flame damage (read from the game's files, 2026-12-24)
+
+The user on a voice call, 2026-12-24, with the first test build: power supply unit and flamethrower are okay, the boost reaches about 135 km/h and is
+fine. The cold protection came after that (below).
+
+- **Polar Cap**: a generator's module row (`CDT_BaseVehicleModules` and the vehicle's `DT_..._Modules`) has `m_StaticData.m_bPolarGrade`. It is on for
+  the `<Vehicle>Generator_PolarCap_6` and `..._PolarCap_6_Unique` ("Coldstart") rows of the sandbike, treadwheel, buggy and the three
+  ornithopters, and off for every other row of the 688. For the buggy, the light ornithopter and the treadwheel's unique one it is the only
+  difference in the module row; the item rows differ in nothing that names the Polar Cap but their loot place. The program has the matching
+  names `m_bHasPolarPSU`, `EVehiclePSUState::DisabledNotPolar`, the message `VehiclePowerUnitNotPolar`, and `HasPolarGradePSU`, a requirement
+  for travel. No Sandcrawler row has it, not even `SandcrawlerGenerator_PolarCap_6_Unique`.
+- **Cold** is another field of the module row: `m_StaticData.AddedColdProtection`, 35 on the insulated hulls and cockpits of the other vehicles
+  (`..._Insulated_6`) and on two armored unique ones, 0 on every tank part. For most of them it is the only difference from the normal part.
+  Now 35 on `TankHullFront_6`. The hull card has a line for it already (`BP_VehicleModuleColdProtection`).
+  - It is for the whole vehicle (program, build 27483329): 0x144da8220 adds the field (+0x2e4) up over the parts, skipping some by a check on
+    their condition (a broken part, inferred), and 0x144da8c37 keeps the sum in the vehicle's `m_CachedColdProtection` (+0x1584). The character's
+    cold code (0x1437b464f) reads that sum from the vehicle, with no look at the seat. So one part is enough, and a second one would add to it.
+  - **In the game** (2026-12-24, Polar Cap, the user in the tank; `read_cold.lua`): the tank's sum reads 35, the character's `ColdProtectionCurrent`
+    (`DuneColdnessAttributeSet`) 65, the cold level rose from 6.4 to 8.9 of 100 in 16 s. On foot a minute later, same
+    clothes: 30, and the level rose 4.4 in 16 s. So the 35 reaches the driver, and the cold builds up at a bit over half the speed.
+    In the turret seat: 65 too. The cockpit's card and the vehicle's menu show 35; the player's own window shows 0 for every value while in a vehicle (the user), so only the probe tells.
+- **Boost**: `m_GroundVehicleBoostForce` works as a plain push: measured on 2026-12-22, it added 14, 28 and 35 km/h after 1.5, 3 and 4 s. So twice
+  the force should add about 70 km/h after 4 s (about 133 instead of 98). The tank's `m_EngineConfig.m_MaxSpeed` is 175; whether that caps a
+  boosted tank is not known.
+- **Flame damage**: `m_DamageValue` 6 every 0.15 s, 40 a second; the hand-held ones (`Choam_Flame_Frame_1`/`_2`, `Unique_Flame_Frame_1`/`_2`)
+  25 to 40.75 every 0.26 s, 96 to 157 a second. Now 60, so 400 a second. The burn it leaves is level 1 (hand-held: 5 and 6), 7.5 a second for 9 s
+  (`CT_StatusEffectsCurveTable`, `Burn.Damage`): not changed. `m_ShieldDamageValue` is 0, as on every vehicle weapon, and 5.86 to 6.25 on the
+  hand-held ones: not changed, what it does was not looked up.
+
 ## The flamethrower (read from the game's files, 2026-12-22)
 
 Complete, except for what 0.3.0 adds. **Works in the game** (2026-12-22): learn, craft, weld, fill with gel, fire, sound.

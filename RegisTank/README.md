@@ -1,4 +1,12 @@
-# Regis Tank (1.0.0)
+# Regis Tank (1.1.0)
+
+**New in 1.1.0: the tank is ready for the Polar Cap, burns hotter and boosts harder.** A tank you already own gets all four changes.
+
+- The power supply unit works in the Polar Cap. Before, the tank did not run there.
+- The cockpit gives 35 cold protection to everyone in the tank, in every seat. For example, if you have 30 on foot, you have 65 in the
+  tank, and the cold builds up at a little over half the speed.
+- The flamethrower does 60 damage a hit instead of 6, which is 400 a second instead of 40.
+- The turbo boost pushes twice as hard. With it, the tank reaches about 135 km/h.
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
 Products, beside the Sandcrawler. It has six parts: chassis, hull, cockpit, engine, power supply unit and treads. Its five optional
@@ -23,14 +31,15 @@ unique parts also need a new schematic each.
 ## The optional parts
 
 - **Flamethrower.** Fired from the turret seat. It burns Incendiary Gel, which you put into the flamethrower's own inventory once it is
-  welded on. The flame reaches about 10 floor tiles.
+  welded on. The flame reaches about 10 floor tiles and does 60 damage about seven times a second, 400 a second in all. The hand-held
+  flamethrowers do 96 to 157 a second.
 - **Dart gun.** Fired from the turret seat. It fires Heavy Darts, which you put into its own inventory: five a second, 40 damage each.
 - **Shield.** The driver taps the vehicle's ability key (Q) to switch it on or off. While it is on, it takes the damage instead of the
   tank's parts. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes 10 seconds from
   empty and costs nothing. The shield is off while it recharges and comes back on when you let go of the key. For example, a shield that is
   down to 100 is back at 350 after five seconds of recharging. A tank starts with a full shield each time you load the world.
-- **Turbo boost.** The driver uses it with the same key, as in the buggy. For example, four seconds after setting off the tank drives 98 km/h
-  with it and 63 km/h without it. It has no cooldown: it costs power and heat, like every other vehicle's boost.
+- **Turbo boost.** The driver uses it with the same key, as in the buggy. With it, the tank reaches about 135 km/h. It has
+  no cooldown: it costs power and heat, like every other vehicle's boost.
 - **Inventory.** It gives the tank 10 slots that hold a volume of 500.
 
 ## The unique parts
@@ -50,9 +59,11 @@ recipes, each one is a dark outline without a name until you learn it, and the t
 ## What is different from the tank in the game's files
 
 - The dart gun does 40 damage a dart instead of 10, and the unique one 88 instead of 22.
-- The flamethrower reaches 50 m instead of 20 m, and its flame is wider.
+- The power supply unit works in the Polar Cap. The game has polar units for the other vehicles, but none for the tank.
+- The cockpit gives 35 cold protection to everyone in the tank, in every seat. That is what the insulated hulls of the other vehicles give.
+- The flamethrower does 60 damage a hit instead of 6. It reaches 50 m instead of 20 m, and its flame is wider.
 - The inventory has twice the slots and twice the volume.
-- The turbo boost has no wait of 60 seconds before the next one.
+- The turbo boost pushes twice as hard, and has no wait of 60 seconds before the next one.
 - The shield takes hits. In the game's files it only looks like a shield, because the game lets a shield protect characters and never vehicles.
 - The shield costs 119 Plastanium Ingots, 138 Particle Capacitors, 88 Cobalt Paste, 44 Improved Holtzman Actuators, 102 Spice Melange and
   2125 water. The game's own recipe was a placeholder of 13 Plastanium Ingots and 500 water.
@@ -73,8 +84,8 @@ recipes, each one is a dark outline without a name until you learn it, and the t
 ## How it works
 
 - `WiseCore/rows.lua`: what WiseCore changes at game start. The parts in the game's item table, the tank's own deprecated flag, its
-  sounds and those of its optional parts, the flamethrower's range and width, the shield in the tank's part list, and its
-  category in the fabricator's list.
+  sounds and those of its optional parts, the flamethrower's damage, range and width, the boost's force, the power supply unit's polar
+  grade, the cockpit's cold protection, the shield in the tank's part list, and its category in the fabricator's list.
 - `Scripts/main.lua`: the tech tree entries (those of the optional and unique parts are made there), the names the game knows tech by, the
   upgrade step that unlearned the tank, the merchants' schematics, the smoke of the dart guns' flash, the turret's hatch, and the deprecated
   flag of every tank that is made. All of it is in memory; no game file is changed.

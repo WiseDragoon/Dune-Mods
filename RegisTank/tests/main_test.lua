@@ -374,7 +374,7 @@ local rows, items = assert(require('pieces').loadFile('RegisTank/WiseCore/rows.l
     f:close()
     return text
 end)), {}
-local modules, welds, placed, copies, kept = {}, {}, {}, {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
+local modules, welds, placed, copies, kept, boosts = {}, {}, {}, {}, {}, {} -- (a part has two rows: its item, and what it does once it is on the tank)
 for i, r in ipairs(rows) do
     local bad = require('pieces').checkRow(r)
     check(#bad == 0, 'row edit ' .. i .. ' is one WiseCore takes: ' .. table.concat(bad, '; '))
@@ -385,6 +385,7 @@ for i, r in ipairs(rows) do
     kept[#kept + 1] = (r.asset or r.tables and r.tables[1] or ''):match('(SDT_TechTreeCategories)$') or (r.asset or ''):match('(DA_GRP_Tank)$')
     if r.row and r.tables[1]:find('CDT_PlaceableData$') and r.tables[2]:find('DT_PlaceableData_Vehicle$') then placed[r.row] = r.text.m_DisplayName
     elseif r.row and r.tables[1]:find('DT_ItemTable') then copies[r.row] = r
+    elseif r.row and r.tables[1]:find('DT_VehicleBoostModules$') then boosts[r.row] = r
     elseif r.row then (r.tables[1]:find('Modules$') and modules or items)[r.row] = r end
 end
 check(items.TankFire_6.tags['StaticData.ItemTags'][1]:find('VehicleExtra', 1, true) and items.TankEngine_6.tags['StaticData.ItemTags'][1]:find('VehicleBase', 1, true),
@@ -402,13 +403,18 @@ end
 for _, r in ipairs({ 'TankDart_6', 'TankBoost_6', 'TankInventory_6' }) do
     check(items[r].tags['StaticData.ItemTags'][1] == items.TankFire_6.tags['StaticData.ItemTags'][1], r .. ' is an extra')
 end
-for _, r in ipairs({ 'TankBoost_6', 'TankInventory_6' }) do
+for _, r in ipairs({ 'TankBoost_6', 'TankInventory_6', 'TankGenerator_6', 'TankHullFront_6' }) do
     local t = modules[r].tables
     check(#t == 2 and t[1]:find('CDT_BaseVehicleModules$') and t[2]:find('DT_Tank_Modules$'), r .. ': what it does is changed in both tables')
 end
 local ability = modules.TankBoost_6.ids['m_StaticData.AbilityItems']
 check(ability.id == 'TemplateId' and ability.add == 'BoostAbility' and ability.instead == 'BoostOneShotAbility',
     'the booster gives the boost of the other vehicles, the one without a cooldown')
+check(modules.TankGenerator_6.values['m_StaticData.m_bPolarGrade'] == true, 'the power supply unit runs in the Polar Cap')
+local cold = 0
+for _, r in pairs(modules) do cold = cold + (r.values and r.values['m_StaticData.AddedColdProtection'] or 0) end
+check(cold == 35 and modules.TankHullFront_6.values['m_StaticData.AddedColdProtection'] == 35, 'the cockpit protects from the cold, and no other part adds to it')
+check(boosts.TankBoost_6.values.m_GroundVehicleBoostForce == 2 * 9000000, 'the boost pushes twice as hard as the game\'s')
 local store = modules.TankInventory_6.values
 check(store['m_StaticData.NumInventorySlots'] == 10 and store['m_StaticData.m_MaxInventoryVolume'] == 500, 'the storage has twice the game\'s 5 slots and 250')
 check(items.C4GC_MainTurret_Frame_1.values['StaticWeaponData.m_DamageValue'] == 40, 'a dart does four times the game\'s 10')
@@ -438,6 +444,7 @@ local flame = items.TankChoam_Flamethrower_Frame.values
 check(flame['StaticWeaponData.m_MaximumRange'] == 5000 and flame['StaticWeaponData.m_FlameRadius'] == 500,
     'the flame reaches 50 m and is 1.5 m wide to each side 15 m away')
 -- The game first drops every target outside the cone that frightens (its radius over the reach plus that radius), then looks at the flame's.
+check(flame['StaticWeaponData.m_DamageValue'] == 10 * 6, 'the flame does ten times the game\'s damage')
 local reach, scare = flame['StaticWeaponData.m_MaximumRange'], flame['StaticWeaponData.m_FlameIntimidationRadius'] or 100
 check(scare / (reach + scare) > flame['StaticWeaponData.m_FlameRadius'] / reach, 'the cone that frightens covers the whole flame')
 check(welds.TankChoamShield == 'TankBoost_6', 'the welder takes the shield where it takes the boost')

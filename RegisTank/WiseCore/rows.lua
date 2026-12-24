@@ -72,10 +72,16 @@ local edits = {
         about = "Armored Hull for the Tank. A gunner's seat and two passenger seats." .. WELD .. 'hull to a Tank Chassis.' },
     part { row = 'TankHullFront_6', welded = 'TankHullFrontPlaceable_6', name = 'Regis Tank Cockpit', tag = BASE, card = 'Hull',
         about = "Enclosed cockpit for the Tank. Includes a driver's seat." .. WELD .. 'cockpit to a Tank Hull.' },
+    -- As much protection from the cold as the other vehicles' insulated hulls give. The game adds it up over a vehicle's parts, for everyone in
+    -- it: so only one part of the tank has it.
+    { tables = MODULES, row = 'TankHullFront_6', values = { ['m_StaticData.AddedColdProtection'] = 35 } },
     part { row = 'TankEngine_6', welded = 'TankEnginePlaceable_6', name = 'Regis Tank Engine', tag = BASE, card = 'Engine_Sandcrawler',
         about = 'Defines the acceleration and maximum speed of a Tank.' .. WELD .. 'engine to a Tank Chassis.' },
     part { row = 'TankGenerator_6', welded = 'TankGeneratorPlaceable_6', name = 'Regis Tank Power Supply Unit', tag = BASE, from = 'D_TankGenerator_6', card = 'Generator_Sandcrawler',
         about = 'Defines the power efficiency and manages the heat dissipation of a Tank.' .. WELD .. 'PSU to a Tank Chassis.' },
+    -- In the Polar Cap a vehicle runs only with a power supply unit of polar grade. The game has such units for the other vehicles, not for the
+    -- tank: so the tank's own is one.
+    { tables = MODULES, row = 'TankGenerator_6', values = { ['m_StaticData.m_bPolarGrade'] = true } },
     part { row = 'TankLocomotion_6', welded = 'TankLocomotionPlaceable_6', name = 'Regis Tank Tread', tag = BASE, from = 'D_TankLocomotion_6', card = 'Locomotion_Ground',
         about = 'Defines the grip of the Tank.' .. WELD .. 'treads to a Tank Chassis. All attached treads must be of the same type.' },
     part { row = 'TankFire_6', welded = 'TankFirePlaceable_6', name = 'Regis Tank Flamethrower', tag = EXTRA, card = 'Utility_Weapon',
@@ -86,6 +92,8 @@ local edits = {
     -- (the booster, the storage and the shield share a place too)
     part { row = 'TankBoost_6', welded = 'TankBoostPlaceable_6', name = 'Regis Tank Turbo Boost', tag = EXTRA, card = 'Utility_Boost_Buggy',
         about = 'Adds a boost ability to the Tank providing a temporary increase in acceleration and top speed.' .. WELD .. 'boost to a Tank Hull.' },
+    -- The boost pushes twice as hard as the game's (9,000,000)
+    { tables = { '/Game/Dune/Systems/Vehicles/DT_VehicleBoostModules.DT_VehicleBoostModules' }, row = 'TankBoost_6', values = { m_GroundVehicleBoostForce = 18000000 } },
     -- The game gives the tank a boost of its own: every other ground vehicle's, plus a minute's wait before the next one. So it gets theirs.
     { tables = MODULES, row = 'TankBoost_6', ids = { ['m_StaticData.AbilityItems'] = { id = 'TemplateId', add = 'BoostAbility', instead = 'BoostOneShotAbility' } } },
     -- (twice the game's 5 slots and 250)
@@ -106,6 +114,8 @@ local edits = {
         values = {
             ['StaticWeaponData.m_MaximumRange'] = REACH, ['StaticWeaponData.m_EffectiveRange'] = REACH, ['StaticWeaponData.m_FlameRadius'] = FLAME,
             ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
+            -- ten times the game's 6, every 0.15 s: 400 a second. The hand-held ones do 25 to 41 every 0.26 s, 96 to 157 a second
+            ['StaticWeaponData.m_DamageValue'] = 60,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },
     -- the dart gun: four times the game's damage of 10 a dart. Its flash is the one it has already: named here only to be loaded at the main
