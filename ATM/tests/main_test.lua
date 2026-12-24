@@ -110,6 +110,14 @@ WELCOME.NodeId, WELCOME.Links = 28349374, numarray({ 1, 2, 62, 8, 63 })
 nodesList[7] = SMALL_TALK
 local TREE = new({}, { name = 'DA_Dialogue_nf7w0', cls = 'Dialogue', path = '/Game/Dune/NPCs/Dialogue/Generated/DA_Dialogue_nf7w0.DA_Dialogue_nf7w0',
     Name = text('Urbano Montag'), Data = tarray(nodesList) })
+-- Velma Udec's own conversation, as read from the game's files (2026-12-24): her welcome line, her small talk reply, a voiced line
+local HER_WELCOME = { ID = 29, NodeId = 58356671, Links = numarray({ 1, 2, 28, 5, 63 }),
+    AudioEvent = { soft = '/Game/Dune/Audio/DuneEvents/VODialogue/vod_velma_udec_smwql_greet_03' },
+    Animation = { soft = '/Game/Dune/Animations/Humans/Common/NPC/Dialog/Face/Locations/HarkoVillage/VelmaUdec/A_vod_velma_udec_smwql_greet_03' } }
+local HER_NODES = { { ID = 5, NodeId = 20081361, Links = numarray({ 32 }), AudioEvent = { soft = '' }, Animation = { soft = '' } }, HER_WELCOME }
+local HER_TREE = new({}, { name = 'DA_Dialogue_smwql', cls = 'Dialogue', path = '/Game/Dune/NPCs/Dialogue/Generated/DA_Dialogue_smwql.DA_Dialogue_smwql',
+    Name = text('Velma Udec'), Data = tarray(HER_NODES) })
+local function herVoice() return HER_WELCOME.AudioEvent.soft ~= '' and HER_WELCOME.Animation.soft ~= '' end
 local function voices() -- the voiced nodes that still have their voice and face animation
     local n = 0
     for _, v in ipairs(VOICED) do
@@ -144,8 +152,10 @@ dpcClass.ForEachProperty = function(_, fn)
 end
 local dpc = new({
     StartDialogueFromData = function(self, npc, soft)
-        game.starts[#game.starts + 1] = { npc = npc, soft = soft, name = TREE.Name:ToString(), voices = voices(), silent = silent(),
-            replies = linksOf(WELCOME) }
+        local hers = soft.soft == HER_TREE.path
+        game.starts[#game.starts + 1] = { npc = npc, soft = soft, name = (hers and HER_TREE or TREE).Name:ToString(),
+            voiced = hers and herVoice() or not hers and voices() == #VOICED, silent = not hers and silent(),
+            replies = linksOf(hers and HER_WELCOME or WELCOME), mouth = npc.Mesh.bDisableMorphTarget == false }
         if game.stuck then
             fire('/Script/DuneSandbox.DialoguePlayerComponent:ServerOnDialogueStartFailed', { get = function() return self end })
             return
@@ -199,7 +209,7 @@ new({
         local npc = new(Npc, { name = 'BP_Baked_IdleCivilian_C_' .. (#speakers + 1), cls = 'BP_Baked_IdleCivilian_C', AutoPossessAI = 3,
             loc = { X = xf.Translation.X, Y = xf.Translation.Y, Z = xf.Translation.Z },
             yaw = math.deg(math.atan(xf.Rotation.Z, xf.Rotation.W)) * 2, moves = 0, collision = true, m_Name = text('None'),
-            Mesh = new(SkMesh, { SkeletalMesh = NULL, sets = 0, visible = true, hidden = false }),
+            Mesh = new(SkMesh, { SkeletalMesh = NULL, sets = 0, bDisableMorphTarget = true, visible = true, hidden = false }),
             CharacterMovement = new(Move, { disabled = false, ticking = true }) })
         npc.spawnedBy = ctx
         speakers[#speakers + 1] = npc
@@ -368,7 +378,7 @@ makeAtm({ hidden = true, loc = { X = 0, Y = 0, Z = -5000 } })
 local chest = makeAtm({ row = 'SpiceSilo_Placeable', entity = 11, totem = 99, loc = { X = 3000, Y = 2000, Z = 300 } })
 
 dofile(dir .. '/ATM/Scripts/main.lua')
-check(logged('[ATM] ready (1.0.2)'), 'starts ready')
+check(logged('[ATM] ready (1.0.3)'), 'starts ready')
 check(loops[1000] and loops[250], 'two loops: the ATMs every second, the conversation every 250 ms')
 check(hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'] and hooks['/Script/DuneSandbox.Interaction:OnCompleteInteraction'],
     'the prompt hooks')
@@ -476,17 +486,15 @@ check(shown == nil, 'no prompt text on nothing')
 -- ---- E: the bankers' conversation ---------------------------------------------------------------------------------
 shown, useLine = use('use', atm)
 check(useLine.m_DisplayName:ToString() == 'Use ATM', 'E shows "Use ATM"')
-check(#game.starts == 1 and game.starts[1].npc == sp and game.starts[1].soft.soft == TREE.path, 'E starts the bankers\' conversation with the speaker')
+check(#game.starts == 1 and game.starts[1].npc == sp and game.starts[1].soft.soft == HER_TREE.path, 'E starts Velma\'s own conversation with the speaker')
 check(game.starts[1].name == 'Velma Udec', 'the conversation shows the speaker\'s name')
-check(game.starts[1].silent and voices() == 0, 'Velma has no voice of Urbano\'s: every line silent, no face animation')
-check(game.starts[1].replies == '1 2 62 63', 'no small talk: the welcome line offers deposit, withdraw, storage, goodbye')
+check(game.starts[1].voiced and game.starts[1].mouth, 'she speaks with her own voice, and her mouth can move')
+check(game.starts[1].replies == '1 2 28 63', 'no small talk: the welcome line offers deposit, withdraw, storage, goodbye')
+check(TREE.Name:ToString() == 'Urbano Montag' and voices() == #VOICED and linksOf(WELCOME) == '1 2 62 8 63', 'Urbano\'s conversation is not touched')
 loops[250]()
-check(TREE.Name:ToString() == 'Velma Udec', 'the name stays while the conversation is open')
 endConversation()
 loops[250]()
-check(TREE.Name:ToString() == 'Urbano Montag', 'the banker\'s own name is back when it ends')
-check(voices() == #VOICED, 'and every voice and face animation')
-check(linksOf(WELCOME) == '1 2 62 8 63', 'and the banker\'s small talk')
+check(linksOf(HER_WELCOME) == '1 2 28 5 63' and herVoice(), 'the real Velma has her small talk back')
 check(logged('closed (carried 144, banked 25233961)'), 'the balances are logged')
 
 -- a renamed ATM: its name everywhere
@@ -496,18 +504,18 @@ check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'Guild
 use('use', atm)
 check(#game.starts == 2 and game.starts[2].name == 'Guild Bank', 'and in its conversation')
 loops[250]() -- seen open (a conversation stays open for seconds; the watch looks every 250 ms)
+check(HER_TREE.Name:ToString() == 'Guild Bank', 'the name stays while the conversation is open')
 endConversation()
 loops[250]()
-check(TREE.Name:ToString() == 'Urbano Montag', 'the banker keeps his name')
+check(HER_TREE.Name:ToString() == 'Velma Udec', 'the banker\'s own name is back when it ends')
 use('previous', atm) -- Urbano Montag
 atm.m_PlaceableDisplayCustomName = text('##ATM')
 use('use', atm)
-check(game.starts[#game.starts].name == 'Urbano Montag' and game.starts[#game.starts].silent,
-    'Urbano is silent too (the user: everyone or no one)')
+check(game.starts[#game.starts].name == 'Urbano Montag' and game.starts[#game.starts].soft.soft == TREE.path and game.starts[#game.starts].voiced
+    and game.starts[#game.starts].mouth, 'Urbano speaks with his own voice, too')
 loops[250]()
 endConversation()
 loops[250]()
-check(voices() == #VOICED and TREE.Name:ToString() == 'Urbano Montag', 'and his voice is back for the real banker')
 check(game.starts[#game.starts].replies == '1 2 62 63' and linksOf(WELCOME) == '1 2 62 8 63',
     'Urbano\'s ATM has no small talk either; the real banker keeps his')
 SMALL_TALK.NodeId = 77 -- a game update renumbered the conversation
@@ -535,8 +543,7 @@ check(#game.starts == startsBefore + 1, 'tried')
 loops[250]()
 check(#game.messages == 1 and game.messages[1]:find('could not open the bank', 1, true), 'without the native bridge: the player is told')
 check(TREE.Name:ToString() == 'Urbano Montag', 'the name went back after the failure')
-check(game.starts[#game.starts].silent and voices() == #VOICED, 'and the voices, silenced for the try')
-check(game.starts[#game.starts].replies == '1 2 62 63' and linksOf(WELCOME) == '1 2 62 8 63', 'and the small talk, left out for the try')
+check(game.starts[#game.starts].replies == '1 2 28 63' and linksOf(HER_WELCOME) == '1 2 28 5 63', 'and the small talk, left out for the try')
 -- with the Storage Sorter's bridge: the stuck byte is set back and the conversation opens
 local writes = {}
 function NativeRead(address, n) return string.char(table.unpack(DPC_STATE)):sub(address - (dpc.addr + 576) + 1, address - (dpc.addr + 576) + n) end
@@ -603,7 +610,7 @@ loops[1000]()
 check(made() == before + 5 and viewOf(more[1]) and viewOf(more[2]), 'and the last: every terminal ATM has its view')
 use('use', more[1])
 check(TREE.Name:ToString() == 'ATM', 'a terminal speaks as ATM')
-check(game.starts[#game.starts].silent, 'without Urbano\'s voice')
+check(game.starts[#game.starts].silent and game.starts[#game.starts].soft.soft == TREE.path, 'in Urbano\'s conversation, without his voice')
 loops[250]()
 local missesBefore = game.misses or 0
 loadPre()

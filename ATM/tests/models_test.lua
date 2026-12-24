@@ -61,9 +61,12 @@ check('title: a character is called by its name, a terminal "ATM"', M.title(L[8]
     and M.title(L[9]) == 'Velma Udec' and M.title(L[3], '') == 'ATM' and M.title(nil, nil) == 'ATM')
 check('the woman is Velma Udec, though her mesh is filed as Landsraad Dyvetz', L[9].name == 'Velma Udec'
     and L[9].path:find('Landsraad_Dyvetz', 1, true))
-check('no model is voiced: every ATM is silent', (function()
-    for _, m in ipairs(L) do if m.voice ~= nil then return false end end
-    return true
+check('the characters speak, each in their own conversation; the terminals are silent in Urbano\'s', (function()
+    for _, m in ipairs(L) do
+        local bank, spoken = M.bank(m)
+        if spoken ~= (m.kind == 'character') or bank.tree:find('smwql', 1, true) and m.name ~= 'Velma Udec' then return false end
+    end
+    return M.bank(L[9]).tree:find('smwql', 1, true) and M.bank(L[8]).tree:find('nf7w0', 1, true) and M.HIDDEN_BODY == L[8].path
 end)())
 check('get: the model by path, the default otherwise', M.get(L[6].path) == L[6] and M.get(nil) == L[1] and M.get('/x.y') == L[1])
 

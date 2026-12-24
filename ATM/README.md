@@ -1,4 +1,8 @@
-# ATM (1.0.2)
+# ATM (1.0.3)
+
+**New in 1.0.3:** Urbano Montag and Velma Udec now speak. Each of them talks to you in their own banker conversation, with their own
+voice, and their mouth moves with the words. Before, every ATM was silent. The seven terminals still are. The ATM now needs WiseCore
+1.1.8 or newer, because the file that starts the conversation comes with WiseCore.
 
 **New in 1.0.2:** the ATM no longer looks for the game's Manage window class in a map where no ATM stands. That class is only loaded
 in a map with a base, so in a map such as Arrakeen or Smuggler's Run the lookup failed twice every second, about 28 milliseconds each
@@ -10,12 +14,13 @@ you looked away and back. The file that does it is WiseCore's, so the ATM now ne
 
 A buildable **ATM** that gives the bankers' options anywhere you build it: **deposit** Solaris, **withdraw** them (any
 amount, in the game's own amount box, or all at once), and open your **bank storage** to put items in or take them out.
-It is the bankers' own conversation (the one Urbano Montag has in Arrakeen), spoken by the ATM, so everything works
+It is the bankers' own conversation (Urbano Montag's in Arrakeen, or Velma Udec's own at her ATM), so everything works
 exactly as at a bank. Single-player.
 
 - **E: Use ATM.** The bankers' menu opens where you stand: Deposit, Withdraw, "I just want to store some items.",
-  Goodbye. The name above its lines is the ATM's. Its lines are silent, whatever the model, and it has no small talk
-  (the real bankers keep their voices and their "I would like to talk about something else.").
+  Goodbye. The name above its lines is the ATM's. Urbano Montag and Velma Udec speak their lines with
+  their own voices; the terminals are silent. An ATM has no small talk (the real bankers keep their "I would like to talk
+  about something else.").
 - **F: Next model, hold E: Previous model.** In this order: Faction Console, CHOAM Terminal, Harkonnen Terminals 1-3,
   Smuggler Terminal, Atreides Terminal, then Urbano Montag or Velma Udec standing there (animated). The title names the
   model for 10 seconds after a change. Each ATM keeps its model (in `models.txt`), also when you move it.
@@ -46,7 +51,7 @@ with 0.3.x are NBS pieces: dismantle them *before* updating (with NBS Core still
 WiseCore and build them again from the WiseCore tab. Restart the game after installing (WiseCore adds its pieces at
 game start).
 
-Needs **WiseCore** (1.1.2 or newer; it puts the ATM in the build menu, and since 1.0.1 it also supplies the file that
+Needs **WiseCore** (1.1.8 or newer; it puts the ATM in the build menu, and since 1.0.1 it also supplies the file that
 redraws the ATM's title at once) and the WPS launcher's UE4SS. It no longer needs
 NBS Core.
 
@@ -82,11 +87,12 @@ Found live on 2026-11-30 at the Arrakeen banker and at the player's base (MODDIN
   collision off, standing in the ATM: hidden inside a terminal, or wearing the chosen character. With one of the game's
   NPCs as speaker the conversation plays in place; with any other actor the game plays it on a stage at the world
   origin (under the map) with a T-posed stand-in, and a plain engine `Character` is refused.
-- The name over the conversation comes from the asset (`Dialogue.Name`), and its lines are Urbano Montag's voice and
-  face animations (each `DialogueNode`'s `AudioEvent` and `Animation` soft pointers). For its conversation the ATM sets
-  its own name, empties those pointers (kept as text with `Conv_SoftObjectReferenceToString`) and leaves reply 8 (the
-  small talk) out of the welcome line's `Links` (node 5; both nodes known by `ID` and `NodeId`, so a renumbered
-  conversation is left alone); all of it goes back when the conversation ends, fails to start, or a world loads.
+- The name over the conversation comes from the asset (`Dialogue.Name`), and so do its lines' voice and face animations
+  (each `DialogueNode`'s `AudioEvent` and `Animation` soft pointers). There are two: `DA_Dialogue_nf7w0` (Urbano Montag; the
+  terminals use it too) and `DA_Dialogue_smwql` (Velma Udec). For its conversation the ATM sets its own name, empties those
+  pointers when it shows a terminal (kept as text with `Conv_SoftObjectReferenceToString`) and leaves the small talk reply out
+  of the welcome line's `Links` (both nodes known by `ID` and `NodeId`, in `models.lua`, so a renumbered conversation is left
+  alone). A copy's mouth only moves with `Mesh.bDisableMorphTarget` off (WiseCore's `talk.lua`). All of it goes back when the conversation ends, fails to start, or a world loads.
 - The hum: the FcAudio plugin's ambient rules (`/Game/Dune/Audio/ProceduralEnvironmentRules/PE_*`, data assets
   listed by `BP_ProceduralEnvironmentSettings`) play a loop near visible static meshes of the models they list; they look
   at an actor's static mesh components once, when it appears, and the loop outlives the actor. The settings ignore a

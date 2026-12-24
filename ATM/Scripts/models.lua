@@ -14,10 +14,19 @@ M.FRONT_YAW = 90
 -- { name, path, kind ('static' | 'character'), bounds = { minX, maxX, minY, maxY, minZ, maxZ } (cm, model space) }.
 -- The terminals' bounds were read from the meshes in game (2026-11-30): all stand on their pivot. The characters'
 -- are a person facing +Y with the arms down (their mesh bounds are the T-pose's, 119 cm wide).
--- Every ATM is silent: the bankers' conversation is voiced by Urbano Montag, and a machine or Velma speaking with his
--- voice sounded wrong; with only him voiced, Velma would need voice files of her own (the user, 2026-11-30).
+-- The terminals are silent: the conversation they use is voiced by Urbano Montag, and a machine speaking with his voice
+-- sounded wrong (the user, 2026-11-30). Urbano and Velma speak: `bank` is each one's own conversation, with their own
+-- voice and face animations (the user, 2026-12-24; Velma's was found in the game's files that day).
 -- hums: the game's ambient sound rules play a loop near this model (read live 2026-11-30: PE_Props_Terminal_FactionTrainer,
 -- PE_Prop_Terminal, PE_Props_Terminal_HarkComms01); game.lua shows the terminals so that they don't.
+-- The bankers' conversations: { tree, welcome, smallTalk }. welcome: the line that offers the bank's options; smallTalk: the
+-- reply that leads to their lore. Both as { id, nodeId }, the authoring tool's fixed numbers (Urbano's read live 2026-11-30,
+-- Velma's from the game's files 2026-12-24).
+local URBANO = { tree = '/Game/Dune/NPCs/Dialogue/Generated/DA_Dialogue_nf7w0.DA_Dialogue_nf7w0',
+    welcome = { id = 5, nodeId = 28349374 }, smallTalk = { id = 8, nodeId = 42576481 } }
+local VELMA = { tree = '/Game/Dune/NPCs/Dialogue/Generated/DA_Dialogue_smwql.DA_Dialogue_smwql',
+    welcome = { id = 29, nodeId = 58356671 }, smallTalk = { id = 5, nodeId = 20081361 } }
+
 M.LIST = {
     { name = 'Faction Console', kind = 'static', hums = true, bounds = { -65.0, 65.0, -32.0, 46.3, 0, 197.4 },
         path = '/Game/Dune/Environment/Props/Neut/Console/Meshes/SM_Env_Prop_Neut_Console_FactionTrainer.SM_Env_Prop_Neut_Console_FactionTrainer' },
@@ -33,12 +42,18 @@ M.LIST = {
         path = '/Game/Dune/Environment/Props/Smug/Terminals/Meshes/SM_Env_Prop_Smug_Terminal_Comms01.SM_Env_Prop_Smug_Terminal_Comms01' },
     { name = 'Atreides Terminal', kind = 'static', hums = true, bounds = { -66.2, 66.2, -35.7, 58.3, 0, 210.9 },
         path = '/Game/Dune/Environment/Props/Atre/Terminals/Meshes/SM_Env_Prop_Atre_Terminal_Comms_01.SM_Env_Prop_Atre_Terminal_Comms_01' },
-    { name = 'Urbano Montag', kind = 'character', bounds = { -30, 30, -18, 28, 0, 184 },
+    { name = 'Urbano Montag', kind = 'character', bank = URBANO, bounds = { -30, 30, -18, 28, 0, 184 },
         path = '/Game/Dune/Characters/BakedCOIs/NamedNPCs/SK_Urbano_Montag_Urbano_Montag_BodyType_1.SK_Urbano_Montag_Urbano_Montag_BodyType_1' },
     -- her mesh is filed as Landsraad Dyvetz; she is Velma Udec (the user, 2026-11-30)
-    { name = 'Velma Udec', kind = 'character', bounds = { -30, 30, -18, 28, 0, 184 },
+    { name = 'Velma Udec', kind = 'character', bank = VELMA, bounds = { -30, 30, -18, 28, 0, 184 },
         path = '/Game/Dune/Characters/BakedCOIs/NamedNPCs/SK_Landsraad_Dyvetz_Landsraad_Dyvetz_BodyType_2.SK_Landsraad_Dyvetz_Landsraad_Dyvetz_BodyType_2' },
 }
+
+-- The speaker hidden inside a terminal wears a banker's body.
+M.HIDDEN_BODY = M.LIST[8].path
+
+-- The conversation a model opens, and whether it is spoken aloud.
+function M.bank(model) return model.bank or URBANO, model.bank ~= nil end
 
 -- A model's box in the piece's space: { center = { x, y, z }, half = { x, y, z } }, its bounds plus `margin` cm on
 -- every side but the floor. For the box the player looks at for the prompt, and a character's invisible collision.

@@ -171,7 +171,7 @@ local function useAtm(path, retried)
         if not npc then return say('The ATM could not open: ' .. tostring(whyNot)) end
     end
     talk = { at = os.clock(), path = path, name = name, retried = retried }
-    local ok, whyNot = game.startConversation(npc, name)
+    local ok, whyNot = game.startConversation(npc, name, model)
     if not ok then
         talk = nil
         log('not opened: ' .. tostring(whyNot))
@@ -232,13 +232,14 @@ local function onUse(line, actor)
 end
 
 -- ---- start --------------------------------------------------------------------------------------------------------
-ready, why = game.init(models)
+local loaded, talkFile = pcall(function() return dofile(NativeSharedFolder() .. '/talk.lua') end)
+if loaded then ready, why = game.init(models, talkFile) else why = 'WiseCore is missing or too old: ' .. tostring(talkFile) end
 if ready then
     promptOn = prompt.install({ isOurs = game.isAtm, onUse = onUse, log = log })
     if not promptOn then log('a borrowed prompt class is missing: the ATM keeps the game\'s prompt (no Use ATM)') end
-    local hooked = pcall(RegisterHook, '/Script/DuneSandbox.DialoguePlayerComponent:ServerOnDialogueStartFailed', function()
+    local hooked = game.onStartFailed(function()
         if talk and not talk.open then talk.failed = true end
-    end, function() end)
+    end)
     if not hooked then log('no hook on a failed conversation start: a failure is noticed after ' .. START_TIMEOUT_S .. ' s') end
 end
 
