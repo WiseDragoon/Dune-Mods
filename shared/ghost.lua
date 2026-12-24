@@ -28,6 +28,8 @@ local KISMET_MATERIAL = '/Script/Engine.Default__KismetMaterialLibrary'
 local PLACEABLE_BRUSH = '/Script/DuneSandbox.PlaceableBrush'
 local BUILDING_SETTINGS = '/Script/DuneSandbox.Default__BuildingSettings'
 local MESH_ACTOR = '/Script/Engine.StaticMeshActor'
+local SILENT_PART = '/Script/Landscape.ControlPointMeshComponent'
+local IDENTITY = { Translation = { X = 0, Y = 0, Z = 0 }, Rotation = { X = 0, Y = 0, Z = 0, W = 1 }, Scale3D = { X = 1, Y = 1, Z = 1 } }
 local SPAWNS_PER_CALL = 12 -- new ghost actors per show: a 5x9 car (45 tiles) comes in over a few frames, without a stutter (30 took 41 ms)
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
@@ -127,9 +129,12 @@ function M.verdict()
     if now - verdict.at < 0.25 and type(verdict.can) == 'boolean' then return verdict.can end
 end
 
--- A ghost maker. log(text) is told once if the build material cannot be had.
-function M.new(log)
+-- A ghost maker. log(text) is told once if the build material cannot be had. options.silent: the meshes are drawn by a
+-- ControlPointMeshComponent hung on the actor's own part, which stays empty: for meshes the game's ambient sound rules list (a hum
+-- plays beside every plain static mesh of those; MODDING-NOTES "Ambient sounds").
+function M.new(log, options)
     local self = {}
+    local silent = options and options.silent == true
     local pool = {}      -- { path = a StaticMeshActor's path, mesh = the mesh path it shows (nil: none), visible, scale }, in use order
     local materialPath   -- our green copy of the build material (found again by path: no UObject kept)
     local shown, told = false, false
@@ -161,11 +166,30 @@ function M.new(log)
         local c = valid(a) and call(function() return a.StaticMeshComponent end)
         if not valid(c) then return nil end
         call(function() c:SetMobility(2) end) -- Movable
+        local part
+        if silent then
+            local own, drawn = c, permanent(SILENT_PART)
+            call(function() own:SetCollisionEnabled(0) end)
+            c = drawn and call(function() return a:AddComponentByClass(drawn, true, IDENTITY, false) end)
+            if not valid(c) then
+                call(function() a:K2_DestroyActor() end)
+                return nil
+            end
+            call(function() c:SetMobility(2) end)
+            call(function() c:K2_AttachToComponent(own, FName('None'), 0, 0, 0, false) end)
+            part = pathOf(c)
+        end
         call(function() c.bDisallowNanite = true end)
         call(function() c:SetForceDisableNanite(true) end)
         call(function() c:SetCastShadow(false) end)
         call(function() c:SetCollisionEnabled(0) end)
-        return pathOf(a)
+        return pathOf(a), part
+    end
+
+    -- The component that draws ghost e, whose actor is a.
+    local function drawnBy(e, a)
+        if e.part then return find(e.part) end
+        return call(function() return a.StaticMeshComponent end)
     end
 
     -- The mesh on a ghost, every slot in the build material: setting a mesh gives it back its own materials.
@@ -181,7 +205,7 @@ function M.new(log)
 
     local function componentOf(e)
         local a = e.mesh and find(e.path)
-        local c = valid(a) and call(function() return a.StaticMeshComponent end)
+        local c = valid(a) and drawnBy(e, a)
         if valid(c) then return c end
     end
 
@@ -219,8 +243,8 @@ function M.new(log)
         end
     end
 
-    -- Shows the tiles ({ mesh (a mesh path), x, y, z, yaw, scale } each: the tile's pivot, its size as a multiple of the mesh's;
-    -- scale 1 when left out) and hides the ghosts left over. pawn: for
+    -- Shows the tiles ({ mesh (a mesh path), x, y, z, yaw, roll, scale } each: the tile's pivot, its lean about its own X (degrees; 0
+    -- when left out), its size as a multiple of the mesh's; scale 1 when left out) and hides the ghosts left over. pawn: for
     -- the world, handler: the player's brush handler (the build material). False when it could not (the ghosts are hidden).
     -- Only SPAWNS_PER_CALL new actors are made per call: with more tiles than actors yet, the second answer is true and the
     -- caller shows again (next frame) to get the rest; until then the ghost is part of the car.
@@ -245,20 +269,20 @@ function M.new(log)
                 break
             end
             if not valid(a) then
-                local path = spawn(pawn, t)
+                local path, part = spawn(pawn, t)
                 a = find(path)
                 if not valid(a) then self.hide() return false end
-                e = { path = path, scale = 1 } -- a new actor is at the mesh's own size
+                e = { path = path, part = part, scale = 1 } -- a new actor is at the mesh's own size
                 pool[i] = e
                 spawned = spawned + 1
             end
-            local c = call(function() return a.StaticMeshComponent end)
+            local c = drawnBy(e, a)
             if not valid(c) or (e.mesh ~= t.mesh and not setMesh(c, t.mesh, mid)) then self.hide() return false end
             e.mesh = t.mesh
             local size = t.scale or 1 -- a pooled actor is reused for any tile: its size is set whenever it differs
             if e.scale ~= size and call(function() a:SetActorScale3D({ X = size, Y = size, Z = size }) return true end) then e.scale = size end
             call(function()
-                a:K2_SetActorLocationAndRotation({ X = t.x, Y = t.y, Z = t.z }, { Pitch = 0, Yaw = t.yaw, Roll = 0 }, false, {}, true)
+                a:K2_SetActorLocationAndRotation({ X = t.x, Y = t.y, Z = t.z }, { Pitch = 0, Yaw = t.yaw, Roll = t.roll or 0 }, false, {}, true)
             end)
             if not e.visible then
                 e.visible = true

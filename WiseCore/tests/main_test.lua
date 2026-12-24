@@ -384,6 +384,16 @@ local bike, crawler, hulkCategory, gem = category('Bike'), category('Crawler'), 
 local categories = loadable({ cls = 'CategoryTree', path = '/Game/Cat/DA_Tree.DA_Tree', SubCategories = array({ bike, crawler, gem }) })
 libs[categories.path] = categories
 
+-- the ambient sound settings: the parts beside which the game plays no hum, without the one the mods draw with; the second (the Polar Cap's) never finishes loading in this test
+local silentPart = object({ cls = 'Class', name = 'ControlPointMeshComponent', path = '/Script/Landscape.ControlPointMeshComponent' })
+local listedPart = object({ cls = 'Class', name = 'BuildableStaticSocketComponent', path = '/Script/DuneSandbox.BuildableStaticSocketComponent' })
+libs[silentPart.path], libs[listedPart.path] = silentPart, listedPart
+local SOUND = '/Game/Dune/Audio/Settings/BP_ProceduralEnvironmentSettings.'
+local soundClass = loadable({ cls = 'Class', path = SOUND .. 'BP_ProceduralEnvironmentSettings_C' })
+local soundDefaults = loadable({ cls = 'Settings', path = SOUND .. 'Default__BP_ProceduralEnvironmentSettings_C',
+    m_IgnoredStaticMeshClasses = array({ object({ name = 'BuildingSocketComponent' }), listedPart }) })
+libs[soundClass.path], libs[soundDefaults.path] = soundClass, soundDefaults
+
 -- a mod with only a row file (no piece): a part item copied into the composite items table alone, a module row edited in the plain table
 -- and its composite, and an edit whose source row is not there yet (it fails, and is tried again)
 write(mods .. '/Rows/WiseCore/rows.lua', "return { "
@@ -410,7 +420,7 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.7' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.8' and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -419,10 +429,13 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.7): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
+check(logged('[WiseCore] ready (1.1.8): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
 check(logged('Rows class: BP_Hulk_C loading') and hulkDefaults.m_bIsDeprecated == true, 'a class is not touched in the pass that loads it')
 check(logged('Rows asset: DA_Tree loading') and #categories.SubCategories == 3, 'an asset edit waits, too')
 run(500)
+local silentList = soundDefaults.m_IgnoredStaticMeshClasses
+check(#silentList == 3 and silentList[3] == silentPart and silentList[2] == listedPart and logged('BP_ProceduralEnvironmentSettings: the silent part is on its list'),
+    'the part the mods draw humming models with goes on the game\'s silent list')
 check(logged('Rows asset: DA_Tree edited') and #categories.SubCategories == 4 and categories.SubCategories[2] == crawler
     and categories.SubCategories[3] == hulkCategory and categories.SubCategories[4] == gem, 'an asset edit is done half a second later: the new entry after the one named')
 check(DEBUG_CTX.state().tablesFound == true and DEBUG_CTX.state().applied.WC_ATM ~= nil and DEBUG_CTX.state().applied.WC_Ghost == nil and type(DEBUG_CTX.state().present) == 'boolean', 'the debug state follows: tables found, ATM applied, the ghost piece not, rows checked')
@@ -537,7 +550,10 @@ check(row.m_StaticMesh.path == CRATE and rooted[assets[TERMINAL].address],
     'the row keeps its base\'s model (the decal layer follows the mesh shown); the terminal is loaded and kept alive')
 local roots = 0
 for _ in pairs(rooted) do roots = roots + 1 end
-check(roots == 23, 'three textures, three models, three preview meshes, the other table, the five build tables, the three tables of the row file, its mesh, its class, its asset and the two that go with it kept alive (rooted): ' .. roots)
+run(5000)
+check(logged('BP_ProceduralEnvironmentSettings_PolarCap: NOT edited, models drawn by mods may hum: loading') and #silentList == 3,
+    'settings that cannot be edited are said, and stop nothing')
+check(roots == 27, 'the two sound settings and the two parts named in them, three textures, three models, three preview meshes, the other table, the five build tables, the three tables of the row file, its mesh, its class, its asset and the two that go with it kept alive (rooted): ' .. roots)
 
 -- the row file of a mod without pieces (Rows): rows named _<digits> found and copied by their split name and number
 local copied, edited = itemsTable.rows.Drive_7, modulesTable.rows.Drive_7

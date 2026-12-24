@@ -3,6 +3,7 @@
 -- UE4SS: a world that spawns StaticMeshActors, a material library, the brush handler's material and BuildingSettings' colours.
 -- Run from the repository root: lua5.4 tools/ghost_test.lua
 local passed = 0
+local noPart = false -- the game refuses the silent part
 local function check(cond, what)
     if not cond then error('FAILED: ' .. what, 2) end
     passed = passed + 1
@@ -267,5 +268,38 @@ check(lookups.handler() == nil, 'no player: no handler')
 
 check(ghost.show(pawn, handler, { { mesh = '/Game/M/Missing', x = 0, y = 0, z = 0, yaw = 0 } }) == false
     and actors[5].StaticMeshComponent.visible == false and actors[6].StaticMeshComponent.visible == false, 'a mesh that does not load: false, and every ghost hidden')
+
+-- a silent maker (the Landsraad Hotline's preview): the meshes on ControlPointMeshComponents hung on the actor's own part, which stays
+-- empty, and a tile that leans
+local silentClass = obj('/Script/Landscape.ControlPointMeshComponent')
+local plainSpawn, first = world.SpawnActor, #actors + 1
+function world:SpawnActor(cls, loc, rot)
+    local a = plainSpawn(self, cls, loc, rot)
+    function a:K2_SetActorLocationAndRotation(l, r) self.loc, self.yaw, self.roll = l, r.Yaw, r.Roll end
+    function a:AddComponentByClass(c, manual)
+        if noPart then return nil end
+        assert(c == silentClass and manual == true)
+        self.part = component()
+        self.part.K2_AttachToComponent = function(o, parent) o.parent = parent end
+        return self.part
+    end
+    function a:K2_DestroyActor() self.destroyed = true end
+    return a
+end
+currentWorld = world
+local quiet = dofile('shared/ghost.lua').new(function() end, { silent = true })
+local leaning = { { mesh = '/Game/M/Square', x = 1, y = 2, z = 3, yaw = 40, roll = 30.8, scale = 0.5 }, { mesh = '/Game/M/Other', x = 4, y = 5, z = 6, yaw = 0 } }
+check(quiet.show(pawn, handler, leaning) == true and #actors == first + 1, 'silent: two ghosts')
+for i, t in ipairs(leaning) do
+    local a = actors[first + i - 1]
+    local own, part = a.StaticMeshComponent, a.part
+    check(own.mesh == nil and own.collision == 0 and part.parent == own and part.mesh.path == t.mesh, 'silent ' .. i .. ': the mesh on the silent part, the own part empty')
+    check(part.visible and part.collision == 0 and part.forceNoNanite == true and part.slots_set[0].base == material, 'silent ' .. i .. ': drawn like any ghost')
+    check(a.roll == (t.roll or 0) and a.yaw == t.yaw and near(a.size or 1, t.scale or 1), 'silent ' .. i .. ': its lean, angle and size')
+end
+quiet.hide()
+check(actors[first].part.visible == false and actors[first + 1].part.visible == false, 'silent: hidden')
+noPart = true
+check(dofile('shared/ghost.lua').new(function() end, { silent = true }).show(pawn, handler, leaning) == false and actors[#actors].destroyed, 'silent, and no such part: no ghost, nothing left behind')
 
 print(passed .. ' checks passed')

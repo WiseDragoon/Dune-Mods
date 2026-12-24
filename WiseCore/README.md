@@ -1,4 +1,15 @@
-# WiseCore (1.1.7)
+# WiseCore (1.1.8)
+
+**New in 1.1.8:**
+
+1. Models that a mod draws beside its piece no longer hum. The game plays a humming sound beside some of its models, and it kept playing
+   for as long as the world was loaded, even when the model was only in a build preview. My mods draw such models with a kind of part that
+   the game does not use for them, and WiseCore now adds that kind of part to the list of parts the game's ambient sound leaves alone.
+2. Four new shared Lua files for mods with a station: `station.lua`, `silent_view.lua`, `piece_preview.lua` and `talk.lua` ("How it
+   works" below says what each one does). The ghosts of `ghost.lua` can now lean and be silent. The Landsraad Hotline uses all of them, and
+   the ATM uses `talk.lua` since 1.0.3, so both need WiseCore 1.1.8 or newer.
+
+Pieces, and the mods that add them, work as before.
 
 **New in 1.1.7:** row files. A mod can now change the game's own data, not only add pieces: it ships `WiseCore/rows.lua`, a list of changes to
 rows of the game's data tables, to the default values of its classes and to its data assets, and WiseCore makes them at game start and
@@ -173,7 +184,11 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   `settings_upgrade.lua` (a new version's settings merged into the user's mod.ini), `mod_settings_link.lua` (lists the mod in
   Mod Settings), `building_grid.lua` and `prompt_title.lua` (sets a piece's prompt title and redraws it at once when the player is
   looking at it, instead of after a look away and back), and `ghost.lua` (since 1.1.3: translucent ghost meshes beside the build preview, in the game's
-  own build material, the lookup of the player's build preview, the pieces the build tool is carrying and the game's placement verdict: the Elevator's car and the Storage Sorter's crane). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
+  own build material, the lookup of the player's build preview, the pieces the build tool is carrying and the game's placement verdict: the Elevator's car and the Storage Sorter's crane).
+  Since 1.1.8, for the Landsraad Hotline: `station.lua` (what every station does: its placed pieces, whether its base gives it power, its own
+  lines on the prompt, a message on screen), `silent_view.lua` (models drawn beside a piece without the hum the game plays for some),
+  `piece_preview.lua` (the whole of a piece in its build preview, with `ghost.lua`, whose ghosts can now lean and be silent) and `talk.lua` (one of
+  the game's conversations with a character of ours). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
   also gives the Elevator what it reads from the grid (`STEP`, `meshKind`, `instanceYaw`, `components`). The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
   no trailing slash), so a mod loads one with `dofile(NativeSharedFolder() .. '/native.lua')`. It is in every Lua state that
   gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods

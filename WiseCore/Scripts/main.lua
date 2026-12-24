@@ -12,7 +12,7 @@
 local TAG = '[WiseCore] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local MODS = ROOT:match('^(.*)/[^/]+$')
-local VERSION = '1.1.7'
+local VERSION = '1.1.8'
 local TAB, TAB_TITLE, TAB_ICON = 'WiseCore', 'WiseCore', ROOT .. '/Icons/WiseCore.png'
 local WAIT_MS, LOOK_MS, CHECK_MS = 500, 250, 5000
 local GATE_MS = 16                              -- a piece's placement gate follows its mod's shared variable within a frame
@@ -100,6 +100,24 @@ end
 -- pass that loaded it.
 local function finishLoading(tbls)
     ExecuteInGameThreadWithDelay(WAIT_MS, function() if applyEdits(tbls, true) then finishLoading(tbls) end end)
+end
+
+-- The game plays a hum beside every static mesh of some models, but not beside the parts on a list in its ambient sound settings. The
+-- shared files (silent_view.lua, ghost.lua) and the ATM draw such models with a ControlPointMeshComponent, a plain mesh part the game uses
+-- for little else: it goes on that list, which the game's own files leave it off (read 2026-12-24). Done once, before a world loads.
+local SILENT_PART, LISTED = '/Script/Landscape.ControlPointMeshComponent', '/Script/DuneSandbox.BuildableStaticSocketComponent'
+local SOUNDS = { 'BP_ProceduralEnvironmentSettings', 'BP_ProceduralEnvironmentSettings_PolarCap' }
+local function silenceParts(tries)
+    local waiting = false
+    for _, name in ipairs(SOUNDS) do
+        local path = '/Game/Dune/Audio/Settings/' .. name .. '.' .. name .. '_C'
+        local _, state = pcall(T.editObject, path, { class = path, lists = { m_IgnoredStaticMeshClasses = { add = SILENT_PART, after = LISTED } } })
+        local again = state == 'loading' and tries > 1
+        waiting = waiting or again
+        local text = name .. (state == 'edited' and ': the silent part is on its list' or ': NOT edited, models drawn by mods may hum: ' .. tostring(state))
+        if not again and not logged[text] then logged[text] = true log(text) end
+    end
+    if waiting then ExecuteInGameThreadWithDelay(WAIT_MS, function() silenceParts(tries - 1) end) end
 end
 
 -- Everything into the tables. Each piece on its own: one bad piece doesn't stop the others.
@@ -268,6 +286,7 @@ local function wait()
             #edits > 0 and string.format(', %d of %d row edit(s) done', editsApplied, #edits) or ''))
         startGates()
         finishLoading(tbls)
+        silenceParts(10)
         waitForMenu()
         return
     end
