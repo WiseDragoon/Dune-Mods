@@ -5,7 +5,7 @@
 - The power supply unit works in the Polar Cap. Before, the tank did not run there.
 - The cockpit gives 35 cold protection to everyone in the tank, in every seat. For example, if you have 30 on foot, you have 65 in the
   tank, and the cold builds up at a little over half the speed.
-- The flamethrower does 60 damage a hit instead of 6, which is 400 a second instead of 40.
+- The flamethrower does ten times the damage it did before.
 - The turbo boost pushes twice as hard. With it, the tank reaches about 135 km/h.
 
 Single-player: the Regis Tank, which the game ships but hides, is back in the tech tree. You find it under Vehicles, in Plastanium
@@ -31,8 +31,7 @@ unique parts also need a new schematic each.
 ## The optional parts
 
 - **Flamethrower.** Fired from the turret seat. It burns Incendiary Gel, which you put into the flamethrower's own inventory once it is
-  welded on. The flame reaches about 10 floor tiles and does 60 damage about seven times a second, 400 a second in all. The hand-held
-  flamethrowers do 96 to 157 a second.
+  welded on. The flame reaches about 10 floor tiles and does ten times the damage the game gave it.
 - **Dart gun.** Fired from the turret seat. It fires Heavy Darts, which you put into its own inventory: five a second, 40 damage each.
 - **Shield.** The driver taps the vehicle's ability key (Q) to switch it on or off. While it is on, it takes the damage instead of the
   tank's parts. It holds 500 energy and does not refill on its own: hold the key for a second to recharge it, which takes 10 seconds from
@@ -61,7 +60,7 @@ recipes, each one is a dark outline without a name until you learn it, and the t
 - The dart gun does 40 damage a dart instead of 10, and the unique one 88 instead of 22.
 - The power supply unit works in the Polar Cap. The game has polar units for the other vehicles, but none for the tank.
 - The cockpit gives 35 cold protection to everyone in the tank, in every seat. That is what the insulated hulls of the other vehicles give.
-- The flamethrower does 60 damage a hit instead of 6. It reaches 50 m instead of 20 m, and its flame is wider.
+- The flamethrower does ten times the damage. It reaches 50 m instead of 20 m, and its flame is wider.
 - The inventory has twice the slots and twice the volume.
 - The turbo boost pushes twice as hard, and has no wait of 60 seconds before the next one.
 - The shield takes hits. In the game's files it only looks like a shield, because the game lets a shield protect characters and never vehicles.

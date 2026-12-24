@@ -114,7 +114,7 @@ local edits = {
         values = {
             ['StaticWeaponData.m_MaximumRange'] = REACH, ['StaticWeaponData.m_EffectiveRange'] = REACH, ['StaticWeaponData.m_FlameRadius'] = FLAME,
             ['StaticWeaponData.m_FlameIntimidationRadius'] = SCARE,
-            -- ten times the game's 6, every 0.15 s: 400 a second. The hand-held ones do 25 to 41 every 0.26 s, 96 to 157 a second
+            -- ten times the game's 6 (the weapon's own number: skills and armor change what a hit does)
             ['StaticWeaponData.m_DamageValue'] = 60,
             ['StaticWeaponData.m_AimAssistFrictionRange'] = REACH, ['StaticWeaponData.m_AimAssistRotationRange'] = REACH,
         } },

@@ -283,7 +283,12 @@ fine. The cold protection came after that (below).
   the force should add about 70 km/h after 4 s (about 133 instead of 98). The tank's `m_EngineConfig.m_MaxSpeed` is 175; whether that caps a
   boosted tank is not known.
 - **Flame damage**: `m_DamageValue` 6 every 0.15 s, 40 a second; the hand-held ones (`Choam_Flame_Frame_1`/`_2`, `Unique_Flame_Frame_1`/`_2`)
-  25 to 40.75 every 0.26 s, 96 to 157 a second. Now 60, so 400 a second. The burn it leaves is level 1 (hand-held: 5 and 6), 7.5 a second for 9 s
+  25 to 40.75 every 0.26 s, 96 to 157 a second. Now 60, so 400 a second by the table.
+  **Measured** (2026-12-24, `record_hits.lua`, the user's flame on a Training Dummy with its armor at 0): 213 hits of 43.6 in 10.46 s, one every
+  0.049 s, 883 a second, and the burn's 15 about once a second. So each shot (0.15 s) comes as three hits, and together they are 130.8 = 60 x 2.18: ten
+  times the 13.1 measured with 6 (the same 2.18). The numbers on screen show a third of a shot: 44, or 22 with the dummy's armor at 50 %. Why
+  three was not looked up. One dummy, by the burn's ticks; the places of the hits were not recorded. The hand-held one: 106 every 0.26 s on a dummy, about
+  410 a second (2026-12-23, armor not noted: 820 without armor if it was at 50 %). The burn it leaves is level 1 (hand-held: 5 and 6), 7.5 a second for 9 s
   (`CT_StatusEffectsCurveTable`, `Burn.Damage`): not changed. `m_ShieldDamageValue` is 0, as on every vehicle weapon, and 5.86 to 6.25 on the
   hand-held ones: not changed, what it does was not looked up.
 
