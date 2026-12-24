@@ -836,6 +836,31 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     dressing it with `SetSkeletalMeshAsset` + `PlayAnimation(idle)` works). A plain engine `Character` is refused.
     An NPC copy (`BeginDeferredActorSpawnFromClass` with `AutoPossessAI = 0`, as for the training dummy) plays in place.
   - The name over the lines is the asset's `Name`, not the speaker's `m_Name`.
+  - All of this is in `shared/talk.lua` (from the ATM; the Landsraad Hotline uses it).
+- **The Landsraad representatives (2026-12-24, `LandsraadHotline`, live at the user's base):** 25, one per house
+  (`LandsraadHotline/Scripts/representatives.lua`: conversation and body of each). A copy talks at a base like the real one. With a copy the
+  reply that claims the reward did nothing: its event (`OpenLandsraadRewardClaimGuiEvent`) has an empty `HouseName` in the asset. With
+  `FName('DA_House<id>')` written into it before the start, the window opens and the claim arrives (Graem Candis, Lupino Ord).
+  `LandsraadRevealTaskEvent` and `GiveLandsraadRewardToPlayerEvent` have the same field (written too, not seen at work). 23 have a baked
+  body (`Characters/BakedCOIs/NamedNPCs/SK_Landsraad_<id>_Landsraad_<id>_BodyType_<1|2>`, from `DT_NPCConfigs_Named`); Argosaz and Wydras are put
+  together from parts by the game and have none.
+- **Landsraad vendors (2026-12-24, from the files; the shops tested by the user on copies: they open, and a purchase went through):** Arrakeen and Harko Village each have six (armor, cosmetic,
+  crafting, tools, vehicle, weapons), with the same six shops. The conversation's reply that opens the shop holds an empty `TradingEvent`: which
+  shop it is comes from the character. `/Game/Dune/NPCs/Dialogue/DA_NPCDialogues` (`m_Data`, a map by `ENpcDialoguesRowID`) has for each named
+  character `Dialogue`, `VendorId` (`EVendorId`, a row of `DT_VendorTable`), `Faction` and `House` (so this is where a real representative's house
+  comes from); `DT_NPCConfigs_Named`'s `m_DialogueRow` names the row. A copy gets its shop from the character's
+  `m_VendorIdOverride.Name`, written before it enters the world; `m_DialogueRow` could not be written from Lua, and is not needed.
+- **Velma Udec's own bank conversation** is `DA_Dialogue_smwql` (Harko Village; 25 voiced lines, the same bank events; welcome node 29, small
+  talk reply 5), Urbano Montag's `DA_Dialogue_nf7w0` (welcome 5, small talk 8). Read offline: the files `retoc to-legacy` writes hold tagged
+  properties, `Data` being the array of nodes.
+- **A copy speaks with its mouth shut** unless `npc.Mesh.bDisableMorphTarget = false` (2026-12-24, live). Every spoken line has a face
+  animation (`/Game/Dune/Animations/Humans/Common/NPC/Dialog/Face/...`, named in the conversation's nodes) that holds only curves (`V_Open`,
+  `V_Lip_Open`, ...), which are morph targets of the body. They reach a copy too (`AnimInstance:GetCurveValue` moves), but the civilians'
+  classes have morph targets off; on a real speaker they were on. `shared/talk.lua` turns them on at the start of a conversation.
+  `mesh:SetMorphTarget(FName('V_Open'), 0.9, false)` opens a mouth by hand, for a picture; a layer that follows the body (the hologram)
+  opens its mouth with it.
+- **A character as a hologram:** `LandsraadHotline/Scripts/hologram.lua` (the real character, and a second skeletal mesh component in
+  `MI_VFX_BPHologram_Complex_RevMother` over it; the values and what to leave out are explained there).
 - **The stuck state (a game bug):** a window opening in the same instant as a start ("dialogue state became irrelevant
   while awaiting the start node reply") leaves every later start refused ("client-side action validation failed"), the
   bankers' too, until the world reloads. The cause: unreflected bytes of `DialoguePlayerComponent` right after
@@ -879,6 +904,10 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
   `/Script/Landscape.ControlPointMeshComponent`, a plain `UStaticMeshComponent` subclass. A Faction Console drawn by a
   `ControlPointMeshComponent` (`AddComponentByClass`, Movable, `NoCollision`) was silent next to the player. NBS Core
   draws its `[props]` that way too (StaticMeshActors with one: Vehicle Pad, Fly Me To The Moon, Stash Must Flow).
+- **That class is NOT on the game's own list (read from the files 2026-12-24, both settings, `BP_ProceduralEnvironmentSettings` and
+  `..._PolarCap`: only the five DuneSandbox classes).** The Landsraad Hotline's projector, drawn that way, hummed in the build preview,
+  placed, and after a reload. Whether a game update took it off, or another mod had put it there on 2026-11-30, is unknown. WiseCore puts
+  it on the list at the main menu since then (`silenceParts` in its main.lua): the station and the ATM are silent (heard in game, 2026-12-24).
 - **But not on a base piece.** About a second after a load, a base's Sub-Fief Console (`BP_Totem_C`) hangs a plain
   `StaticMeshComponent` copy of every static mesh component of the base's pieces on that component (it owns them; for
   the game's pieces they are hidden). ATM 0.3.2 drew its terminal with a `ControlPointMeshComponent` on the piece: the
@@ -1403,6 +1432,7 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     no such field). A ghost takes a `scale` (`SetActorScale3D`: the crane's parts are at 0.75). The crane's ghosts are laid out from the
     same list as the placed crane's components (`game.craneLayout`), on the hologram's `SM_Base` world transform
     (`K2_GetComponentLocation/Rotation/Scale`), every frame while `m_BuildableBrush.m_PlaceableBlueprint` is the crane's row.
+    `shared/piece_preview.lua` is that code for any piece (the Landsraad Hotline).
     The ghosts go when the game refuses the spot: `ghost.verdict()` (the `ShowCanPlaceIndicator` hook, above) is false for 0.25 s. A
     refused spot ("Not enough support") leaves the game's preview drawn, red, and the ghosts stayed with only the hologram's `bHidden` /
     `IsVisible` as the guard (live 2026-12-13), so the verdict is the signal.

@@ -435,11 +435,54 @@ def portal_console():
     c.save(ROOT / 'Portals' / 'Icons' / 'PortalConsole.png')
 
 
+def landsraad_symbol(c, cx, top, k):
+    """The game's Landsraad symbol: an arch over a beam, a wide column between two thin ones. 351 x 455 units, scaled by k."""
+    arch = [(-133, 110), (-133, 55), (-70, 55)]
+    arch += [(72 * math.cos(math.radians(a)), 72 - 72 * math.sin(math.radians(a))) for a in range(166, 13, -4)]
+    arch += [(70, 55), (133, 55), (133, 110), (36, 110)]
+    arch += [(36 * math.cos(math.radians(a)), 91 - 36 * math.sin(math.radians(a))) for a in range(0, 181, 6)] + [(-36, 110)]
+    parts = [arch, [(-176, 133), (176, 133), (176, 180), (-176, 180)],
+             [(-68, 170), (68, 170), (68, 425), (0, 455), (-68, 425)]]
+    parts += [[(s * 135, 170), (s * 97, 170), (s * 97, 405), (s * 135, 390)] for s in (-1, 1)]
+    parts = [[(cx + x * k, top + y * k) for x, y in part] for part in parts]
+    for part in parts:                                                 # the outline round all of it, then the parts
+        c.poly(part, DARK, width=24)
+    for part in parts:
+        c.poly(part, MID, outline=None)
+
+
+def handset(c, cx, cy):
+    """A telephone handset, tilted, its hollow side to the upper right, with two sound waves there."""
+    def turned(x, y):
+        k = 0.9 * math.sqrt(0.5)
+        return cx + (y - x) * k, cy - (x + y) * k
+    grip = [(r * math.sin(math.radians(a)), 44 - r * math.cos(math.radians(a)))
+            for r, angles in ((73, range(-46, 47, 2)), (51, range(46, -47, -2))) for a in angles]
+    c.poly([turned(x, y) for x, y in grip], DARK, outline=None)
+    for side in (-1, 1):                                               # the earpiece and the mouthpiece
+        c.poly([turned(side * x, y) for x, y in ((32, 0), (54, -8), (62, 14), (40, 22))], DARK, width=12)
+    for radius in (22, 42):
+        c.arc(cx + 6, cy - 6, radius, 280, 350, width=9)
+
+
+def landsraad_hotline():
+    """The Landsraad Hotline: the Landsraad's symbol in the projector's light, and a telephone handset on the badge."""
+    c = Canvas()
+    c.rect(70, 420, 370, 470, MID, radius=14)                          # the projector
+    c.rect(116, 388, 324, 424, SHADE, radius=10)                       # its rim
+    c.poly([(140, 384), (300, 384), (330, 262), (110, 262)], LIGHT, outline=None)  # the light
+    landsraad_symbol(c, 220, 44, 0.62)
+    cx, cy = 372, 372
+    c.badge(cx, cy)
+    handset(c, cx - 5, cy + 5)
+    c.save(ROOT / 'LandsraadHotline' / 'Icons' / 'LandsraadHotline.png')
+
+
 ICONS = {'StorageSorter': storage_sorter, 'VehicleCrane': vehicle_crane, 'TrashBin': trash_bin, 'StorageTerminal': storage_terminal, 'BloodTank': blood_tank, 'ATM': atm,
          'ElevatorPlatform3x3': lambda: elevator_platform(3, 3), 'ElevatorPlatform3x4': lambda: elevator_platform(3, 4),
          'ElevatorPlatform3x5': lambda: elevator_platform(3, 5), 'ElevatorPlatform5x9': lambda: elevator_platform(5, 9),
          'ElevatorPlatform1T': lambda: elevator_triangles(1), 'ElevatorPlatform2T': lambda: elevator_triangles(2),
-         'ElevatorPlatform4T': lambda: elevator_triangles(4), 'ElevatorPlatformVariable': elevator_variable, 'Portals': portal, 'PortalPillar': portal_pillar, 'PortalArc': portal_arc, 'PortalConsole': portal_console}
+         'ElevatorPlatform4T': lambda: elevator_triangles(4), 'ElevatorPlatformVariable': elevator_variable, 'Portals': portal, 'PortalPillar': portal_pillar, 'PortalArc': portal_arc, 'PortalConsole': portal_console, 'LandsraadHotline': landsraad_hotline}
 
 if __name__ == '__main__':
     names = sys.argv[1:] or list(ICONS)

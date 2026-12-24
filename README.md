@@ -23,6 +23,7 @@ Unofficial fan work, not affiliated with or endorsed by Funcom.
 | [Portals](Portals) | Build portals from pillars and arcs, link them with a console, and walk or drive through the pentashield to come out of another portal, in the same map or in another one (Hagga Basin, Polar Sink, Deep Desert). Every trip costs Spice Residue. | WiseCore |
 | [ImprovedMovement](ImprovedMovement) | Run at a railing and the character vaults it, at a half wall and it climbs it; two taps of crouch roll, a fall of a wall's height ends in a roll, and crouch in the air beside a wall kicks off it. Needs [SigBypass](https://www.nexusmods.com/duneawakening/mods/140). | |
 | [RegisTank](RegisTank) | Puts the Regis Tank, which the game ships but hides, back in the tech tree, with its flamethrower, dart gun, shield, turbo boost, inventory and three unique parts. Keep it and WiseCore on while you own a tank, or the game deletes the tank. | WiseCore |
+| [LandsraadHotline](LandsraadHotline) | A station that calls the representative of any of the 25 Landsraad houses, or one of the 6 Landsraad vendors, to your base as a hologram, with their own conversation, rewards and shops. | WiseCore |
 | [ModelViewer](ModelViewer) | A modding tool: shows the game's models one by one beside a console in your base. | WiseCore |
 | [SinglePlayerPause](SinglePlayerPause) | Freezes the world while the Escape menu is open; the Pause key toggles a freeze. | |
 | [HitchMeter](HitchMeter) | Diagnostics: logs every long frame, with a summary each minute. | |

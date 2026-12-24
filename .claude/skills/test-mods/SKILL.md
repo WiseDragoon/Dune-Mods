@@ -67,6 +67,7 @@ the log (the version should match `mod.json`):
 | Portals | `[Portals] ready (x)` | `portal_hop.py` |
 | Blood Tanks | `[BloodTanks] ready (x)` | `blood_test.py` |
 | ATM | `[ATM] ready (x)` | by hand |
+| Landsraad Hotline | `[LandsraadHotline] ready (x)` | by hand |
 | Damage Numbers | `[DamageNumbers] ready (x)` | by hand |
 | Elevator, Better Building (DragBuild), Placement Snap, Game Tweaks, Model Viewer, Improved Movement, Regis Tank | `ready` | none yet |
 | More Plots | `limit set: 25 plots per base` | none yet |
