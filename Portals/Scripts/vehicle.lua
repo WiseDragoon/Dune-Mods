@@ -9,7 +9,7 @@ local V = {}
 V.CLASS = '/Script/DuneSandbox.DuneVehicle'
 V.FALLBACK = 300 -- cm: the size taken for a vehicle whose bounds cannot be read
 V.LIFT = 15      -- cm: a vehicle comes out this much higher than it went in (its suspension settles it; a body in the floor is refused)
-V.ASIDE = 100    -- cm: how far from the asked place the game may put a traveller: less than a player or a vehicle is wide and high, so never past a wall or a floor
+V.ASIDE = 100    -- cm: how far from the asked place the game may put a traveller (a vehicle: more, see V.teleport)
 V.PUSH = 20      -- AddImpulse(dv * 20, true, true) changes the velocity by dv (the game's step is 0.05 s: MODDING-NOTES, Elevator research)
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
@@ -135,14 +135,27 @@ function V.velocity(pawn)
     if x and y and z then return { x = x, y = y, z = z } end
 end
 
+-- Whether an actor that was asked to `at` and is at `now` (V.pose) is there: at most ASIDE away, less than a player is wide and high, so never past a wall or a floor.
+-- A vehicle may also be put up to its own half-height away, up or aside but not down: one that went in low, on a slope, is asked into the floor and the game lifts
+-- it out (a tank by 1.9 m; it was called "no room" in 1.0.6). It is still on the same side of every floor then.
+local function there(actor, at, now)
+    local off = math.sqrt((now.x - at.X) ^ 2 + (now.y - at.Y) ^ 2 + (now.z - at.Z) ^ 2)
+    if off <= V.ASIDE then return true end
+    if now.z < at.Z - V.ASIDE or not V.is(actor) then return false end
+    local body = V.body(actor)
+    return body ~= nil and off <= body.ez
+end
+
 -- Moves an actor (a vehicle, a player on foot) to `at` ({ X, Y, Z }) turned to `rot` ({ Pitch, Yaw, Roll }). True when it is there. K2_TeleportTo is not enough to
 -- know: where something stands it pushes the actor out by itself, to wherever that leads, and answers true. Walls the user had built in a portal's exit put his tank
--- 8 m under the floor (2026-12-24). An actor that ended up more than ASIDE from the place goes back to where it was, and the answer is false.
+-- 8 m under the floor (2026-12-24). An actor that ended up somewhere else goes back to where it was, the answer is false, and V.pushed says how far off it was.
 function V.teleport(actor, at, rot)
+    V.pushed = nil
     local before = V.pose(actor)
     if call(function() return actor:K2_TeleportTo(at, rot) end) ~= true then return false end
     local now = V.pose(actor)
-    if not before or not now or (now.x - at.X) ^ 2 + (now.y - at.Y) ^ 2 + (now.z - at.Z) ^ 2 <= V.ASIDE ^ 2 then return true end
+    if not before or not now or there(actor, at, now) then return true end
+    V.pushed = string.format('the game put it %.0f cm higher and %.0f cm aside', now.z - at.Z, math.sqrt((now.x - at.X) ^ 2 + (now.y - at.Y) ^ 2))
     call(function() actor:K2_TeleportTo({ X = before.x, Y = before.y, Z = before.z }, { Pitch = before.pitch, Yaw = before.yaw, Roll = before.roll }) end)
     return false
 end

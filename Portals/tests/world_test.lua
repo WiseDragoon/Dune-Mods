@@ -726,6 +726,17 @@ do
     current = tank -- and back to the driver's seat on the other side
     loops[2].fn() loops[2].fn()
     check(#tank.moves == 1 and #taken == nT, 'rolling through with the player in the turret seat: it stays on this side and costs nothing')
+    -- the game may lift it out of the floor, up to its own half-height (180); never push it down that far
+    local function lifted(by)
+        shove = function(at) return at.Y > 100 and at.Y < 520 and -by or nil end
+        place(tank, 8256, -900)
+        drive(tank, 8256, -80, 100) drive(tank, 8256, 40, 100)
+        local y = tank.center.y
+        shove = function() end
+        place(tank, 8256, -900)
+        return near(y, 450 + 60)
+    end
+    check(lifted(170) and not lifted(190) and not lifted(-170), 'lifted by less than its half-height it is there; lifted by more or pushed down it is not, and the next spot is taken')
     tank.center = { x = 1e6, y = 1e6, z = 0 }
     fuelIn[left], fuelIn[right] = nil, nil
     pass()

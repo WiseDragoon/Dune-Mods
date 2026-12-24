@@ -580,12 +580,22 @@ do
     check(#seatCalls == 1 and I.pending() == nil and logged('on the same floor') and #saids == 1 and saids[1]:find('your vehicle is', 1, true), 'he is seated in it, told how far it is, and the trip is over')
     check(not logged('did not come with you') and not logged('nobody was moved'), 'the log does not say it stayed behind')
 
+    -- there is room, but the tank went in on a slope, low: the game lifts it out of the floor (the user, 2026-12-24: "it says that there is not enough room ... and there is
+    -- enough room")
+    t = tankArrives('BP_TankL_C')
+    t.GetActorBounds = function(self, _, origin, extent) origin.X, origin.Y, origin.Z = self.center.x, self.center.y, self.center.z extent.X, extent.Y, extent.Z = 200, 100, 260 end
+    t.shove = function(at) return at.Y > -200000 and -189 or nil end
+    ticks2(20)
+    check(#t.moves == 1 and #pawn.moves == 1 and #saids == 0 and not logged('no room for') and logged('put in front of it') and #seatCalls == 1,
+        'the game lifts the tank out of the floor: that is in front of the portal, and nobody is told there is no room')
+
     -- the same walls, but the game does not refuse: it pushes the tank out of them, 8 m down, and says it moved (the user, 2026-12-24)
     t = tankArrives('BP_TankP_C')
     t.shove = function(at) return inFront(at) and 835 or nil end
     ticks2(30)
     check(atPortal() and fromPortal(t) < 3500 and near(t.center.z, 5000 + 30 + 80 + 15, 60) and #seatCalls == 1 and logged('on the same floor'),
         'a tank the game pushes under the floor is not left there: it is brought to a free place on the floor')
+    check(logged('something stands there (the game put it -835 cm higher and 0 cm aside)'), 'and the log says how far the game pushed it')
 
     -- every place on the floor is taken: a roof 20 m to the side
     t = tankArrives('BP_TankR_C', function(at) return at.Y > -200000 and at.Z < 5700 end)
@@ -636,7 +646,7 @@ do
     t.K2_GetActorRotation = function(self) return { Pitch = #self.moves == 0 and 67 or 0, Yaw = 10, Roll = 0 } end
     t.GetActorBounds = function(_, _, origin, extent) origin.X, origin.Y, origin.Z = EDGE.X, EDGE.Y, EDGE.Z + 400 extent.X, extent.Y, extent.Z = 300, 300, 700 end
     ticks2(20)
-    check(#t.moves == 1 and near(t.moves[1].at.Y, -190000 + 760 + 20 * math.sin(turn3)) and near(t.moves[1].at.Z, 5090 + 15 - 50), 'standing on its nose here, it comes out as far out and as high as its own size asks')
+    check(#t.moves == 1 and near(t.moves[1].at.Y, -190000 + 760 + 20 * math.sin(turn3)) and near(t.moves[1].at.Z, 5000 + 0.7 * 250 + 15 - 50), 'standing on its nose here, it comes out as far out and as high as its own size asks')
 
     -- he gets into another vehicle while it is looked for: that one is left alone
     t = tankArrives('BP_TankI_C', function(at) return at.Y > -200000 and at.Z < 5700 end)

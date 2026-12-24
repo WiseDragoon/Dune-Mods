@@ -399,7 +399,7 @@ function T.start(o)
             l.away = l.pose and math.sqrt((l.pose.x - carrierPose.x) ^ 2 + (l.pose.y - carrierPose.y) ^ 2 + (l.pose.z - carrierPose.z) ^ 2) or nil
         end
         local c = { trip = trip, pawn = pawn, info = info, body = body, loads = loads, cost = cost, take = take, before = before, pose = carrierPose, at = cur }
-        local spot, at, pivot = move(pc, pawn, travel.spots(trip.arrival, trip.to.gate), trip.arrival.turn, body)
+        local spot, at, pivot = move(pc, pawn, travel.spots(trip.arrival, trip.to.gate, body and body.ez), trip.arrival.turn, body)
         if spot then arrived(c, spot, at, pivot, now) else blocked(c, pc, now) end
     end)
 end

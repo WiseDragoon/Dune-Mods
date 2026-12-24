@@ -569,13 +569,14 @@ function I.tick(o)
             local a, p = I.arrival(hop, to, body.radius)
             a.z = a.z + T.loadLift(hop.loads, a.z, g.z)
             local pose = vehicle.pose(v)
-            local at = placeVehicle(v, T.spots(a, g), a.yaw, body, bodyYaw)
+            local at = placeVehicle(v, T.spots(a, g, body.ez), a.yaw, body, bodyYaw)
+            local why = vehicle.pushed or 'the game refused every spot'
             if at and (pawn == v or placePlayer(pc, pawn, T.spots(p, g), p.yaw)) then
                 return vehicleArrived(now, v, pawn, at, g.z, body, found, pawn ~= v and pawn or nil)
             end
             if at and pose then vehicle.carry(v, { X = pose.x, Y = pose.y, Z = pose.z }, { Pitch = pose.pitch, Yaw = pose.yaw, Roll = pose.roll }) end
             I.log(string.format('%s: no room for %s (half-size %.0f cm) in front of the portal at %.0f, %.0f, %.0f: %s', hop.toTitle, hop.info.names[1] or 'the vehicle',
-                body.radius, a.x, a.y, a.z, at and 'you did not fit beyond it' or 'something stands there'))
+                body.radius, a.x, a.y, a.z, at and 'you did not fit beyond it' or 'something stands there (' .. why .. ')'))
         end
     end
     -- on foot; or his vehicle has no room in front of the portal or is not here yet: he goes ahead, in the middle of the opening, so the ground there loads, and it is
