@@ -982,6 +982,24 @@ boot()
 tick(2)
 check(select(1, amounts()) == 0 and count(PLAIN .. ' reads 0 units per update: left alone') == 1 and select(2, amounts()) == 5, 'an own amount of 0: left alone, said once')
 
+-- ---- autoloot: the settings reach the module, which listens to the game only once one is on (its own test: autoloot_test.lua)
+newGame(game())
+setIni(20)
+local listening = 0
+function RegisterHook(path)
+    check(path == '/Script/DuneSandbox.DamageableActorComponent:MulticastHandleDeath', 'the death event')
+    listening = listening + 1
+end
+boot()
+tick(2)
+check(listening == 0 and logged('autoloot enemies off, autoloot corpses off'), 'as shipped: off, and nothing is hooked')
+setKey('AutolootCorpses', true)
+check(link.onApply() == true and listening == 1 and logged('autoloot enemies off, autoloot corpses on'), 'turned on in Mod Settings: listening at once')
+setKey('AutolootEnemies', true)
+link.onApply()
+tick(2)
+check(listening == 1 and logged('autoloot enemies on, autoloot corpses on') and not logged('error in'), 'hooked once')
+
 check(#touches == 0, 'no null object was used:\n' .. table.concat(touches, '\n'))
 check(readFile('GameTweaks/mod.ini') == iniText, 'the repository\'s own mod.ini is as it was')
 os.remove(iniFile)

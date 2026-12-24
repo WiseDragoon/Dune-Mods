@@ -1,7 +1,8 @@
-# Game Tweaks (0.4.0, beta)
+# Game Tweaks (0.5.0, beta)
 
-Single-player: small changes to the game's own rules, each one a setting. So far there are four: the vehicle limit,
-learning schematics anywhere, dungeon difficulty unlocks by clear time, and the Stilltent's water gather rate.
+Single-player: small changes to the game's own rules, each one a setting. So far there are five: the vehicle limit,
+learning schematics anywhere, dungeon difficulty unlocks by clear time, the Stilltent's water gather rate, and looting the
+enemies you kill.
 
 ## The vehicle limit
 
@@ -177,6 +178,28 @@ bar that took 1000 seconds to fill takes 500. With 5 it gains 5 units every 5 se
 - **Seen in game 2026-12-12 (the user):** the setting works, the tents gather water at the rate it gives, and everything else
   about the tents behaves as usual. The amount was also written by hand earlier: 3 on the Double-sealed row gave 3 units a second.
 
+## Autoloot
+
+Two settings, both **off unless you turn them on**. They work at any distance, through walls, and for kills made from a vehicle.
+
+- **Autoloot enemies** (`AutolootEnemies`): what an enemy you killed carries goes into your backpack by itself, within about two
+  seconds. Example: you shoot a raider from 150 meters away, and its Solari and ammunition are in your backpack without you walking
+  there. If your backpack has no room for all of it, the rest stays in the body and you can loot it by hand.
+- **Autoloot corpses** (`AutolootCorpses`): the body itself goes into your backpack as a Corpse. This needs the Deathstill unlocked,
+  and works for the enemies whose bodies the game lets you pick up. If your backpack has no room for the Corpse, the game puts it in
+  a bag at your feet. When `AutolootEnemies` is off, what the body carried stays where it lay, in a bag that the game removes after
+  a few minutes. With both settings on the loot is taken first and then the body.
+
+An enemy that is only downed is looted when it dies. While one of the game's windows is open, the looting waits until you close it.
+Only your own kills count: what another character or a trap kills is left alone.
+
+### How it works
+
+The mod listens to the game's own death event and notes the bodies of the enemies the player killed. There is no loop looking for
+bodies around you. The 2-second pass then opens each noted body for the player, completes the game's own "take all" on it, closes
+it, and completes the game's own corpse pick-up. The game normally refuses to open a body you do not face; the mod answers that one
+question for the length of the call. Nothing native and no other mod is needed. Details and tests: `research/autoloot.md`.
+
 ## Settings
 
 `mod.ini`, edited in the launcher, in Mod Settings or in the NBS Settings menu:
@@ -192,14 +215,16 @@ bar that took 1000 seconds to fill takes 500. With 5 it gains 5 units every 5 se
 | `DungeonMinLevels` | 1 to 100 | 5 | The fewest levels a slow clear earns (never more than the fast clear's). |
 | `GlobalDungeonUnlocks` | true / false | false | The highest unlock earned in any dungeon applies to every dungeon that has a record of a clear. |
 | `StilltentWaterMultiplier` | 1 to 5 (whole) | 1 | How many times faster a Stilltent gathers water while you are inside it. 1 is the game's own rate. A tent you place after changing it has it at once; tents already standing have it the next time your world loads. |
+| `AutolootEnemies` | true / false | false | What an enemy you killed carries goes into your backpack by itself. |
+| `AutolootCorpses` | true / false | false | The body goes into your backpack as a Corpse, once the Deathstill is unlocked. |
 
 A version that adds a setting reaches a `mod.ini` the launcher kept: the mod rebuilds it at start from the one the package
 ships (`mod.ini.default`), with your values, and says which settings it added in `UE4SS.log`.
 
 ## Status
 
-- Offline-tested: 208 checks of the rules and 241 of the mod against a fake game, a fake console and a fake world
-  (`lua5.4 GameTweaks/tests/tweaks_test.lua` and `main_test.lua`, from the repository root). They cover, for both
+- Offline-tested: 212 checks of the rules, 245 of the mod against a fake game, a fake console and a fake world, and 41 of the
+  autoloot (`lua5.4 GameTweaks/tests/tweaks_test.lua`, `main_test.lua` and `autoloot_test.lua`, from the repository root). They cover, for both
   tweaks: the first write with and without a player controller, a console that refuses the write or throws, a variable
   the game does not have, something putting the game's value back, a change from Mod Settings, settings that are not
   numbers or words, a fresh install, an update from 0.1.0's `mod.ini`, one tweak failing without stopping the other,
@@ -217,6 +242,15 @@ ships (`mod.ini.default`), with your values, and says which settings it added in
   `vehicle limit set: 20 (warning at 18)` in `UE4SS.log` (logged only after the values read back) and
   `Vehicle.MaxVehiclesPerPlayer = "20"` in `DuneSandbox.log`.
 - Live, the mod itself (2026-12-09, 0.3.0): at the first start the five saved runs were earned (Electric, Radiation, Poison and Fire up to 13, the Facility up to 14) and the dungeons showed them; a clear of Electric at difficulty 13 in 5:05 unlocked up to 23; Poison stayed at 13 and the Old Quarry at 3 (shared off, never cleared). On that clear the game itself rewrote the Electric entry (5 in 18:50 became 13 in 5:05, a run that beats the entry), which the mod saw as the game's own value, and when the game rebuilt its list on leaving the dungeon the mod raised every entry again.
+- Live, the autoloot (2026-12-24, DevBridge): the script run in the game took the contents and the corpse of an enemy a second after
+  the kill, with the character turned away. By hand through the same calls: from 213 m, through the base's walls at 62 m, and from a
+  tank's turret.
+- Live, the mod itself (2026-12-24, 0.4.1 installed): nine kills looted with both settings on, or with the corpses alone. One of
+  them was the user's own grenade kill. Another grenade kill was made from cover: the player was 64 m away behind the base's walls
+  when the enemy died, with no line of sight, and the loot and the Corpse arrived two seconds later. With a backpack too full for another Corpse, the Corpse went into a bag at the player's
+  feet. In a tenth kill the backpack was completely full: the Solari went in (they take no volume), the rest stayed in the body, and
+  the game's own "Take all" took it once there was room. **Not yet seen:** an enemy that bleeds out by itself after being downed,
+  and a character without the Deathstill (offline-tested only).
 - **Not yet seen, the dungeons:** what the game does on the first clear of a dungeon that has no entry yet (Station 24, the Old Quarry), and the shared setting turned on in game.
 - Live, the vehicle limit and the schematics (the user, 2026-12-09, 0.3.0): 14 vehicles owned, and the game's own message "14/20 vehicles"
   when holding the vehicle backup tool (the limit is the mod's 20); the schematic tweak tested and working. What the game's check does
@@ -230,13 +264,16 @@ ships (`mod.ini.default`), with your values, and says which settings it added in
 - `Scripts/tweaks.lua`: the rules (the settings' ranges and defaults, the vehicle limit and warning to write, whether a
   rule is None, what the schematic variable is given, the dungeon levels for a clear time and the run's time from the
   engine's dates), tested offline.
+- `Scripts/autoloot.lua`: the death event, the bodies to loot, and looting them.
 - `Scripts/dungeon_records.lua`: the mod's own file of what each dungeon earned (`dungeon_unlocks.txt`).
 - `Scripts/settings_upgrade.lua`: puts a new version's settings into the user's mod.ini (the launcher keeps the old file).
 - `Scripts/mod_settings_link.lua`: lists the mod in Mod Settings.
-- `research/`: the exe findings (`vehicle_limit.md`, `schematic_location.md`) and the DevBridge probes.
+- `research/`: the exe findings (`vehicle_limit.md`, `schematic_location.md`, `dungeon_unlock.md`, `autoloot.md`) and the DevBridge probes.
 
 ## History
 
+- **0.5.0:** autoloot enemies and autoloot corpses (settings `AutolootEnemies` and `AutolootCorpses`, both off unless changed): the
+  loot and the body of an enemy you killed go into your backpack by themselves. 0.4.1 and 0.4.2 were its test builds.
 - **0.4.0:** the Stilltent's water gather rate (setting `StilltentWaterMultiplier`, a whole number from 1 to 5, 1 unless
   changed): the amount of water a Stilltent and a Double-sealed Stilltent gain at each update is multiplied, in their rows of
   the game's placeable table. A tent you place after changing it has it at once; tents already standing have it the next

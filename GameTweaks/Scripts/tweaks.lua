@@ -8,6 +8,10 @@ T.VEHICLES_DEFAULT = 20
 -- Learning schematics anywhere: on unless the user turns it off (mod.ini's SchematicsAnywhere).
 T.SCHEMATICS_DEFAULT = true
 
+-- Autoloot (mod.ini's AutolootEnemies and AutolootCorpses): both off unless the user turns them on.
+T.LOOT_ENEMIES_DEFAULT = false
+T.LOOT_CORPSES_DEFAULT = false
+
 -- The Stilltent's water gather rate (mod.ini's StilltentWaterMultiplier): how many times the game's own rate, a whole number.
 -- A tent gains water in steps: AMOUNT units (of 200: a unit is 0.005 of its bar) every SECONDS, both fields of the tent's row
 -- in the placeable table, CDT_PlaceableData: m_WaterGenerationAmountPerUpdate (1) and m_WaterGenerationRateInSecs (5.0 in a
@@ -70,6 +74,8 @@ function T.settings(values)
         fastLevels = dungeonNumber(values, 'DungeonFastLevels'),
         stepMinutes = dungeonNumber(values, 'DungeonStepMinutes'),
         minLevels = dungeonNumber(values, 'DungeonMinLevels'),
+        lootEnemies = flag(values.AutolootEnemies, T.LOOT_ENEMIES_DEFAULT),
+        lootCorpses = flag(values.AutolootCorpses, T.LOOT_CORPSES_DEFAULT),
         tentWater = whole(values.StilltentWaterMultiplier, T.TENT_RATE_DEFAULT, T.TENT_RATE_MIN, T.TENT_RATE_MAX),
     }
     s.minLevels = math.min(s.minLevels, s.fastLevels) -- the floor is never above the best

@@ -1,6 +1,6 @@
 -- Game Tweaks (single-player): small changes to the game's own rules, each a setting. So far: the vehicle limit, learning
--- schematics anywhere, dungeon difficulty unlocks by clear time, and the Stilltent's water gather rate. Each is a pass of its
--- own below; one that is not ready, or throws, does not stop the others.
+-- schematics anywhere, dungeon difficulty unlocks by clear time, the Stilltent's water gather rate, and looting the enemies the
+-- player kills (Scripts/autoloot.lua). Each is a pass of its own; one that is not ready, or throws, does not stop the others.
 --
 -- The vehicle limit (read in the exe, and the variables' values read live through the DevBridge, 2026-12-07; the write
 -- seen live the same day: "vehicle limit set: 20 (warning at 18)" in UE4SS.log, logged only once the values read back, and
@@ -569,6 +569,8 @@ local function applyTentWater()
     return tentReport(problem)
 end
 
+local autoloot = dofile(ROOT .. '/Scripts/autoloot.lua').new({ log = log, call = call, valid = valid })
+
 -- ---- the passes ---------------------------------------------------------------------------------------------------
 -- Every pass runs, whatever the other did. True when all are on target, else false and the first reason.
 local passes = {
@@ -576,6 +578,7 @@ local passes = {
     { name = 'schematics', run = applySchematics },
     { name = 'dungeon unlocks', run = applyDungeons },
     { name = 'stilltent water', run = applyTentWater },
+    { name = 'autoloot', run = function() return autoloot(cfg) end },
 }
 local failures = {} -- by pass: the last error and how many there were
 local function applyAll()
@@ -624,8 +627,8 @@ local function settingsText()
         dungeons = string.format('on (%d levels up to %d min, one less per %d min, at least %d; all dungeons %s)', cfg.fastLevels,
             cfg.fastMinutes, cfg.stepMinutes, cfg.minLevels, cfg.globalDungeons and 'on' or 'off')
     end
-    return string.format('vehicle limit %d, learn schematics anywhere %s, dungeon unlocks %s, stilltent water gather rate x%g', cfg.vehicles,
-        cfg.schematics and 'on' or 'off', dungeons, cfg.tentWater)
+    return string.format('vehicle limit %d, learn schematics anywhere %s, dungeon unlocks %s, stilltent water gather rate x%g, autoloot enemies %s, autoloot corpses %s',
+        cfg.vehicles, cfg.schematics and 'on' or 'off', dungeons, cfg.tentWater, cfg.lootEnemies and 'on' or 'off', cfg.lootCorpses and 'on' or 'off')
 end
 -- mod.ini changed (Mod Settings wrote it): read it again and apply it.
 local function applySettings()

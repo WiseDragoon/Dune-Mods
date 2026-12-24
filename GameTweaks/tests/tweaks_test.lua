@@ -246,4 +246,11 @@ do
     check(head:match('; @apply live'), 'it applies live')
 end
 
+-- ---- autoloot -------------------------------------------------------------------------------------------------------
+check(T.settings().lootEnemies == false and T.settings().lootCorpses == false, 'both off unless the user turns them on')
+check(T.settings({ AutolootEnemies = 'true' }).lootEnemies == true and T.settings({ AutolootEnemies = 'true' }).lootCorpses == false, 'one without the other')
+check(T.settings({ AutolootCorpses = 'true' }).lootCorpses == true and T.settings({ AutolootCorpses = 'true' }).lootEnemies == false, 'and the other way round')
+check(ini:find('\n; @default false\n; @apply live\nAutolootEnemies=false\n', 1, true) and ini:find('\n; @default false\n; @apply live\nAutolootCorpses=false\n', 1, true),
+    'mod.ini ships both off, as the rules')
+
 print(passed .. ' checks passed')
