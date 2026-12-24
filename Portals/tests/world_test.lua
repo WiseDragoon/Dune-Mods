@@ -43,6 +43,14 @@ function kismet:BoxTraceMultiForObjects(world, from, to, half, rot, types, compl
     end
     return #hits > 0
 end
+-- the ground: there everywhere, unless a test takes it away
+local groundLoaded, groundActor = true, object({ GetClass = function() return object({ GetFName = function() return { ToString = function() return 'Landscape' end } end }) end })
+function kismet:LineTraceSingle(_, from, to, _, _, _, _, hit)
+    if not groundLoaded then return false end
+    hit.ImpactPoint = { X = from.X, Y = from.Y, Z = 0 }
+    hit.HitObjectHandle = { Actor = { Get = function() return groundActor end } }
+    return true
+end
 objects['/Script/Engine.Default__KismetSystemLibrary'] = kismet
 objects['/Script/Engine.Pawn'] = PAWN
 objects['/Script/Engine.StaticMeshActor'] = shieldClass
@@ -151,6 +159,7 @@ pc.SetControlRotation = function(_, r) controlYaw = r.Yaw end
 function FindFirstOf(name) if name == 'PlayerController' then return pc end return object({ gone = true }) end
 local loops = {}
 function LoopInGameThreadWithDelay(ms, fn) loops[#loops + 1] = { ms = ms, fn = fn } return loops[#loops] end
+function CancelDelayedAction(l) for i = #loops, 1, -1 do if loops[i] == l then table.remove(loops, i) end end end
 function RegisterHook() return 1, 2 end
 local loadMapHooks = {}
 function RegisterLoadMapPreHook(fn) loadMapHooks[#loadMapHooks + 1] = fn end
@@ -522,6 +531,41 @@ loops[2].fn() seconds = seconds + 0.1 loops[2].fn()
 check(#bike.pushes == nPush and bike.vel.Z == -150, 'a trip with no turn and a fall of 150 cm/s after the lift: no push, the fall is left alone')
 bike.vel = { X = 0, Y = 0, Z = 0 }
 
+-- the terrain at the other side is not loaded: the bike is held where it came out, then goes on at its speed, turned
+do
+    for k in pairs(said) do said[k] = nil end
+    seconds = seconds + 5
+    local nLoops = #loops
+    loops[nLoops].fn() -- the watch over the trip before ends (hold.lua)
+    check(#loops == nLoops - 1, 'the watch over the trip before is over')
+    nLoops = #loops
+    groundLoaded = false
+    bike.vel = { X = 0, Y = -2000, Z = 0 }
+    nPush = #bike.pushes
+    place(bike, 8768, 600)
+    drive(bike, 8768, 80, 100) drive(bike, 8768, -40, 100)
+    check(#loops == nLoops + 1 and logged('Left: the ground is not loaded yet'), 'no ground on the other side: the bike is held')
+    local cx, cy, cz, n = bike.center.x, bike.center.y, bike.center.z, #taken
+    bike.vel = { X = 0, Y = 0, Z = 0 } -- the game takes the speed away at each move
+    for _ = 1, 40 do
+        seconds = seconds + 0.05
+        bike.center.z = bike.center.z - 2 -- it falls between two frames
+        loops[2].fn() loops[#loops].fn()
+    end
+    check(near(bike.center.x, cx) and near(bike.center.y, cy) and near(bike.center.z, cz) and #bike.pushes == nPush, 'two seconds later it is still there, and was not pushed')
+    check(#taken == n and #said == 1 and said[1] == 'Left: waiting for the ground to load', 'nothing more is taken, and the player is told what it waits for')
+    groundLoaded = true
+    for _ = 1, 16 do seconds = seconds + 0.05 loops[#loops].fn() end -- 0.3 s of ground at looks 0.1 s apart, with room for rounding
+    check(logged('Left: the ground is there, let go after'), 'the ground is there: let go')
+    loops[2].fn() loops[2].fn()
+    check(#bike.pushes == nPush, 'not pushed at once')
+    seconds = seconds + 0.1 loops[2].fn()
+    check(#bike.pushes == nPush + 1 and near(bike.vel.Y, 2000), 'a tenth of a second later it goes on with the speed it came with, turned')
+    bike.vel = { X = 0, Y = 0, Z = 0 }
+    fuelIn[left], fuelIn[right] = nil, nil
+    pass()
+end
+
 -- a push waiting while the shields go off is dropped, not applied minutes later
 bike.vel = { X = 0, Y = -2000, Z = 0 }
 place(bike, 8768, 600)
@@ -559,6 +603,29 @@ refuse = 4
 through(bike, 8256, -300, 40)
 check(#bike.moves == nMoves and #taken == nT and logged('the way out is blocked') and bike.driver.collision == true, 'every arrival spot refused: the bike stays, no fuel taken, the driver\'s collision is on')
 refuse = 0
+
+-- the Regis Tank goes through and pays its 35; in its turret seat the pawn is the turret, which is no vehicle of its own: nothing is followed
+do
+    local tank = vehicleOf({ 'BP_Tank_CHOAM_C', 'BP_TankBase_C', 'DuneTankVehicle', 'DuneVehicle' }, 8256, -300, 100)
+    tank.extent = { X = 450, Y = 250, Z = 180 }
+    nT = #taken
+    through(tank, 8256, -900, 40)
+    check(#tank.moves == 1 and near(tank.center.y, 450 + 60) and near(tank.center.x, 8768), 'the tank comes out on the other portal\'s front, as far as it is big')
+    local paid = 0
+    for i = nT + 1, #taken do paid = paid + taken[i].n end
+    check(paid == 35 and logged('BP_Tank_CHOAM_C as a tank'), 'it pays 35 Spice Residue')
+    place(tank, 8256, -900)
+    drive(tank, 8256, -80, 100)
+    nT = #taken
+    current = nothing -- the player changes to the turret seat while the tank rolls on
+    drive(tank, 8256, 40, 100)
+    current = tank -- and back to the driver's seat on the other side
+    loops[2].fn() loops[2].fn()
+    check(#tank.moves == 1 and #taken == nT, 'rolling through with the player in the turret seat: it stays on this side and costs nothing')
+    tank.center = { x = 1e6, y = 1e6, z = 0 }
+    fuelIn[left], fuelIn[right] = nil, nil
+    pass()
+end
 
 -- a Carrier brings what hangs from it, and pays for it
 local carrier = vehicleOf({ 'BP_TransportOrnithopter_CHOAM_C', 'BP_OrnithopterBase_C', 'DuneOrnithopter', 'DuneVehicle' }, 8256, -300, 100)

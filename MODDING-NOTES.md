@@ -1595,6 +1595,10 @@ Measured through DevBridge with the user's sandbike and buggy; the harness is `E
   spot about 0.2 s before: on a floor rising at 650 cm/s, 111 to 117 cm under it. The log line is
   `LogDuneVehicleLocation: UDuneVehicleSeatComponent::Exit` (the vehicle's location). Getting in while the vehicle
   is teleported every frame did nothing (the user pressed E repeatedly), and worked once it stopped.
+- **Terrain after a teleport:** round a place that was far away the terrain has no collision for several seconds (5 to 9 s at one base), and a vehicle or a
+  character falls through it; placed building pieces are solid from the start. A line trace down finds nothing until then. Terrain can lie over
+  terrain: a trace that hits `LandscapeStreamingProxy` or `Landscape` may have hit a layer 50 m further down, so look at the depth too. `Portals/Scripts/hold.lua`
+  (2026-12-24) keeps what arrived in place until the ground is there.
 - **Saving:** a driven vehicle is written every `Vehicle.VehicleSaveFrequencyWhenPossessed` (10 s), a parked one
   every `...WhenUnpossessed` (300 s), as a row of `actors` in the save (location, rotation).
 - **Console variables:** `dw.ImmediatePhysics.*` (50, with help texts in the exe), `Vehicle.*`, `p.Vehicle.*`

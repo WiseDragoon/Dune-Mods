@@ -518,6 +518,35 @@ check(I.pending() ~= nil, 'and the trip is kept for the arrival')
 dialogInCall = false
 I.forget()
 
+-- ---- the ground at the portal is not loaded yet (hold.lua; here a fake that says busy until the test lets go) ----------------------------------
+do
+    local arrivedWith, busy = {}, false
+    I.hold = { busy = function() return busy end, arrived = function(actors, place, title) arrivedWith[#arrivedWith + 1] = { actors = actors, place = place, title = title } busy = true return true end }
+    grabWorks, seatAnswers, seatTakes, reelTime, seatCalls = true, { true }, true, 0, {}
+    pawn.moves = {}
+    local c, l = carrierArrives('BP_CarrierZ_C', 'BP_BuggyZ_C')
+    ticks(60)
+    check(#c.moves == 1 and #l.moves == 1 and #arrivedWith == 1, 'the Carrier, its load and the player are put at the portal once, then held')
+    local h = arrivedWith[1]
+    check(#h.actors == 3 and h.actors[1] == c and h.actors[2] == pawn and h.actors[3] == l and h.title == 'Polar Sink: Ice base', 'all three are held')
+    check(h.place.floor == live.gate.z and h.place.radius == 200 and near(h.place.y, live.gate.y + 260), 'over the ground round the Carrier')
+    check(#seatCalls == 0 and #keyCalls == 0 and #saids == 0, 'while they are held nobody is seated, no key is pressed and nobody is told to do it himself')
+    busy = false
+    ticks(1)
+    check(#seatCalls == 0, 'let go: the vehicle settles first')
+    ticks(30)
+    check(#seatCalls == 1 and current == c and #keyCalls == 2 and logged('it hangs from the Carrier again'), 'then the pilot is seated and the load is taken up again')
+    -- on foot
+    I.forget()
+    arrivedWith, busy, current, pawn.moves, vehiclesInWorld = {}, false, pawn, {}, {}
+    mapNow = 'Survival_1'
+    begin({ vehicle = false, kind = 'player' })
+    mapNow = 'PolarCap_1'
+    ticks(20)
+    check(#pawn.moves == 1 and #arrivedWith == 1 and #arrivedWith[1].actors == 1 and arrivedWith[1].actors[1] == pawn and arrivedWith[1].place.radius == I.WALKER, 'a player on foot is held too')
+    I.hold = nil
+end
+
 print(string.format('Portals interworld tests: %d checks passed%s', passed, failed > 0 and (', ' .. failed .. ' FAILED') or ''))
 if failed > 0 then for _, l in ipairs(logs) do print('  log: ' .. l) end os.exit(1) end
 return passed

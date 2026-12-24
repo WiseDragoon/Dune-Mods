@@ -45,6 +45,7 @@ if not gridLoaded then
     return
 end
 local placed = dofile(ROOT .. '/Scripts/placed.lua')
+local trace = dofile(ROOT .. '/Scripts/trace.lua')
 local consoles = dofile(ROOT .. '/Scripts/consoles.lua')
 
 local PILLAR = 'WC_PortalPillar'
@@ -73,7 +74,6 @@ local SEAM_OFFSETS = { { 0, 0 }, { 6, 0 }, { -6, 0 }, { 0, 6 }, { 0, -6 } } -- w
 local FLOOR_ABOVE, FLOOR_BELOW = 30, 300           -- the floor is looked for from this far over the spot's height to this far under
 local HOVER_CM = 150                               -- with no spot the preview is held this far over the game's own spot: in mid-air the game refuses it
 local LIST_S = 1                                   -- placed pillars are listed again this often while a preview is out
-local VISIBILITY = 0                               -- TraceTypeQuery1
 local NO_COLOUR = { R = 0, G = 0, B = 0, A = 0 }
 local PAWN_CHANNEL, BLOCK = 2, 2                   -- ECC_Pawn, ECR_Block
 local ALL_TYPES = {}
@@ -104,7 +104,6 @@ local function vec(v)
     local x, y, z = call(function() return v.X end), call(function() return v.Y end), call(function() return v.Z end)
     if type(x) == 'number' and type(y) == 'number' and type(z) == 'number' then return { x = x, y = y, z = z } end
 end
-local function V(p) return { X = p.x, Y = p.y, Z = p.z } end
 local function addressOf(o) return call(function() return o:GetAddress() end) end
 
 -- Class objects and class defaults: the engine never frees them, so they are found once and kept.
@@ -190,22 +189,6 @@ local function listPillars(preview, now)
     S.pillars, S.arcs = pillars, arcs
 end
 
-local function trace(pawn, from, to, ignore)
-    local kismet, hit = permanent(KISMET), {}
-    if not kismet then return nil end
-    local struck = call(function()
-        return kismet:LineTraceSingle(pawn, V(from), V(to), VISIBILITY, false, ignore, 0, hit, true, NO_COLOUR, NO_COLOUR, 0)
-    end)
-    if struck == true then return hit end
-end
-
--- The class name of the actor a trace hit, for the log.
-local function hitName(hit)
-    local actor = call(function() return hit.HitObjectHandle.Actor:Get() end)
-    local cls = valid(actor) and call(function() return actor:GetClass() end)
-    return valid(cls) and call(function() return cls:GetFName():ToString() end) or '?'
-end
-
 -- What the player's camera sees: { ray = { x, y, z, dx, dy, dz }, reach (how far to the first thing hit), hit (that point), aim (the
 -- point, when it is a floor: { x, y, z }), why (a word for the log when there is no aim) }, or nil.
 -- A hit on the seam between two floor tiles (or a bevelled edge) reads as a side, not a floor: the floor straight under it is the aim
@@ -220,14 +203,14 @@ local function look(pc, pawn, ignore, named)
     local p, y = math.rad(pitch), math.rad(yaw)
     local d = { x = math.cos(p) * math.cos(y), y = math.cos(p) * math.sin(y), z = math.sin(p) }
     local view = { ray = { x = from.x, y = from.y, z = from.z, dx = d.x, dy = d.y, dz = d.z }, reach = SIGHT_CM }
-    local hit = trace(pawn, from, { x = from.x + d.x * SIGHT_CM, y = from.y + d.y * SIGHT_CM, z = from.z + d.z * SIGHT_CM }, ignore)
+    local hit = trace.line(pawn, from, { x = from.x + d.x * SIGHT_CM, y = from.y + d.y * SIGHT_CM, z = from.z + d.z * SIGHT_CM }, ignore)
     local at = hit and vec(call(function() return hit.ImpactPoint end))
     local normal = hit and vec(call(function() return hit.ImpactNormal end))
     if not at then view.why = 'nothing within reach' end
     if at then
         view.hit = at
         view.reach = math.sqrt((at.x - from.x) ^ 2 + (at.y - from.y) ^ 2 + (at.z - from.z) ^ 2)
-        if named then view.hitName = hitName(hit) end
+        if named then view.hitName = trace.name(hit) end
         if normal and normal.z >= FLOOR_NZ then
             view.aim = at
         else
@@ -241,7 +224,7 @@ local function look(pc, pawn, ignore, named)
                 view.aim = { x = at.x, y = at.y, z = f.z }
                 view.seam = true
             else
-                view.why = 'aimed at ' .. hitName(hit) .. ', not a floor'
+                view.why = 'aimed at ' .. trace.name(hit) .. ', not a floor'
                 view.detail = string.format('normal z %.2f', normal and normal.z or 0)
             end
         end
@@ -292,7 +275,7 @@ local function blockerAt(pawn, spot, ignore, kind)
     local hits = {}
     local half = { X = BOX.ext[1] - 2, Y = BOX.ext[2] - 2, Z = BOX.ext[3] - 2 }
     call(function()
-        return kismet:BoxTraceMultiForObjects(pawn, V(c), { X = c.x, Y = c.y, Z = c.z + 0.1 }, half,
+        return kismet:BoxTraceMultiForObjects(pawn, { X = c.x, Y = c.y, Z = c.z }, { X = c.x, Y = c.y, Z = c.z + 0.1 }, half,
             { Pitch = 0, Yaw = spot.yaw, Roll = 0 }, ALL_TYPES, false, ignore, 0, hits, true, NO_COLOUR, NO_COLOUR, 0)
     end)
     for _, e in ipairs(hits) do

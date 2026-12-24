@@ -14,6 +14,10 @@ check(net.kind('BP_Buggy_CHOAM_C') == 'buggy' and net.kind('BP_SandCrawler_CHOAM
 check(net.kind('BP_LightOrnithopter_Choam_C') == 'scout' and net.kind('BP_MediumOrnithopter_CHOAM_C') == 'assault', 'scout and assault')
 check(net.kind('BP_TransportOrnithopter_CHOAM_C') == 'carrier', 'carrier')
 check(net.kind('BP_ContainerVehicle_C') == 'container' and net.kind('BP_WaterContainerVehicle_C') == 'container', 'both containers')
+check(net.kind({ 'BP_Tank_CHOAM_C', 'BP_TankBase_C', 'DuneTankVehicle', 'DuneVehicle' }) == 'tank' and net.trip('tank') == 35, 'the Regis Tank, 35')
+check(net.kind({ 'BP_Buggy_CHOAM_C', 'BP_TankBase_C', 'DuneTankVehicle', 'DuneVehicle' }) == 'buggy' and net.kind({ 'BP_TankBase_C', 'DuneTankVehicle' }) == nil,
+    'the Buggy shares the tank\'s parent and stays a Buggy')
+check(net.trip('carrier', { 'tank' }) == 85, 'a carrier with the tank: 50 + 35')
 check(net.kind({ 'BP_Sandbike_Mk3_C', 'BP_SandbikeBase_C', 'DuneSandbikeVehicle' }) == 'bike', 'a variant is found through its parents')
 check(net.kind('BP_HunterSeeker_C') == nil, 'a drone has no kind')
 check(net.trip('player') == 10 and net.trip('sandcrawler') == 35 and net.trip('scout') == 20, 'single prices')

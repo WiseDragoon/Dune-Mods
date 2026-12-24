@@ -10,11 +10,11 @@
 -- game's own map travel (interworld.lua).
 local N = {}
 
--- What each kind of traveller costs, in Spice Residue (the user's table, 2026-12-11; the Sandcrawler's 35 added the same day).
+-- What each kind of traveller costs, in Spice Residue (the user's table, 2026-12-11; the Sandcrawler's 35 added the same day, the Regis Tank's 35 on 2026-12-23).
 -- A Carrier Ornithopter's price is its own plus the price of everything it carries: a Cargo or Water Container (40: both are
 -- the 'container' kind) or any other vehicle (that vehicle's own price), see N.trip.
 N.COST = {
-    player = 10, bike = 15, treadwheel = 15, buggy = 20, scout = 20, assault = 30, sandcrawler = 35, carrier = 50,
+    player = 10, bike = 15, treadwheel = 15, buggy = 20, scout = 20, assault = 30, sandcrawler = 35, tank = 35, carrier = 50,
     container = 40,
 }
 
@@ -22,11 +22,13 @@ N.COST = {
 -- variants (other factions, Mk 2 to 6) share the stem of the base Blueprint. Probe 3 (2026-12-11) listed the classes:
 -- BP_Sandbike_CHOAM_C, BP_TreadWheel_C, BP_Buggy_CHOAM_C, BP_LightOrnithopter_Choam_C (Scout), BP_MediumOrnithopter_CHOAM_C
 -- (Assault), BP_TransportOrnithopter_CHOAM_C (Carrier), BP_SandCrawler_CHOAM_C, BP_ContainerVehicle_C and
--- BP_WaterContainerVehicle_C. Nil for any other vehicle: the portal does not move it.
+-- BP_WaterContainerVehicle_C. The Regis Tank (our RegisTank mod) is BP_Tank_CHOAM_C; its stem keeps the underscore because the Buggy's parent is
+-- BP_TankBase_C. Nil for any other vehicle: the portal does not move it.
 local STEMS = {
     { 'TransportOrnithopter', 'carrier' }, { 'MediumOrnithopter', 'assault' }, { 'LightOrnithopter', 'scout' },
     { 'ContainerVehicle', 'container' }, -- also matches BP_WaterContainerVehicle_C
     { 'SandCrawler', 'sandcrawler' }, { 'Sandbike', 'bike' }, { 'TreadWheel', 'treadwheel' }, { 'Buggy', 'buggy' },
+    { 'BP_Tank_', 'tank' },
 }
 function N.kind(classNames)
     if type(classNames) == 'string' then classNames = { classNames } end

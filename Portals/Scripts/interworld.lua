@@ -13,6 +13,7 @@
 --   3. In the other map, once the destination portal is loaded and the player (and his vehicle) have settled at the arrival point, they are moved to the
 --      front of the destination portal, as a walk through a portal would (gate.lua arrive). A pilot is then put back in his vehicle (seat.lua: the game's own
 --      EnterVehicleInteraction; it seated the player after real map trips in a Scout and a Sandbike); if the game refuses, he stands beside it and the log says why.
+--      The terrain round the portal is seldom loaded by then: both are held where they were put until it is (hold.lua), and only then is the pilot seated.
 --   4. A Carrier's load is put back under it, but the game lets go of it on a map change: once the pilot sits in the Carrier again, the harness key is pressed for him
 --      (vehicle.harnessKey: down, a second, up; the game grabs at the release, probes 44-52) and the load is looked at 2 s later (grabStep).
 --
@@ -43,6 +44,7 @@ I.SETTLE = 3        -- s: the player is moved this long after the new map is see
 I.ARRIVE_TIMEOUT = 60 -- s: the destination portal must be loaded this soon after the new map is seen
 I.GROUND = 2        -- s: the destination portal is seen this long before anybody is moved to it (so the floor round it is there too)
 I.CHARACTER = '/Script/Engine.Character'
+I.WALKER = 50       -- cm: the half-size of a player on foot, for the ground under him
 I.VEHICLE_WAIT = 25 -- s: the vehicle must be beside the player this soon after the new map is seen (else only the player is moved)
 I.VEHICLE_NEAR = 12000 -- cm: the vehicle that came with the player stands at most this far from him
 I.TRIES = 10        -- moves of the arrival that may be refused before it is given up
@@ -272,8 +274,10 @@ local grab -- a Carrier's load to be grabbed again once the pilot sits in it: { 
 function I.forget() hop, sitting, after, grab = nil, nil, nil, nil end
 
 -- Puts each load back where it hung from the Carrier (the way teleport.lua does inside a map): the Carrier's new pose, the load's recorded offset turned with it.
+-- Returns the loads that were moved.
 local function bringLoads(carrier, hop, found)
     local pose = vehicle.pose(carrier)
+    local moved = {}
     local placed = {} -- the loads the harness key may be pressed for: under the Carrier, or where the game put them when their place cannot be read
     for i, l in ipairs(hop.loads) do
         local load = found[i]
@@ -288,7 +292,7 @@ local function bringLoads(carrier, hop, found)
             local at = { X = pose.x + rx, Y = pose.y + ry, Z = pose.z + math.min(l.dz, -I.LOAD_DROP) }
             local before = vehicle.harness(load)
             local ok = vehicle.carry(load, at, { Pitch = l.pitch, Yaw = pose.yaw + l.dyaw, Roll = l.roll })
-            if ok then placed[i] = load end
+            if ok then placed[i], moved[#moved + 1] = load, load end
             I.log(string.format('carrying %s: %s (before: %s)', l.class or '?', ok and string.format('put back under the Carrier at %.0f, %.0f, %.0f', at.X, at.Y, at.Z)
                 or 'the move was refused (the spot under the Carrier is taken?): it stays where the game put it and the harness key is not pressed for it', before))
             if not ok then I.say(string.format('%s: %s could not be put under the Carrier: grab it yourself', hop.toTitle, l.class or 'the load')) end
@@ -302,6 +306,7 @@ local function bringLoads(carrier, hop, found)
         grab = { carrier = carrier, loads = placed, classes = hop.loads, title = hop.toTitle, name = hop.info.names[1] or 'the Carrier', since = I.now(),
             at = I.now() + I.GRAB_AFTER, stage = 'seat', tries = 0 }
     end
+    return moved
 end
 
 -- One step of the grab: wait until the pilot sits in the Carrier, press the harness key, hold it a second, let it go, look at the load; again up to I.GRAB_TRIES times.
@@ -390,6 +395,12 @@ end
 -- o.mapKey() the map the player is in now, o.portals() this map's portals (live records).
 function I.tick(o)
     local now = I.now()
+    if I.hold and I.hold.busy() then -- the ground at the portal is not loaded yet: what follows the arrival starts when the vehicle is let go
+        if sitting then sitting.at = now + I.SEAT_AFTER end
+        if grab then grab.since, grab.at = now, now + I.GRAB_AFTER end
+        if after then after.at = now + 2 end
+        return
+    end
     if sitting and now >= sitting.at then
         local s = sitting
         local pc = call(function() return FindFirstOf('PlayerController') end)
@@ -499,14 +510,15 @@ function I.tick(o)
     hop.tries = (hop.tries or 0) + 1
     local g = to.gate
     local okVehicle, whichVehicle, okPlayer, whichPlayer = false, nil, true, nil
+    local a, p
     if v and body then
-        local a, p = I.arrival(hop, to, body.radius)
+        a, p = I.arrival(hop, to, body.radius)
         a.z = a.z + loadLift(hop, a, g)
         okVehicle, whichVehicle = placeVehicle(v, a, g, body)
         if pawn ~= v then okPlayer, whichPlayer = placePlayer(pc, pawn, p, g) end
         if not okVehicle then okPlayer = false end -- the pilot is moved with his vehicle: both are tried again
     else
-        local a = I.arrival(hop, to, nil)
+        a = I.arrival(hop, to, nil)
         okPlayer, whichPlayer = placePlayer(pc, pawn, a, g)
     end
     if not okPlayer then
@@ -517,7 +529,14 @@ function I.tick(o)
         end
         return
     end
-    if okVehicle and v and #(hop.loads or {}) > 0 then bringLoads(v, hop, found) end
+    local came = okVehicle and { v } or {}
+    if pawn ~= v then came[#came + 1] = pawn end
+    if okVehicle and #(hop.loads or {}) > 0 then
+        for _, load in ipairs(bringLoads(v, hop, found)) do came[#came + 1] = load end
+    end
+    if I.hold then
+        I.hold.arrived(came, { x = a.x, y = a.y, z = a.z, radius = okVehicle and body.radius or I.WALKER, floor = g.z }, hop.toTitle)
+    end
     local note = ''
     if v then
         local name = hop.info.names[1] or 'the vehicle'
@@ -530,10 +549,11 @@ function I.tick(o)
 end
 
 -- ---- start ------------------------------------------------------------------------------------------------------------
--- o.mapKey() the map the player is in, o.portals() the live portal records, o.take(portal, amount) the delete of the fuel, o.log(text), o.say(text).
+-- o.mapKey() the map the player is in, o.portals() the live portal records, o.take(portal, amount) the delete of the fuel, o.log(text), o.say(text), o.hold (hold.lua).
 function I.start(o)
     if o.log then I.log = o.log end
     if o.say then I.say = o.say end
+    I.hold = o.hold -- hold.lua: keeps what arrived in place until its ground is loaded
     local okAnswer = pcall(RegisterHook, I.ANSWER, function(_, confirmed)
         local ok, yes = pcall(function() return confirmed:get() end)
         if not ok then return end

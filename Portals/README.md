@@ -1,4 +1,12 @@
-# Portals (1.0.4)
+# Portals (1.0.5)
+
+**New in 1.0.5:** two changes. First, the Regis Tank from the Regis Tank mod goes through portals, for 35 Spice Residue. You have to sit in the driver's
+seat: from the turret seat a portal does not take the tank. Second, you no longer fall through terrain that is still loading. The game needs a few
+seconds to load the terrain round a portal that is far away, and in 1.0.4 you and your vehicle could fall through it as soon as you came out. The mod now
+holds you where you came out until the ground is there, for 20 seconds at most, and if you fall through all the same it puts you back. Floors and
+foundations are solid from the start, so build some in front of your portals (step 5 of "How a portal is made" says how much). Example: a portal stands half
+on floor and half on sand. In 1.0.4 a vehicle that came out there could fall far under the base; in 1.0.5 a Regis Tank is held there for 8 to 9
+seconds and then drives on.
 
 **New in 1.0.4:** arcs now snap to pillars on low ground. Portals used to leave out every pillar and arc standing more than 10 metres under the
 map's zero height, so in a low part of the map the arc preview found no pillar to snap to ("no pillar stack or arc under the aim" in the log), and a
@@ -65,8 +73,19 @@ WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of th
    speed it had turns with it, so a vehicle keeps going the way it now faces. An Ornithopter keeps its own flight direction apart from your view, so that is
    turned too. A tall vehicle may pass a little above or below the opening (as far as its body is high) and still be taken; one that goes
    through further out is not, and the log says where it went through. What hangs from a Carrier is teleported with it, kept where it hung.
+   The game takes a moment to load the terrain round a place that was far away, and until then you would fall through it. So the mod
+   holds you and your vehicle where you came out until the ground is there, then lets you go at the speed you had. For example, a portal whose
+   front is half floor and half sand holds you until the sand is loaded, and one in the middle of a large floor does not hold you at all. After a
+   second it says "waiting for the ground to load". It waits 20 seconds at most. If you fall through the ground all the same, the mod puts you back
+   where you came out and waits again. A portal whose front hangs over a drop of more than 10 m holds you for about 6 seconds, because the mod cannot
+   tell a drop from ground that is still loading.
+
+   **Build floors or foundations in front of your portals.** They are solid from the start, so a portal with enough floor around it lets you go at once.
+   For example, a Regis Tank waited 8 to 9 seconds at a portal that stands half on floor and half on sand, and did not wait at all at a portal with floor all
+   around it. On foot you need about 2 tiles of floor out from the front of the portal and 2 tiles to each side of its middle. A Buggy needs about 3 tiles out,
+   2 to each side and 1 behind the portal, and a Regis Tank about 5 tiles out, 3 to each side and 1 behind the portal.
 6. The trip costs fuel, in Spice Residue (the standard prices, which the Fuel price setting scales): 10 on foot, a Sandbike or a Treadwheel 15, a Buggy or a Scout Ornithopter 20, an Assault
-   Ornithopter 30, a Sandcrawler 35, and a Carrier Ornithopter 50 plus the price of what hangs from it (40 for a Cargo or Water
+   Ornithopter 30, a Sandcrawler or a Regis Tank (from the Regis Tank mod) 35, and a Carrier Ornithopter 50 plus the price of what hangs from it (40 for a Cargo or Water
    Container, or the price of the vehicle it carries). Put Spice Residue in a Portal Console (hold E to open its storage; it
    takes nothing else), or let the Storage Sorter do it: with its "Refill generators" setting on, a Sorter in the same base fills every Portal Console of that base from the base's storage. Every Portal Console on the map that the game has loaded holds fuel for all of them (one far away may not be loaded): the trip takes its price from the console you left
    from first, and the rest from the other consoles, by name. With less than 10 in the whole network the shield is red and the title
@@ -75,7 +94,7 @@ WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of th
    Walk or drive into a red shield and it tells you why it does not work, in the same on-screen message that names the destination when you pick
    one (for example "Alpha: not enough Spice Residue (10 needed, 4 in the network)"), at most every 3 seconds.
    Only the vehicles in this price list travel. For any other vehicle you drive the portal does nothing, and the log says "a portal does not move this kind of vehicle".
-   Taken through in game so far: on foot, a Sandbike, a Buggy, a Scout Ornithopter, and a Carrier Ornithopter with a Cargo Container
+   Taken through in game so far: on foot, a Sandbike, a Buggy, a Regis Tank, a Scout Ornithopter, and a Carrier Ornithopter with a Cargo Container
    or a Scout hanging from it. The other vehicles have their price and go through the same code, but have not been tried yet.
 
 **Going to another map (Hagga Basin, Polar Sink and Deep Desert)**

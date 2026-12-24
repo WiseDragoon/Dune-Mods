@@ -17,6 +17,7 @@ local teleport = dofile(ROOT .. '/Scripts/teleport.lua')
 local stock = dofile(ROOT .. '/Scripts/stock.lua')
 local maps = dofile(ROOT .. '/Scripts/maps.lua')
 local interworld = dofile(ROOT .. '/Scripts/interworld.lua')
+local hold = dofile(ROOT .. '/Scripts/hold.lua')
 
 local C = {}
 local ROW = 'WC_PortalConsole'
@@ -378,15 +379,17 @@ function C.start(o)
         return stock.take(ctx, p.actor, world.FUEL, amount)
     end
     local say = o and o.say or C.say
+    hold.start({ log = log, say = say })
     pcall(teleport.start, {
         portals = function() return C.last end, log = log, say = say,
         fuelOf = function(p) return world.fuelOf(p) end,
-        take = take, depart = o and o.depart or interworld.depart,
+        take = take, depart = o and o.depart or interworld.depart, hold = hold,
     })
-    pcall(interworld.start, { mapKey = function() return currentMap() or 'here' end, portals = function() return C.last end, take = take, log = log, say = say })
+    pcall(interworld.start, { mapKey = function() return currentMap() or 'here' end, portals = function() return C.last end, take = take, log = log, say = say, hold = hold })
     if type(RegisterLoadMapPreHook) == 'function' then
         pcall(RegisterLoadMapPreHook, function() -- the shields go with the world, and nothing is published while the next map loads
             world.forget()
+            hold.forget()
             toldState = {}
             candidate, stable, quietUntil, visit = nil, 0, os.time() + PUBLISH_QUIET, nil
         end)

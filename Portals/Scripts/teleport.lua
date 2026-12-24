@@ -3,10 +3,11 @@
 -- of the destination portal, walking away from it. MODDING-NOTES "Walk-through gates" is the method (a segment test, so a fast mover cannot
 -- skip a thin gate between two polls; a cooldown against bouncing on the plane; time by GetRealTimeSeconds, os.clock is CPU time).
 -- The traveller is the player's pawn: the character on foot, or the vehicle being driven (vehicle.lua: a Sandbike, Treadwheel, Buggy, Scout, Assault,
--- Sandcrawler or Carrier Ornithopter; a Carrier brings what hangs from it). A vehicle is followed by the middle of its body, comes out as far from the plane as
+-- Sandcrawler, Regis Tank or Carrier Ornithopter; a Carrier brings what hangs from it). A vehicle is followed by the middle of its body, comes out as far from the plane as
 -- it is big, and the sideways speed it had is turned with it (a push, measured after the move: the first rides show whether the game keeps the speed).
 -- A trip costs Spice Residue (network.lua: N.trip), taken from the consoles' storages: the fuel is counted afresh at the crossing, the trip is refused when
 -- the network holds too little, and the fuel is taken once the traveller has arrived (so a blocked arrival costs nothing).
+-- Where the terrain is not loaded yet the traveller is held at the arrival until it is (hold.lua); its speed is given back after that.
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
@@ -20,6 +21,7 @@ local TICK_MS = 50
 local CHARACTER = '/Script/Engine.Character'
 local STATICS = '/Script/Engine.Default__GameplayStatics'
 local EXTRA = { 0, 60, 120, 200 } -- cm further out along the front when the exact spot is refused (something stands there)
+T.WALKER = 50 -- cm: the half-size of a player on foot, for the ground under him
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
 local function valid(o)
@@ -130,13 +132,15 @@ end
 
 -- Starts the watcher. o.portals() -> the latest portal records (consoles.lua), o.fuelOf(portal) -> Spice Residue in its storage (or nil),
 -- o.take(portal, amount) -> how many were taken and why not (all), o.say(text) shows the player a line, o.log(text), o.depart(trip) -> true, or false and a
--- sentence: starts a trip to a portal of another map (interworld.lua).
+-- sentence: starts a trip to a portal of another map (interworld.lua), o.hold keeps an arrival in place until its ground is loaded (hold.lua).
 function T.start(o)
     if o and o.log then log = o.log end
     local state, prev, said, told = {}, nil, {}, {}
     local who, info, pending -- the pawn being followed (its address), what it is, and the speed still to turn after a vehicle's move
     local later -- a Carrier's loads, looked at again two seconds after the move: the log shows whether the harness held
+    local waiting = false -- the traveller was held at the last poll
     LoopInGameThreadWithDelay(TICK_MS, function()
+        if o.hold and o.hold.busy() then waiting, prev = true, nil return end
         local portals = o.portals()
         local live = false
         for _, p in ipairs(portals or {}) do if p.gate and (p.colour == 'green' or p.colour == 'red') then live = true end end
@@ -174,6 +178,11 @@ function T.start(o)
         prev = cur
         local statics = call(function() return StaticFindObject(STATICS) end)
         local now = valid(statics) and call(function() return statics:GetRealTimeSeconds(pc) end) or os.clock()
+        if waiting then -- let go a moment ago: what was to follow the move follows now
+            waiting = false
+            if pending then pending.at = now + 0.1 end
+            if later then later.at = now + 2 end
+        end
         if pending and now >= pending.at then
             local want = pending
             pending = nil
@@ -298,6 +307,10 @@ function T.start(o)
                     local wx, wy = travel.rotate(before.x, before.y, trip.arrival.turn)
                     pending.before, pending.want = before, { x = wx, y = wy, z = before.z }
                 end
+            end
+            -- what hangs from a Carrier hangs still while the Carrier is held
+            if o.hold then
+                o.hold.arrived({ pawn }, { x = at.x, y = at.y, z = at.z, radius = body and body.radius or T.WALKER, floor = trip.to.gate.z }, N.title(trip.to))
             end
         else
             log(string.format('%s -> %s: the way out is blocked, nobody moved', N.title(trip.from), N.title(trip.to)))

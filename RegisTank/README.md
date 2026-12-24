@@ -67,7 +67,8 @@ recipes, each one is a dark outline without a name until you learn it, and the t
 - With the Damage Numbers mod showing the damage you deal, burning many enemies at once is slow. With seven burning, the game ran at 5
   frames a second with the numbers shown and at 46 to 49 with them hidden. The tank itself does not cause it.
 - On uneven ground the flame does not always go where you aim. The mod does not touch the aiming.
-- The Portals mod does not move the tank yet.
+- The Portals mod takes the tank through its portals from version 1.0.5 on, for 35 Spice Residue, when you sit in the driver's seat. From the turret
+  seat a portal does not take it.
 
 ## How it works
 
