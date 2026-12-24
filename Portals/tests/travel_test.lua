@@ -98,5 +98,14 @@ check(travel.missed(portals, { x = 0, y = -50, z = 90 }, { x = 0, y = 50, z = 90
 check(travel.missed(portals, { x = 0, y = -50, z = 9000 }, { x = 0, y = 50, z = 9000 }, {}, 0, 0) == nil, 'nor one far above it (nothing to do with the portal)')
 check(travel.missed(portals, { x = 900, y = -50, z = 90 }, { x = 900, y = 50, z = 90 }, {}, 0, 0) == A, 'a pass beside the frame is a near miss')
 
+-- the spots of an arrival: where he crossed and further out, then the same in the middle of the opening
+do
+    local gate = { x = 1000, y = 2000, fx = 1, fy = 0 }
+    local list = travel.spots({ x = 1130, y = 2250 }, gate) -- 130 cm out, 250 cm to the side
+    check(#list == 8 and list[1].x == 1130 and list[1].y == 2250 and list[1].how == nil and list[4].x == 1330 and list[4].y == 2250, 'the exact spot, then further out')
+    check(list[5].x == 1130 and list[5].y == 2000 and list[5].how == 'the middle of the opening' and list[8].x == 1330 and list[8].y == 2000, 'then the middle of the opening')
+    check(#travel.spots({ x = 1130, y = 2000 }, gate) == 4, 'who comes out in the middle has no other middle to try')
+end
+
 print(string.format('Portals travel tests: %d checks passed', passed))
 return passed

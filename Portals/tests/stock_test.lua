@@ -78,6 +78,7 @@ function handler:ServerPerformAction(msg)
     if refuse then return end
     if act.m_InventoryChecksum ~= inv.sum then return end -- a stale checksum is refused
     local s = inv.stacks[act.m_ItemIndex]
+    if get(act.address + 0x60, 8) ~= itemData[s.id].db then return end -- and so is the database id of another item
     deletes[#deletes + 1] = { slot = act.m_ItemIndex, qty = act.m_Quantity, db = get(act.address + 0x60, 8), reason = act.m_ItemAddReason }
     s.count = s.count - act.m_Quantity
     itemData[s.id].count = s.count
@@ -176,6 +177,32 @@ removed, reason = S.take(ctx, c, 'SpiceResidue', 3)
 check(removed == 0 and reason == 'the game refused the delete' and inv.stacks[2].count == 5, 'a delete the game refuses takes nothing and says so')
 check(get(c.address + ROLE_AT, 1):byte() == 3, 'and the Role byte is back all the same')
 refuse = false
+
+-- ---- 4. over a map change, the way consoles.lua pays --------------------------------------------------------------------------------------
+-- Item ids are handed out again at every load. Three trips of 2026-12-24 were free: the payment kept the database id an item id had two maps before.
+do
+    local take, mapChange
+    local real = dofile
+    local stand = {
+        ['native.lua'] = N,
+        ['prompt.lua'] = { install = function() return true end },
+        ['teleport.lua'] = { start = function(o) take = o.take end },
+        ['interworld.lua'] = { start = function() end },
+    }
+    dofile = function(path) return stand[path:match('[^/]+$')] or real(path) end
+    LoopInGameThreadWithDelay = function() end
+    RegisterLoadMapPreHook = function(f) mapChange = f end
+    local consoles = dofile('Portals/Scripts/consoles.lua')
+    consoles.start({ log = function() end, file = '/nonexistent/destinations.txt', mapsFile = '/nonexistent/maps.txt' })
+    local here = console(inventory({ [0] = { id = 21, template = 'SpiceResidue', count = 100 } }, 5))
+    check(take({ actor = here }, 35) == 35, 'the first trip is paid')
+    mapChange()
+    local there = inventory({ [0] = { id = 21, template = 'SpiceResidue', count = 100 } }, 5)
+    itemData[21].db = string.pack('<i8', 9000) -- the same id, another item
+    local paid, whyNot = take({ actor = console(there) }, 35)
+    check(paid == 35 and there.stacks[0].count == 65, 'and so is the next one, where an item id of the last map means another item: ' .. tostring(whyNot))
+    dofile = real
+end
 
 print(string.format('Portals stock tests: %d checks passed%s', passed, failed > 0 and (', ' .. failed .. ' FAILED') or ''))
 os.exit(failed == 0 and 0 or 1)

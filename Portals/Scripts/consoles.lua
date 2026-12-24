@@ -14,7 +14,6 @@ local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
 local world = dofile(ROOT .. '/Scripts/world.lua')
 local teleport = dofile(ROOT .. '/Scripts/teleport.lua')
-local stock = dofile(ROOT .. '/Scripts/stock.lua')
 local maps = dofile(ROOT .. '/Scripts/maps.lua')
 local interworld = dofile(ROOT .. '/Scripts/interworld.lua')
 local hold = dofile(ROOT .. '/Scripts/hold.lua')
@@ -373,11 +372,7 @@ function C.start(o)
     })
     if not on then log('a borrowed prompt class is missing: the Portal Console keeps the game\'s prompt (no next / previous)') end
     LoopInGameThreadWithDelay(PASS_MS, function() pcall(C.pass, on) end)
-    local take = o and o.take or function(p, amount)
-        local ctx, why = stock.context()
-        if not ctx then return 0, why end
-        return stock.take(ctx, p.actor, world.FUEL, amount)
-    end
+    local take = o and o.take or world.take
     local say = o and o.say or C.say
     hold.start({ log = log, say = say })
     pcall(teleport.start, {

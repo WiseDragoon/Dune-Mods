@@ -107,6 +107,12 @@ function H.ground(world, place, ignore)
     return found
 end
 
+-- Whether what H.ground found is the ground, loaded at every spot (or the game cannot be asked).
+local function solid(g) return not g or (g.none == 0 and g.deep == 0) end
+
+-- Whether the ground round a place (H.ground) is loaded.
+function H.loaded(world, place, ignore) return solid(H.ground(world, place, ignore)) end
+
 local function movement(character)
     local move = valid(character) and call(function() return character.CharacterMovement end)
     return valid(move) and move or nil
@@ -196,15 +202,15 @@ local function step()
     if held.watchUntil then return watch(world, now) end
     local waited = now - held.since
     local g = H.ground(world, held.place, held.actors)
-    local solid = not g or (g.none == 0 and g.deep == 0)
-    held.solidSince = solid and (held.solidSince or now) or nil
-    held.deepSince = not solid and g.none == 0 and (held.deepSince or now) or nil
+    local there = solid(g)
+    held.solidSince = there and (held.solidSince or now) or nil
+    held.deepSince = not there and g.none == 0 and (held.deepSince or now) or nil
     local over = waited >= H.LONGEST or (held.deepSince and held.falls == 0 and now - held.deepSince >= H.LONGEST_DEEP)
-    if over or (solid and now - held.solidSince >= (held.falls > 0 and H.SETTLE_AGAIN or H.SETTLE)) then
-        log(string.format('%s: %s after %.1f s (under it: %s)%s', held.title, solid and 'the ground is there, let go' or 'the ground did not load, let go', waited,
+    if over or (there and now - held.solidSince >= (held.falls > 0 and H.SETTLE_AGAIN or H.SETTLE)) then
+        log(string.format('%s: %s after %.1f s (under it: %s)%s', held.title, there and 'the ground is there, let go' or 'the ground did not load, let go', waited,
             g and g.text or 'the game does not say', held.refused > 0 and string.format('; %d moves refused', held.refused) or ''))
         release()
-        held.watchUntil = math.max(now + H.WATCH, solid and 0 or held.since + H.LONGEST)
+        held.watchUntil = math.max(now + H.WATCH, there and 0 or held.since + H.LONGEST)
     elseif not held.told and waited >= H.TELL then
         held.told = true
         say(held.title .. ': waiting for the ground to load')
@@ -221,13 +227,13 @@ function H.arrived(actors, place, title)
         log(title .. ': not held, the game does not say what is under it')
         return false
     end
-    local solid = g.none == 0 and g.deep == 0
+    local there = solid(g)
     local now = seconds()
-    held = { list = {}, actors = actors, place = place, title = title, since = now, checkAt = now + H.CHECK, refused = 0, falls = 0, watchUntil = solid and now + H.WATCH or nil }
+    held = { list = {}, actors = actors, place = place, title = title, since = now, checkAt = now + H.CHECK, refused = 0, falls = 0, watchUntil = there and now + H.WATCH or nil }
     for _, actor in ipairs(actors) do
         held.list[#held.list + 1] = { actor = actor, pose = vehicle.pose(actor), vehicle = vehicle.is(actor) }
     end
-    if solid then
+    if there then
         log(string.format('%s: not held, the ground is there (under it: %s)', title, g.text))
     else
         log(string.format('%s: the ground is not loaded yet (under it: %s): held until it is', title, g.text))
@@ -242,7 +248,7 @@ function H.arrived(actors, place, title)
             H.forget()
         end
     end)
-    return not solid
+    return not there
 end
 
 function H.busy() return held ~= nil and held.watchUntil == nil end

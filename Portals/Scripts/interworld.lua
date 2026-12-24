@@ -26,6 +26,7 @@ local T = dofile(ROOT .. '/Scripts/travel.lua')
 local N = dofile(ROOT .. '/Scripts/network.lua')
 local vehicle = dofile(ROOT .. '/Scripts/vehicle.lua')
 local seat = dofile(ROOT .. '/Scripts/seat.lua')
+local nearby = dofile(ROOT .. '/Scripts/near.lua')
 
 local I = {}
 I.native = native -- the helper's functions (tests replace them)
@@ -44,11 +45,13 @@ I.SETTLE = 3        -- s: the player is moved this long after the new map is see
 I.ARRIVE_TIMEOUT = 60 -- s: the destination portal must be loaded this soon after the new map is seen
 I.GROUND = 2        -- s: the destination portal is seen this long before anybody is moved to it (so the floor round it is there too)
 I.CHARACTER = '/Script/Engine.Character'
+I.IN_CAR = 800      -- cm: ...and what is kept free round him when he has got into some other vehicle
 I.WALKER = 50       -- cm: the half-size of a player on foot, for the ground under him
-I.VEHICLE_WAIT = 25 -- s: the vehicle must be beside the player this soon after the new map is seen (else only the player is moved)
-I.VEHICLE_NEAR = 12000 -- cm: the vehicle that came with the player stands at most this far from him
+I.VEHICLE_WAIT = 25 -- s: the vehicle must be beside the player this soon after the new map is seen (else the player goes ahead and it is looked for a while longer)
+I.VEHICLE_NEAR = 12000 -- cm: the vehicle that came with the player stands at most this far from where he landed
+I.TIPPED = 15       -- degrees: a vehicle that leans more than this does not measure what it does on its wheels
+I.FETCH_WAIT = 60 -- s: a vehicle that has not come yet is looked for this long after the player went ahead
 I.TRIES = 10        -- moves of the arrival that may be refused before it is given up
-I.EXTRA = { 0, 60, 120, 200 } -- cm further out along the front when the exact spot is refused
 I.SEAT_AFTER = 1    -- s: the pilot is seated this long after his vehicle was put in front of the portal (it has settled)
 I.SEAT_TRIES = 3    -- the seat is asked for (until the game says yes) and waited for this many seconds before the pilot is left standing beside his vehicle
 I.GRAB_AFTER = 1    -- s: a Carrier's load is grabbed this long after the pilot sits in it again (the load was put back a moment before)
@@ -57,9 +60,6 @@ I.GRAB_HOLD = 1     -- s: the harness key is held down this long (the game grabs
 I.GRAB_LOOK = 2     -- s: after the key came up the load is looked at
 I.GRAB_TRIES = 3    -- presses of the harness key before the grab is left to the pilot
 I.GRAB_REEL = 8     -- s: a load the Carrier's cable names but the harness flags do not show yet is waited for this long (a second press would let it go)
-I.LOAD_DROP = 300   -- cm: a load the game let go of is put at least this far under its Carrier (a free Scout 300 cm under a hovering Carrier was grabbed, probe 49; a load
-                    -- that hung snug has its pivot 0 cm from the Carrier's, and two free bodies cannot share a place)
-I.LOAD_CLEAR = 100  -- cm: the Carrier comes out high enough that its deepest load is this far above the floor
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
 local function valid(o)
@@ -176,7 +176,7 @@ function I.depart(c)
         end
     end
     hop = { askedAt = now, carrierYaw = carrier and carrier.yaw, loads = loads, toMap = to.map, toPlace = to.place, toTitle = N.title(to), fromTitle = N.title(c.trip.from), fromGate = c.trip.from.gate, cross = c.trip.cross, toGate = to.gate,
-        info = c.info, cost = c.cost, take = c.take, point = point.name, dialogSeen = dialogOpened }
+        info = c.info, body = c.body, bodyYaw = c.body and (vehicle.pose(c.pawn) or {}).yaw, cost = c.cost, take = c.take, point = point.name, dialogSeen = dialogOpened }
     I.log(string.format('%s -> %s: asked the game to travel to %s (arrival point %s, %.0f m from the portal, %d Spice Residue when you confirm)', hop.fromTitle, hop.toTitle,
         to.label or to.map, point.name, math.sqrt((point.x - to.gate.x) ^ 2 + (point.y - to.gate.y) ^ 2) / 100, c.cost))
     return true
@@ -209,16 +209,15 @@ local function turnOf(from, to) -- the turn from one yaw to another, at most hal
     return d
 end
 
--- The vehicle that came with the player: of the class the player drove, free (not harnessed), nearest to him within I.VEHICLE_NEAR.
-local function findVehicle(pawn, className)
-    local at = call(function() return pawn:K2_GetActorLocation() end)
+-- The vehicle that came with the player: of the class the player drove, free (not harnessed), nearest to where he landed (`at`: { x, y, z }) within I.VEHICLE_NEAR.
+local function findVehicle(at, className)
     local best, bestD
     for _, v in ipairs(call(function() return FindAllOf('DuneVehicle') end) or {}) do
         if valid(v) and call(function() return v:GetFName():ToString():sub(1, 9) end) ~= 'Default__' and vehicle.names(v)[1] == className
             and call(function() return v:IsBeingHarnessed() end) ~= true then
             local l = call(function() return v:K2_GetActorLocation() end)
             if at and l then
-                local d = math.sqrt((l.X - at.X) ^ 2 + (l.Y - at.Y) ^ 2 + (l.Z - at.Z) ^ 2)
+                local d = math.sqrt((l.X - at.x) ^ 2 + (l.Y - at.y) ^ 2 + (l.Z - at.z) ^ 2)
                 if d <= I.VEHICLE_NEAR and (not bestD or d < bestD) then best, bestD = v, d end
             end
         end
@@ -226,28 +225,27 @@ local function findVehicle(pawn, className)
     return best
 end
 
--- How much higher than the plain arrival a Carrier with loads comes out: its loads hang I.LOAD_DROP or more under it and must not be in the floor.
-local function loadLift(hop, a, g)
-    local drop = 0
-    for _, l in ipairs(hop.loads or {}) do drop = math.max(drop, -math.min(l.dz or 0, -I.LOAD_DROP)) end
-    if drop == 0 then return 0 end
-    return math.max(0, drop + I.LOAD_CLEAR - (a.z - g.z))
+-- The vehicle's body (vehicle.lua body) and the yaw it was measured at: measured now, or, when it leans, as it was when it went in. The game drops it at the edge of
+-- the map, where it may end up on its nose against a rock (the user's tank, 2026-12-24) and measure something else.
+local function bodyOf(v)
+    local pose = vehicle.pose(v)
+    local leans = pose and math.max(math.abs(turnOf(0, pose.pitch)), math.abs(turnOf(0, pose.roll))) > I.TIPPED
+    if leans and hop.body and hop.bodyYaw and hop.body.source ~= 'fallback' then return hop.body, hop.bodyYaw end
+    return vehicle.body(v), pose and pose.yaw or 0
 end
 
--- Moves the vehicle so that the middle of its body comes out at `a` ({ x, y, z, yaw }), as teleport.lua's move does: its pivot turned with it, a flying
--- vehicle's own control rotator turned too, further out along the front when a spot is refused. True, which spot.
-local function placeVehicle(v, a, g, body)
-    local r = call(function() return v:K2_GetActorRotation() end)
-    local turn = turnOf(call(function() return r.Yaw end) or 0, a.yaw)
+-- Moves the vehicle so that the middle of its body comes out at the first of `spots` ({ x, y, z }) the game takes, facing `yaw`, as teleport.lua's move does: its
+-- pivot turned with it, a flying vehicle's own control rotator turned too. That spot, or nil.
+local function placeVehicle(v, spots, yaw, body, bodyYaw)
+    local turn = turnOf(bodyYaw, yaw)
     local view = vehicle.view(v)
-    for i, extra in ipairs(I.EXTRA) do
-        local px, py, pz = T.pivot({ x = a.x + g.fx * extra, y = a.y + g.fy * extra, z = a.z + vehicle.LIFT, turn = turn }, body.ox, body.oy, body.oz)
-        if vehicle.carry(v, { X = px, Y = py, Z = pz }, { Pitch = 0, Yaw = a.yaw, Roll = 0 }) then
-            if view then vehicle.setView(v, { Pitch = 0, Yaw = a.yaw, Roll = 0 }) end
-            return true, i
+    for _, spot in ipairs(spots) do
+        local px, py, pz = T.pivot({ x = spot.x, y = spot.y, z = spot.z + vehicle.LIFT, turn = turn }, body.ox, body.oy, body.oz)
+        if vehicle.carry(v, { X = px, Y = py, Z = pz }, { Pitch = 0, Yaw = yaw, Roll = 0 }) then
+            if view then vehicle.setView(v, { Pitch = 0, Yaw = yaw, Roll = 0 }) end
+            return spot
         end
     end
-    return false
 end
 
 -- The load of a Carrier that came with it: a vehicle of the class `class` near the Carrier (hanging from it or free), not the Carrier, not one already taken.
@@ -287,9 +285,9 @@ local function bringLoads(carrier, hop, found)
             placed[i] = load
             I.log(string.format('carrying %s: its place cannot be read, it is left where the game put it (%s)', l.class or '?', vehicle.harness(load)))
         else
-            -- a snug load has its pivot where the Carrier's is: free, it goes at least I.LOAD_DROP under it (the Carrier came out higher for that, loadLift)
+            -- a snug load has its pivot where the Carrier's is: free, it goes at least T.LOAD_DROP under it (the Carrier came out higher for that, T.loadLift)
             local rx, ry = T.rotate(l.dx, l.dy, turnOf(hop.carrierYaw, pose.yaw))
-            local at = { X = pose.x + rx, Y = pose.y + ry, Z = pose.z + math.min(l.dz, -I.LOAD_DROP) }
+            local at = { X = pose.x + rx, Y = pose.y + ry, Z = pose.z + math.min(l.dz, -T.LOAD_DROP) }
             local before = vehicle.harness(load)
             local ok = vehicle.carry(load, at, { Pitch = l.pitch, Yaw = pose.yaw + l.dyaw, Roll = l.roll })
             if ok then placed[i], moved[#moved + 1] = load, load end
@@ -380,15 +378,81 @@ local function grabStep(now, pawn)
     g.stage, g.at = 'release', now + I.GRAB_HOLD
 end
 
-local function placePlayer(pc, pawn, a, g)
-    for i, extra in ipairs(I.EXTRA) do
-        local rot = { Pitch = 0, Yaw = a.yaw, Roll = 0 }
-        if call(function() return pawn:K2_TeleportTo({ X = a.x + g.fx * extra, Y = a.y + g.fy * extra, Z = a.z }, rot) end) == true then
+-- Moves the player to the first of `spots` the game takes, facing `yaw`. That spot, or nil.
+local function placePlayer(pc, pawn, spots, yaw)
+    for _, spot in ipairs(spots) do
+        local rot = { Pitch = 0, Yaw = yaw, Roll = 0 }
+        if vehicle.teleport(pawn, { X = spot.x, Y = spot.y, Z = spot.z }, rot) then
             call(function() pc:SetControlRotation(rot) end)
-            return true, i
+            return spot
         end
     end
-    return false
+end
+
+-- The Carrier's loads that are here, and whether one is missing.
+local function loadsOf(v)
+    local found, taken, missing = {}, {}, false
+    for i, l in ipairs(hop.loads or {}) do
+        found[i] = findLoad(v, l.class, taken)
+        if found[i] then taken[found[i]] = true else missing = true end
+    end
+    return found, missing
+end
+
+-- The vehicle stands at `spot`: its loads follow it, all of it is kept in place until the ground is loaded, the pilot is put back in it, and the trip is over.
+-- `with` is the player's character when he has just been moved too; `note` is added to the log's line.
+local function vehicleArrived(now, v, pawn, spot, floor, body, found, with, note)
+    local came = { v }
+    if with then came[2] = with end
+    if #(hop.loads or {}) > 0 then
+        for _, load in ipairs(bringLoads(v, hop, found)) do came[#came + 1] = load end
+    end
+    if I.hold then I.hold.arrived(came, { x = spot.x, y = spot.y, z = spot.z, radius = body.radius, floor = floor }, hop.toTitle) end
+    local name = hop.info.names[1] or 'the vehicle'
+    if pawn ~= v then sitting = { vehicle = v, title = hop.toTitle, name = name, at = now + I.SEAT_AFTER, tries = 0 } end
+    I.log(string.format('%s -> %s: you came out of %s; %s %s, %s%s', hop.fromTitle, hop.toTitle, hop.toTitle, name, note or 'put in front of it',
+        pawn == v and 'you in it' or 'you are put back in it a moment later', spot.how and not note and ' (the exact spot was refused: ' .. spot.how .. ')' or ''))
+    hop = nil
+end
+
+-- One look for a place near the portal for the vehicle, whose player is there already (or sits in it): the next step of near.lua. The vehicle can be a kilometre
+-- away: it is moved from there. With no place anywhere the player goes back to it: he is never left without it.
+local function fetch(now, pc, pawn, to)
+    local g, name = to.gate, hop.info.names[1] or 'the vehicle'
+    local v = valid(hop.vehicle) and hop.vehicle or findVehicle(hop.landed, hop.info.names[1])
+    if v and pawn:GetAddress() == v:GetAddress() then v = pawn end -- he sits in it (in any other vehicle he may have got into meanwhile he is left alone)
+    if not v then
+        if now - hop.fetching.since < I.FETCH_WAIT then return end
+        I.log(string.format('%s -> %s: %s did not come with you: only you were moved', hop.fromTitle, hop.toTitle, name))
+        I.say(string.format('%s: your vehicle did not come with you', hop.toTitle))
+        hop = nil
+        return
+    end
+    hop.vehicle = v
+    local body, bodyYaw = bodyOf(v)
+    if not body then return end
+    local me = pawn ~= v and vehicle.pose(pawn) or nil
+    hop.fetching.step = hop.fetching.step + 1
+    local places = nearby.places(pawn, g, { radius = body.radius, half = body.ez }, me and { x = me.x, y = me.y, radius = vehicle.is(pawn) and I.IN_CAR or I.WALKER }, hop.fetching.step, { v, pawn })
+    if not places then
+        I.log(string.format('%s -> %s: no place for %s within %.0f m of the portal', hop.fromTitle, hop.toTitle, name, nearby.RINGS * nearby.RING / 100))
+        if me then
+            local l = hop.landed
+            local back = placePlayer(pc, pawn, { { x = l.x, y = l.y, z = l.z + I.WALKER } }, l.yaw)
+            if back and I.hold then I.hold.arrived({ pawn }, { x = l.x, y = l.y, z = l.z, radius = I.WALKER, floor = l.z - 100 }, hop.toTitle) end
+            I.log(string.format('%s: you %s', hop.toTitle, back and 'are back where the game put you, beside it' or 'could not be put back beside it'))
+        end
+        I.say(string.format('%s: no room for your vehicle anywhere near: you are both where the game put you', hop.toTitle))
+        hop = nil
+        return
+    end
+    local found = loadsOf(v)
+    for _, p in ipairs(places) do p.z = p.z + T.loadLift(hop.loads, p.z, p.floor) end
+    local at = placeVehicle(v, places, g.yaw, body, bodyYaw)
+    if not at then return end
+    local away = math.sqrt((at.x - g.x) ^ 2 + (at.y - g.y) ^ 2) / 100
+    I.say(string.format('%s: no room in front of the portal: your vehicle is %.0f m away, %s', hop.toTitle, away, at.how))
+    vehicleArrived(now, v, pawn, at, at.floor, body, found, nil, string.format('put %.0f m from it, %s (%.0f, %.0f, %.0f)', away, at.how, at.x, at.y, at.z))
 end
 
 -- One look (every half second): the trip has been confirmed, the new map is there, the player has landed, the destination portal is loaded: move him.
@@ -456,6 +520,7 @@ function I.tick(o)
         return
     end
     if o.mapKey() ~= hop.toMap then
+        if hop.onMap then hop = nil return end -- he left it again before the arrival was over
         if now - hop.confirmedAt > I.GIVE_UP then
             I.log(string.format('%s -> %s: the new map never came, the trip is forgotten', hop.fromTitle, hop.toTitle))
             hop = nil
@@ -463,12 +528,14 @@ function I.tick(o)
         return
     end
     hop.arrivedAt = hop.arrivedAt or now
+    hop.onMap = true
     if now - hop.arrivedAt < I.SETTLE then return end
     local pc = call(function() return FindFirstOf('PlayerController') end)
     local pawn = valid(pc) and call(function() return pc:K2_GetPawn() end)
     if not valid(pawn) then return end
     local class = call(function() return StaticFindObject(I.CHARACTER) end)
     if not (vehicle.is(pawn) or (valid(class) and call(function() return pawn:IsA(class) end) == true)) then return end -- not the player's character yet
+    hop.landed = hop.landed or vehicle.pose(pawn)
     local to
     for _, p in ipairs(o.portals() or {}) do
         if not p.remote and p.id == hop.toPlace and p.gate then to = p end
@@ -487,65 +554,61 @@ function I.tick(o)
     end
     hop.foundAt = hop.foundAt or now
     if now - hop.foundAt < I.GROUND then return end
+    if not hop.landed then return end
+    if hop.fetching then return fetch(now, pc, pawn, to) end
     -- the vehicle that came with him (he may have got in already: then he is the pawn)
-    local v, body
+    local g, v = to.gate, nil
     if hop.info.vehicle then
-        v = vehicle.is(pawn) and pawn or findVehicle(pawn, hop.info.names[1])
-        if not v then
-            if now - hop.arrivedAt < I.VEHICLE_WAIT then return end
-            I.log(string.format('%s did not come with you: only you are moved', hop.info.names[1] or 'the vehicle'))
-        else
-            body = vehicle.body(v)
+        v = vehicle.is(pawn) and pawn or findVehicle(hop.landed, hop.info.names[1])
+        if not v and now - hop.arrivedAt < I.VEHICLE_WAIT then return end
+        local body, bodyYaw
+        if v then body, bodyYaw = bodyOf(v) end
+        if body then
+            local found, missing = loadsOf(v)
+            if missing and now - hop.arrivedAt < I.VEHICLE_WAIT then return end -- the game brings them a moment after the Carrier
+            local a, p = I.arrival(hop, to, body.radius)
+            a.z = a.z + T.loadLift(hop.loads, a.z, g.z)
+            local pose = vehicle.pose(v)
+            local at = placeVehicle(v, T.spots(a, g), a.yaw, body, bodyYaw)
+            if at and (pawn == v or placePlayer(pc, pawn, T.spots(p, g), p.yaw)) then
+                return vehicleArrived(now, v, pawn, at, g.z, body, found, pawn ~= v and pawn or nil)
+            end
+            if at and pose then vehicle.carry(v, { X = pose.x, Y = pose.y, Z = pose.z }, { Pitch = pose.pitch, Yaw = pose.yaw, Roll = pose.roll }) end
+            I.log(string.format('%s: no room for %s (half-size %.0f cm) in front of the portal at %.0f, %.0f, %.0f: %s', hop.toTitle, hop.info.names[1] or 'the vehicle',
+                body.radius, a.x, a.y, a.z, at and 'you did not fit beyond it' or 'something stands there'))
         end
     end
-    local found = {}
-    if v and body and #(hop.loads or {}) > 0 then
-        local taken, missing = {}, false
-        for i, l in ipairs(hop.loads) do
-            found[i] = findLoad(v, l.class, taken)
-            if found[i] then taken[found[i]] = true else missing = true end
+    -- on foot; or his vehicle has no room in front of the portal or is not here yet: he goes ahead, in the middle of the opening, so the ground there loads, and it is
+    -- brought to him (fetch)
+    if pawn ~= v then
+        local a = I.arrival(hop, to, nil)
+        if hop.info.vehicle then
+            a = G.arrive(hop.fromGate, g, { across = 0, up = 100, dir = 1 }, T.OUT)
+            a.yaw = g.yaw
         end
-        if missing and now - hop.arrivedAt < I.VEHICLE_WAIT then return end -- the game brings them a moment after the Carrier
-    end
-    hop.tries = (hop.tries or 0) + 1
-    local g = to.gate
-    local okVehicle, whichVehicle, okPlayer, whichPlayer = false, nil, true, nil
-    local a, p
-    if v and body then
-        a, p = I.arrival(hop, to, body.radius)
-        a.z = a.z + loadLift(hop, a, g)
-        okVehicle, whichVehicle = placeVehicle(v, a, g, body)
-        if pawn ~= v then okPlayer, whichPlayer = placePlayer(pc, pawn, p, g) end
-        if not okVehicle then okPlayer = false end -- the pilot is moved with his vehicle: both are tried again
-    else
-        a = I.arrival(hop, to, nil)
-        okPlayer, whichPlayer = placePlayer(pc, pawn, a, g)
-    end
-    if not okPlayer then
-        if hop.tries >= I.TRIES then
-            I.log(string.format('%s -> %s: the way out is blocked, nobody was moved', hop.fromTitle, hop.toTitle))
-            I.say(string.format('%s: the way out is blocked, you stay where the game put you', hop.toTitle))
+        local spots = T.spots(a, g)
+        hop.tries = (hop.tries or 0) + 1
+        if hop.tries > 1 then -- something stands there: look further, as for a vehicle
+            for _, place in ipairs(nearby.places(pawn, g, { radius = I.WALKER, half = 100 }, nil, hop.tries - 1, { pawn }) or {}) do spots[#spots + 1] = place end
+        end
+        local at = placePlayer(pc, pawn, spots, a.yaw)
+        if not at then
+            if hop.tries >= I.TRIES then
+                I.log(string.format('%s -> %s: the way out is blocked, nobody was moved', hop.fromTitle, hop.toTitle))
+                I.say(string.format('%s: the way out is blocked, you stay where the game put you', hop.toTitle))
+                hop = nil
+            end
+            return
+        end
+        if I.hold then I.hold.arrived({ pawn }, { x = at.x, y = at.y, z = at.z, radius = I.WALKER, floor = at.floor or g.z }, hop.toTitle) end
+        if not hop.info.vehicle then
+            I.log(string.format('%s -> %s: you came out of %s%s', hop.fromTitle, hop.toTitle, hop.toTitle, at.how and ' (the exact spot was refused: ' .. at.how .. ')' or ''))
             hop = nil
+            return
         end
-        return
+        I.log(string.format('%s -> %s: you went ahead to %s; %s is brought to you', hop.fromTitle, hop.toTitle, hop.toTitle, hop.info.names[1] or 'the vehicle'))
     end
-    local came = okVehicle and { v } or {}
-    if pawn ~= v then came[#came + 1] = pawn end
-    if okVehicle and #(hop.loads or {}) > 0 then
-        for _, load in ipairs(bringLoads(v, hop, found)) do came[#came + 1] = load end
-    end
-    if I.hold then
-        I.hold.arrived(came, { x = a.x, y = a.y, z = a.z, radius = okVehicle and body.radius or I.WALKER, floor = g.z }, hop.toTitle)
-    end
-    local note = ''
-    if v then
-        local name = hop.info.names[1] or 'the vehicle'
-        if pawn ~= v then sitting = { vehicle = v, title = hop.toTitle, name = name, at = now + I.SEAT_AFTER, tries = 0 } end
-        note = string.format('; %s put in front of it, %s', name, pawn == v and 'you in it' or 'you are put back in it a moment later')
-    end
-    if (whichVehicle or 1) > 1 or (whichPlayer or 1) > 1 then note = note .. ' (the exact spot was refused: a spot further out)' end
-    I.log(string.format('%s -> %s: you came out of %s%s', hop.fromTitle, hop.toTitle, hop.toTitle, note))
-    hop = nil
+    hop.vehicle, hop.fetching = v, { since = now, step = 0 }
 end
 
 -- ---- start ------------------------------------------------------------------------------------------------------------

@@ -37,6 +37,13 @@ W.CFG = {
 W.FUEL = 'SpiceResidue'
 -- The Spice Residue the console's storage holds: a number, or nil and a sentence. A field so that tests can stand in for the game.
 function W.fuelOf(p) return stock.count(p.actor, W.FUEL) end
+-- Takes `amount` of it out: how many went, and a sentence when not all did. Here and not in consoles.lua: stock.lua remembers the items by their ids, which last
+-- one map, and W.forget clears only this copy of it (consoles.lua had its own, never cleared, and the game refused some payments after map trips, 2026-12-24).
+function W.take(p, amount)
+    local ctx, why = stock.context()
+    if not ctx then return 0, why end
+    return stock.take(ctx, p.actor, W.FUEL, amount)
+end
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
 local function valid(o)

@@ -1576,6 +1576,11 @@ Measured through DevBridge with the user's sandbike and buggy; the harness is `E
 - **Moving one:**
   - `K2_SetActorLocation` (even with teleport) moves only what you see: the sim smooths it back within about 0.5 s,
     awake or asleep (on waking).
+  - It also works from far away: a tank 1.5 km from the player, at the edge of the map five minutes after a map trip, was still a live actor and was brought
+    to him in one call (2026-12-24). It had ended on its nose there (pitch 67 degrees), so do not measure a vehicle's bounds where the game drops it.
+  - **Its answer `true` does not mean "at the asked place".** Where something stands the engine pushes the actor out of it by itself, as far as it takes, and answers
+    true: with player-built walls in a portal's exit a tank asked to z 7175 was put at 6340, under the floor at 6970, and fell from there (2026-12-24). Read the
+    position back after the move (`Portals/Scripts/vehicle.lua` `V.teleport`).
   - `SetImmediatePhysicsEnable(false)` freezes the sim, which resumes from its old transform. `MulticastOnTeleported`
     does nothing seen.
   - **`K2_TeleportTo` moves the vehicle and its sim**, awake or asleep (asleep, it stays asleep). Every frame, it keeps

@@ -9,6 +9,7 @@ local V = {}
 V.CLASS = '/Script/DuneSandbox.DuneVehicle'
 V.FALLBACK = 300 -- cm: the size taken for a vehicle whose bounds cannot be read
 V.LIFT = 15      -- cm: a vehicle comes out this much higher than it went in (its suspension settles it; a body in the floor is refused)
+V.ASIDE = 100    -- cm: how far from the asked place the game may put a traveller: less than a player or a vehicle is wide and high, so never past a wall or a floor
 V.PUSH = 20      -- AddImpulse(dv * 20, true, true) changes the velocity by dv (the game's step is 0.05 s: MODDING-NOTES, Elevator research)
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
@@ -134,8 +135,20 @@ function V.velocity(pawn)
     if x and y and z then return { x = x, y = y, z = z } end
 end
 
+-- Moves an actor (a vehicle, a player on foot) to `at` ({ X, Y, Z }) turned to `rot` ({ Pitch, Yaw, Roll }). True when it is there. K2_TeleportTo is not enough to
+-- know: where something stands it pushes the actor out by itself, to wherever that leads, and answers true. Walls the user had built in a portal's exit put his tank
+-- 8 m under the floor (2026-12-24). An actor that ended up more than ASIDE from the place goes back to where it was, and the answer is false.
+function V.teleport(actor, at, rot)
+    local before = V.pose(actor)
+    if call(function() return actor:K2_TeleportTo(at, rot) end) ~= true then return false end
+    local now = V.pose(actor)
+    if not before or not now or (now.x - at.X) ^ 2 + (now.y - at.Y) ^ 2 + (now.z - at.Z) ^ 2 <= V.ASIDE ^ 2 then return true end
+    call(function() actor:K2_TeleportTo({ X = before.x, Y = before.y, Z = before.z }, { Pitch = before.pitch, Yaw = before.yaw, Roll = before.roll }) end)
+    return false
+end
+
 -- Moves the vehicle's pivot to `at` ({ X, Y, Z }) turned to `rot` ({ Pitch, Yaw, Roll }), body and simulation. The seated characters' collision is
--- off for the call and back on after, even when it is refused. True when it moved.
+-- off for the call and back on after, even when it is refused. True when it is there (V.teleport).
 function V.carry(pawn, at, rot)
     local seated = {}
     for _, c in ipairs(call(function() return pawn:GetSeatedCharacters() end) or {}) do
@@ -143,9 +156,9 @@ function V.carry(pawn, at, rot)
         if valid(c) and call(function() return c:GetActorEnableCollision() end) == true then seated[#seated + 1] = c end
     end
     for _, c in ipairs(seated) do call(function() c:SetActorEnableCollision(false) end) end
-    local moved = call(function() return pawn:K2_TeleportTo(at, rot) end)
+    local moved = V.teleport(pawn, at, rot)
     for _, c in ipairs(seated) do call(function() c:SetActorEnableCollision(true) end) end
-    return moved == true
+    return moved
 end
 
 -- A flying vehicle (an Ornithopter) keeps its own control rotator, apart from the player controller's: it flies toward it, so a view turned only on the

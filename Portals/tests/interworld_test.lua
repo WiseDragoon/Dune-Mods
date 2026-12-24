@@ -40,12 +40,26 @@ function ExecuteInGameThread(fn) fn() end
 local vehiclesInWorld = {}
 function FindAllOf(cls) if cls == 'DuneVehicle' then return vehiclesInWorld end end
 local controlYaw = 0
+-- what a look straight down hits: the highest of the surfaces the test puts at that place, under the start of the look
+local surfaces = function() return {} end
+local FLOOR = object({ GetClass = function() return object({ GetFName = function() return { ToString = function() return 'BP_DuneBuildingBase_C' end } end }) end })
+local kismet = object({ LineTraceSingle = function(_, _, from, to, _, _, _, _, hit)
+    local best
+    for _, z in ipairs(surfaces(from.X, from.Y)) do if z <= from.Z and z >= to.Z and (not best or z > best) then best = z end end
+    if not best then return false end
+    hit.ImpactPoint = { X = from.X, Y = from.Y, Z = best }
+    hit.HitObjectHandle = { Actor = { Get = function() return FLOOR end } }
+    return true
+end })
+objects['/Script/Engine.Default__KismetSystemLibrary'] = kismet
 local pawn = object({ pos = { X = 0, Y = 0, Z = 0 }, moves = {}, refuse = 0 })
 pawn.IsA = function(_, cls) return cls == CHARACTER end
 pawn.K2_GetActorLocation = function(self) return self.pos end
+pawn.K2_GetActorRotation = function() return { Pitch = 0, Yaw = 45, Roll = 0 } end
 pawn.K2_TeleportTo = function(self, at, rot)
     if self.refuse > 0 then self.refuse = self.refuse - 1 return false end
-    self.pos = { X = at.X, Y = at.Y, Z = at.Z }
+    if self.taken and self.taken(at) then return false end
+    self.pos = { X = at.X, Y = at.Y, Z = at.Z - (self.shove and self.shove(at) or 0) } -- the game pushes it out of what stands there and says it moved
     self.moves[#self.moves + 1] = { at = at, yaw = rot.Yaw }
     return true
 end
@@ -67,7 +81,8 @@ local function vehicleOf(name, x, y, z)
     v.GetSeatedCharacters = function() return {} end
     v.IsBeingHarnessed = function(self) return self.m_HarnessParent ~= nil end
     v.K2_TeleportTo = function(self, at, rot)
-        self.center = { x = at.X - self.offset.x, y = at.Y - self.offset.y, z = at.Z - self.offset.z }
+        if self.taken and self.taken(at) then return false end -- something stands there
+        self.center = { x = at.X - self.offset.x, y = at.Y - self.offset.y, z = at.Z - self.offset.z - (self.shove and self.shove(at) or 0) }
         self.yaw = rot.Yaw
         self.moves[#self.moves + 1] = { at = at, rot = rot }
         return true
@@ -482,8 +497,8 @@ reelTime = 0
 local snugOld = vehicleOf('BP_SnugOld_C', -20, 0, 1050) -- the same pivot as carrierOld (0, 0, 1000)
 local cH, lH = carrierArrives('BP_CarrierH_C', 'BP_BuggyH_C', nil, snugOld)
 ticks(30)
-check(#lH.moves == 1 and near(lH.moves[1].at.Z, cH.moves[1].at.Z - I.LOAD_DROP) and near(lH.moves[1].at.X, cH.moves[1].at.X) and near(lH.moves[1].at.Y, cH.moves[1].at.Y),
-    'a snug load is put straight under the Carrier, ' .. I.LOAD_DROP .. ' cm down, not inside it')
+check(#lH.moves == 1 and near(lH.moves[1].at.Z, cH.moves[1].at.Z - 300) and near(lH.moves[1].at.X, cH.moves[1].at.X) and near(lH.moves[1].at.Y, cH.moves[1].at.Y),
+    'a snug load is put straight under the Carrier, 300 cm down, not inside it')
 check(lH.moves[1].at.Z > 5000, 'and the Carrier came out high enough that it is above the floor of the portal (5000)')
 local cA2 = carrierArrives('BP_CarrierA2_C', 'BP_BuggyA2_C')
 ticks(30)
@@ -517,6 +532,142 @@ tick(1)
 check(I.pending() ~= nil, 'and the trip is kept for the arrival')
 dialogInCall = false
 I.forget()
+
+-- ---- the vehicle is never left far from its player -------------------------------------------------------------------------------------------
+-- (2026-12-24: the tank was refused at Da Rift, its pilot was not: he stood at the portal and the tank 1.5 km away. The user: it must be near him, even on a roof or
+-- in a side room.) The portal is at 130000, -190000, 5000, facing +Y; the game drops both at 340250, -298320.
+do
+    local EDGE = { X = 340250, Y = -298320, Z = 1200 }
+    local function tankArrives(name, taken, body)
+        I.forget()
+        logs, saids, seatCalls, seatAnswers, seatTakes = {}, {}, {}, { true }, true
+        current, pawn.moves, pawn.refuse, pawn.pos, pawn.taken = pawn, {}, 0, EDGE, nil
+        vehiclesInWorld, portalsHere = {}, { live }
+        surfaces = function() return { 5000 } end
+        mapNow = 'Survival_1'
+        if body then
+            local old = vehicleOf(name, 0, 0, 100)
+            calls = {}
+            I.depart({ trip = trip, pawn = old, body = body, info = { vehicle = true, kind = 'tank', names = { name } }, loads = {}, cost = 35, take = fuelTake })
+            hooks[I.DIALOG]() hooks[I.ANSWER](nil, { get = function() return true end })
+            vehiclesInWorld = {}
+        else
+            begin({ vehicle = true, kind = 'tank', names = { name } })
+        end
+        local tank = vehicleOf(name, EDGE.X, EDGE.Y, EDGE.Z)
+        tank.taken = taken
+        mapNow = 'PolarCap_1'
+        return tank
+    end
+    local function ticks2(n) for _ = 1, n do tick(0.5) end end
+    local function fromPortal(t) return math.sqrt((t.center.x - 130000) ^ 2 + (t.center.y + 190000) ^ 2) end
+    local function fromHim(t) return math.sqrt((t.center.x - pawn.pos.X) ^ 2 + (t.center.y - pawn.pos.Y) ^ 2) end
+    local function atPortal() return math.abs(pawn.pos.X - 130000) < 1 and near(pawn.pos.Y, -190000 + 130) and near(pawn.pos.Z, 5100) end
+    local inFront = function(at) return at.Y > -190000 and at.Y < -188000 and math.abs(at.X - 130000) < 1500 end
+
+    -- there is room in the middle of the opening
+    local t = tankArrives('BP_TankB_C', function(at) return at.Y > -200000 and at.X < 129950 end)
+    ticks2(20)
+    local turn3 = math.rad(90 - 10)
+    check(#t.moves == 1 and near(t.moves[1].at.X, 130000 + 20 * math.cos(turn3)) and near(t.moves[1].at.Y, -190000 + 260 + 20 * math.sin(turn3)), 'something stands where he crossed: the tank comes out in the middle of the opening')
+    check(#pawn.moves == 1 and logged('the middle of the opening') and logged('you came out of') and #seatCalls == 1, 'with its pilot, who is seated again, and the log says where')
+
+    -- nothing in front of the portal is free, but the floor goes on
+    t = tankArrives('BP_TankA_C', inFront)
+    ticks2(30)
+    check(atPortal(), 'no room for the tank in front of the portal: its player goes ahead, in the middle of the opening, a metre up')
+    check(#t.moves == 1 and fromPortal(t) < 3500 and fromHim(t) > 200 + 50 and near(t.center.z, 5000 + 30 + 80 + 15, 60), 'and the tank is brought to him, on the same floor, clear of him')
+    check(#seatCalls == 1 and I.pending() == nil and logged('on the same floor') and #saids == 1 and saids[1]:find('your vehicle is', 1, true), 'he is seated in it, told how far it is, and the trip is over')
+    check(not logged('did not come with you') and not logged('nobody was moved'), 'the log does not say it stayed behind')
+
+    -- the same walls, but the game does not refuse: it pushes the tank out of them, 8 m down, and says it moved (the user, 2026-12-24)
+    t = tankArrives('BP_TankP_C')
+    t.shove = function(at) return inFront(at) and 835 or nil end
+    ticks2(30)
+    check(atPortal() and fromPortal(t) < 3500 and near(t.center.z, 5000 + 30 + 80 + 15, 60) and #seatCalls == 1 and logged('on the same floor'),
+        'a tank the game pushes under the floor is not left there: it is brought to a free place on the floor')
+
+    -- every place on the floor is taken: a roof 20 m to the side
+    t = tankArrives('BP_TankR_C', function(at) return at.Y > -200000 and at.Z < 5700 end)
+    surfaces = function(x) return x > 131500 and { 5000, 5900 } or { 5000 } end
+    ticks2(40)
+    check(atPortal() and #t.moves == 1 and t.center.z > 5900 and t.center.x > 131500 and fromPortal(t) < 6500, 'only a roof is free: it is put on the roof')
+    check(logged('higher or lower') and #seatCalls == 1, 'and he is seated in it')
+
+    -- under the open sky only (a tower 60 m high)
+    t = tankArrives('BP_TankS_C', function(at) return at.Y > -200000 and at.Z < 10000 end)
+    surfaces = function() return { 5000, 11000 } end
+    ticks2(60)
+    check(#t.moves == 1 and t.center.z > 11000 and logged('on top of what is there'), 'then the first surface under the open sky')
+
+    -- nowhere at all: he goes back to it
+    t = tankArrives('BP_TankN_C', function(at) return at.Y > -200000 end)
+    ticks2(80)
+    check(#t.moves == 0 and near(pawn.pos.X, EDGE.X) and near(pawn.pos.Y, EDGE.Y) and I.pending() == nil, 'no place anywhere: he is put back beside it, never left without it')
+    check(logged('no place for BP_TankN_C within 60 m') and saids[1]:find('you are both where the game put you', 1, true), 'and is told')
+
+    -- the pilot's own spot is refused beyond its nose: the tank waits for him where the game put it, then it is brought
+    t = tankArrives('BP_TankC_C')
+    pawn.refuse = 4
+    ticks2(30)
+    check(#t.moves == 3 and near(t.moves[2].at.X, EDGE.X + 20) and near(t.moves[2].at.Y, EDGE.Y) and atPortal() and fromPortal(t) < 3500 and #seatCalls == 1, 'no room for the pilot beyond its nose: he goes ahead, the tank is brought')
+
+    -- it comes late; and it never comes
+    t = tankArrives('BP_TankD_C')
+    vehiclesInWorld = {}
+    ticks2(80)
+    check(atPortal() and I.pending() ~= nil, 'the tank is not there after 25 s: he goes ahead')
+    vehiclesInWorld = { t }
+    ticks2(4)
+    check(#t.moves == 1 and fromPortal(t) < 3500 and I.pending() == nil, 'it comes later, where he landed, and is brought to him')
+    t = tankArrives('BP_TankE_C')
+    vehiclesInWorld = {}
+    ticks2(200)
+    check(atPortal() and I.pending() == nil and logged('did not come with you') and #saids == 1, 'it never comes: he is told once, and the trip is over')
+
+    -- he sits in it already
+    t = tankArrives('BP_TankF_C', inFront)
+    current = t
+    ticks2(30)
+    check(#t.moves == 1 and #pawn.moves == 0 and fromPortal(t) < 3500 and #seatCalls == 0 and I.pending() == nil, 'he sits in it: both are put near the portal, nobody is seated')
+
+    -- the game dropped it on its nose: its size is the one measured when it went in
+    t = tankArrives('BP_TankG_C', nil, { cx = 0, cy = 0, cz = 100, ox = 20, oy = 0, oz = -50, radius = 700, ez = 250, source = 'bounds' })
+    t.K2_GetActorRotation = function(self) return { Pitch = #self.moves == 0 and 67 or 0, Yaw = 10, Roll = 0 } end
+    t.GetActorBounds = function(_, _, origin, extent) origin.X, origin.Y, origin.Z = EDGE.X, EDGE.Y, EDGE.Z + 400 extent.X, extent.Y, extent.Z = 300, 300, 700 end
+    ticks2(20)
+    check(#t.moves == 1 and near(t.moves[1].at.Y, -190000 + 760 + 20 * math.sin(turn3)) and near(t.moves[1].at.Z, 5090 + 15 - 50), 'standing on its nose here, it comes out as far out and as high as its own size asks')
+
+    -- he gets into another vehicle while it is looked for: that one is left alone
+    t = tankArrives('BP_TankI_C', function(at) return at.Y > -200000 and at.Z < 5700 end)
+    surfaces = function(x) return x > 131500 and { 5000, 5900 } or { 5000 } end
+    ticks2(14)
+    local other = vehicleOf('BP_Buggy_CHOAM_C', 130000, -189870, 5100)
+    current = other
+    ticks2(40)
+    check(#other.moves == 0 and #t.moves == 1 and #seatCalls == 0 and logged('you sit in another vehicle already'), 'he got into a buggy meanwhile: the buggy stays, the tank is brought, nobody is seated')
+
+    -- he leaves the map while it is looked for
+    t = tankArrives('BP_TankH_C', function(at) return at.Y > -200000 end)
+    ticks2(14)
+    check(I.pending() ~= nil and I.pending().fetching ~= nil, 'a place is being looked for')
+    mapNow = 'Survival_1'
+    ticks2(1)
+    check(I.pending() == nil, 'he leaves the map: the arrival is forgotten')
+
+    -- on foot, something stands in front of the portal
+    I.forget()
+    logs, saids, vehiclesInWorld, current, pawn.moves, pawn.pos = {}, {}, {}, pawn, {}, EDGE
+    mapNow = 'Survival_1'
+    begin({ vehicle = false, kind = 'player' })
+    pawn.taken = inFront
+    mapNow = 'PolarCap_1'
+    ticks2(20)
+    check(#pawn.moves == 1 and math.abs(pawn.pos.X - 130000) + math.abs(pawn.pos.Y + 190000) < 5000 and I.pending() == nil and logged('on the same floor'), 'a player on foot is put on a free place near it too')
+
+    I.forget()
+    current, pawn.refuse, pawn.taken, surfaces = pawn, 0, nil, function() return {} end
+end
 
 -- ---- the ground at the portal is not loaded yet (hold.lua; here a fake that says busy until the test lets go) ----------------------------------
 do

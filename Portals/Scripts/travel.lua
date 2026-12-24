@@ -13,6 +13,10 @@ T.DELAY = 1.5      -- ...and after this many seconds
 T.SAY = 3         -- seconds: a red shield says why it does not work at most this often
 T.JUMP = 5000      -- cm: a step longer than this is a fast travel or a respawn, not a walk through a gate
 T.MARGIN = 60      -- cm: a vehicle comes out this much further than its own size (its largest half-extent), so it stands clear of the plane
+T.EXTRA = { 0, 60, 120, 200 } -- cm further out along the front when the exact spot is refused (something stands there)
+T.LOAD_DROP = 300 -- cm: a load the game let go of is put at least this far under its Carrier (a free Scout 300 cm under a hovering Carrier was grabbed, probe 49; a load
+                  -- that hung snug has its pivot 0 cm from the Carrier's, and two free bodies cannot share a place)
+T.LOAD_CLEAR = 100 -- cm: a Carrier comes out high enough that its deepest load is this far above the floor
 T.NEAR = 2500      -- cm: a pass this far outside an opening is logged as a near miss
 T.SPEED = 100      -- cm/s: a vehicle slower than this keeps no speed to turn
 
@@ -20,6 +24,31 @@ T.SPEED = 100      -- cm/s: a vehicle slower than this keeps no speed to turn
 -- (when that is more), so its body does not stand in the frame.
 function T.out(radius)
     return math.max(T.OUT, (radius or 0) + T.MARGIN)
+end
+
+-- How much higher than `z` a Carrier with loads ({ dz }: a load's pivot over the Carrier's, cm) comes out over the ground `floor`: its loads hang LOAD_DROP or more
+-- under it and must not be in the ground.
+function T.loadLift(loads, z, floor)
+    local drop = 0
+    for _, l in ipairs(loads or {}) do drop = math.max(drop, -math.min(l.dz or 0, -T.LOAD_DROP)) end
+    if drop == 0 then return 0 end
+    return math.max(0, drop + T.LOAD_CLEAR - (z - floor))
+end
+
+-- The spots to try, in this order, for a traveller that comes out of gate `g` at `at` ({ x, y, z }): that spot, then further out along the front, then the same
+-- in the middle of the opening (who crossed at one side comes out at that side, where something can stand beside the portal). A list of { x, y, z, how }; `how` says
+-- for the log which spot it is, nil for the exact one.
+function T.spots(at, g)
+    local lx, ly = -g.fy, g.fx -- along the gate, as gate.lua G.arrive
+    local across = (at.x - g.x) * lx + (at.y - g.y) * ly
+    local list = {}
+    for _, extra in ipairs(T.EXTRA) do list[#list + 1] = { x = at.x + g.fx * extra, y = at.y + g.fy * extra, z = at.z, how = extra > 0 and 'a spot further out' or nil } end
+    if math.abs(across) > 1 then
+        for _, extra in ipairs(T.EXTRA) do
+            list[#list + 1] = { x = at.x - lx * across + g.fx * extra, y = at.y - ly * across + g.fy * extra, z = at.z, how = 'the middle of the opening' .. (extra > 0 and ', further out' or '') }
+        end
+    end
+    return list
 end
 
 -- A horizontal vector (x, y) turned by `turn` degrees the way a facing turns (Unreal's yaw: from +X toward +Y): returns x, y.

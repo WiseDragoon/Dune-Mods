@@ -30,10 +30,16 @@ function L.line(world, from, to, ignore)
     if struck == false then return false end
 end
 
+-- The actor a line hit, or nil.
+function L.actor(hit)
+    local actor = call(function() return hit.HitObjectHandle.Actor:Get() end)
+    return valid(actor) and actor or nil
+end
+
 -- The class name of the actor a line hit, or '?'.
 function L.name(hit)
-    local actor = call(function() return hit.HitObjectHandle.Actor:Get() end)
-    local cls = valid(actor) and call(function() return actor:GetClass() end)
+    local actor = L.actor(hit)
+    local cls = actor and call(function() return actor:GetClass() end)
     return valid(cls) and call(function() return cls:GetFName():ToString() end) or '?'
 end
 

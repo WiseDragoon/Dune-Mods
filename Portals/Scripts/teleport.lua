@@ -8,20 +8,26 @@
 -- A trip costs Spice Residue (network.lua: N.trip), taken from the consoles' storages: the fuel is counted afresh at the crossing, the trip is refused when
 -- the network holds too little, and the fuel is taken once the traveller has arrived (so a blocked arrival costs nothing).
 -- Where the terrain is not loaded yet the traveller is held at the arrival until it is (hold.lua); its speed is given back after that.
+-- When something stands at every spot in front of the portal, the traveller comes out at the nearest free place round it (near.lua): the user, 2026-12-24. The
+-- terrain there must be loaded to find one, so for a portal far away the traveller waits for it in the air over the portal's front.
 --
 -- RULE: check valid(o) before using any object from a property or a lookup (a method call on a null object crashes UE4SS; pcall cannot catch it).
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local travel = dofile(ROOT .. '/Scripts/travel.lua')
 local N = dofile(ROOT .. '/Scripts/network.lua')
 local vehicle = dofile(ROOT .. '/Scripts/vehicle.lua')
+local nearby = dofile(ROOT .. '/Scripts/near.lua')
 local settings = dofile(ROOT .. '/Scripts/settings.lua').new(ROOT .. '/mod.ini')
 
 local T = {}
 local TICK_MS = 50
 local CHARACTER = '/Script/Engine.Character'
 local STATICS = '/Script/Engine.Default__GameplayStatics'
-local EXTRA = { 0, 60, 120, 200 } -- cm further out along the front when the exact spot is refused (something stands there)
 T.WALKER = 50 -- cm: the half-size of a player on foot, for the ground under him
+T.TALL = 100  -- cm: his half-height, with some room
+T.ROUND = 2500 -- cm: the ground this far round a spot this far in front of a blocked portal must be loaded before a free place is looked for
+T.UP = { 1500, 3000, 6000, 12000 } -- cm over the portal's floor: where the traveller waits for that, the first free one
+T.BACK = { 0, 100, 300 } -- cm over the place he crossed at: where he is put back when there is no free place
 
 local function call(f) local ok, v = pcall(f) if ok then return v end end
 local function valid(o)
@@ -32,38 +38,35 @@ end
 
 local log = function(text) print('[Portals] ' .. text .. '\n') end
 
--- Moves the pawn to the arrival (x, y, z, turn), turning it and the view; the spots further out along the front are tried when the first is
--- refused. A vehicle (`body`: vehicle.lua) is put so that the middle of its body comes out at the arrival, a little higher (vehicle.LIFT), its
--- pivot turned with it, and a flying vehicle's own control rotator turned too. Returns true, which spot, where the traveller's middle is now ({ x, y, z }), and the pivot it
--- was given (a vehicle), or false.
-local function move(pc, pawn, trip, body)
-    local a, g = trip.arrival, trip.to.gate
+-- Moves the pawn to the first of `spots` ({ x, y, z }: its middle) the game takes, turning it and the view by `turn` degrees. A vehicle (`body`: vehicle.lua) is put
+-- so that the middle of its body comes out there, a little higher (vehicle.LIFT), its pivot turned with it, and a flying vehicle's own control rotator turned too.
+-- Returns the spot, where the traveller's middle is now ({ x, y, z }), and the pivot it was given (a vehicle), or nil.
+local function move(pc, pawn, spots, turn, body)
     local r = call(function() return pawn:K2_GetActorRotation() end)
-    local turn = a.turn % 360 -- the same turn, at most half a round either way (450 is 90, 270 is -90)
+    turn = turn % 360 -- the same turn, at most half a round either way (450 is 90, 270 is -90)
     if turn > 180 then turn = turn - 360 end
     local yaw = (call(function() return r.Yaw end) or 0) + turn
     local view = body and vehicle.view(pawn) -- a flying vehicle's own control rotator, read before anything is turned
     local pitch, roll = 0, 0
     if body then pitch, roll = call(function() return r.Pitch end) or 0, call(function() return r.Roll end) or 0 end
-    for i, extra in ipairs(EXTRA) do
-        local x, y, z = a.x + g.fx * extra, a.y + g.fy * extra, a.z + (body and vehicle.LIFT or 0)
+    for _, spot in ipairs(spots) do
+        local x, y, z = spot.x, spot.y, spot.z + (body and vehicle.LIFT or 0)
         local rot = { Pitch = pitch, Yaw = yaw, Roll = roll }
         local ok, pivot
         if body then
-            local px, py, pz = travel.pivot({ x = x, y = y, z = z, turn = a.turn }, body.ox, body.oy, body.oz)
+            local px, py, pz = travel.pivot({ x = x, y = y, z = z, turn = turn }, body.ox, body.oy, body.oz)
             pivot = { X = px, Y = py, Z = pz }
             ok = vehicle.carry(pawn, pivot, rot)
         else
-            ok = call(function() return pawn:K2_TeleportTo({ X = x, Y = y, Z = z }, rot) end) == true
+            ok = vehicle.teleport(pawn, { X = x, Y = y, Z = z }, rot)
         end
         if ok then
             local cr = call(function() return pc:GetControlRotation() end)
             if cr then call(function() pc:SetControlRotation({ Pitch = cr.Pitch, Yaw = cr.Yaw + turn, Roll = cr.Roll }) end) end
             if view then vehicle.setView(pawn, { Pitch = view.Pitch, Yaw = view.Yaw + turn, Roll = view.Roll }) end
-            return true, i, { x = x, y = y, z = z }, pivot
+            return spot, { x = x, y = y, z = z }, pivot
         end
     end
-    return false
 end
 
 -- A Carrier's loads are put where they hang from it again: the game's cable would pull a load across afterwards (it was seen to fly, 2026-12-11), so each is
@@ -139,8 +142,119 @@ function T.start(o)
     local who, info, pending -- the pawn being followed (its address), what it is, and the speed still to turn after a vehicle's move
     local later -- a Carrier's loads, looked at again two seconds after the move: the log shows whether the harness held
     local waiting = false -- the traveller was held at the last poll
+    local seeking -- a crossing whose way out is blocked, the traveller waiting in the air over the portal until the ground there is loaded
+
+    local function tell(text)
+        log(text)
+        if o.say and not o.say(text) then log('(the on-screen message could not be shown)') end
+    end
+
+    -- What a crossing `c` carries is put where it hangs again, for the traveller's new pivot.
+    local function follow(c, pivot, turn)
+        if c.pose then bringLoads(c.loads, c.pose, pivot, turn) end
+    end
+
+    -- The traveller of the crossing `c` ({ trip, pawn, info, body, loads, cost, take, before (its speed), pose (a Carrier's with loads), at (its middle when it crossed) })
+    -- has come out at `spot`, its middle at `at`: the fuel is taken, its loads follow, and the ground is waited for.
+    local function arrived(c, spot, at, pivot, now)
+        local trip, g, name = c.trip, c.trip.to.gate, c.info.names and c.info.names[1] or '?'
+        travel.arrived(state, trip, now)
+        local paid = {}
+        for _, t in ipairs(c.take) do
+            local removed, why = o.take(t.portal, t.amount)
+            paid[#paid + 1] = string.format('%d from %s%s', removed or 0, N.title(t.portal), (removed or 0) < t.amount and (' (' .. tostring(why) .. ')') or '')
+        end
+        prev = at
+        local turn = trip.arrival.turn % 360
+        if turn > 180 then turn = turn - 360 end
+        log(string.format('%s -> %s: crossed %.0f cm from the middle, %.0f cm up, going %s; came out %.0f, %.0f, %.0f on the front, turned %.0f degrees%s%s',
+            N.title(trip.from), N.title(trip.to), trip.cross.across, trip.cross.up, trip.cross.dir > 0 and 'out of the front' or 'in at the front', at.x, at.y, at.z,
+            turn, spot.how and (' (the exact spot was refused: ' .. spot.how .. ')') or '',
+            c.info.vehicle and ('; ' .. name .. ' as a ' .. c.info.kind) or ''))
+        log(string.format('%d Spice Residue for the trip: %s', c.cost, table.concat(paid, ', ')))
+        follow(c, pivot, trip.arrival.turn)
+        if c.info.vehicle then
+            pending = { at = now + 0.1, loads = c.pose and c.loads or nil }
+            later = c.pose and { at = now + 2, loads = c.loads, carrier = c.pawn } or nil
+            -- at a free place somewhere round the portal (spot.floor) it stands still: it could drive into whatever is there
+            if c.before and not spot.floor and c.before.x ^ 2 + c.before.y ^ 2 > travel.SPEED ^ 2 then
+                local wx, wy = travel.rotate(c.before.x, c.before.y, trip.arrival.turn)
+                pending.before, pending.want = c.before, { x = wx, y = wy, z = c.before.z }
+            end
+        end
+        -- what hangs from a Carrier hangs still while the Carrier is held
+        if o.hold then
+            o.hold.arrived({ c.pawn }, { x = at.x, y = at.y, z = at.z, radius = c.body and c.body.radius or T.WALKER, floor = spot.floor or g.z }, N.title(trip.to))
+        end
+    end
+
+    -- The ground round the blocked portal is loaded: the traveller goes to the nearest free place, or back to where it crossed when there is none (`c.up`: it is in the
+    -- air over the portal's front, turned already).
+    local function seek(c, pc, now)
+        local trip, g = c.trip, c.trip.to.gate
+        local turn, ignore = c.up and 0 or trip.arrival.turn, { c.pawn }
+        for _, l in ipairs(c.loads) do ignore[#ignore + 1] = l.actor end
+        local body = c.up and c.body and vehicle.body(c.pawn) or c.body
+        local size = body and { radius = body.radius, half = body.ez } or { radius = T.WALKER, half = T.TALL }
+        local step = 1
+        local places = nearby.places(c.pawn, g, size, nil, step, ignore)
+        while places do
+            for _, p in ipairs(places) do p.z = p.z + travel.loadLift(c.pose and c.loads, p.z, p.floor) end
+            local spot, at, pivot = move(pc, c.pawn, places, turn, body)
+            if spot then
+                tell(string.format('%s: the way out is blocked: you are %.0f m from the portal, %s', N.title(trip.to), math.sqrt((at.x - g.x) ^ 2 + (at.y - g.y) ^ 2) / 100, spot.how))
+                return arrived(c, spot, at, pivot, now)
+            end
+            step = step + 1
+            places = nearby.places(c.pawn, g, size, nil, step, ignore)
+        end
+        if c.up then
+            local spots = {}
+            for i, up in ipairs(T.BACK) do spots[i] = { x = c.at.x, y = c.at.y, z = c.at.z + up } end
+            local spot, at, pivot = move(pc, c.pawn, spots, -trip.arrival.turn, body)
+            if spot then
+                prev = at
+                follow(c, pivot, 0)
+                o.hold.arrived({ c.pawn }, { x = at.x, y = at.y, z = at.z, radius = body and body.radius or T.WALKER, floor = trip.from.gate.z }, N.title(trip.from))
+            else
+                log(string.format('%s -> %s: the traveller could not be put back where it crossed', N.title(trip.from), N.title(trip.to)))
+            end
+        end
+        travel.arrived(state, { to = trip.from }, now) -- not again at once
+        tell(string.format('%s: the way out is blocked and there is no free place within %.0f m: you stay at %s', N.title(trip.to), nearby.RINGS * nearby.RING / 100, N.title(trip.from)))
+    end
+
+    -- Something stands at every spot in front of the portal. The free places are looked for at once when the ground there is loaded; else the traveller is taken up over
+    -- the portal's front, so that the game loads it, and held there meanwhile.
+    local function blocked(c, pc, now)
+        local trip, g = c.trip, c.trip.to.gate
+        travel.arrived(state, { to = trip.from }, now) -- not again at once
+        local front = { x = g.x + g.fx * T.ROUND, y = g.y + g.fy * T.ROUND, z = g.z + T.ROUND, radius = T.ROUND, floor = g.z }
+        if o.hold and not o.hold.loaded(c.pawn, front, { c.pawn }) then
+            local spots = {}
+            for i, up in ipairs(T.UP) do spots[i] = { x = front.x, y = front.y, z = g.z + up } end
+            local spot, _, pivot = move(pc, c.pawn, spots, trip.arrival.turn, c.body)
+            if spot then
+                log(string.format('%s -> %s: the way out is blocked: held %.0f m over the front of the portal until the ground is loaded, then a free place is looked for',
+                    N.title(trip.from), N.title(trip.to), (spot.z - g.z) / 100))
+                c.up, seeking, prev = true, c, nil
+                follow(c, pivot, trip.arrival.turn)
+                o.hold.arrived({ c.pawn }, front, N.title(trip.to))
+                return
+            end
+        end
+        seek(c, pc, now)
+    end
+
     LoopInGameThreadWithDelay(TICK_MS, function()
         if o.hold and o.hold.busy() then waiting, prev = true, nil return end
+        if seeking then
+            local c, pc = seeking, call(function() return FindFirstOf('PlayerController') end)
+            seeking, prev = nil, nil
+            local statics = call(function() return StaticFindObject(STATICS) end)
+            if valid(pc) and valid(c.pawn) then seek(c, pc, valid(statics) and call(function() return statics:GetRealTimeSeconds(pc) end) or os.clock()) end
+            return
+        end
         local portals = o.portals()
         local live = false
         for _, p in ipairs(portals or {}) do if p.gate and (p.colour == 'green' or p.colour == 'red') then live = true end end
@@ -281,41 +395,12 @@ function T.start(o)
         local carrierPose = info.vehicle and #loads > 0 and vehicle.pose(pawn) or nil
         for _, l in ipairs(carrierPose and loads or {}) do
             l.pose = vehicle.pose(l.actor)
+            l.dz = l.pose and l.pose.z - carrierPose.z
             l.away = l.pose and math.sqrt((l.pose.x - carrierPose.x) ^ 2 + (l.pose.y - carrierPose.y) ^ 2 + (l.pose.z - carrierPose.z) ^ 2) or nil
         end
-        local ok, which, at, pivot = move(pc, pawn, trip, body)
-        if ok then
-            travel.arrived(state, trip, now)
-            local paid = {}
-            for _, t in ipairs(take) do
-                local removed, why = o.take(t.portal, t.amount)
-                paid[#paid + 1] = string.format('%d from %s%s', removed or 0, N.title(t.portal), (removed or 0) < t.amount and (' (' .. tostring(why) .. ')') or '')
-            end
-            prev = at
-            local turn = trip.arrival.turn % 360
-            if turn > 180 then turn = turn - 360 end
-            log(string.format('%s -> %s: crossed %.0f cm from the middle, %.0f cm up, going %s; came out %.0f, %.0f, %.0f on the front, turned %.0f degrees%s%s',
-                N.title(trip.from), N.title(trip.to), trip.cross.across, trip.cross.up, trip.cross.dir > 0 and 'out of the front' or 'in at the front', at.x, at.y, at.z,
-                turn, which > 1 and (' (the exact spot was refused: spot ' .. which .. ')') or '',
-                info.vehicle and ('; ' .. (info.names[1] or '?') .. ' as a ' .. info.kind) or ''))
-            log(string.format('%d Spice Residue for the trip: %s', cost, table.concat(paid, ', ')))
-            if carrierPose then bringLoads(loads, carrierPose, pivot, trip.arrival.turn) end
-            if info.vehicle then
-                pending = { at = now + 0.1, loads = carrierPose and loads or nil }
-                later = carrierPose and { at = now + 2, loads = loads, carrier = pawn } or nil
-                if before and before.x ^ 2 + before.y ^ 2 > travel.SPEED ^ 2 then
-                    local wx, wy = travel.rotate(before.x, before.y, trip.arrival.turn)
-                    pending.before, pending.want = before, { x = wx, y = wy, z = before.z }
-                end
-            end
-            -- what hangs from a Carrier hangs still while the Carrier is held
-            if o.hold then
-                o.hold.arrived({ pawn }, { x = at.x, y = at.y, z = at.z, radius = body and body.radius or T.WALKER, floor = trip.to.gate.z }, N.title(trip.to))
-            end
-        else
-            log(string.format('%s -> %s: the way out is blocked, nobody moved', N.title(trip.from), N.title(trip.to)))
-            travel.arrived(state, { to = trip.from }, now) -- not again at once
-        end
+        local c = { trip = trip, pawn = pawn, info = info, body = body, loads = loads, cost = cost, take = take, before = before, pose = carrierPose, at = cur }
+        local spot, at, pivot = move(pc, pawn, travel.spots(trip.arrival, trip.to.gate), trip.arrival.turn, body)
+        if spot then arrived(c, spot, at, pivot, now) else blocked(c, pc, now) end
     end)
 end
 

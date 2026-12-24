@@ -46,7 +46,7 @@ end
 -- the ground: there everywhere, unless a test takes it away
 local groundLoaded, groundActor = true, object({ GetClass = function() return object({ GetFName = function() return { ToString = function() return 'Landscape' end } end }) end })
 function kismet:LineTraceSingle(_, from, to, _, _, _, _, hit)
-    if not groundLoaded then return false end
+    if not groundLoaded or from.Z < 0 or to.Z > 0 then return false end
     hit.ImpactPoint = { X = from.X, Y = from.Y, Z = 0 }
     hit.HitObjectHandle = { Actor = { Get = function() return groundActor end } }
     return true
@@ -140,6 +140,9 @@ objects['/Script/Engine.Character'] = CHARACTER
 local seconds = 0
 objects['/Script/Engine.Default__GameplayStatics'] = object({ GetRealTimeSeconds = function() return seconds end })
 local refuse = 0 -- how many teleports to refuse before one is allowed
+-- a place where something stands: the game pushes the traveller out of it by itself and says it moved (the tank under the Garage, 2026-12-24). `shove(at)` -> how far
+-- down it is pushed there, or nil
+local shove = function() end
 local controlYaw = 10
 local pawn = object({ pos = { X = 0, Y = 0, Z = 0 }, yaw = 10, moves = {} })
 pawn.IsA = function(_, cls) return cls == CHARACTER end
@@ -147,7 +150,7 @@ pawn.K2_GetActorLocation = function(self) return self.pos end
 pawn.K2_GetActorRotation = function(self) return { Pitch = 0, Yaw = self.yaw, Roll = 0 } end
 pawn.K2_TeleportTo = function(self, at, rot)
     if refuse > 0 then refuse = refuse - 1 return false end
-    self.pos, self.yaw = { X = at.X, Y = at.Y, Z = at.Z }, rot.Yaw
+    self.pos, self.yaw = { X = at.X, Y = at.Y, Z = at.Z - (shove(at) or 0) }, rot.Yaw
     self.moves[#self.moves + 1] = { at = at, yaw = rot.Yaw }
     return true
 end
@@ -346,7 +349,7 @@ check(#pawn.moves == 2 and near(pawn.moves[2].at.X, 8256) and near(pawn.moves[2]
 walk(8256, 300, 90, 2)
 refuse = 1
 walk(8256, 60, 90) walk(8256, -20, 90)
-check(#pawn.moves == 3 and near(pawn.moves[3].at.Y, 130 + 60) and logged('the exact spot was refused: spot 2'), 'a refused arrival spot: the next one 60 cm further out')
+check(#pawn.moves == 3 and near(pawn.moves[3].at.Y, 130 + 60) and logged('the exact spot was refused: a spot further out'), 'a refused arrival spot: the next one 60 cm further out')
 -- the fuel of those trips: 10 Spice Residue each, from the console the traveller left
 check(#taken == 3 and taken[1].n == 10 and taken[1].portal.actor == left and taken[2].portal.actor == right and taken[3].portal.actor == left,
     'every trip takes 10 Spice Residue, from the console it started at')
@@ -380,11 +383,38 @@ walk(8256, 60, 90, 0.5) walk(8256, -20, 90, 0.5)
 check(#said == 1, 'it does not say it again within a few seconds')
 fuelIn[left], fuelIn[right] = 100, 100
 pass()
--- a blocked arrival costs nothing
-refuse = 4
+-- no room anywhere costs nothing
+refuse = math.huge
 walk(8256, 300, 90, 2) walk(8256, 60, 90) walk(8256, -20, 90)
-check(#pawn.moves == 4 and #taken == 5 and logged('the way out is blocked'), 'when every arrival spot is blocked the fuel stays')
+check(#pawn.moves == 4 and #taken == 5 and logged('Right: the way out is blocked and there is no free place within 60 m: you stay at Left') and said[#said]:find('no free place', 1, true),
+    'when there is no free place anywhere the fuel stays, and he is told')
 refuse = 0
+-- a wall in the exit, and the game does not refuse: it pushes the player out of it, under the floor, and says he moved
+do
+    local nT, yaw = #taken, pawn.yaw
+    local function paid() local n = 0 for i = nT + 1, #taken do n = n + taken[i].n end return n end
+    shove = function(at) return at.Y ~= -20 and 835 or nil end
+    walk(8256, 300, 90, 2) walk(8256, 60, 90) walk(8256, -20, 90)
+    check(near(pawn.pos.X, 8256) and near(pawn.pos.Y, -20) and near(pawn.pos.Z, 90) and pawn.yaw == yaw and paid() == 0,
+        'pushed under the floor at every spot: the player is back where he crossed, turned as he was, and pays nothing')
+    shove = function(at) return at.Y > 0 and at.Y < 150 and 835 or nil end
+    walk(7856, -20, 90, 2) walk(7856, 300, 90) -- round the frame, not back through it
+    walk(8256, 300, 90, 2) walk(8256, 60, 90) walk(8256, -20, 90)
+    check(near(pawn.pos.Y, 130 + 60) and near(pawn.pos.Z, 90) and paid() == 10, 'pushed under the floor at the exact spot only: he comes out at the next one, on the floor')
+    shove = function(at) return at.Y > 0 and 30 or nil end
+    walk(8256, 300, 90, 2) walk(8256, 60, 90) walk(8256, -20, 90)
+    check(near(pawn.pos.Y, 130) and near(pawn.pos.Z, 60), 'pushed aside by a hand: that is where he comes out')
+    -- walls in front of the portal: he comes out at the nearest free place, on the floor
+    nT = #taken
+    shove = function(at) return at.Y > 0 and at.Y < 900 and math.abs(at.X - 8768) < 900 and 835 or nil end
+    walk(8256, 300, 90, 2) walk(8256, 60, 90) walk(8256, -20, 90)
+    local away = math.sqrt((pawn.pos.X - 8768) ^ 2 + pawn.pos.Y ^ 2)
+    check(near(pawn.pos.Z, 130) and away > 100 and away < 1600 and paid() == 10 and said[#said]:find('Right: the way out is blocked: you are', 1, true)
+        and said[#said]:find('m from the portal, on the same floor', 1, true), 'on foot, everything in front is taken: a free place near it, on the floor, and he is told')
+    shove = function() end
+    walk(7856, -20, 90, 2) walk(7856, 300, 90)
+    walk(8256, 300, 90, 2)
+end
 walk(8256, 300, 90, 2)
 fuelIn[left], fuelIn[right] = nil, nil
 -- a red shield takes nobody
@@ -431,7 +461,7 @@ local function vehicleOf(names, x, y, z, flier)
         self.driver.during[#self.driver.during + 1] = self.driver.collision
         if refuse > 0 then refuse = refuse - 1 return false end
         if refuseBox and names[1] == 'BP_ContainerVehicle_C' then return false end
-        self.center = { x = at.X - self.offset.x, y = at.Y - self.offset.y, z = at.Z - self.offset.z }
+        self.center = { x = at.X - self.offset.x, y = at.Y - self.offset.y, z = at.Z - self.offset.z - (shove(at) or 0) }
         self.yaw = rot.Yaw
         self.moves[#self.moves + 1] = { at = at, rot = rot }
         return true
@@ -599,10 +629,84 @@ pass()
 
 -- a blocked arrival costs nothing and the driver is put back
 nMoves, nT = #bike.moves, #taken
-refuse = 4
+refuse = math.huge
 through(bike, 8256, -300, 40)
-check(#bike.moves == nMoves and #taken == nT and logged('the way out is blocked') and bike.driver.collision == true, 'every arrival spot refused: the bike stays, no fuel taken, the driver\'s collision is on')
+check(#bike.moves == nMoves and #taken == nT and logged('the way out is blocked') and bike.driver.collision == true, 'every spot and every place near it refused: the bike stays, no fuel taken, the driver\'s collision is on')
 refuse = 0
+-- walls built in the exit: the game pushes the vehicle out of them, 8 m down, and says it moved (the user's tank at the Garage, 2026-12-24)
+shove = function(at) return math.abs(at.Y - 40) > 60 and 835 or nil end
+through(bike, 8256, -300, 40)
+check(near(bike.center.x, 8256) and near(bike.center.y, 40) and near(bike.center.z, 100) and #taken == nT and bike.driver.collision == true,
+    'the game pushes the bike under the floor at every spot: it is back where it crossed, no fuel taken')
+shove = function(at) return at.Y > 100 and at.Y < 240 and 835 or nil end
+through(bike, 8256, -300, 40)
+check(near(bike.center.y, 210 + 60) and near(bike.center.z, 115) and #taken == nT + 1, 'only at the exact spot: it comes out at the next one, on the floor')
+shove = function() end
+
+-- walls in front of the portal, and the vehicle does not fit there (the user, 2026-12-24: it must find a free, safe place near it, not underground)
+do
+    local function walls(at) return at.Y > 0 and at.Y < 900 and math.abs(at.X - 8768) < 900 end
+    local function away() return math.sqrt((bike.center.x - 8768) ^ 2 + bike.center.y ^ 2) end
+    local function run(s) -- the hold's frames, and the watcher's looks
+        for _ = 1, math.floor(s / 0.05 + 0.5) do
+            seconds = seconds + 0.05
+            if #loops > 2 then loops[#loops].fn() end
+            loops[2].fn()
+        end
+    end
+    run(4)
+    -- the ground there is loaded: at once
+    shove = function(at) return walls(at) and 835 or nil end
+    bike.vel = { X = 0, Y = 2000, Z = 0 }
+    nT, nPush = #taken, #bike.pushes
+    through(bike, 8256, -300, 40)
+    check(near(bike.center.z, 30 + 50 + 15) and away() > 210 and away() < 2000 and not walls({ X = bike.center.x, Y = bike.center.y }), 'the bike is put on the nearest free place, on the floor')
+    check(#taken == nT + 1 and taken[#taken].n == 15 and bike.driver.collision == true and said[#said]:find('Right: the way out is blocked: you are', 1, true), 'its driver pays, and is told how far the portal is')
+    bike.vel = { X = 0, Y = 0, Z = 0 } -- the game takes the speed away at a move
+    run(0.3)
+    check(#bike.pushes == nPush, 'it stands still there: its speed is not given back')
+    run(4)
+
+    -- the terrain there is not loaded: it waits in the air over the front, then goes to a free place
+    bike.vel = { X = 0, Y = 0, Z = 0 }
+    nT = #taken
+    groundLoaded = false
+    through(bike, 8256, -300, 40)
+    check(near(bike.center.z, 1500 + 15) and near(bike.center.x, 8768) and near(bike.center.y, 2500) and #taken == nT, 'far away: it waits 15 m over the front of the portal, nothing is paid yet')
+    run(3)
+    check(near(bike.center.z, 1500 + 15) and #taken == nT, 'and stays there while the ground is not loaded')
+    groundLoaded = true
+    run(0.6)
+    check(near(bike.center.z, 95) and away() < 2000 and #taken == nT + 1 and logged('held 15 m over the front of the portal'), 'the ground is there: it is put on the nearest free place, and pays')
+    run(4)
+
+    -- the same with no free place at all: back to where it crossed
+    local yaw = bike.yaw
+    nT = #taken
+    groundLoaded = false
+    shove = function(at) return at.Z < 1000 and math.abs(at.Y - 40) > 60 and 835 or nil end
+    through(bike, 8256, -300, 40)
+    check(near(bike.center.z, 1500 + 15), 'it waits over the portal again')
+    groundLoaded = true
+    run(0.6)
+    check(near(bike.center.x, 8256) and near(bike.center.y, 40) and near(bike.center.z, 115) and near((bike.yaw - yaw) % 360, 0) and #taken == nT and bike.driver.collision == true
+        and said[#said]:find('no free place within 60 m: you stay at Left', 1, true), 'no free place: it is back where it crossed, turned as it was, nothing paid, its driver told')
+    run(4)
+
+    -- the vehicle is gone while it waits: forgotten
+    groundLoaded = false
+    shove = function(at) return walls(at) and 835 or nil end
+    through(bike, 8256, -300, 40)
+    bike.gone, groundLoaded = true, true
+    current = nothing
+    run(1)
+    bike.gone = nil
+    run(1)
+    check(near(bike.center.z, 1500 + 15) and #taken == nT, 'the vehicle is gone while it waits: nothing more is done with it')
+    shove = function() end
+    place(bike, 8256, -300)
+    run(4)
+end
 
 -- the Regis Tank goes through and pays its 35; in its turret seat the pawn is the turret, which is no vehicle of its own: nothing is followed
 do
@@ -673,6 +777,25 @@ do
     drive(carrier, 8256, 80, 100) drive(carrier, 8256, -40, 100)
     check(#carrier.moves == nCar + 1 and logged('carrying BP_ContainerVehicle_C: could not be teleported (refused)'), 'a load that is refused: the Carrier goes, the log says the cable pulls it')
     refuseBox = false
+    -- walls in front of the portal and the ground not loaded: the load hangs under the Carrier in the air and at the free place, clear of the ground
+    refuseBox = false
+    local function hangs()
+        return math.abs(math.sqrt((box.center.x - carrier.center.x) ^ 2 + (box.center.y - carrier.center.y) ^ 2) - 300) < 60 and near(box:K2_GetActorLocation().Z, carrier:K2_GetActorLocation().Z - 200)
+    end
+    local function run(s)
+        for _ = 1, math.floor(s / 0.05 + 0.5) do seconds = seconds + 0.05 if #loops > 2 then loops[#loops].fn() end loops[2].fn() end
+    end
+    run(4)
+    groundLoaded = false
+    shove = function(at) return at.Z < 1000 and at.Y > 0 and at.Y < 2500 and math.abs(at.X - 8768) < 2500 and 835 or nil end
+    place(carrier, 8256, 1300)
+    drive(carrier, 8256, 80, 100) drive(carrier, 8256, -40, 100)
+    check(near(carrier.center.z, 1500 + 15) and hangs(), 'a Carrier whose way out is blocked waits over the portal, its load under it')
+    groundLoaded = true
+    run(0.6)
+    check(carrier.center.z < 1000 and hangs() and box:K2_GetActorLocation().Z >= 100 and logged('Right: the way out is blocked: you are'), 'and comes out at a free place with it, the load clear of the ground')
+    shove = function() end
+    run(4)
     carrier.followers = nil
     box.m_HarnessParent = nil
     fuelIn[left], fuelIn[right] = nil, nil
