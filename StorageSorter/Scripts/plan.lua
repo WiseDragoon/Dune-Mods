@@ -515,9 +515,9 @@ end
 M.room = room
 
 -- ---- the storage report ------------------------------------------------------------------------------------------
--- One line per storage name, with the volume used and held by all the storages of that name: "Iron: 1688/4000 (42%)"
+-- One row per storage name, with the volume used and held by all the storages of that name: { 'Iron', '1688/4000 (42%)' }
 -- (the user, 2026-11-29). Items' names first, then parts of item names, categories, parts of category names, the
--- player's own names, the specialized storages never renamed (a line per kind: "Mineral Vault"), and the default
+-- player's own names, the specialized storages never renamed (a row per kind: "Mineral Vault"), and the default
 -- storages last, as "Uncategorized"; alphabetical within each. A name counts where
 -- its strongest keyword does (a category's name with the categories, even when an item trims to it: "Fuel Mk2",
 -- "Regis Component"), and storages count only under their own name ("Iron Ore" isn't added to "Raw Resources").
@@ -555,26 +555,12 @@ function M.report(storages, catalog, names)
         if a.order ~= b.order then return a.order < b.order end
         return a.label:lower() < b.label:lower()
     end)
-    local lines = {}
-    for _, g in ipairs(list) do
-        lines[#lines + 1] = string.format('%s: %d/%d (%d%%)', g.label, math.floor(g.used + 0.5), math.floor(g.volume + 0.5),
-            math.floor(100 * g.used / g.volume + 0.5))
+    local rows = {}
+    for i, g in ipairs(list) do
+        rows[i] = { g.label, string.format('%d/%d (%d%%)', math.floor(g.used + 0.5), math.floor(g.volume + 0.5), math.floor(100 * g.used / g.volume + 0.5)) }
     end
-    return lines
+    return rows
 end
-
--- One page of the report: the title ("Storage report", with "2/3" when there is more than one page) and up to perPage
--- lines (the user, 2026-11-29: pages, so the message never grows with the base). page wraps round: after the last
--- page, the first. Returns the text and the page shown.
-function M.reportPage(lines, page, perPage)
-    local pages = math.max(1, math.ceil(#lines / perPage))
-    page = (page - 1) % pages + 1
-    local out = { pages > 1 and string.format('Storage report %d/%d', page, pages) or 'Storage report' }
-    for i = (page - 1) * perPage + 1, math.min(#lines, page * perPage) do out[#out + 1] = lines[i] end
-    if #lines == 0 then out[#out + 1] = 'No storages in this base' end
-    return table.concat(out, '\n'), page
-end
-
 
 -- ---- the plan ----------------------------------------------------------------------------------------------------
 -- The moves to make now, best first, at most `limit`: { from, slot, to, count, template, id, partial (only part of

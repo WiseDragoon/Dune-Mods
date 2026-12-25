@@ -22,6 +22,13 @@ local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Sc
 -- The native helper's Lua side is WiseCore's (Scripts/shared/native.lua, found by NativeSharedFolder). Without it (an older WiseCore) the
 -- sorter says why it is not sorting.
 local nativeLoaded, N = pcall(function() return dofile(NativeSharedFolder() .. '/native.lua') end)
+-- So is the window of the looks and of the storage report (Scripts/shared/window.lua, WiseCore 1.1.9). Without it only those are missing, and
+-- they say why.
+local windowLoaded, window = pcall(function() return dofile(NativeSharedFolder() .. '/window.lua') end)
+if not windowLoaded then
+    local missing = 'WiseCore\'s window.lua is not available (' .. tostring(window) .. '), update WiseCore'
+    window = { start = function() return false, missing end, open = function() return nil, missing end }
+end
 local plan = dofile(ROOT .. '/Scripts/plan.lua')
 local game = dofile(ROOT .. '/Scripts/game.lua')
 local bin = dofile(ROOT .. '/Scripts/bin.lua')
@@ -1321,7 +1328,7 @@ local function checkGame()
     log(string.format('ready (%s): %s%s', about.version, settingsText(), ready and '' or ('; NOT SORTING: ' .. tostring(why))))
 end
 
--- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter; hold E for the next ----------
+-- ---- looks (Scripts/looks.lua): the container or a character standing at the sorter ------------------------------
 local L = { list = looks.list(), chosen = looks.parse(readFile(LOOKS_FILE)), shown = {}, at = {} }
 
 local function keyOf(actor)
@@ -1368,44 +1375,54 @@ local function applyLooks(sorters)
     end
 end
 
--- E: the next look, F: the previous one (the user's keys).
--- Hold E: the storage report of the sorter's base, as a Communinet message (the user, 2026-11-29; plan.report), one
--- page at a time: each hold shows the next page, and a report asked for again after REPORT_RESTART_S starts over.
-local REPORT_PAGE_LINES = 10
-local REPORT_RESTART_S = 60
-local reportPages = {} -- sorter key -> { page, at }
+-- What a window could not do, told on screen (the log has it when that fails too).
+local function tellOf(what)
+    return function(text)
+        text = what .. ': ' .. text
+        if not game.showMessage(text) then log(text) end
+    end
+end
+
+-- E: a window with the pictures of the looks (WiseCore's shared window.lua; the user, 2026-12-25). A click shows that look.
+local LOOKS_WIDTH, LOOKS_COLUMNS, LOOKS_HEIGHT, LOOKS_PICTURE = 1026, 9, 150, 104 -- px
+
+local function chooseLook(actor)
+    local key = keyOf(actor)
+    if not key then return end
+    local groups = looks.groups(L.list, ROOT .. '/Icons/Looks')
+    for _, g in ipairs(groups) do g.columns, g.height, g.icon, g.fullColor = LOOKS_COLUMNS, LOOKS_HEIGHT, LOOKS_PICTURE, true end
+    local tell = tellOf('Looks')
+    local opened, reason = window.open({ title = 'Storage Sorter',
+        hint = 'It shows ' .. L.list[looks.position(L.list, L.chosen[key])].name .. '. Choose another look.', width = LOOKS_WIDTH, groups = groups,
+        onPick = function(path)
+            L.chosen[key] = path
+            saveLooks()
+            applyLooks(game.sorters())
+        end, onFail = tell })
+    if not opened then tell(reason) end
+end
+
+-- Hold E: the storage report of the sorter's base, in a window (WiseCore's shared window.lua; the user, 2026-12-25; plan.report).
+local REPORT_WIDTH = 560 -- px
 
 local function showReport(actor)
     if not ready then return end -- the prompt's title says why
     local _, pawn = game.player()
+    if not pawn then return end
+    local tell = tellOf('Storage report')
     local totem = call(function() return actor.m_TotemOwnerEntityId.m_Id end)
-    local text
-    if not pawn then
-        return
-    elseif not totem or totem == 0 then
-        text = 'Storage report: this sorter is not in a base'
-    else
-        local list, catalog = readStorages(pawn, game.storages(totem))
-        local key = keyOf(actor) or ''
-        local last = reportPages[key]
-        local page = (last and os.time() - last.at < REPORT_RESTART_S) and last.page + 1 or 1
-        local shown
-        text, shown = plan.reportPage(plan.report(list, catalog, game.itemNames()), page, REPORT_PAGE_LINES)
-        reportPages[key] = { page = shown, at = os.time() }
-    end
-    if not game.showMessage(text) then log('could not show the storage report:\n' .. text) end
+    if not totem or totem == 0 then return tell('this sorter is not in a base') end
+    local list, catalog = readStorages(pawn, game.storages(totem))
+    local rows = plan.report(list, catalog, game.itemNames())
+    if #rows == 0 then return tell('no storages in this base') end
+    local opened, reason = window.open({ title = 'Storage report', hint = 'Volume used and held by the storages of each name.',
+        width = REPORT_WIDTH, groups = { { rows = rows } }, onFail = tell })
+    if not opened then tell(reason) end
 end
 
 local function onUse(line, actor)
     if line == 'report' then return showReport(actor) end
-    local key = keyOf(actor)
-    if not key then return end
-    local step = line == 'next' and looks.next or line == 'previous' and looks.previous or nil
-    if not step then return end
-    local look = step(L.list, L.chosen[key])
-    L.chosen[key] = look.path or ''
-    saveLooks()
-    applyLooks(game.sorters())
+    if line == 'look' then return chooseLook(actor) end
 end
 
 -- The Vehicle Service Crane's one prompt line: the game shows a piece's title only with a line under it, so the crane
@@ -1522,11 +1539,15 @@ local function quickDeposit(actor)
     if kind then deposit.request(dstate, kind, facts.totem, facts.id) end
 end
 
+do
+    local on, reason = window.start(log)
+    if not on then log('no window for the looks and the storage report: ' .. reason) end
+end
 promptOn = prompt.install({
     isOurs = function(actor) return game.isSorter(actor) or game.isCrane(actor) end,
     textFor = function(line, actor)
         if game.isCrane(actor) then return craneText(actor) end
-        return line == 'next' and 'Next look' or line == 'previous' and 'Previous look' or 'Storage report'
+        return line == 'look' and 'Choose look' or 'Storage report'
     end,
     onUse = function(line, actor)
         if game.isCrane(actor) then return end -- the crane's one line only shows its status (and keeps its title on the prompt)

@@ -1,6 +1,7 @@
--- Storage Sorter: its looks (pure Lua, tested by tests/looks_test.lua). E / F on a sorter: the next / previous look: the container it is built as, or one of the user's characters standing there, playing a
--- standing idle (Scripts/characters.lua; Scripts/game.lua shows it). The user's list, 2026-11-28: only the characters
--- they picked. This mod reads nothing from the Model Viewer (the user: it must not depend on it).
+-- Storage Sorter: its looks (pure Lua, tested by tests/looks_test.lua). E on a sorter opens a window with their pictures: the container it is
+-- built as, or one of the user's characters standing there, playing a standing idle (Scripts/characters.lua; Scripts/game.lua shows it). The
+-- user's list, 2026-11-28: only the characters they picked. This mod reads nothing from the Model Viewer (the user: it must not depend on it).
+-- The pictures (Icons/Looks) are photographs of the real models, made with tools/look_pictures.py: the game has none (the user, 2026-12-25).
 -- Each sorter's choice is kept by its position in looks.txt (a value set on a placed piece is not known to be saved by
 -- the game); when the player moves a sorter, its choice goes with it (L.follow).
 local L = {}
@@ -8,13 +9,14 @@ local HERE = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/[^
 L.CHARACTERS = dofile(HERE .. '/characters.lua')
 
 -- A look's name from its path: "SK_NPC_ArenaWatcher_03" -> "Arena Watcher 03", "SK_NPC_HarkonnenQuartermaster_MorphT"
--- -> "Harkonnen Quartermaster", "SK_Atreides_Assault_BodyType_1" -> "Atreides Assault", a repeated name once.
+-- -> "Harkonnen Quartermaster", "SK_Atreides_Assault_BodyType_1" -> "Atreides Assault", a repeated name once, the game's short words whole.
+local WORDS = { Atre = 'Atreides', Hark = 'Harkonnen', Harko = 'Harkonnen', Choam = 'CHOAM' }
 function L.nameOf(path)
     local n = (path or ''):match('([^/.]+)$') or ''
-    n = n:gsub('^S[KM]_', ''):gsub('^VAT_', ''):gsub('^NPC_', ''):gsub('_BodyType_%d+$', ''):gsub('_MorphT$', '')
-        :gsub('(%l)(%u)', '%1_%2')
+    n = n:gsub('^S[KM]_', ''):gsub('^VAT_', ''):gsub('^NPC_', ''):gsub('^Outfit_', ''):gsub('_BodyType_%d+$', ''):gsub('_MorphT$', '')
+        :gsub('BeneG', 'BeneGesserit'):gsub('SukD', 'SukDoctor'):gsub('(%l)([%u%d])', '%1_%2'):gsub('(%d)(%u%l)', '%1_%2')
     local w = {}
-    for part in n:gmatch('[^_]+') do w[#w + 1] = part end
+    for part in n:gmatch('[^_]+') do w[#w + 1] = WORDS[part] or part end
     local half = #w // 2
     if #w > 0 and #w % 2 == 0 then -- named NPCs repeat their name: keep it once
         local same = true
@@ -37,20 +39,28 @@ function L.list()
     return looks
 end
 
--- The look after the one with `path` (nil or '' for the container; an unknown one counts as the container).
-function L.next(looks, path)
-    local at = 1
-    for i, look in ipairs(looks) do
-        if (look.path or '') == (path or '') then at = i break end
-    end
-    return looks[at % #looks + 1], at % #looks + 1
-end
+-- The groups of the window: a heading, and what is left of a look's name under it. A look in none of them comes first, without a heading.
+local GROUPS = {
+    { 'Arena', '^Arena (.+)' }, { 'Atreides', 'Atreides (.+)' }, { 'Harkonnen', '^Harkonnen (.+)' },
+    { 'Imperial civilians', '^Imperial Civilian (.+)' }, { 'Smugglers', '^Smuggler Civilian (.+)' }, { 'Maula slaves', '^Maula Slave (.+)' },
+    { 'Native civilians', '^Native Civilian (.+)' }, { 'Visions', '^Challenge Room %d+ Vision %d+ (%a+ ?%d*)' },
+}
+local CONTAINER = 'SM_Env_Prop_BeneT_LootContainer_BodyParts' -- the picture of the look without a path: the sorter's own model (WiseCore/pieces.lua)
 
--- The look before the one with `path` (wrapping round to the last).
-function L.previous(looks, path)
-    local at = L.position(looks, path)
-    local i = (at - 2) % #looks + 1
-    return looks[i], i
+-- The looks as the window (WiseCore's shared window.lua) shows them: { { heading (or nil), items = { { id = path ('' for the container), name,
+-- file = its picture in `folder` } } } }, each group in the list's order.
+function L.groups(looks, folder)
+    local groups = { { items = {} } }
+    for i, g in ipairs(GROUPS) do groups[i + 1] = { heading = g[1], items = {} } end
+    for _, look in ipairs(looks) do
+        local group, name = groups[1], look.name
+        for i, g in ipairs(GROUPS) do
+            local rest = look.name:match(g[2])
+            if rest then group, name = groups[i + 1], rest break end
+        end
+        group.items[#group.items + 1] = { id = look.path or '', name = name, file = folder .. '/' .. (look.path and look.path:match('([^/.]+)$') or CONTAINER) .. '.png' }
+    end
+    return groups
 end
 
 -- Where a look is in the list (1 for the container or an unknown one).

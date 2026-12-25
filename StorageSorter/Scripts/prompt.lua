@@ -1,22 +1,20 @@
--- Storage Sorter: the sorter's prompt lines, on the game's own interaction prompts: "Next look" (E), "Previous look"
--- (F) (the user's keys, 2026-11-28; Scripts/looks.lua), "Storage report" (hold E, 2026-11-29) and the game's Manage
+-- Storage Sorter: the sorter's prompt lines, on the game's own interaction prompts: "Choose look" (E: a window with their pictures, 2026-12-25;
+-- until then E and F went through them one by one; Scripts/looks.lua), "Storage report" (hold E, 2026-11-29) and the game's Manage
 -- (hold F: rename it, so a character can be called Alfred). Its name, look and status are the prompt's title
--- (main.lua). The first three borrow native interactions, as the Elevator and the Model Viewer do
+-- (main.lua). The first two borrow native interactions, as the Elevator and the Model Viewer do
 -- (Elevator/Scripts/prompts.lua, measured 2026-11-27; EnterTurretSeat is a vehicle seat's hold E there):
 --   - looking at a piece makes one interaction object per line and polls CanActivateInteraction about 10 times a
 --     second; a text set on that object shows, the class default does not;
---   - PlayShigawireReel (E) and the native StoragePlaceableQuickDeposit (F tap; chests use a Blueprint copy) show and
---     complete on our pieces with no effect of their own (the sorter's storage has no slots, so nothing is deposited).
+--   - PlayShigawireReel (E) shows and completes on our pieces with no effect of its own.
 -- Those mods hook the same functions for their own pieces; each mod only answers for its own, so all can run.
 local P = {}
 
 P.CLASSES = {
-    next = '/Script/DuneSandbox.PlayShigawireReelInteraction',
-    previous = '/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction',
+    look = '/Script/DuneSandbox.PlayShigawireReelInteraction',
     report = '/Script/DuneSandbox.EnterTurretSeatInteraction',
     manage = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C',
 }
-P.LINES = { 'next', 'previous', 'report', 'manage' }
+P.LINES = { 'look', 'report', 'manage' }
 
 local function call(f)
     local ok, v = pcall(f)
@@ -52,12 +50,12 @@ function P.classes()
     return list
 end
 
--- o.isOurs(actor) -> true for a sorter; o.textFor(line, actor) -> the line's text there ('next', 'previous' or
+-- o.isOurs(actor) -> true for a sorter; o.textFor(line, actor) -> the line's text there ('look' or
 -- 'report'); o.onUse(line, actor) runs when the player completes one of them on a sorter; o.log(text).
 -- Returns false if a borrowed class is missing (the sorter then keeps the game's prompt).
 function P.install(o)
     local slots = {}
-    for _, name in ipairs({ 'next', 'previous', 'report' }) do
+    for _, name in ipairs({ 'look', 'report' }) do
         local k = P.class(name)
         if not k then return false end
         slots[k:GetAddress()] = name

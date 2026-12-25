@@ -356,14 +356,21 @@ moves = run({ out('a-out', { { 'Darts', 500 }, { 'Healkit', 3 } }), st('b-darts'
 check(#moves == 2 and find(moves, 'a-out', 'Darts').to == 'b-darts' and find(moves, 'a-out', 'Healkit').to == 'c-heal',
     'without specialized storages the names rule, as before')
 
--- the report: a line per kind of specialized storage, between the player's names and "Uncategorized"
-local rep = plan.report({ ded('a-med', MEDICAL, { { 'Healkit', 10 } }, 45, 100), st('b', '', { { 'Battery', 30 } }, 45, 4000),
+-- the report's rows as text: "Iron: 1500/8000 (19%)"
+local function reportOf(...)
+    local lines = {}
+    for i, row in ipairs(plan.report(...)) do lines[i] = row[1] .. ': ' .. row[2] end
+    return lines
+end
+
+-- the report: a row per kind of specialized storage, between the player's names and "Uncategorized"
+local rep = reportOf({ ded('a-med', MEDICAL, { { 'Healkit', 10 } }, 45, 100), st('b', '', { { 'Battery', 30 } }, 45, 4000),
     ded('c-ammo', AMMO, {}, 45, 1000), ded('d-ammo', AMMO, {}, 45, 1000), st('e', 'Misc', {}, 45, 750) }, catalog, NAMES)
 check(#rep == 4 and rep[1] == 'Misc: 0/750 (0%)' and rep[2] == 'Ammunition Chest: 0/2000 (0%)'
     and rep[3] == 'Medical Storage Bin: 5/100 (5%)' and rep[4] == 'Uncategorized: 30/4000 (1%)', 'the report: ' .. table.concat(rep, ' | '))
 
 -- ---- the storage report ------------------------------------------------------------------------------------------
-local report = plan.report({
+local report = reportOf({
     st('a', 'Iron', { { 'IronOre', 1000 } }, 100, 4000),               -- 500 used
     st('b', 'Raw Resources', { { 'GraniteStone', 2000 } }, 100, 4000), -- 1000
     st('c', 'Fuel Cells', { { 'FuelCell', 500 } }, 100, 1000),         -- 100
@@ -385,17 +392,6 @@ check(report[4] == 'Raw Resources: 1000/4000 (25%)', '... Iron Ore is not added 
 check(report[5] == 'Tools: 0/2000 (0%)', 'then parts of category names')
 check(report[6] == "Alfred's Stuff: 0/4000 (0%)" and report[7] == 'Misc: 10/750 (1%)', 'then the player\'s own names')
 check(report[8] == 'Uncategorized: 30/8000 (0%)' and #report == 8, 'the default storages last; Dump and outputs left out')
-
-local many = {}
-for i = 1, 25 do many[i] = 'line ' .. i end
-local text, shown = plan.reportPage(many, 1, 10)
-check(shown == 1 and text:match('^Storage report 1/3\nline 1\n') and select(2, text:gsub('\n', '')) == 10, 'page 1 of 3: 10 lines')
-text, shown = plan.reportPage(many, 3, 10)
-check(shown == 3 and text == 'Storage report 3/3\nline 21\nline 22\nline 23\nline 24\nline 25', 'the last page holds the rest')
-text, shown = plan.reportPage(many, 4, 10)
-check(shown == 1 and text:match('^Storage report 1/3'), 'after the last page, the first')
-check(plan.reportPage({ 'a', 'b' }, 1, 10) == 'Storage report\na\nb', 'one page: no page numbers')
-check(plan.reportPage({}, 1, 10) == 'Storage report\nNo storages in this base', 'no storages')
 
 -- ---- Quick Deposit on a Terminal or a Dump: the backpack's stacks that the network holds the item of --------------------
 local network = { st('b-iron', 'Iron', { { 'IronIngot', 5 } }), st('c-plain', '', { { 'GraniteStone', 1 } }),

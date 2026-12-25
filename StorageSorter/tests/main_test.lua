@@ -20,7 +20,7 @@ f:close()
 NativeSharedFolder = function() return dir .. '/shared' end
 
 -- ---- a fake game ----------------------------------------------------------------------------------------------------------------------
-local W = { made = false, objects = {}, actors = {}, logs = {}, hooks = {}, loops = {}, keys = 0, lookups = 0 }
+local W = { made = false, rows = {}, objects = {}, actors = {}, logs = {}, hooks = {}, loops = {}, keys = 0, lookups = 0 }
 local address = 0x10000
 local function text(s) return { ToString = function() return s end } end
 local function object(name, t)
@@ -86,7 +86,9 @@ local modules, asked = {}, {}
 local realDofile = dofile
 dofile = function(path)
     local m = realDofile(path)
-    modules[path:match('([^/]+)%.lua$')] = m
+    local name = path:match('([^/]+)%.lua$')
+    modules[name] = m
+    if name == 'plan' then W.plan = W.plan or m end -- main.lua's own: the first one loaded (deposit.lua loads another)
     return m
 end
 
@@ -107,11 +109,14 @@ local sorter = object('Sorter', { m_BuildingType = { Name = text('WC_StorageSort
 local function title() return prompts.m_InteractableDisplayName:ToString() end
 
 local function start()
+    W.plan = nil
     dofile(dir .. '/StorageSorter/Scripts/main.lua')
     local game, supply = modules.game, modules.supply
     game.hookPanel = function() return true end -- a fabricator's crafting window is open
     game.storages = function() asked.storages = (asked.storages or 0) + 1 return {}, 0 end
-    game.showMessage = function() asked.message = (asked.message or 0) + 1 return true end
+    game.showMessage = function(text) asked.message = text return true end
+    modules.window.open = function(o) if W.refused then return nil, W.refused end asked.window = o return true end -- (tools/window_test.lua tests it)
+    W.plan.report = function() return W.rows end
     for _, name in ipairs({ 'order', 'craftBefore', 'craftNow', 'recipeSelected' }) do
         supply[name] = function() asked[name] = (asked[name] or 0) + 1 end
     end
@@ -163,8 +168,55 @@ second()
 check('the sorter sorts: its title', title():find('Sorting this base', 1, true) ~= nil)
 check('the loops run without an error', logged('error') == 0 and logged('failed') == 0)
 play()
-check('the storage report shows', asked.storages == 1 and asked.message == 1)
+check('a base with no storages: said on screen, no window', asked.storages == 1 and asked.message == 'Storage report: no storages in this base' and not asked.window)
 check('the crafting window is served', asked.recipeSelected == 1 and asked.craftBefore == 1 and asked.craftNow == 1 and asked.order == 1)
+
+W.rows = { { 'Iron', '1875/4000 (47%)' }, { 'Uncategorized', '0/32000 (0%)' } }
+play()
+check('the storage report opens in a window, every row in it', asked.window and asked.window.title == 'Storage report' and asked.window.hint ~= ''
+    and #asked.window.groups == 1 and asked.window.groups[1].rows == W.rows and not asked.message)
+asked.window.onFail('no box')
+check('a window that fails: said on screen', asked.message == 'Storage report: no box')
+W.refused = 'another window is open'
+play()
+check('a window that does not open: said on screen', asked.message == 'Storage report: another window is open' and not asked.window)
+W.refused, W.rows = nil, {}
+
+-- ---- E on the sorter: the window of the looks ---------------------------------------------------------------------------------------------------
+do
+    local written, open = nil, io.open
+    io.open = function(path, mode) -- looks.txt stays in the test
+        if not path:find('looks.txt', 1, true) then return open(path, mode) end
+        return mode == 'w' and { write = function(_, s) written = s end, close = function() end } or nil
+    end
+    local function pressE()
+        asked = {}
+        local line = object('Look', { GetClass = function() return W.objects[D .. 'PlayShigawireReelInteraction'] end, GetTargetActor = function() return sorter end })
+        for _, h in ipairs(W.hooks[D .. 'Interaction:OnCompleteInteraction']) do h.pre({ get = function() return line end }) h.post({ get = function() return line end }) end
+    end
+    pressE()
+    local w, all = asked.window, 0
+    for _, g in ipairs(w.groups) do all = all + #g.items assert(g.columns and g.icon and g.fullColor and g.items[1].file:find('/Icons/Looks/', 1, true)) end
+    check('E opens the looks, all of them, and says which it shows', w.title == 'Storage Sorter' and all == 130 and w.hint == 'It shows Container. Choose another look.')
+    check('the title counts them', title():find('Look 1/130: Container', 1, true) ~= nil)
+    local spawned, spawn, remove, exists = {}, modules.game.spawnLook, modules.game.removeLook, modules.game.exists
+    modules.game.spawnLook = function(_, path) spawned[#spawned + 1] = path return '/Actor' .. #spawned end
+    modules.game.removeLook = function(path) spawned.gone = path end
+    modules.game.exists = function() return true end
+    local pick = w.groups[2].items[2].id
+    w.onPick(pick)
+    check('a click shows that look at once and keeps it', spawned[1] == pick and written:find('1,2,3 = ' .. pick, 1, true) ~= nil)
+    pressE()
+    check('the window names it the next time', asked.window.hint == 'It shows Arena Watcher 01. Choose another look.')
+    asked.window.onPick('')
+    check('the container again: the character goes, nothing is kept', spawned.gone == '/Actor1' and #spawned == 1 and not written:find('1,2,3', 1, true))
+    W.refused = 'another window is open'
+    pressE()
+    check('a window that does not open: said on screen', asked.message == 'Looks: another window is open')
+    W.refused = nil
+    modules.game.spawnLook, modules.game.removeLook, modules.game.exists, io.open = spawn, remove, exists, open
+    asked = {}
+end
 
 -- ---- travelling after that ------------------------------------------------------------------------------------------------------------------------
 local before = W.lookups

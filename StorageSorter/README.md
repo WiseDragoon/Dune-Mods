@@ -1,4 +1,15 @@
-# Storage Sorter (1.9.5)
+# Storage Sorter (1.10.0)
+
+**New in 1.10.0** (it needs WiseCore 1.1.9 or newer):
+
+1. **You choose the sorter's look by its picture.** Press E, and a window shows a picture of every look: the container and the 129 characters, in
+   groups such as Arena, Atreides, Harkonnen and Smugglers. Scroll with the mouse wheel and click one, and the sorter shows it. Before, E and F
+   went through them one at a time. For example, a character in the middle of the list was 65 presses away from the container; now it is one
+   press and one click. F alone does nothing on the sorter now, and holding F still opens Manage.
+2. **The storage report opens in a window.** Hold E on the sorter, and a window shows the whole report at once: a line for each storage name, with
+   the volume used and held at the right. When the report is longer than the window, scroll it with the mouse wheel. It stays open until you
+   close it. Before, the report came as messages at the side of the screen, 10 lines at a time, and they went away by themselves. For example, a
+   base with 25 storage names needed 3 holds of E; now it takes one.
 
 **New in 1.9.5: the Vehicle Service Crane loads the guns of the Regis Tank.** After each trip, the tank's flamethrower is filled up
 with Incendiary Gel, and its dart gun, the normal or the unique one, with Heavy Darts, from the base's storages. Two new settings say
@@ -149,32 +160,29 @@ moves the stacks in the base's outputs into its storages, by the names you give 
 belongs. No interaction needed: looking at it shows its name, its look and its status ("Sorting: 12 stacks moved",
 "Sorting is off", "Not in a base").
 
-**Looks:** **E** for the next look, **F** for the previous one: the container it is built as, or one of 129 characters
+**Looks:** **E** opens a window with a picture of each look; click one to choose it: the container it is built as, or one of 129 characters
 standing there, playing a standing idle (Arena Crowd, Arena Watchers, Atreides, Harkonnen and Imperial civilians, natives,
 smugglers, traders...). Renaming it in **Manage** (hold F) gives it a name: Alfred. Each sorter keeps its look (in
 `looks.txt`), also when you move it. The look is display only: the sorter itself stays where it is, solid, with its
 prompt.
 
-**Storage report:** hold **E** on the sorter for a report of its base's storage, shown as a Communinet message (the
-game's message feed, the one its storm warnings use): one line per storage name, with the volume used and held by all
-the storages of that name. It comes in pages of 10 lines ("Storage report 1/3"): hold E again for the next page; after
-the last it starts over, and so does a report asked for again after a minute.
+**Storage report:** hold **E** on the sorter for a report of its base's storage. It opens in a window: one line per storage
+name, with the volume used and held by all the storages of that name. Close it with its Close button or Escape. For example:
 
 ```
-Storage report
-Corpses: 3375/4000 (84%)
-Iron: 1875/4000 (47%)
-Spice-Infused: 6021/8000 (75%)
-Raw Resources: 5571/20000 (28%)
-Tools: 155/4000 (4%)
-Uncategorized: 0/32000 (0%)
+Corpses                 3375/4000 (84%)
+Iron                    1875/4000 (47%)
+Spice-Infused           6021/8000 (75%)
+Raw Resources          5571/20000 (28%)
+Tools                     155/4000 (4%)
+Uncategorized             0/32000 (0%)
 ```
 
 Item names come first, then parts of item names ("Iron"), categories, parts of category names ("Tools"), your own names
 ("Misc"), and the default storages last as "Uncategorized". Each storage counts under its own name only (Iron Ore in
 "Iron" isn't added to "Raw Resources").
 
-Needs **WiseCore** (1.1.3 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
+Needs **WiseCore** (1.1.9 or newer; the sorter and the bin are WiseCore pieces, in its build tab) and the WPS
 launcher's UE4SS. Single-player. It no longer needs NBS Core. **Updating from 0.5.x:** sorters and bins placed with
 0.5.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then build them again.
 
@@ -712,10 +720,11 @@ back as Small Storage Containers, their base (the game's own recovery), with wha
   `state.always`).
 - `Scripts/plan.lua`: where items go, pure Lua. Its categories come from the game's `ItemCategoryData` assets
   (`/Game/Dune/GUI/Data/ItemCategories`: a display name and a gameplay tag query each).
-- `Scripts/prompt.lua`: the sorter's "Next look" (E), "Previous look" (F) and "Storage report" (hold E) lines, on
+- `Scripts/prompt.lua`: the sorter's "Choose look" (E) and "Storage report" (hold E) lines, on
   borrowed native interactions (as the Elevator's and the Model Viewer's prompts), then the game's Manage; its name,
-  look and status are the title. The report is `plan.report`, shown with `game.showMessage` (a Communinet message).
-- `Scripts/looks.lua`: its looks (tested by `tests/looks_test.lua`); `Scripts/characters.lua`: the characters (picked
+  look and status are the title. Both open WiseCore's shared `window.lua`: the looks with `looks.groups`, the report with `plan.report`.
+- `Scripts/looks.lua`: its looks and their groups in the window (tested by `tests/looks_test.lua`); their pictures are in `Icons/Looks`,
+  photographed from the game's models with `tools/look_pictures.py`; `Scripts/characters.lua`: the characters (picked
   with the Model Viewer, copied here: this mod needs nothing from it); `game.lua` spawns the character.
 - `Scripts/supply.lua`: building with every base's storage, pure Lua (`tests/supply_test.lua`): the cost (the build
   table's times the world's `BuildingCostMultiplier`, rounded up; 0 is free: an empty cost, nothing to bring), what to

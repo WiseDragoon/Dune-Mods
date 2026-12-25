@@ -1,4 +1,4 @@
--- Offline checks for Scripts/looks.lua: the sorter's looks list, names, cycling and the looks file.
+-- Offline checks for Scripts/looks.lua: the sorter's looks list, names, the window's groups and pictures, and the looks file.
 --   lua5.4 StorageSorter/tests/looks_test.lua      (from the repo root)
 local here = arg[0]:match('^(.*)/tests/') or 'StorageSorter'
 local L = dofile(here .. '/Scripts/looks.lua')
@@ -33,12 +33,30 @@ check('every character is on the human skeleton\'s baked meshes (SK_), each once
 end)())
 check('nothing from the Model Viewer', L.fromPicked == nil)
 
-check('next after the container', L.next(looks, nil).path == L.CHARACTERS[1] and L.next(looks, '').path == L.CHARACTERS[1])
-check('next after the last wraps to the container', L.next(looks, L.CHARACTERS[n]).path == nil)
-check('an unknown look counts as the container', L.next(looks, '/Game/Gone.Gone').path == L.CHARACTERS[1])
-check('previous before the first character is the container', L.previous(looks, L.CHARACTERS[1]).path == nil)
-check('previous before the container wraps to the last', L.previous(looks, nil).path == L.CHARACTERS[n] and L.previous(looks, '').path == L.CHARACTERS[n])
-check('previous then next comes back', L.next(looks, L.previous(looks, L.CHARACTERS[5]).path).path == L.CHARACTERS[5])
+check('the game\'s short words are written whole, numbers stand apart', L.nameOf('/Game/X/SK_AtreCivilian_03_Male_2.SK_AtreCivilian_03_Male_2') == 'Atreides Civilian 03 Male 2'
+    and L.nameOf('/Game/X/SK_BeneG_Female_1.SK_BeneG_Female_1') == 'Bene Gesserit Female 1' and L.nameOf('/Game/X/SK_SukD_Female_3.SK_SukD_Female_3') == 'Suk Doctor Female 3'
+    and L.nameOf('/Game/X/SK_Outfit_ChoamStillsuit_Male.SK_Outfit_ChoamStillsuit_Male') == 'CHOAM Stillsuit Male'
+    and L.nameOf('/Game/X/SK_Trader01NoHelm_Female.SK_Trader01NoHelm_Female') == 'Trader 01 No Helm Female')
+
+-- the window: every look once, under its heading, with a picture that is there
+local groups = L.groups(looks, here .. '/Icons/Looks')
+local ids, heads, pictures, longest = {}, {}, true, ''
+for _, g in ipairs(groups) do
+    heads[g.heading or 'first'] = #g.items
+    for _, item in ipairs(g.items) do
+        ids[#ids + 1], ids[item.id] = item.id, item.name
+        if #item.name > #longest then longest = item.name end
+        local f = io.open(item.file, 'rb')
+        if f then f:close() else pictures = false print('no picture: ' .. item.file) end
+    end
+end
+check('every look is in the window once', #ids == n + 1 and (function() for _, look in ipairs(looks) do if not ids[look.path or ''] then return false end end return true end)())
+check('each has its picture', pictures)
+check('the container comes first, without a heading', groups[1].heading == nil and groups[1].items[1].id == '' and groups[1].items[1].name == 'Container')
+check('the groups', heads.first == 17 and heads.Arena == 6 and heads.Atreides == 14 and heads.Harkonnen == 9 and heads['Imperial civilians'] == 8
+    and heads.Smugglers == 6 and heads['Maula slaves'] == 12 and heads['Native civilians'] == 46 and heads.Visions == 12)
+check('a name without its heading\'s words', ids[L.CHARACTERS[2]] == 'Watcher 01' and groups[9].items[1].name == 'Wanderer 01')
+check('no name of more than three short lines: ' .. longest, #longest <= 40)
 check('positions', L.position(looks, nil) == 1 and L.position(looks, L.CHARACTERS[n]) == n + 1 and L.position(looks, '/Gone') == 1)
 
 check('a key to the centimetre', L.key(1234.4, -56.6, 7.5) == '1234,-57,8')
