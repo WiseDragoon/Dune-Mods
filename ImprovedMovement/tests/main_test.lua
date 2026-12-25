@@ -46,10 +46,30 @@ function pawn:K2_GetActorRotation() return { Yaw = self.yaw } end
 function pawn:K2_SetActorRotation(rotation) self.yaw = rotation.Yaw end
 
 local railing, deep, high, ledge = 70, 55, 108, nil
-local function theWorld() return boxesWorld({ { railing, railing + deep, 0, high } }, ledge) end
+-- what a trace can hit: the building, and a pentashield standing on the railing (`access` = how many may walk through it)
+local building = object({ IsA = function() return false end })
+local shield
+local function pentashield(access)
+    return object({ box = { railing + 20, railing + 35, high, 400 }, IsA = function(_, class) return class.name == 'PentashieldBase' end,
+        m_PlayersWithAccess = { GetArrayNum = function() return access end } })
+end
+-- the answer of `ask(world)` and what gave it, with the actors in `ignored` left out
+local function meets(ignored, hit, ask)
+    local boxes = { { railing, railing + deep, 0, high } }
+    local answer = ask(boxesWorld(boxes, ledge))
+    local actor, left = building, false
+    for _, a in ipairs(ignored) do left = left or a == shield end
+    if shield and not left then
+        boxes[2] = shield.box
+        local with = ask(boxesWorld(boxes, ledge))
+        if with ~= answer then answer, actor = with, shield end
+    end
+    hit.HitObjectHandle = { Actor = { Get = function() return actor end } }
+    return answer
+end
 local kismet = object()
 local walls -- for the wall kick, instead of the boxes: planes across X, { x = cm, faces = -1 or 1 (their normal's X) }
-function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, _, _, hit)
+function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, ignored, _, hit)
     check(profile == 'Pawn', 'traced as what stops a character')
     if walls then
         local dx, dy = to.X - from.X, to.Y - from.Y
@@ -59,17 +79,18 @@ function kismet:BoxTraceSingleByProfile(_, from, to, half, _, profile, _, _, _, 
                 -- the box's corner touches a slanted wall first: the wider it is, the shorter it reads
                 hit.Distance = part * math.sqrt(dx * dx + dy * dy) - 1 - half.Y * math.abs(dy / dx)
                 hit.ImpactNormal = { X = wall.faces, Y = 0, Z = 0 }
+                hit.HitObjectHandle = { Actor = { Get = function() return building end } }
                 return true
             end
         end
         return false
     end
-    local d = theWorld().front(from.Z - half.Z, from.Z + half.Z, to.X)
+    local d = meets(ignored, hit, function(world) return world.front(from.Z - half.Z, from.Z + half.Z, to.X) end)
     if d then hit.Distance = d - 1 return true end
     return false
 end
-function kismet:LineTraceSingleByProfile(_, from, to, _, _, _, _, hit)
-    local z = theWorld().top(from.X, from.Z, to.Z)
+function kismet:LineTraceSingleByProfile(_, from, to, _, _, ignored, _, hit)
+    local z = meets(ignored, hit, function(world) return world.top(from.X, from.Z, to.Z) end)
     if z then hit.Distance = from.Z - z return true end
     return false
 end
@@ -94,6 +115,7 @@ local objects = {
     [ACTIONS .. 'IA_Dodge.IA_Dodge'] = object({ name = 'IA_Dodge' }),
     ['/Script/Engine.Default__KismetSystemLibrary'] = kismet,
     ['/Script/DuneSandbox.DunePlayerCharacter'] = object(),
+    ['/Script/DuneSandbox.PentashieldBase'] = object({ name = 'PentashieldBase' }),
     ['/Map.Map:Level.Controller'] = pc,
 }
 local missing = {} -- the packages the fake game does not have
@@ -281,6 +303,30 @@ high, missing.A_IM_Vault_Side_LeftHand01, missing.A_IM_Vault_Onto_LeftHand01 = 1
 dofile('ImprovedMovement/Scripts/main.lua')
 move.MovementMode, move.Velocity = 1, run tick(5)
 check(played[#played].asset.name == 'A_IM_Vault_Side_LeftHand01', 'up onto a crate with the side vault clip')
+
+-- a pentashield standing on a railing or a half wall (the user's base, 2026-12-25: 'no room above'): no obstacle when the
+-- player may walk through it, a wall when nobody may
+tick(2)
+missing = {}
+for _, on in ipairs({ { 'a railing', 108, 55 }, { 'a half wall', 189, 25 } }) do
+    high, deep = on[2], on[3]
+    for _, access in ipairs({ 0, 1 }) do
+        dofile('ImprovedMovement/Scripts/main.lua')
+        shield, seen = pentashield(access), #logs
+        move.MovementMode, move.Velocity = 1, run tick(5)
+        since = table.concat(logs, '', seen + 1)
+        check(not since:find('error'), 'no errors: ' .. errored())
+        if access == 0 then
+            check(move.MovementMode == 1 and since:find('no vault: no room above', 1, true), 'a shut shield on ' .. on[1] .. ' is a wall')
+        else
+            check(move.MovementMode == 0, 'an open shield on ' .. on[1] .. ' is looked through')
+            tick(2)
+            check(move.MovementMode == 1 and placed[#placed].X > railing, 'and the character gets to the other side or on top')
+        end
+    end
+end
+shield, high, deep = nil, 108, 55
+move.MovementMode, move.Velocity = 1, run
 
 -- the roll. The numbers first: which way, how fast.
 local roll = dofile('ImprovedMovement/Scripts/roll.lua')

@@ -433,9 +433,24 @@ Offline tests pass, and the four slopes made from the log vault with the old cod
 110 cm high; `no step up` 4 times; no errors in either log. The logs do not show the tags themselves.
 Packaged as 1.0.1.
 
+## Through a pentashield on a railing (2026-12-25)
+
+**The user:** "if there is a pentashield on the railing, it stops the vault animation". The log had `no room above` for nearly
+every run at it. The shield's box blocks pawns, so the traces took it for a wall; the game lets those on the shield's
+`m_PlayersWithAccess` through by its own means (not by the capsule's ignore list: that was empty, 5 m from the shield).
+`probe31` in the user's game: 28 shields, 24 with one player on the list, 4 with none (3 of these switched off). Above the
+railing the sweep met only the shield, and with it in the trace's ActorsToIgnore the way was free. `world.lua` now leaves a
+shield it meets out when its list is not empty; one with an empty list stays a wall. The wall kick uses the same traces, so
+there is no kick off a shield the player can walk through. The offline tests pass, and fail with the old traces. **Tried in game
+the same day** (the user: "it seems to be working fine"): 10 vaults over a 108 cm railing, none refused with `no room above`, no
+errors; the log does not say which railings had a shield. One vault ended 0.05 s early with `movement mode 1 had taken over`, as
+the game lifted its `LoadingInvulnerability` just after loading. Not tried, as far as known: a shield that lets nobody through,
+and a half wall with a shield. Packaged as 1.0.2.
+
 ## Probes
 
 `probe01`–`03`, `11` classes, members and values; `04`, `10` animation listing; `05`–`07`, `13` animation facts; `08`
 player state; `09`, `12` play clips on the player; `14`, `15`, `19`, `21`, `22`, `23` find and measure obstacles; `16`, `17` input; `20`, `24`, `25` the
-mod's own sweeps and decision; `26`, `27` the game's dodge and how to make it longer; `28`, `29`, `30` the wall kick.
+mod's own sweeps and decision; `26`, `27` the game's dodge and how to make it longer; `28`, `29`, `30` the wall kick;
+`31` pentashields.
 `trial.sh` (with `probe18_trial.lua` and `summarize_trial.py`) drives one run at an obstacle; the logs are in `trials/` (not committed).

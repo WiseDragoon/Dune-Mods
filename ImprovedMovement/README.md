@@ -1,7 +1,11 @@
-# Improved Movement (1.0.1)
+# Improved Movement (1.0.2)
 
 **Required: [SigBypass](https://www.nexusmods.com/duneawakening/mods/140), the signature bypass that lets the game load mod paks. Install it
 first: without it the animations do not load.**
+
+**New in 1.0.2:** a pentashield on a railing no longer stops the vault. In 1.0.1 the mod took every pentashield for a solid wall, so there was no
+vault over a railing with a shield on it, and no climb onto a half wall with a shield above it. The mod now ignores a shield that lets you through.
+A shield that does not let you through still stops you. The same goes for the wall kick: you cannot kick off a shield that you can walk through.
 
 **New in 1.0.1:** two fixes. First, you can no longer shoot, reload or do anything else with your hands while you roll. A roll lasts 1.2 seconds,
 and in 1.0.0 you could keep firing and reloading all through it. Everything works again as soon as the roll is over. Second, running up a slope no
@@ -29,7 +33,8 @@ as it lands.
 - The obstacle is at least knee height (46 cm) and at most 2.5 m.
 - It rises that much straight up from the ground in front of it. Stairs and slopes do not, so you run up them as before,
   also where a slope ends at a foundation.
-- There is enough headroom above it.
+- There is enough headroom above it. A pentashield that lets you through does not count, so you vault through a shield that
+  stands on a railing. A shield that does not let you through still stops you.
 
 Above chest height (130 cm) you climb it and stand on top, up to 2.5 m, which is a half wall with a thick roof laid on
 it. Its top has to be flat, though it may rise up to 65 cm behind the edge, as with such a roof. You stop there, and if you keep

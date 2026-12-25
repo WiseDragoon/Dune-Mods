@@ -1630,6 +1630,9 @@ Measured through DevBridge with the user's sandbike and buggy; the harness is `E
   `IgnoreActorWhenMoving(shield, true)` list: accepted exactly). A vehicle has no movement component, so `TeleportTo`
   tests its root and every colliding child (19 to 31 parts): put the shield on each one's list. Read a list back with
   `CopyArrayOfMoveIgnoreActors()` (reflected; `GetMoveIgnoreActors` is not). Elevator 0.13.2 does so for a ride.
+  Live 2026-12-25: `m_PlayersWithAccess:GetArrayNum()` was 1 on 24 of the 28 shields loaded and 0 on 4: three that were
+  switched off (no collision) and one with its collision on (why was not looked into). A trace with the `Pawn` profile hits the shield; put it in the trace's ActorsToIgnore to look through it
+  (`ImprovedMovement/Scripts/world.lua`). The game does the same for its climbing (cvar `Movement.ClimbingQueryIgnorePentashields`).
 - **Seats:** `GetSeatedCharacters()` (a Lua table). Getting out, the player is put where the game worked out the exit
   spot about 0.2 s before: on a floor rising at 650 cm/s, 111 to 117 cm under it. The log line is
   `LogDuneVehicleLocation: UDuneVehicleSeatComponent::Exit` (the vehicle's location). Getting in while the vehicle
