@@ -1,4 +1,4 @@
--- Offline checks for Scripts/models.lua: the ATM's models in the user's order, cycling and the models file.
+-- Offline checks for Scripts/models.lua: the ATM's models in the user's order, their pictures and the models file.
 --   lua5.4 ATM/tests/models_test.lua      (from the repo root)
 local here = arg[0]:match('^(.*)/tests/') or 'ATM'
 local M = dofile(here .. '/Scripts/models.lua')
@@ -90,15 +90,13 @@ check('the front is +Y: speakers turn 90 degrees from the piece', M.FRONT_YAW ==
 
 check('index: the default for nothing or an unknown path', M.index(nil) == 1 and M.index('') == 1 and M.index('/Game/Gone.Gone') == 1)
 check('index of each', M.index(L[5].path) == 5 and M.index(L[9].path) == 9)
-check('next after the default', M.next(nil).path == L[2].path and select(2, M.next(nil)) == 2)
-check('next after the last wraps to the first', M.next(L[9].path).path == L[1].path)
-check('previous before the first wraps to the last', M.previous(nil).path == L[9].path and select(2, M.previous(L[1].path)) == 9)
-check('previous then next comes back', M.next(M.previous(L[4].path).path).path == L[4].path)
-check('nine presses go all the way round', (function()
-    local p = L[3].path
-    for _ = 1, 9 do p = M.next(p).path end
-    return p == L[3].path
-end)())
+local items, pictures = M.items(here .. '/Icons/Looks'), true
+for i, item in ipairs(items) do
+    local f = io.open(item.file, 'rb')
+    if f then f:close() else pictures = false print('no picture: ' .. item.file) end
+    if item.id ~= L[i].path or item.name ~= L[i].name then pictures = false end
+end
+check('the window has every model with its name, its picture is there', #items == 9 and pictures)
 
 check('a key to the centimetre', M.key(1234.4, -56.6, 7.5) == '1234,-57,8')
 local map = M.parse(M.serialize({ ['1,2,3'] = L[2].path, ['-4,5,-6'] = L[9].path, ['7,8,9'] = '', ['5,5,5'] = L[1].path }))

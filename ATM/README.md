@@ -1,4 +1,9 @@
-# ATM (1.0.3)
+# ATM (1.1.0)
+
+**New in 1.1.0: you choose the ATM's model by its picture.** Press F, and a window shows a picture of each of the nine models: the seven
+terminals, Urbano Montag and Velma Udec. Click one, and the ATM shows it. Before, F and holding E went through them one at a time. For example,
+going from the Faction Console to the Smuggler Terminal took five presses of F; now it is one press and one click. The ATM now needs WiseCore
+1.1.9 or newer.
 
 **New in 1.0.3:** Urbano Montag and Velma Udec now speak. Each of them talks to you in their own banker conversation, with their own
 voice, and their mouth moves with the words. Before, every ATM was silent. The seven terminals still are. The ATM now needs WiseCore
@@ -21,7 +26,7 @@ exactly as at a bank. Single-player.
   Goodbye. The name above its lines is the ATM's. Urbano Montag and Velma Udec speak their lines with
   their own voices; the terminals are silent. An ATM has no small talk (the real bankers keep their "I would like to talk
   about something else.").
-- **F: Next model, hold E: Previous model.** In this order: Faction Console, CHOAM Terminal, Harkonnen Terminals 1-3,
+- **F: Choose model.** A window opens with a picture of each model, and a click on one shows it. They are: Faction Console, CHOAM Terminal, Harkonnen Terminals 1-3,
   Smuggler Terminal, Atreides Terminal, then Urbano Montag or Velma Udec standing there (animated). The title names the
   model for 10 seconds after a change. Each ATM keeps its model (in `models.txt`), also when you move it.
 - **Hold F: Manage** (the game's): rename it in General Settings; the name shows in its title and its conversation.

@@ -66,8 +66,7 @@ local function class(name, path) return new({}, { name = name, cls = 'Class', pa
 local ATM_CLASS = new({}, { name = 'BP_SpiceSiloContainer_C', cls = 'BlueprintGeneratedClass',
     path = '/Game/Dune/Environment/Props/Interactables/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C' })
 local USE_CLASS = class('PetAnimalInteraction')
-local NEXT_CLASS = class('StoragePlaceableQuickDepositInteraction')
-local PREV_CLASS = class('EnterTurretSeatInteraction')
+local MODEL_CLASS = class('StoragePlaceableQuickDepositInteraction')
 local MANAGE_CLASS = new({}, { name = 'BP_OpenPlaceableGUISecondaryInteraction_C', cls = 'BlueprintGeneratedClass',
     path = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C' })
 local BOX_CLASS = class('BoxComponent', '/Script/Engine.BoxComponent')
@@ -377,8 +376,17 @@ makeAtm({ hidden = true, loc = { X = 0, Y = 0, Z = -5000 } })
 -- one of the game's own Small Storage Containers: the ATM's class, another row. The ATM must leave it alone.
 local chest = makeAtm({ row = 'SpiceSilo_Placeable', entity = 11, totem = 99, loc = { X = 3000, Y = 2000, Z = 300 } })
 
+-- the window itself is tested by tools/window_test.lua: here, what the ATM asks of it
+local asked, refused
+local realDofile = dofile
+function dofile(path)
+    if path ~= 'shared/window.lua' then return realDofile(path) end
+    return { start = function() return true end, open = function(o) if refused then return nil, refused end asked = o return true end }
+end
 dofile(dir .. '/ATM/Scripts/main.lua')
-check(logged('[ATM] ready (1.0.3)'), 'starts ready')
+local manifest = assert(io.open('ATM/mod.json'))
+check(logged('[ATM] ready (' .. manifest:read('a'):match('"version"%s*:%s*"([^"]*)"') .. ')'), 'starts ready')
+manifest:close()
 check(loops[1000] and loops[250], 'two loops: the ATMs every second, the conversation every 250 ms')
 check(hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'] and hooks['/Script/DuneSandbox.Interaction:OnCompleteInteraction'],
     'the prompt hooks')
@@ -399,9 +407,9 @@ end
 -- ---- the first pass -----------------------------------------------------------------------------------------------
 loops[1000]()
 local list = atm.m_InteractionsComponent.m_InteractionList
-check(list:GetArrayNum() == 4 and list.items[1] == USE_CLASS and list.items[2] == NEXT_CLASS and list.items[3] == PREV_CLASS
-    and list.items[4] == MANAGE_CLASS, 'the prompt: Use, Next, Previous, Manage')
-check(atm.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel == 4, 'room for the four lines before the wheel')
+check(list:GetArrayNum() == 3 and list.items[1] == USE_CLASS and list.items[2] == MODEL_CLASS
+    and list.items[3] == MANAGE_CLASS, 'the prompt: Use, Choose model, Manage')
+check(atm.m_InteractionsComponent.m_MaxNumInteractionsWithoutWheel == 3, 'room for the three lines before the wheel')
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'ATM', 'the title: its name only, until its model changes')
 local v1 = viewOf(atm)
 check(v1 and #v1.meshes == 1 and v1.meshes[1].StaticMesh.path == M.LIST[1].path and v1.meshes[1].visible,
@@ -445,9 +453,9 @@ local spawnedBefore = #speakers
 loops[1000]()
 check(#speakers == spawnedBefore and sp.moves == 0, 'a second pass keeps the speaker where it is')
 
--- ---- models: F next, hold E previous ------------------------------------------------------------------------------
+-- ---- models: F opens the window of their pictures -----------------------------------------------------------------
 local function use(line, target)
-    local cls = line == 'use' and USE_CLASS or line == 'next' and NEXT_CLASS or PREV_CLASS
+    local cls = line == 'use' and USE_CLASS or MODEL_CLASS
     local i = new({ GetTargetActor = function() return target end }, { class = cls, m_DisplayName = text('') })
     local shown = fire('/Script/DuneSandbox.Interaction:CanActivateInteraction', { get = function() return i end })
     fire('/Script/DuneSandbox.Interaction:OnCompleteInteraction', { get = function() return i end })
@@ -455,8 +463,18 @@ local function use(line, target)
     return shown, i
 end
 onScreen = atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() -- the player looks at the ATM
-local shown, line = use('next', atm)
-check(shown == true and line.m_DisplayName:ToString() == 'Next model', 'F shows "Next model"')
+-- F on an ATM and a click on model n
+local function choose(n, target)
+    asked = nil
+    local shown, line = use('model', target)
+    asked.onPick(M.LIST[n].path)
+    return shown, line
+end
+local shown, line = choose(2, atm)
+check(shown == true and line.m_DisplayName:ToString() == 'Choose model', 'F shows "Choose model"')
+check(asked.title == 'ATM' and asked.hint == 'It shows Faction Console. Choose another model.' and #asked.groups[1].items == 9
+    and asked.groups[1].items[2].name == 'CHOAM Terminal' and asked.groups[1].items[2].file == dir .. '/ATM/Icons/Looks/SM_Env_Prop_Choam_Terminal_Comms01.png',
+    'the window has the nine models, each with its picture, and says which it shows')
 check(viewOf(atm) == v1 and v1.meshes[1].StaticMesh.path == M.LIST[2].path and atm.SM_Base.StaticMesh == CUBE
     and near(atm.SM_Base.scale.X, M.box(M.LIST[2]).half.x / 50), 'F: the CHOAM Terminal, on the same view; the part stays the box, its size')
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'ATM\nModel 2/9: CHOAM Terminal', 'the title names the new model')
@@ -468,18 +486,23 @@ now = now + 2
 loops[1000]()
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'ATM', 'gone after 10 s')
 check(modelsFile():find('= ' .. M.LIST[2].path, 1, true), 'the choice is saved')
-use('previous', atm)
-use('previous', atm)
+choose(9, atm)
 check(atm.SM_Base.StaticMesh == CUBE and atm.SM_Base.visible == false and viewOf(atm) == nil and v1.destroyed,
-    'hold E twice: Velma Udec: the part is an invisible cube, no view')
+    'Velma Udec: the part is an invisible cube, no view')
 local person = M.box(M.LIST[9])
 check(near(atm.SM_Base.scale.X, person.half.x / 50) and near(atm.SM_Base.rel.Z, person.center.z), 'a person-sized cube')
 check(sp.Mesh.SkeletalMesh.path == M.LIST[9].path and sp.Mesh.visible and sp.Mesh.hidden == false, 'the speaker is Velma, visible')
 check(sp.m_Name:ToString() == 'Velma Udec', 'and called by her name')
 check(atm.m_InteractionsComponent.m_InteractableDisplayName:ToString() == 'Velma Udec\nModel 9/9: Velma Udec', 'the title')
 now = now + 11
-local _, useLine = use('next', placed[2]) -- the build preview is no ATM yet
-check(#game.starts == 0, 'nothing happens on the build preview')
+asked = nil
+local _, useLine = use('model', placed[2]) -- the build preview is no ATM yet
+check(#game.starts == 0 and not asked, 'nothing happens on the build preview')
+refused = 'another window is open'
+use('model', atm)
+check(logged('The models could not be shown: another window is open'), 'a window that does not open is said')
+refused = nil
+table.remove(game.messages)
 shown, useLine = use('use', nil)
 check(shown == nil, 'no prompt text on nothing')
 
@@ -508,7 +531,7 @@ check(HER_TREE.Name:ToString() == 'Guild Bank', 'the name stays while the conver
 endConversation()
 loops[250]()
 check(HER_TREE.Name:ToString() == 'Velma Udec', 'the banker\'s own name is back when it ends')
-use('previous', atm) -- Urbano Montag
+choose(8, atm) -- Urbano Montag
 atm.m_PlaceableDisplayCustomName = text('##ATM')
 use('use', atm)
 check(game.starts[#game.starts].name == 'Urbano Montag' and game.starts[#game.starts].soft.soft == TREE.path and game.starts[#game.starts].voiced
@@ -526,7 +549,7 @@ endConversation()
 loops[250]()
 check(linksOf(WELCOME) == '1 2 62 8 63', 'and stays so')
 SMALL_TALK.NodeId = 42576481
-use('next', atm) -- Velma again
+choose(9, atm) -- Velma again
 
 -- a window open: no start
 game.window = new({}, { name = 'W_InventoryWindow_C_1' })
@@ -573,7 +596,7 @@ NativeRead, NativeWrite = nil, nil
 -- a model that cannot be shown: applied again every pass, reported once after three, with what is wrong
 local cubePath = CUBE.path
 byPath[cubePath] = nil
-use('previous', atm) -- Velma -> Urbano (the same person-sized box: nothing to apply)
+choose(8, atm) -- Velma -> Urbano (the same person-sized box: nothing to apply)
 check(sp.Mesh.SkeletalMesh.path == M.LIST[8].path, 'Urbano')
 atm.SM_Base.StaticMesh = NULL -- as if the game rebuilt the part, and the box cannot be loaded
 loops[1000]()
@@ -584,7 +607,7 @@ check(logged('could not show the model Urbano Montag: the box could not be loade
 byPath[cubePath] = CUBE
 loops[1000]()
 check(atm.SM_Base.StaticMesh == CUBE, 'and it shows once it can')
-use('next', atm) -- back to Velma
+choose(9, atm) -- back to Velma
 -- ---- moving and dismantling ---------------------------------------------------------------------------------------
 atm.loc = { X = 1500, Y = 2000, Z = 300 }
 loops[1000]()
@@ -629,7 +652,7 @@ check(made() == before + 10 and viewOf(more[1]) and viewOf(more[2]), 'new speake
 
 -- the user's scenario (2026-11-30): a humming terminal chosen, the world saved and loaded again. The game saves no
 -- model: the ATM appears as the item builds it (Harkonnen Terminal 2) and the mod applies models.txt's choice.
-use('next', more[2]) -- the CHOAM Terminal (hums)
+choose(2, more[2]) -- the CHOAM Terminal (hums)
 check(viewOf(more[2]).meshes[1].StaticMesh.path == M.LIST[2].path and M.LIST[2].hums, 'a humming terminal chosen')
 loadPre()
 for _, s in ipairs(speakers) do s.gone = true end

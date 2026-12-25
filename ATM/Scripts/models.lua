@@ -1,5 +1,6 @@
--- ATM: its models (pure Lua, tested by tests/models_test.lua). F on an ATM shows the next model, hold E the previous
--- one, in the user's order (2026-11-30): seven terminals, then two characters standing there. A newly built ATM shows
+-- ATM: its models (pure Lua, tested by tests/models_test.lua). F on an ATM opens a window with their pictures, in the
+-- user's order (2026-11-30): seven terminals, then two characters standing there. The pictures (Icons/Looks) are photographs of the
+-- real models, made with tools/look_pictures.py: the game has none (the user, 2026-12-25). A newly built ATM shows
 -- the first. The build preview shows Harkonnen Terminal 2, the one terminal that does not hum (WiseCore/pieces.lua; game.lua
 -- has why).
 -- Each ATM's choice is kept by its position in models.txt (a value set on a placed piece is not known to be saved by
@@ -84,15 +85,11 @@ end
 -- The model with `path` (the default for nil, '' or an unknown path).
 function M.get(path) return M.LIST[M.index(path)] end
 
--- The model after / before the one with `path`, wrapping round. Returns the model and its index.
-function M.next(path)
-    local i = M.index(path) % #M.LIST + 1
-    return M.LIST[i], i
-end
-
-function M.previous(path)
-    local i = (M.index(path) - 2) % #M.LIST + 1
-    return M.LIST[i], i
+-- The models as the window (WiseCore's shared window.lua) shows them: { { id = path, name, file = its picture in `folder` } }.
+function M.items(folder)
+    local items = {}
+    for i, m in ipairs(M.LIST) do items[i] = { id = m.path, name = m.name, file = folder .. '/' .. m.path:match('([^/.]+)$') .. '.png' } end
+    return items
 end
 
 -- An ATM's key: its position, to the centimetre.

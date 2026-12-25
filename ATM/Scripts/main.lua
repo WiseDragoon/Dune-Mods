@@ -1,7 +1,7 @@
 -- ATM: a buildable ATM (WiseCore/pieces.lua; the build menu's Storage section) that gives the bankers' options anywhere:
 -- deposit Solaris, withdraw them (how many, in the game's own amount box), or open the bank storage. Single-player.
 --   E       Use ATM: the bankers' own conversation (Scripts/game.lua), spoken by the ATM
---   F       the next model, hold E the previous one: seven terminals, then two characters (Scripts/models.lua)
+--   F       Choose model: a window with the pictures of seven terminals and two characters (Scripts/models.lua, WiseCore's window.lua)
 --   hold F  Manage (the game's): a name given there shows in the ATM's title and its conversation
 -- Each placed ATM has a speaker: a copy of the bankers' NPC class standing in it (hidden inside a terminal, or the
 -- chosen character). The game checks the bank's deposits, withdrawals and storage against the conversation's speaker,
@@ -11,6 +11,12 @@ local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Sc
 local models = dofile(ROOT .. '/Scripts/models.lua')
 local game = dofile(ROOT .. '/Scripts/game.lua')
 local prompt = dofile(ROOT .. '/Scripts/prompt.lua')
+-- The window of the models is WiseCore's (Scripts/shared/window.lua, 1.1.9). Without it only that is missing, and it says why.
+local windowLoaded, window = pcall(function() return dofile(NativeSharedFolder() .. '/window.lua') end)
+if not windowLoaded then
+    local missing = 'WiseCore\'s window.lua is not available (' .. tostring(window) .. '), update WiseCore'
+    window = { start = function() return false, missing end, open = function() return nil, missing end }
+end
 local MODELS_FILE = ROOT .. '/models.txt' -- each ATM's model (the launcher keeps it on updates)
 
 local PASS_MS = 1000       -- ATMs found again, their models, prompts and speakers
@@ -210,22 +216,30 @@ local function watch()
         .. 'are stuck: load your world again (main menu, Continue).')
 end
 
+-- F: a window with the pictures of the models (the user, 2026-12-25). A click shows that model at the ATM `key`.
+local function chooseModel(key)
+    local function tell(reason) say('The models could not be shown: ' .. reason) end
+    local opened, reason = window.open({ title = 'ATM', hint = 'It shows ' .. models.get(chosen[key]).name .. '. Choose another model.', width = 840,
+        groups = { { columns = 5, height = 190, icon = 144, fullColor = true, items = models.items(ROOT .. '/Icons/Looks') } }, -- px
+        onPick = function(path)
+            chosen[key] = path
+            saveModels()
+            atms[key] = atms[key] or {}
+            atms[key].modelUntil = os.clock() + MODEL_SHOWN_S
+            pass() -- shown at once
+        end, onFail = tell })
+    if not opened then tell(reason) end
+end
+
 local function onUse(line, actor)
     local path = game.pathOf(actor)
     if not path then return end
     ExecuteInGameThread(function() -- after the interaction is done with
         local ok, err = pcall(function()
             if line == 'use' then return useAtm(path) end
-            local step = line == 'next' and models.next or line == 'previous' and models.previous or nil
-            local actor = step and game.find(path)
+            local actor = game.find(path)
             local atm = actor and game.atmOf(actor)
-            if not atm then return end
-            local key = models.key(atm.x, atm.y, atm.z)
-            chosen[key] = step(chosen[key]).path
-            saveModels()
-            atms[key] = atms[key] or {}
-            atms[key].modelUntil = os.clock() + MODEL_SHOWN_S
-            pass() -- shown at once
+            if atm then chooseModel(models.key(atm.x, atm.y, atm.z)) end
         end)
         if not ok then log('error: ' .. tostring(err)) end
     end)
@@ -235,6 +249,8 @@ end
 local loaded, talkFile = pcall(function() return dofile(NativeSharedFolder() .. '/talk.lua') end)
 if loaded then ready, why = game.init(models, talkFile) else why = 'WiseCore is missing or too old: ' .. tostring(talkFile) end
 if ready then
+    local started, whyNot = window.start(log)
+    if not started then log('no window for the models: ' .. whyNot) end
     promptOn = prompt.install({ isOurs = game.isAtm, onUse = onUse, log = log })
     if not promptOn then log('a borrowed prompt class is missing: the ATM keeps the game\'s prompt (no Use ATM)') end
     local hooked = game.onStartFailed(function()
