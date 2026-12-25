@@ -19,8 +19,8 @@
 --     ride with it. Prompt title: "Elevator (<floor>)", then its floors, the top one first,
 --     numbered from 1 for the lowest: while the player looks at this console, number keys 1-9 send the car there
 --     (and the hotbar's 1-8 are off). E: Up;
---     F: Down; hold E: Change tiles (the next of 17 of the game's floor and rooftop pieces, or of 13 triangle ones on a triangle car, Scripts/styles.lua; kept
---     per elevator in tiles.txt).
+--     F: Down; hold E: Change tiles (a window with the build menu's pictures of 17 of the game's floor and rooftop pieces, or of 13 triangle ones on
+--     a triangle car, Scripts/styles.lua; kept per elevator in tiles.txt).
 --   Retired pieces (0.1-0.3 Elevator Console and Platform, the 0.4.0 chair platforms) still load but are out of the
 --   build menu and do nothing.
 -- Consoles snap to the nearest of their grid cell's 8 spots (edge middles, corners), turned as built to 45 degrees of
@@ -87,6 +87,10 @@ local doors = dofile(ROOT .. '/Scripts/doors.lua')
 local NBS = dofile(ROOT .. '/Scripts/nbs_settings_client.lua')
 local preview = dofile(ROOT .. '/Scripts/preview.lua')
 local ghosts = dofile(NativeSharedFolder() .. '/ghost.lua') -- WiseCore's (Scripts/shared/ghost.lua); preview.lua has stopped the load, saying why, when it is missing
+local windowLoaded, window = pcall(function() return dofile(NativeSharedFolder() .. '/window.lua') end) -- the window that asks for a car's tiles
+if not windowLoaded then
+    error('Elevator: WiseCore\'s shared window.lua is not available (' .. tostring(window) .. '): is WiseCore installed and up to date?', 0)
+end
 local TILES_FILE = ROOT .. '/tiles.txt' -- written by the mod; the launcher keeps it when it updates the mod
 local PARKED_FILE = ROOT .. '/parked.txt' -- where each car last stopped: the same
 local SHAPES_FILE = ROOT .. '/shapes.txt' -- the shape of each variable platform's car: the same
@@ -827,16 +831,43 @@ local function newCar(key, pawn, piece, size)
     return car
 end
 
--- Hold E on a car's console: its tiles become the next style. The walk surface stays where it is, so nothing standing
--- on the car moves; only the tiles' pivot does. The choice is saved at once.
-local function restyle(car)
+-- A car's tiles become the style `id`. The walk surface stays where it is, so nothing standing on the car moves; only the
+-- tiles' pivot does. The choice is saved at once.
+local function restyle(car, id)
     if car.moving then return end
-    local style = styles.next(car.style, car.shape)
+    local style = styles.get(id, car.shape)
     car.style = style.id
     layTiles(car, car.spots)
     styles.remember(choices, car.anchor, style.id)
     local saved, err = styles.save(TILES_FILE, choices)
     log('tiles: ' .. styles.label(style, car.shape) .. (saved and '' or ' (not saved: ' .. tostring(err) .. ')'))
+end
+
+-- A name on two lines, broken at the space nearest its middle (six tiles stand side by side).
+local function twoLines(name)
+    local best
+    for at in name:gmatch('() ') do
+        if not best or math.abs(at - #name / 2) < math.abs(best - #name / 2) then best = at end
+    end
+    return best and name:sub(1, best - 1) .. '\n' .. name:sub(best + 1) or name
+end
+
+-- Hold E on a car's console: a window with the pictures of the tiles its shape can have. A car of squares and triangles is shown the
+-- square one of each pair.
+local function chooseTiles(car)
+    if car.moving then return end
+    local items = {}
+    for i, style in ipairs(styles.list(car.shape)) do items[i] = { id = style.id, name = twoLines(style.label), icon = style.icon } end
+    local opened, why = window.open({
+        title = 'Elevator', hint = 'The car has ' .. styles.label(styles.get(car.style, car.shape), car.shape) .. ' tiles. Choose others.',
+        width = 840, groups = { { columns = 6, height = 150, icon = 96, fullColor = true, items = items } }, -- px
+        onPick = function(id)
+            local now = state.cars[car.key] -- (a scan may have made the car again)
+            if now then restyle(now, id) end
+        end,
+        onFail = function(reason) log('the tiles could not be shown: ' .. reason) end,
+    })
+    if not opened then log('the tiles could not be shown: ' .. why) end
 end
 
 local function retireCar(car)
@@ -1081,7 +1112,7 @@ local function onUse(line, actor)
     if car then -- the console on a car
         if line == 'up' then return rideCar(car, 1) end
         if line == 'down' then return rideCar(car, -1) end
-        if line == 'tiles' then return restyle(car) end
+        if line == 'tiles' then return chooseTiles(car) end
         return
     end
     for _, stop in ipairs(state.consoles) do
@@ -1279,6 +1310,8 @@ local function scan()
 end
 
 -- ---- start -------------------------------------------------------------------------------------------------------
+local windowOn, noWindow = window.start(log)
+if not windowOn then log('Change tiles does nothing: ' .. noWindow) end
 local promptsOn = prompts.install({ isOurs = isOurs, onUse = onUse, log = log, textFor = textFor, onLook = onLook })
 
 -- Number keys 1-9 pick a floor from the car console's list. UE4SS calls key binds outside the game thread.

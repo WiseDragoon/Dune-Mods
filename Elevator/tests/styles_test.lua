@@ -70,6 +70,14 @@ for _, square in ipairs(styles.MIXED) do
 end
 
 -- the meshes: each loads from a path ending in its name, and the set of names is the railings'
+for _, list in ipairs({ styles.LIST, styles.TRIANGLES }) do
+    local seen = {}
+    for _, style in ipairs(list) do
+        local name = style.icon:match('^/Game/[%w_/]+/([%w_]+)%.%1$')
+        check(name and not seen[name], style.label .. ' has a picture of its own, "<package>/<Name>.<Name>"')
+        seen[name or ''] = true
+    end
+end
 local names = styles.railNames()
 local count = 0
 for id, mesh in pairs(styles.RAILS) do

@@ -2,6 +2,7 @@
 -- from numbers measured in the game (2026-11-26/27): the Observer tower (building at 121929.76, 55044.95, yaw 180,
 -- floors every 768 cm), the tiles' walk surfaces, and the interaction system (per-look objects polled by
 -- CanActivateInteraction, OnCompleteInteraction on use). Run from the repository root: lua5.4 Elevator/tests/main_test.lua
+-- (the window that asks for the tiles is tested by tools/window_test.lua: here DF.window, below, keeps what it was asked to show)
 NativeSharedFolder = function() return 'shared' end -- WiseCore's shared Lua files (native.lua, settings_upgrade.lua, mod_settings_link.lua) are the repository's shared/ folder here
 local passed = 0
 local function check(cond, what)
@@ -22,6 +23,9 @@ redirect['Elevator/parked.txt'] = parkedFile
 redirect['Elevator/shapes.txt'] = os.tmpname() -- the variable cars' kept shapes: empty at first (a field, not a local: the chunk is at Lua's limit of 200 locals)
 local DF = { file = os.tmpname(), doors = {}, events = {}, hops = {}, noHelper = false, WIDE = 'BP_Atreides_DoorWide_C' } -- the fake doors (below); file: doors.txt
 redirect['Elevator/doors.txt'] = DF.file
+DF.window = { start = function() return true end, open = function(o) if DF.refused then return nil, DF.refused end DF.asked = o return true end }
+DF.dofile = dofile
+dofile = function(path) if path == 'shared/window.lua' then return DF.window end return DF.dofile(path) end
 -- the run's mod.ini: the real one with the railings off (they spawn actors of their own; the tests of the cars' tiles count spawned ones),
 -- turned on for their own section (DF.rails)
 DF.iniOff = os.tmpname()
@@ -452,6 +456,7 @@ end
 local CAN = '/Script/DuneSandbox.Interaction:CanActivateInteraction'
 local DONE = '/Script/DuneSandbox.Interaction:OnCompleteInteraction'
 local function use(cls, target) local self = look(cls, target); hooks[DONE](self) end
+function DF.pick(target, id) DF.asked = nil use(TILES, target) DF.asked.onPick(id) end -- hold E, and a click on that tile
 
 -- ---- fake doors ----------------------------------------------------------------------------------------------------------------
 -- game.lua's door functions are replaced when it loads (the real ones need the game's interaction objects and the native helper): doors that
@@ -691,6 +696,7 @@ local rideStart = now
 use(UP, platform)
 ride(0.5)
 use(TILES, platform)
+check(DF.asked == nil, 'hold E does nothing while the car moves')
 check(meshOf(tile) == 'SM_MTX_Env_PB_Choam_TwitchReward_Floor' and #sounds == 0, 'no tile change while the car moves, and no sound yet')
 ride(1.5)
 check(#sounds == 0, 'no sound yet 2 s into a 3.06 s ride')
@@ -735,8 +741,16 @@ check(not logged('prompt error'), 'nothing breaks on foreign targets')
 -- hold E on the car's console: the next tiles, with the walk surface (and so the player and the console) where it was
 local surfaceZ, consoleZ = tile.loc.z + 1.81, at(pm).Z
 use(TILES, platform)
+do
+    local group = DF.asked.groups[1]
+    local first, last = group.items[1], group.items[17]
+    check(#DF.asked.groups == 1 and #group.items == 17 and group.fullColor and DF.asked.hint == 'The car has Observer Floor tiles. Choose others.', 'hold E: the 17 square tiles, and which ones the car has')
+    check(first.id == 'choam-rooftop' and first.name == 'CHOAM Facility\nRooftop' and first.icon:find('T_UI_IconPlacChoamLevel2Rooftop02_D$') and last.name == 'Sardaukar\nFloor 2', 'each with its picture and its name on two lines')
+    check(meshOf(tile) == 'SM_MTX_Env_PB_Choam_TwitchReward_Floor', 'nothing changes until one is picked')
+end
+DF.pick(platform, 'shelter-rooftop')
 check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02' and near(tile.loc.z, surfaceZ - 2.78) and near(at(pm).Z, consoleZ)
-    and logged('tiles: CHOAM Shelter Rooftop'), 'hold E: CHOAM Shelter Rooftop tiles, the walk surface unchanged')
+    and logged('tiles: CHOAM Shelter Rooftop'), 'picked: CHOAM Shelter Rooftop tiles, the walk surface unchanged')
 self, i = look(TILES, platform)
 check(hooks[CAN](self) == true and i.m_DisplayName:ToString() == 'Change tiles (CHOAM Shelter Rooftop)', 'the tile line follows')
 local saved = readFile(tilesFile)
@@ -744,8 +758,6 @@ check(saved:find('shelter-rooftop 122552.50 54651.10 6976.75', 1, true) and save
     and not saved:find('no-such-style', 1, true), "the choice is saved by where its platform stands, beside the 2x2 car's")
 use(DOWN, platform); ride(6)
 check(near(tile.loc.z, 6976.75 + 2.0 - 2.78), 'the car rides with its new tiles flush (walk surface 2.78 over the pivot)')
-for _ = 1, 17 do use(TILES, platform) end
-check(meshOf(tile) == 'SM_Env_PB_Choam_Shelter_RoofTop_02', 'the 17 styles cycle')
 
 -- the shaft's doors and hatches (1.3): the car at Base, doors around its shaft on Base and on the 1st Floor. One of the 1st Floor's is
 -- a hatch inside the car's outline; one stands 1500 cm away (another shaft's, never touched); a wide door on the Lab floor too.
@@ -1176,7 +1188,7 @@ piece('WC_Elevator_CallConsole', 'Big_Call_2', 300000 + 700, 0, 1768, 0, { USE, 
 scan()
 use(UP, big); ride(6)
 check(near(big1.loc.z - startZ, 768 - 2.0) and near(bigTiles[2].loc.z, big1.loc.z), 'the 2x2 car rides up as one')
-use(TILES, big)
+DF.pick(big, 'atreides-rooftop')
 check(meshOf(big1) == 'SM_Env_PB_Atre_Outpost_Rooftop_02' and meshOf(bigTiles[4]) == 'SM_Env_PB_Atre_Outpost_Rooftop_02'
     and near(big1.loc.z, 1768 - 16.55) and near(bigTiles[3].loc.z, big1.loc.z), 'a 2x2 car changes all four tiles, flush (Atreides Rooftop: 16.55)')
 
@@ -1648,11 +1660,13 @@ check(near(tsTiles[1].loc.z, 1768 - 1.85, 0.01) and logged('car called to 1st Fl
 check(near(onSecond.loc.z, 1002 + 150 + 766, 0.1) and near(offCar.loc.z, 1002 + 150, 0.01),
     'a vehicle on one of its triangles rides along; one off them, inside the car\'s bounding circle, stays')
 
--- hold E: the next style of its own shape (Atreides Triangle Rooftop follows Duneman Triangle Floor), kept in tiles.txt
+-- hold E: the styles of its own shape, the one picked kept in tiles.txt
 use(TILES, lift1T)
+check(#DF.asked.groups[1].items == 13 and DF.asked.groups[1].items[2].name == 'Atreides\nTriangle Rooftop', 'hold E on a triangle car: the 13 triangle tiles')
+DF.pick(lift1T, 'atreides-triangle-rooftop')
 check(meshOf(t1tiles[1]) == 'SM_Env_PB_Atre_Outpost_RoofTopWedge' and logged('tiles: Atreides Triangle Rooftop')
     and readFile(tilesFile):find('atreides%-triangle%-rooftop 900004%.00 100%.00 1000%.00'),
-    'hold E on a triangle car: the next triangle tiles, saved by where its platform stands')
+    'the triangle tiles picked, saved by where its platform stands')
 check(near(t1tiles[1].loc.z, 1002 - 15.11, 0.01), "the new tiles' walk surface (15.11 over the pivot) stays level with the floor")
 do -- the console's tile line names the triangle tiles (it said Observer Floor, the square default, for every triangle car)
     local self, line = look(TILES, lift1T)
@@ -1687,14 +1701,11 @@ local sqSpot = floorsMod.consoleSpot({ x = TX6 + 710, y = 20 }, 15, { x = TX6, y
 check(near(at(besideSq.model).X, sqSpot.x, 0.05) and near(at(besideSq.model).Y, sqSpot.y, 0.05) and near(besideSq.model.cyaw, sqSpot.yaw),
     "a call console on a triangle floor beside a square car: its cell's spot on the car's grid, as before")
 
--- styles: Sardaukar squares at the end of the square list (what hold E gave before does not change), triangles in their own
+-- styles: squares and triangles each in their own list
 local styles_ = dofile('Elevator/Scripts/styles.lua')
-check(styles_.next('watershipper-floor-2').id == 'sardaukar-rooftop' and styles_.next('sardaukar-floor-2').id == 'choam-rooftop'
-    and styles_.next('smuggler-floor').id == 'watershipper-floor', 'the Sardaukar squares come after the old ones; the old order is kept')
-check(styles_.next('smuggler-triangle-floor', 'triangle').id == 'duneman-triangle-floor' and styles_.next('duneman-floor', 'triangle').id == 'atreides-triangle-rooftop'
-    and styles_.get('observer-floor', 'triangle').id == 'duneman-triangle-floor' and styles_.get('smuggler-triangle-floor').id == 'observer-floor',
-    'a style of the other shape gives the default of the shape; triangles cycle among triangles')
-check(#styles_.LIST == 17 and #styles_.TRIANGLES == 13, '17 square and 13 triangle styles')
+check(styles_.get('observer-floor', 'triangle').id == 'duneman-triangle-floor' and styles_.get('smuggler-triangle-floor').id == 'observer-floor',
+    'a style of the other shape gives the default of the shape')
+check(#styles_.list('square') == 17 and #styles_.list('triangle') == 13, '17 square and 13 triangle styles')
 
 -- ---- the variable platform (Elevator Platform (variable)) ------------------------------------------------------------
 -- Its car takes the shape of the shaft around it (one tile when there is none) and keeps that shape until the platform is
@@ -2244,10 +2255,10 @@ end)()
         check(spawned == before, 'the platform demolished: its tile and its 4 railings wait hidden, and the next car (another place) uses them, none new')
     end
 
-    -- hold E: the next pair (Smuggler Floor and Smuggler Triangle Floor), each tile its own mesh and its own surface (0.69 and 1.48 over its pivot)
-    use(TILES, lift)
+    -- hold E: a pair (Smuggler Floor and Smuggler Triangle Floor), each tile its own mesh and its own surface (0.69 and 1.48 over its pivot)
+    DF.pick(lift, 'smuggler-floor')
     tiles = carTiles(0)
-    check(ringAt(tiles, 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2) and logged('tiles: Smuggler Floor %+ Smuggler Triangle Floor'), 'hold E: the next pair, a square style for the squares and its triangle one for the triangles, the walk surface level')
+    check(ringAt(tiles, 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2) and logged('tiles: Smuggler Floor %+ Smuggler Triangle Floor'), 'hold E: a pair, a square style for the squares and its triangle one for the triangles, the walk surface level')
     local own = {}
     for _, a in ipairs(railActors()) do if a.parentActor == firstOf(carTiles(0)) then own[#own + 1] = a end end
     local smuggler = true
@@ -2261,9 +2272,11 @@ end)()
         local self, line = look(TILES, lift)
         check(hooks[CAN](self) == true and line.m_DisplayName:ToString() == 'Change tiles (Smuggler Floor + Smuggler Triangle Floor)', 'and the tile line names it')
     end
-    -- the styles that have no partner are skipped: the cycle goes through the 14 pairs and back, never to Observer Floor
+    -- the styles that have no partner are not offered: the window shows the 14 pairs, never Observer Floor
+    use(TILES, lift)
     local from, labels, distinct = #logs, {}, {}
-    for _ = 1, 14 do use(TILES, lift) end
+    check(#DF.asked.groups[1].items == 14 and DF.asked.hint == 'The car has Smuggler Floor + Smuggler Triangle Floor tiles. Choose others.', '14 to choose from')
+    for _, item in ipairs(DF.asked.groups[1].items) do DF.pick(lift, item.id) end
     for i = from + 1, #logs do
         local label = logs[i]:match('tiles: (.-)%s*$')
         if label then labels[#labels + 1] = label distinct[label] = true end
@@ -2273,8 +2286,9 @@ end)()
     local different = 0
     for _ in pairs(distinct) do different = different + 1 end
     check(pairsOnly and different == 14,
-        '14 more holds of E: 14 different pairs, all of a square style and a triangle one, never Observer Floor or the Water Shipper floors')
-    check(ringAt(carTiles(0), 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2), 'and the 14th brings the same pair again')
+        'each picked: 14 different pairs, all of a square style and a triangle one, never Observer Floor or the Water Shipper floors')
+    DF.pick(lift, 'smuggler-floor')
+    check(ringAt(carTiles(0), 0, SMUG_SQ, SMUG_TRI, 0.69, 1.48, PZ + 2), 'and back to the first one picked')
 
     -- a reloaded world: the car comes back in its saved shape, each tile its kind and the style kept
     world.addr = 0xA101

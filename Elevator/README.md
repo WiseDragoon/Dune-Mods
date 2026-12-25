@@ -1,4 +1,9 @@
-# Elevator (1.4.0)
+# Elevator (1.5.0)
+
+**New in 1.5.0: you choose the car's tiles from pictures.** Hold E on a car's console, and a window shows every kind of tile the car can have, with the
+picture the build menu has for it. Click one, and the whole car changes. Close the window, or press Escape, and nothing changes. Before, each hold of E
+gave the next kind. For example, to go from Observer Floor to Sardaukar Floor you had to hold E 13 times; now you hold it once and click. This version
+needs WiseCore 1.1.9 or newer.
 
 Single-player elevators for Dune: Awakening, built from game models (WiseCore build tab, Structural section). Everything works through the
 game's own interaction prompts and keys.
@@ -70,15 +75,15 @@ The keys are the game's own: E is its Interact, and F is its tap and hold action
 game sends F to the prompt (no drinking). The mod's own keys are 1–9, and they only act while you look at a car's
 console.
 
-Needs **WiseCore** (1.1.3 or newer; the pieces are WiseCore pieces, and the Elevator also reads WiseCore's shared Lua files, its building grid among them, and uses its native helper). It no longer needs NBS Core. **Updating from
+Needs **WiseCore** (1.1.9 or newer; the pieces are WiseCore pieces, and the Elevator also reads WiseCore's shared Lua files, its building grid among them, and uses its native helper). It no longer needs NBS Core. **Updating from
 0.9.x:** pieces placed with 0.9.x are NBS pieces; dismantle them before updating (with NBS Core still installed), then
 build them again. Tile choices in `tiles.txt` are kept per platform spot, so a platform rebuilt where it stood gets
 its tiles back.
 
 ## Tiles
 
-Hold E on a car's console to change its tiles to the next of these 17 game pieces (the prompt line names the current
-ones):
+Hold E on a car's console and click one of these 17 game pieces in the window that opens (the prompt line and the window name the
+current ones). Nothing opens while the car moves:
 
 | Set | Pieces |
 |---|---|
@@ -91,8 +96,7 @@ ones):
 | Water Shipper | Floor, Floor 2 |
 | Sardaukar | Rooftop, Floor, Floor 2 |
 
-The game spells it Sardaukar. A car of triangles cycles through these 13 triangle pieces instead (the same way: hold
-E, the prompt line names the current ones):
+The game spells it Sardaukar. A car of triangles has these 13 triangle pieces instead, in the same window:
 
 | Set | Pieces |
 |---|---|
@@ -105,7 +109,7 @@ E, the prompt line names the current ones):
 | Smuggler | Triangle Rooftop, Triangle Floor |
 
 A variable platform whose shaft is made of squares and triangles together (see [The variable platform](#the-variable-platform))
-shows a square piece on each square and a triangle piece on each triangle, so it cycles through pairs. These 14 pairs are the
+shows a square piece on each square and a triangle piece on each triangle, so it wears a pair, and the window shows the square piece of each. These 14 pairs are the
 ones that exist in both lists; the square piece names the pair:
 
 | Pair | Square | Triangle |
@@ -125,14 +129,14 @@ ones that exist in both lists; the square piece names the pair:
 | Sardaukar Floor | Floor | Triangle Floor |
 | Sardaukar Floor 2 | Floor 2 | Triangle Floor |
 
-A piece with no partner in the other list is left out of that cycle: Observer Floor, Water Shipper Floor and Floor 2 (squares
-only), and Smuggler Triangle Rooftop (triangles only). A car of squares only cycles the 17 square pieces, and a car of
+A piece with no partner in the other list is left out of that window: Observer Floor, Water Shipper Floor and Floor 2 (squares
+only), and Smuggler Triangle Rooftop (triangles only). A car of squares only has the 17 square pieces, and a car of
 triangles only the 13 triangle pieces, as before. The pair is saved in `tiles.txt` under its square piece's name.
 
 - Each piece's walk surface is set level with the floors, so you can change tiles while standing on the car.
 - The choice is per elevator and saved at once in `tiles.txt` in the mod's folder, by where the platform stands.
   The launcher keeps that file when it updates the mod.
-- To go back to the default (Observer Floor; Duneman Triangle Floor on a triangle car; Duneman Floor with its Triangle Floor on a car of both), cycle round, or delete the
+- To go back to the default (Observer Floor; Duneman Triangle Floor on a triangle car; Duneman Floor with its Triangle Floor on a car of both), choose it in the window, or delete the
   elevator's line from `tiles.txt`.
 
 ## Where the car goes
@@ -304,10 +308,10 @@ Doors in the walls of the shaft and hatches over it work with the car, on the fl
   the log says so once.
 - Prudence doors are Pentashield doors, not hinged doors: they have no open or closed state, so the mod leaves them alone.
 - It needs WiseCore for its native helper and for the Lua files several of our mods share. The Elevator ships no copies of them: it reads
-  `native.lua`, `settings_upgrade.lua`, `mod_settings_link.lua`, `prompt_title.lua` and `building_grid.lua` from `WiseCore/Scripts/shared/`
+  `native.lua`, `settings_upgrade.lua`, `mod_settings_link.lua`, `prompt_title.lua`, `building_grid.lua`, `ghost.lua` and `window.lua` from `WiseCore/Scripts/shared/`
   (WiseCore's `NativeSharedFolder()` gives the folder), so WiseCore must be updated, and the game restarted after updating it, to a version that
-  carries them (this mod's requirements name it). If WiseCore has no `building_grid.lua`, or one too old for this version, the Elevator does not
-  start and the log says why. With a WiseCore that has the grid but not the other files, the log names what is missing: the doors stay as the
+  carries them (this mod's requirements name it). If WiseCore has no `building_grid.lua`, `ghost.lua` or `window.lua`, or one too old for this version, the Elevator does not
+  start and the log says why. With a WiseCore that has those but not the other files, the log names what is missing: the doors stay as the
   game has them, mod.ini is not updated with new settings, the Mod Settings entry is missing, and a changed title on a console shows only after you
   look away and back. The **Open shaft doors** setting turns the feature off, and gives back the setting of every door the mod had switched off.
 - The log (`UE4SS.log`) lists each stop's doors, how far each is from the car, and when each one is open or closed. A
@@ -654,6 +658,9 @@ was saved from its gear when it updates a mod. Replace that file with this versi
   the player through the floor (a stale exit spot), so the player is put back on the car (caught once, at 111 cm).
   These steps ran in game from DevBridge; the mod itself is offline-tested. Worked in game (the user, 2026-12-02: at
   the top speed, with two vehicles on the car).
+- **1.5.0**: hold E opens a window with the pictures of the tiles (the user, 2026-12-25), instead of stepping to the next. The window is WiseCore's
+  shared `window.lua`; each style in `Scripts/styles.lua` names its picture, the one the game's building tables give the piece (all 30 found and
+  looked at in the files of build 27483329). A car of both kinds is shown the square piece of each pair.
 - **1.4.0**: a new platform, the **Elevator Platform (variable)**, whose car takes the shape of its shaft (the
   user, 2026-12-21: "using the technique we already have for detecting elevators shafts, add a new variable elevator ... up to 60
   tiles ... a C made of squares, or a ring made of triangles, anything goes ... if the shaft is destroyed or modified after the elevator is

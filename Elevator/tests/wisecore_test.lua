@@ -57,6 +57,14 @@ check(loaded == false and why:find('too old', 1, true), 'a ghost.lua without car
 NativeSharedFolder = function() return 'shared' end
 check(type(dofile('Elevator/Scripts/preview.lua').install) == 'function', 'with WiseCore\'s ghost.lua: preview.lua loads')
 
+-- main.lua: the window that asks for the tiles is WiseCore's (from 1.1.9); with an older one loading stops, naming the file
+local realDofile = dofile
+dofile = function(path) if path == 'shared/window.lua' then error('cannot open shared/window.lua') end return realDofile(path) end
+FName = FName or function(s) return s end
+loaded, why = pcall(realDofile, 'Elevator/Scripts/main.lua')
+dofile = realDofile
+check(loaded == false and why:find('window.lua', 1, true) and why:find('up to date', 1, true), 'a WiseCore without window.lua: main.lua stops, naming the file: ' .. tostring(why))
+
 -- settings.lua: the upgrade is WiseCore's; without it nothing is written and the log says why
 local settings = dofile('Elevator/Scripts/settings.lua')
 local root = dir .. '/Elevator'
