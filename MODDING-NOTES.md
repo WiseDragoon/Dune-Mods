@@ -720,6 +720,10 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     empty (its array writer reads the length of the wrong stack slot, `lua_rawlen(L, 1)`). A top-level TArray
     parameter works (`MakeGameplayTagContainerFromArray`), but the container comes back as a Lua table and goes in
     empty again.
+  - For the player's character `DuneCheatManager:AddCharacterLooseGameplayTag('Rules.Block.Attack')` takes one tag by name
+    (`Remove...` lifts it; counted, not saved; read in the exe 2026-12-25, used by `ImprovedMovement`). The game's rule tags:
+    `Rules.Block.` + `Attack`, `ADS`, `Reload`, `ItemSwitch`, `HolsterUnholsterInput`, `Healing`, `Interaction`,
+    `GameplayAction`, `Dash`, `Jump`, `Sprint`, `Crouch`, `Climb`, `Suspensor`, `Movement`, `Stagger`.
   - What works: `asc:BP_ApplyGameplayEffectToSelf(GE_NPC_Hostile_C, 1.0, {})`
     (`/Game/Dune/Effects/NPC/GE_NPC_Hostile`: infinite, no modifiers, grants `NPC.Hostility.Hostile`). The user then
     got numbers on every hit.

@@ -1,7 +1,12 @@
-# Improved Movement (1.0.0)
+# Improved Movement (1.0.1)
 
 **Required: [SigBypass](https://www.nexusmods.com/duneawakening/mods/140), the signature bypass that lets the game load mod paks. Install it
 first: without it the animations do not load.**
+
+**New in 1.0.1:** two fixes. First, you can no longer shoot, reload or do anything else with your hands while you roll. A roll lasts 1.2 seconds,
+and in 1.0.0 you could keep firing and reloading all through it. Everything works again as soon as the roll is over. Second, running up a slope no
+longer starts a vault. In 1.0.0 the top of a slope that ends at a foundation could count as a railing, because it stands a few centimetres above
+the foundation. An obstacle now has to rise at least 46 cm straight up from the ground in front of it.
 
 Single-player movement mod for Dune: Awakening with vaulting, climbing, rolling and wall kicking: run into a low railing and your character goes over it instead of stopping, run at a half wall and it climbs on top, tap
 crouch twice and it rolls, press crouch in the air beside a wall and it kicks off it, come down from high up and it rolls
@@ -22,6 +27,8 @@ as it lands.
 
 - You are on foot, not crouched, running in the direction you are facing.
 - The obstacle is at least knee height (46 cm) and at most 2.5 m.
+- It rises that much straight up from the ground in front of it. Stairs and slopes do not, so you run up them as before,
+  also where a slope ends at a foundation.
 - There is enough headroom above it.
 
 Above chest height (130 cm) you climb it and stand on top, up to 2.5 m, which is a half wall with a thick roof laid on
@@ -33,9 +40,8 @@ Up to chest height, what happens depends on how deep the obstacle is, measured t
 - Up to about 85 cm deep, you go over it. Nothing may stand close behind it, and there must be floor behind it that is
   at most 1.5 m lower. At a sprint it does not need that floor: you go over the top and fall, and a long fall hurts as
   usual.
-- Deeper than that, for example a crate or a container, you get up onto it and run on. It has to rise
-  straight from the ground, so stairs and slopes are run up as before. At a run there must also be ground beyond it; at
-  a sprint it does not matter.
+- Deeper than that, for example a crate or a container, you get up onto it and run on. At a run there must also be ground
+  beyond it; at a sprint it does not matter.
 
 It does nothing at full walls.
 
@@ -49,6 +55,9 @@ It does nothing at full walls.
 
 A roll starts with the game's own dodge. It costs the same stamina, has the same wait before the next one and protects
 against melee hits as a dodge does. It carries you about half as far again and takes a little over a second.
+While your character rolls you cannot attack, aim, reload, switch or holster your weapon, heal, use abilities or interact
+with anything. If you were already firing, the firing stops. You can do all of it again as soon as the roll is over. The
+landing roll below works the same way.
 There is no roll while a menu is open, while you are not walking on the ground, or when the game refuses to dodge, for
 example when you do not have enough stamina.
 

@@ -409,6 +409,30 @@ off an edge sinks before it falls. The clip starts `LAND_SKIP` 0.25 s in: before
 game by the user: 11 `landing roll:` lines in the log, and 2 refused as meant (351 cm down, and a 555 cm belt descent
 at 500 cm/s). Released as 1.0.0 (Nexus mod 141, file 1053).
 
+## Hands off while rolling, and no vault up a slope (2026-12-25)
+
+**The user:** while rolling "the player can still shoot and reload and perform actions"; and running up a slope, the vault
+sometimes plays, "when going from a normal incline into a foundation".
+
+**The roll.** The game's own dodge forbids things with gameplay tags: `GA_Dash` carries `Rules.Block.Reload` and
+`Rules.Block.GameplayAction` (its `ActivationOwnedTags`), but only while it runs, 0.3 s of our 1.2, and never
+`Rules.Block.Attack`. `rolling.lua` now sets the tags in `roll.BLOCKED` from the dodge's start to the clip's end, through
+`DuneCheatManager:AddCharacterLooseGameplayTag(string)` and `RemoveCharacterLooseGameplayTag`. Read in the exe: the
+character's "may attack" check (0x3527e70, called by the weapon component) refuses with `Rules.Block.Attack`; the call adds
+a loose tag, counted and not saved. A trigger already held is let go with `ClientStopFire` and `ServerEndWeaponAttack`.
+Not chosen: the input contexts (`DisableWeapons` blocks the weapon keys and the shortcuts, `GUIPlayerStatus` all but
+movement; tables `DT_IMC_*`), as a key layer would not stop a reload the game resumes by itself, and the crouch keys would
+read as none; an infinite effect (`GE_BlockItemSwitch`), as effects may be saved.
+
+**The slope.** The user's log had about ten of these: `49 cm high, under 20 cm deep, floor behind at 44 cm; started 128 cm
+before it at 786 cm/s`. The slope's crest stands a few cm above the foundation, so it measured as a thin rail, and only
+getting up *onto* something asked for a 46 cm rise at the face. `vault.decide` now asks for it before either.
+
+Offline tests pass, and the four slopes made from the log vault with the old code. **Tried in game the same day** (the user:
+"everything seems to be working now"): 12 rolls and 2 landing rolls, each ended after 1.2 s; 5 vaults, all over things 93 to
+110 cm high; `no step up` 4 times; no errors in either log. The logs do not show the tags themselves.
+Packaged as 1.0.1.
+
 ## Probes
 
 `probe01`–`03`, `11` classes, members and values; `04`, `10` animation listing; `05`–`07`, `13` animation facts; `08`

@@ -15,6 +15,9 @@ local roll = {
                         -- ground peaks at 370
     LAND_SPEED = 1000,  -- cm/s still coming down as last seen in the air: a fall, not a slow way down with the belt
     LAND_SKIP = 0.25,   -- s of the forward clip the landing roll leaves out: its jog and dive, done in the fall
+    -- What the character may not do while it rolls: the game's own rules, by the last part of their names (Rules.Block.*). Its
+    -- dodge sets two of them, but only for its 0.27 s
+    BLOCKED = { 'Attack', 'ADS', 'Reload', 'ItemSwitch', 'HolsterUnholsterInput', 'Healing', 'Interaction', 'GameplayAction' },
     -- clockwise from ahead, as the character sees it
     WAYS = { 'front', 'front_right', 'right', 'back_right', 'back', 'back_left', 'left', 'front_left' },
     CLIPS = {

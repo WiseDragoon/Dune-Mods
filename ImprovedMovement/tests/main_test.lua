@@ -110,6 +110,27 @@ function FindFirstOf(class)
     return pc
 end
 
+-- the game's rules against using the hands: tags the character carries, counted; its dodge has one of its own
+objects['/Script/DuneSandbox.DuneCheatManager'] = object({ name = 'DuneCheatManager' })
+local rules, halted = {}, 0
+function StaticConstructObject(class, outer)
+    check(class.name == 'DuneCheatManager' and outer == pc, 'a cheat manager is made inside the player controller')
+    local cheats = object()
+    function cheats:AddCharacterLooseGameplayTag(tag) rules[tag] = (rules[tag] or 0) + 1 end
+    function cheats:RemoveCharacterLooseGameplayTag(tag) if rules[tag] then rules[tag] = rules[tag] > 1 and rules[tag] - 1 or nil end end
+    return cheats
+end
+pawn.Controller, pawn.m_bHasWeaponInHand = pc, true
+function pawn:ClientStopFire() halted = halted + 1 end
+pawn.m_WeaponComponent = object({ ServerEndWeaponAttack = function() halted = halted + 1 end })
+local function hands_free() return next(rules) == nil end
+local function hands_bound()
+    for _, what in ipairs({ 'Attack', 'ADS', 'Reload', 'ItemSwitch', 'HolsterUnholsterInput', 'Healing', 'Interaction', 'GameplayAction' }) do
+        if rules['Rules.Block.' .. what] ~= 1 then return false end
+    end
+    return true
+end
+
 _G.ImprovedMovementApp = nil
 dofile('ImprovedMovement/Scripts/main.lua')
 local function tick(seconds) now = now + (seconds or 0.016) loop() end
@@ -292,6 +313,7 @@ local plays = #played
 tap()
 check(pressed > 0, 'two quick taps press the dodge')
 check(#played == plays, 'and no clip plays before the game dodges')
+check(hands_free() and halted == 0, 'nor are the hands bound')
 
 local function dash(x, y)
     move.MovementMode, move.Velocity = 6, { X = x, Y = y, Z = 0 }
@@ -305,6 +327,7 @@ local clip = dash(860, 0)
 check(clip.asset.name == 'A_IM_Roll_Front_Shoulder01' and clip.slot == 'FullBody' and clip.mode == 1,
     'the dodge starts: the clip for its direction plays, root motion ignored')
 check(math.abs(clip.rate * roll.TIME - 1.5) < 0.001 and clip.trigger == -1, 'all of it in the time of the roll')
+check(hands_bound() and halted == 2, 'from its start no shooting, reloading or using anything, and a held trigger is let go')
 tick(0.2)
 check(move.Velocity.X == 860 and whole(), 'the dodge itself is left alone')
 move.MovementMode, move.Velocity = 1, { X = 560, Y = 0, Z = -5 }
@@ -317,10 +340,12 @@ tick(0.1)
 check(move.Velocity.Y == 0 and move.Velocity.X > roll.SPEED_TO, 'in the way it dodged, whatever pushes')
 tick(0.4)
 check(whole(), 'braking is back before the end')
+check(hands_bound() and halted == 2, 'the hands are not, until the clip is over')
 pawn.x, pawn.y, pawn.yaw = 294, 392, 30
 local stops2 = stopped
 tick(0.5)
 check(stopped == stops2 + 1 and anim.RootMotionMode == 3, 'and the clip is stopped and root motion put back')
+check(hands_free(), 'and the hands are free')
 since = table.concat(logs, '', seen + 1)
 check(since:find('roll: front, dodging at 860', 1, true) and since:find('roll over after', 1, true) and not since:find('error'),
     'the log says which way')
@@ -332,12 +357,13 @@ roll_again()
 check(dash(0, 860).asset.name == 'A_IM_Roll_Right_Shoulder01', 'a dodge to the right, with the other key too')
 move.MovementMode = 3 tick()
 check(whole() and anim.RootMotionMode == 3 and move.MovementMode == 3, 'off a ledge the roll ends and the fall is left alone')
+check(hands_free(), 'with the hands free')
 roll_again()
 check(dash(-860, 0).asset.name == 'A_IM_Roll_Back_Shoulder_01', 'a dodge backwards')
 move.MovementMode = 1 tick(0.3)
 check(braking(), 'pushed on')
 _G.ImprovedMovementApp.stop()
-check(whole() and anim.RootMotionMode == 3, 'stopping mid-roll puts the braking and root motion back')
+check(whole() and anim.RootMotionMode == 3 and hands_free(), 'stopping mid-roll puts the braking and root motion back, and frees the hands')
 dofile('ImprovedMovement/Scripts/main.lua')
 
 -- no roll: the game did not dodge, a menu is open, not walking
@@ -346,6 +372,7 @@ roll_again()
 move.Velocity = { X = 485, Y = 0, Z = 0 }
 tick(0.4)
 check(#played == plays and table.concat(logs, '', seen + 1):find('no roll', 1, true), 'a refused dodge is no roll')
+check(hands_free(), 'and binds nothing')
 pc.bShowMouseCursor = true
 local before_press = pressed
 roll_again()
@@ -368,6 +395,23 @@ tick(2) tick(0.5)
 check(move.MovementMode == 0, 'after it, it does')
 check(not table.concat(logs, '', rolls_from + 1):find('error', 1, true), 'no errors while rolling')
 
+-- the hands: freed on whatever character the player has next, and as soon as it can be done
+move.MovementMode, railing = 1, 5000
+tick(1) roll_again() dash(860, 0)
+pawn.address = 2 tick()
+check(hands_free(), 'a new character mid-roll has its hands free')
+pawn.address, anim.RootMotionMode = nil, 3 -- (its own animation, never touched)
+halted, pawn.m_bHasWeaponInHand = 0, false
+roll_again() dash(860, 0)
+check(hands_bound() and halted == 0, 'with nothing in hand there is no trigger to let go')
+move.MovementMode, pawn.Controller = 1, nil
+tick(roll.TIME + 0.1)
+check(hands_bound() and whole(), 'the roll is over, but the character has no controller to lift the rules through')
+pawn.Controller = pc
+tick()
+check(hands_free(), 'they are lifted once it has')
+pawn.m_bHasWeaponInHand = true
+
 -- without our clips the second tap is the game's dodge and nothing more
 for _, way in ipairs(roll.WAYS) do missing[roll.CLIPS[way].name] = true end
 dofile('ImprovedMovement/Scripts/main.lua')
@@ -377,6 +421,7 @@ seen, plays, before_press = #logs, #played, pressed
 roll_again()
 dash(860, 0)
 check(pressed > before_press and #played == plays, 'the dodge is pressed, with no clip')
+check(hands_free(), 'and the game\'s own rules for its dodge')
 move.MovementMode, move.Velocity = 1, { X = 560, Y = 0, Z = 0 }
 tick(0.3) tick(0.3)
 check(whole() and move.Velocity.X == 560 and table.concat(logs, '', seen + 1):find('no roll clip', 1, true),
@@ -570,8 +615,9 @@ check(clip.from == roll.LAND_SKIP and math.abs(clip.rate * roll.TIME - 1.5) < 0.
 check(math.abs(move.Velocity.X - roll.SPEED_FROM) < 0.01 and move.Velocity.Y == 0 and braking()
     and move.bOrientRotationToMovement == false and move.bCanWalkOffLedges == false,
     'pushed on the way it faces, unable to roll off an edge')
+check(hands_bound(), 'nor to use its hands')
 tick(roll.TIME - roll.LAND_SKIP * roll.TIME / 1.5 + 0.01)
-check(left_alone() and anim.RootMotionMode == 3 and since_has(seen, 'landing roll: 385 cm down') and since_has(seen, 'roll over'),
+check(left_alone() and hands_free() and anim.RootMotionMode == 3 and since_has(seen, 'landing roll: 385 cm down') and since_has(seen, 'roll over'),
     'it ends with the clip, and all is given back')
 land(500, 1300, 0, 300)
 check(pawn.yaw == 90 and math.abs(move.Velocity.Y - roll.SPEED_FROM) < 0.01 and math.abs(move.Velocity.X) < 0.01,

@@ -1,9 +1,11 @@
 -- The roll in the game (roll.lua has its numbers): two quick presses of whatever is bound to crouch press the game's
 -- dodge; once the dodge is under way the clip for its direction plays, and when it ends the character is pushed on with
 -- its braking off. A hard landing rolls forward the same way from the start, with no dodge: it costs nothing and cannot be
--- refused; the character is held from turning and from rolling off a ledge. All of it is put back however the roll ends.
+-- refused; the character is held from turning and from rolling off a ledge. While it rolls it cannot shoot, reload or use
+-- anything (hands). All of it is put back however the roll ends.
 -- env = main.lua's helpers.
 local DODGE = '/Game/Dune/Input/HumanoidMovement/IA_Dodge.IA_Dodge'
+local CHEATS = '/Script/DuneSandbox.DuneCheatManager'
 local WALKING, FALLING, CUSTOM, DASHING = 1, 3, 6, 0 -- EMovementMode, and the game's custom mode for a dodge
 local MOVING = 100                                   -- cm/s: at less the dodge's direction is not known yet
 local FRESH = 0.25                                   -- s: a fall last seen longer ago than this is not landed from
@@ -17,6 +19,7 @@ return function(env)
     -- landing roll landing = true, orient, ledges
     local current
     local air   -- the fall under way, as of the frame before: { top = its highest cm, speed = cm/s downwards, pawn, at }
+    local bound = false -- the game's rules against using the hands are set
     local stood -- the height stood or hung at lately, { z, pawn, at }: a capsule walking off an edge sinks before it falls
 
     local function press()
@@ -40,6 +43,29 @@ return function(env)
         log(string.format('roll over after %.2f s: %.0f cm on, turned %.0f degrees, movement mode %s', now - current.started,
             math.sqrt((at.X - current.x) ^ 2 + (at.Y - current.y) ^ 2), turned, tostring(move.MovementMode)))
         current = nil
+    end
+
+    -- Sets the game's rules in roll.BLOCKED while `busy`, and lifts them after. They are tags the character carries, counted
+    -- and never saved; the game's cheats have the one call that takes such a tag by its name. Until it could be made it is
+    -- tried again every frame, but nothing is set twice: that would take lifting twice.
+    local function hands(pawn, busy)
+        if busy == bound then return end
+        local pc, class = pawn.Controller, find(CHEATS)
+        local cheats = valid(pc) and class and StaticConstructObject(class, pc) -- (a kept one is garbage collected)
+        if not valid(cheats) then return end
+        if busy then
+            bound = true
+            local weapon = pawn.m_WeaponComponent
+            if pawn.m_bHasWeaponInHand == true and valid(weapon) then -- a trigger already held would go on firing
+                pawn:ClientStopFire()
+                weapon:ServerEndWeaponAttack()
+            end
+        end
+        for _, what in ipairs(roll.BLOCKED) do
+            local rule = 'Rules.Block.' .. what
+            if busy then cheats:AddCharacterLooseGameplayTag(rule) else cheats:RemoveCharacterLooseGameplayTag(rule) end
+        end
+        bound = busy
     end
 
     -- the dodge is under way: its direction picks the clip
@@ -132,8 +158,7 @@ return function(env)
 
     local rolling = {}
 
-    -- One frame of the player on foot, `pressed`: crouch has just gone down; true while a roll is asked for or under way.
-    function rolling.frame(now, pressed, pc, pawn, move)
+    local function step(now, pressed, pc, pawn, move)
         local mode = move.MovementMode
         local drop, fell = came(now, pawn, move)
         if current then return follow(pawn, move, now) end
@@ -157,9 +182,17 @@ return function(env)
         return true
     end
 
+    -- One frame of the player on foot, `pressed`: crouch has just gone down; true while a roll is asked for or under way.
+    function rolling.frame(now, pressed, pc, pawn, move)
+        local busy = step(now, pressed, pc, pawn, move)
+        hands(pawn, current ~= nil and current.started ~= nil) -- here alone, so that every way a roll ends frees them
+        return busy
+    end
+
     function rolling.stop(pawn, move)
         if current and current.started and pawn:GetAddress() == current.pawn then finish(pawn, move, os.clock()) end
         current = nil
+        hands(pawn, false)
     end
 
     return rolling

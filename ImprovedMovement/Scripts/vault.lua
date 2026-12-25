@@ -117,9 +117,6 @@ end
 
 -- Too deep to go over: up onto it, to run on. The path is that over a rail AS_DEEP, as far as its crest.
 local function onto(world, me, distance, near, height)
-    -- a step the game cannot walk up, right at the face: a slope or stairs are too deep to go over as well
-    local ground = world.top(near - 5, vault.MIN_HEIGHT, -vault.MAX_DROP)
-    if ground and height - ground < vault.MIN_HEIGHT then return nil, 'no step up' end
     local middle = near + vault.AS_DEEP / 2
     for ahead = near, middle + me.radius, 8 do height = math.max(height, highest(world, ahead) or height) end
     if height > vault.MAX_HEIGHT then return nil, 'too tall', height end
@@ -147,6 +144,10 @@ function vault.decide(world, me)
     local near, height = edge(world, distance)
     if not height then return nil, 'no top found' end
     if height > vault.MAX_HEIGHT then return climb(world, me, distance) end
+    -- It has to be a step the game cannot walk up, right at the face: stairs and slopes reach MIN_HEIGHT as well, and the
+    -- crest of a slope, where it ends at a foundation, is as thin as a rail
+    local ground = world.top(near - 5, vault.MIN_HEIGHT, -vault.MAX_DROP)
+    if ground and height - ground < vault.MIN_HEIGHT then return nil, 'no step up' end
 
     local depth
     for inside = 20, vault.MAX_DEPTH + 10, 10 do

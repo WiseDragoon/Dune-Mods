@@ -82,6 +82,22 @@ for _, speed in ipairs({ 485, 790 }) do
         check(why(boxes, speed) == 'no step up', name .. ': run up, not vaulted, at ' .. speed)
     end
 end
+-- a slope that ends at a foundation: its crest is a little higher than the foundation, so it measures as a thin rail. The
+-- heights are those of the user's log ("49 cm high, under 20 cm deep, floor behind at 44 cm", 128 cm ahead at 786 cm/s)
+local function foundation(from, crest, floor)
+    local boxes = {}
+    for x = 5, from + 8, 1 do boxes[#boxes + 1] = { x, x + 1, 0, math.min(crest, (x + 1) * (crest - 2) / from) } end
+    boxes[#boxes + 1] = { from + 9, 1000, 0, floor }
+    return boxes
+end
+for _, case in ipairs({ { 128, 49, 44, 786 }, { 125, 47, 42, 786 }, { 103, 51, 42, 737 }, { 62, 47, 36, 441 } }) do
+    check(why(foundation(case[1], case[2], case[3]), case[4]) == 'no step up',
+        'up a slope onto a foundation: run up, not vaulted, at ' .. case[4])
+end
+local uphill = {}
+for x = 5, 1000, 5 do uphill[#uphill + 1] = { x, x + 5, 0, x * 0.36 } end -- 20 degrees
+uphill[#uphill + 1] = { 70, 125, 0, 25 + 108 - 10 }
+check(select(2, why(uphill)), 'a railing on a slope is still vaulted')
 check(why({ rail(70) }, 485, 125) == 'long drop behind', 'no vault off a ledge at a run')
 for _, speed in ipairs({ 628, 790 }) do
     local reason, off = why({ rail(100) }, speed, 170)
