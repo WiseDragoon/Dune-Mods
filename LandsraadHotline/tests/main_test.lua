@@ -59,8 +59,11 @@ function LoopInGameThreadWithDelay(ms, f) loops[#loops + 1] = { ms = ms, f = f, 
 function CancelDelayedAction(h) loops[h].off = true end
 function ExecuteInGameThread(f) f() end
 function RegisterHook(path, pre, post) hooks[path] = { pre = pre, post = post } return 1, 2 end
-function RegisterLoadMapPreHook(f) mapHooks.pre = f end
-function RegisterLoadMapPostHook(f) mapHooks.post = f end
+local function each(list) return function() for _, f in ipairs(list) do f() end end end -- UE4SS runs every one registered
+local before, after = {}, {}
+mapHooks.pre, mapHooks.post = each(before), each(after)
+function RegisterLoadMapPreHook(f) before[#before + 1] = f end
+function RegisterLoadMapPostHook(f) after[#after + 1] = f end
 function NativeSharedFolder() return 'shared' end
 local function run(seconds) -- in steps of 50 ms
     for _ = 1, math.floor(seconds / 0.05 + 0.5) do
@@ -208,7 +211,7 @@ local ICON_BUTTON = class('/Game/Dune/GUI/Widgets/Components/Button/W_IconButton
 class('/Script/DuneSandbox.ButtonWidget:HandleClicked')
 local METHODS = {
     TextBlock = { SetFont = function(o, f) o.size = f.Size end, SetText = function(o, t) o.text = t:ToString() end,
-        SetColorAndOpacity = function(o, c) o.color = c.SpecifiedColor end },
+        SetJustification = function(o, v) o.justify = v end, SetColorAndOpacity = function(o, c) o.color = c.SpecifiedColor end },
     SizeBox = { SetWidthOverride = function(o, v) o.width = v end, SetHeightOverride = function(o, v) o.height = v end },
     VerticalBox = {},
     UniformGridPanel = { SetMinDesiredSlotWidth = function(o, v) o.slotWidth = v end, SetMinDesiredSlotHeight = function(o, v) o.slotHeight = v end },
@@ -480,7 +483,7 @@ ui.opens = 'late' press('e', desk) run(3.5)
 check(game.messages[5]:find('did not come up'), 'it never shows: said')
 ui.opens = 'ok'
 byPath[ICON_BUTTON.path] = nil press('e', desk) run(0.5)
-check(game.messages[6]:find('icon button could not be loaded') and game.window == nil and liveNpcs() == 0, 'no icon button: said, closed')
+check(game.messages[6]:find('button could not be loaded') and game.window == nil and liveNpcs() == 0, 'no icon button: said, closed')
 byPath[ICON_BUTTON.path] = ICON_BUTTON
 local lost = byPath[reps.LIST[1].icon] byPath[lost.path] = nil press('e', desk) run(0.3)
 check(#tiles() == 31 and tiles()[1].button.m_Icon.picture == nil and tiles()[2].button.m_Icon.picture and tiles()[1].name == 'Alexin', 'an icon missing: the name is there')
@@ -636,10 +639,10 @@ model.K2_GetComponentRotation = function() return { Yaw = 0 } end
 model.K2_GetComponentScale = function() return { X = size, Y = size, Z = size } end
 local preview = new('/Game/Preview', { m_BuildingType = { Name = text(piece.row) }, SM_Base = model, m_bIsHologram = true, bHidden = false })
 brush.m_LinkedPlaceable, brush.m_PlaceableBlueprint, handler.m_BuildableBrush = NULL, preview, brush
-local before = #spawned.views
+local shown = #spawned.views
 run(1)
 local ghosts = {}
-for i = before + 1, #spawned.views do ghosts[#ghosts + 1] = spawned.views[i] end
+for i = shown + 1, #spawned.views do ghosts[#ghosts + 1] = spawned.views[i] end
 check(#ghosts == 17 and logged('all 17 other parts are shown'), 'the preview shows the projector, the panel and every button')
 for i, g in ipairs(ghosts) do
     local p, part = layout.parts[i], g.parts[1]

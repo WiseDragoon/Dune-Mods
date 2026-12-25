@@ -8,13 +8,13 @@
 -- The representative is a copy of ours (shared/talk.lua), there only during a call. The station's desk is the piece's own model; the
 -- projector and the buttons are drawn beside it on an actor of ours (shared/silent_view.lua), and in the build preview as ghosts
 -- (shared/piece_preview.lua). Where everything stands: layout.lua; who can be called: representatives.lua; the window:
--- grid.lua; the look: hologram.lua.
+-- shared/window.lua; the look: hologram.lua.
 local TAG = '[LandsraadHotline] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local CLASS = 'BP_SpiceSiloContainer_C' -- the game's class of the piece's base (the Small Storage Container)
 
 local PASS_MS = 1000      -- the placed stations: prompt, title, projector and buttons, lights
-local WATCH_MS = 250      -- a call under way, or its window; a station picked up by the Move tool
+local WATCH_MS = 250      -- a call under way; a station picked up by the Move tool
 local RING_S = 0.5        -- the hologram stands there this long before the conversation starts
 local ARRIVAL_TIMEOUT_S = 10 -- a representative the game puts together itself, not there by then, does not come
 local LATE_S = 60
@@ -36,7 +36,7 @@ local VERSION = (readFile(ROOT .. '/mod.json') or ''):match('"version"%s*:%s*"([
 
 -- The code this mod shares with others is WiseCore's (Scripts/shared). All of it is needed.
 local shared = {}
-for _, name in ipairs({ 'station', 'talk', 'silent_view', 'ghost', 'piece_preview', 'prompt_title' }) do
+for _, name in ipairs({ 'station', 'talk', 'silent_view', 'ghost', 'piece_preview', 'prompt_title', 'window' }) do
     local ok, file = pcall(function() return dofile(NativeSharedFolder() .. '/' .. name .. '.lua') end)
     if not ok then
         log(string.format('ready (%s); NOT WORKING: this WiseCore has no %s.lua, update WiseCore (%s)', VERSION, name, tostring(file)))
@@ -44,11 +44,10 @@ for _, name in ipairs({ 'station', 'talk', 'silent_view', 'ghost', 'piece_previe
     end
     shared[name] = file
 end
-local station, talk, view, ghosts = shared.station, shared.talk, shared.silent_view, shared.ghost
+local station, talk, view, ghosts, window = shared.station, shared.talk, shared.silent_view, shared.ghost, shared.window
 local layout = dofile(ROOT .. '/Scripts/layout.lua')
 local reps = dofile(ROOT .. '/Scripts/representatives.lua')
 local hologram = dofile(ROOT .. '/Scripts/hologram.lua')
-local grid = dofile(ROOT .. '/Scripts/grid.lua')
 local ROW, NAME = layout.piece.row, layout.piece.name
 
 local warned = {}
@@ -166,27 +165,20 @@ local function ring(p, rep)
     log(string.format('calling %s (%d ms)', rep.title, math.floor((os.clock() - from) * 1000 + 0.5)))
 end
 
--- The window that asks whom to call; `asking` is the station (its id) it was opened at.
-local asking = nil
+-- The window that asks whom to call. The one picked is called once it is gone (a window that closes in the same instant as a conversation
+-- starts would leave the game's conversations stuck).
 local function ask(p)
-    if grid.isOpen() or not canCall(p) then return end
-    local ok, why = grid.open({ title = station.customName(p.actor) or NAME, hint = 'Choose whom to call.', groups = reps.groups() })
-    if not ok then return say('The list of houses could not be opened: ' .. why .. '.') end
-    asking = p.id
-end
-
--- Every WATCH_MS while it is open: the one picked is called once the window is gone (a window that closes in the same instant as a
--- conversation starts would leave the game's conversations stuck).
-local function answer()
-    local done, result = grid.step()
-    if done == nil then return end
-    local id = asking
-    asking = nil
-    if not done then return say('The list of houses could not be shown: ' .. result .. '.') end
-    if not result then return end
-    for _, p in ipairs(station.placed(CLASS, ROW)) do
-        if p.id == id then return ring(p, reps.byId(result)) end
-    end
+    if window.isOpen() or not canCall(p) then return end
+    local ok, why = window.open({
+        title = station.customName(p.actor) or NAME, hint = 'Choose whom to call.', groups = reps.groups(),
+        onPick = function(id)
+            for _, now in ipairs(station.placed(CLASS, ROW)) do
+                if now.id == p.id then return ring(now, reps.byId(id)) end
+            end
+        end,
+        onFail = function(reason) say('The list of houses could not be shown: ' .. reason .. '.') end,
+    })
+    if not ok then say('The list of houses could not be opened: ' .. why .. '.') end
 end
 
 -- Until the representative the game puts together is there: then over the projector, as a hologram.
@@ -254,7 +246,6 @@ end
 
 -- ---- start ----------------------------------------------------------------------------------------------------------
 local ready, missing = talk.check()
-if ready then ready, missing = grid.check() end
 if ready then
     prompt = station.prompt({
         keys = { 'e', 'manage' }, log = log,
@@ -274,8 +265,8 @@ if ready then
     })
     if not prompt then ready, missing = false, 'a prompt class of the game is missing' end
 end
+if ready then ready, missing = window.start(log) end
 if ready then
-    grid.listen()
     if not talk.onFailed(function() if line and line.startedAt and not line.open then line.failed = true end end) then
         log('a refused conversation cannot be noticed at once: it is after ' .. START_TIMEOUT_S .. ' s')
     end
@@ -286,8 +277,7 @@ end
 if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) == 'function' then
     RegisterLoadMapPreHook(function()
         loading = true
-        line, stations, late, asking = nil, {}, {}, nil
-        grid.forget()
+        line, stations, late = nil, {}, {}
     end)
     RegisterLoadMapPostHook(function() loading = false end)
 end
@@ -301,7 +291,6 @@ local function every(ms, what, f)
 end
 every(PASS_MS, 'station', pass)
 every(WATCH_MS, 'move', hideCarried)
-every(WATCH_MS, 'window', answer)
 every(WATCH_MS, 'call', watch)
 
 log(string.format('ready (%s)%s', VERSION, ready and '' or '; NOT WORKING: ' .. tostring(missing)))

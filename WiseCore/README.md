@@ -1,4 +1,15 @@
-# WiseCore (1.1.8)
+# WiseCore (1.1.9)
+
+**New in 1.1.9:**
+
+1. One new shared Lua file, `window.lua`. It shows a window of a mod's own, with the game's look, and lets you pick something in it with the
+   mouse or read a list. It can also show a mod's own pictures, from PNG files in the mod's folder. For example, Portals 1.1.0 shows your portals
+   in it as a list of buttons, Elevator 1.5.0 shows the pictures of the floor tiles, Storage Sorter 1.10.0 shows its storage report and a picture
+   of each of its 130 looks, and the ATM 1.1.0 shows a picture of each of its nine models. Those four versions need WiseCore 1.1.9 or newer.
+   Pieces, and the mods that add them, work as before.
+2. One fix. The Storage Sorter is built on one of the game's storage containers, and the black stripes painted on that container could show
+   around the sorter as thin lines. It happened when you gave the sorter a character and then chose the container again. The stripes now stay
+   hidden.
 
 **New in 1.1.8:**
 
@@ -188,7 +199,8 @@ The tab icon (`Icons/WiseCore.png`) is a white glyph: the menu tints tab icons g
   Since 1.1.8, for the Landsraad Hotline: `station.lua` (what every station does: its placed pieces, whether its base gives it power, its own
   lines on the prompt, a message on screen), `silent_view.lua` (models drawn beside a piece without the hum the game plays for some),
   `piece_preview.lua` (the whole of a piece in its build preview, with `ghost.lua`, whose ghosts can now lean and be silent) and `talk.lua` (one of
-  the game's conversations with a character of ours). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
+  the game's conversations with a character of ours). Since 1.1.9: `window.lua` (a window of our own to pick from or to read: a grid of icons, a list of
+  wide buttons, or rows of text, in the game's own dialog; Portals, the Elevator, the Storage Sorter and the Landsraad Hotline use it). Since 1.1.2 the folder holds `prompt_title.lua`, and `building_grid.lua`
   also gives the Elevator what it reads from the grid (`STEP`, `meshKind`, `instanceYaw`, `components`). The helper's `NativeSharedFolder()` answers the path of that folder (forward slashes,
   no trailing slash), so a mod loads one with `dofile(NativeSharedFolder() .. '/native.lua')`. It is in every Lua state that
   gets the helper, and it is not a bridge change: `NativeBridgeVersion` stays 4, so the copies of `native.lua` that other mods

@@ -1454,7 +1454,9 @@ at its feet, one capsule collider, `CollisionTraceFlag` 2 = simple as complex).
     part's mesh updates it when the new mesh has an overlay (the Harkonnen terminal), but leaves the old one when it
     has none: the Small Storage Container's stripes floated around the Storage Sorter's BeneT container (at its 2x
     scale) and the Trash Bin's canister (2026-12-02). WiseCore 0.2.1 hides a decal component not showing the new
-    model's `_MD`, one pass after the swap (time for the engine's update).
+    model's `_MD`, one pass after the swap (time for the engine's update). **A decal component follows its part's
+    visibility**: hiding the part and showing it again (a sorter going from a character to its container) brought the stripes back (live
+    2026-12-25), so WiseCore 1.1.9 hides them in game (`SetHiddenInGame`), checked on every pass.
   - The base's other parts do draw on previews: the crate's animated lid (`SkeletalMeshComponent`) showed inside the
     ATM's terminal preview (the user, 2026-12-02). `SetVisibility(false)` on a preview part is undone by the game
     within 2 s; **`SetHiddenInGame(true, true)` stays** (WiseCore 0.1.3 hides a piece's `hide` parts that way on
@@ -2141,9 +2143,10 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
 - **os.clock is CPU time here:** a debounce counted in it lasts seconds. `GameplayStatics:GetRealTimeSeconds(pc)` is wall time (frame
   resolution).
 
-### A window of our own: the game's dialog with a grid of icons in it (live and in the exe 2026-12-25, for LandsraadHotline 1.1.0)
+### A window of our own: the game's dialog with our content in it (live and in the exe 2026-12-25, for LandsraadHotline 1.1.0)
 
-The code is `LandsraadHotline/Scripts/grid.lua`.
+The code is `shared/window.lua` (WiseCore carries it since 1.1.9): a grid of icons, a list of wide buttons, or rows of text. All of them work
+in game (the user, 2026-12-25).
 
 - **Opening it:** `hud:ShowUIWindow(43, data)` with a `MetaDialogWidgetData` (made with `StaticConstructObject`) shows `W_MetaDialog_C`. Its
   `m_MetaDialogData` has the title (`m_TitlesArray[1]`), the line under it (`m_MessagesArray[1]`), the buttons (`m_ButtonEnableFlags`:
@@ -2155,10 +2158,35 @@ The code is `LandsraadHotline/Scripts/grid.lua`.
   or it piles up and shows in the game's own dialogs.
 - **An icon button** (`W_IconButton_C`) repaints its `m_Icon` from its own `m_IconBrush` when it goes on screen, so a picture set before
   that turns into a white square. Set it on `button.m_Icon` (`SetBrushFromTexture(texture, true)`) once the button is in the open window.
+- **A wide text button** is `W_StandardButton_C` (`SetText(FText)`, 48 px high in a `SizeBox`), as the Mod Settings menu makes its own.
+- **Pictures of building pieces:** the building tables name each piece's build-menu picture (`T_UI_IconPlac...`, 256 px or 128 px, in full
+  colour: give the `Image` white, not the gold). `Elevator/Scripts/styles.lua` lists the 30 floors and rooftops.
+- **Pictures of our own** (since WiseCore 1.1.9): PNG files read with `ImportFileAsTexture2D` while the window is open, 6 at a time, about
+  every frame. 12 every 250 ms worked in game but took the Storage Sorter's 130 looks some three seconds, most of it waiting (the user,
+  2026-12-25). The tile's brush keeps its texture alive.
+- **A text's `WrapTextAt`** (px, a field of the text widget, no setter) breaks a long name into lines. Write it before the text is shown.
+- **What a class really has:** `python3 tools/exe_class.py <name>...` lists the functions and fields declared beside each name in the exe.
 - **Clicks:** a hook on `/Script/DuneSandbox.ButtonWidget:HandleClicked` gets every button of the game; know ours by their address.
 - **Fonts:** `m_DialogTitle` is a `CommonTextBlock` and has a `Font`; `m_GenericContentMessageText` is a `CommonRichTextBlock` and has none.
   **A field that a class lacks reads as a stand-in, and writing that into a struct property crashes the game.**
 - **The game's text gold** is `#c1995c`, linear 0.5333, 0.3185, 0.107 (`BP_TextStyle_BodyDefault`); highlighted text is `#ffda94`.
+
+### Photographing a model of the game (live 2026-12-25, for the pictures of the looks; `tools/look_capture.lua`, `tools/look_pictures.py`)
+
+- **A camera that sees one model only:** spawn a `SceneCapture2D`; on its `CaptureComponent2D` set `PrimitiveRenderMode` 2 (the list only),
+  `bCaptureEveryFrame` and `bCaptureOnMovement` false, `TextureTarget`, `CaptureSource` and `FOVAngle`, then `ShowOnlyActorComponents(actor, false)` and
+  `CaptureScene()`. `KismetRenderingLibrary:ExportRenderTarget(context, target, folder, name)` writes the file: an EXR for a 16-bit float target.
+- **This game's numbers are not the engine's:** `ESceneCaptureSource` has one kind more (`SceneDepthAndVelocity` 5), so Normal is 7 and BaseColor 8;
+  `CreateRenderTarget2D` takes two values more at its end (`CustomFormat` 0, `bForceLinearGamma`). Read an enum with `ForEachName` before using it.
+- **BaseColor leaves skin white** (it is drawn by another path). `SceneColorSceneDepth` (3) has the real skin, hair and eyes when a lamp of ours lights
+  them: a `PointLight` of 10000 candela at the camera, 6 m away, makes 67 of a white surface that faces it.
+- **The depth is in the alpha** of source 3, in cm: the model is cut out with it. ffmpeg and ImageMagick cut that alpha down to 1, so
+  `tools/look_pictures.py` reads the EXR itself.
+- **Characters look along their mesh's +Y**, as the terminals do: turn them -90 degrees to look along +X. For one same pose: `PlayAnimation`, `SetPosition(0)`,
+  `SetPlayRate(0)`, with `VisibilityBasedAnimTickOption` 0, since the player's own camera may not see them. Some 2.5 s let the textures come in sharp.
+- **The first picture of a static model can be a rough one:** its fine geometry comes in only once a camera sees it (the container lacked the
+  handle on its top). So one `CaptureScene()` goes first and is not kept, and the outline is taken from the last picture, the Normal one: where there
+  is no surface it holds -0.577 in all three parts.
 
 ### Scaling models: even, per axis, and what cannot be done (live 2026-12-11, for ModelViewer and WiseCore pieces)
 
@@ -2341,11 +2369,14 @@ cheap class listing (`FindAllOf`) and compare addresses, or track objects from `
 | `HitchMeter/` (mod) | logs frames ≥ 100 ms, plus a per-minute summary (avg fps, 99th percentile, worst frame, counts of frames ≥ 50 ms and ≥ 100 ms). `HitchMeter/correlate.py UE4SS.log` lists the log lines around each hitch |
 | `tools/wps_probe.lua` | the timing probe (below) |
 | `tools/fps_from_gamelog.py DuneSandbox.log` | fps timeline from the game log. Each line starts with `[time][frame%1000]`, so the frames between lines give the fps without any mod |
+| `tools/exe_class.py` | the functions and fields a native class of the game has, from the exe's own tables, without the game running |
+| `tools/window_test.lua` | offline test for `shared/window.lua` |
 | `tools/container_source_test.lua` | offline test for the container fix: mocked UE4SS globals, run with the real WPS Lua |
 | Offline Lua | `pip download lupa` (cp312 manylinux wheel), unzip, then `from lupa import lua54`. Real WPS files load fine with mocked UE4SS globals |
 | winedbg backtrace of a frozen game | Run the Proton build's `files/bin/wine` with `WINEPREFIX=<pfx>` and the game's WINEFSYNC/WINEESYNC/WINENTSYNC values: `winedbg --command "info thread"` for the pids and thread names, then `winedbg --command $'info share\nbt all' <decimal winpid>`. **Only while `/tmp/.wine-1000/server-*/socket` exists**, so that no second wineserver starts |
 | perf on the game thread | `perf record -e cpu-clock -t <tid> -k CLOCK_REALTIME`. Map addresses with the `info share` module list |
 | Mapping exe offsets to functions | the `.pdata` table plus the strings each function references (no symbols ship) |
+| `tools/look_pictures.py shoot\|finish\|sheet` | the pictures of the looks of the Storage Sorter and the ATM, photographed from the game's own models through DevBridge (`tools/look_capture.lua`) and finished outside the game: `<mod>/Icons/Looks/<model>.png`, 192 px. A new look needs its picture: the mods' tests fail without it |
 | `tools/icons.py [name]` | draws our NBS items' build-menu icons (Storage Sorter, Trash Bin, Blood Tank, ATM) in the set's style: flat, thick dark outlines, three sand tones, 512 px, transparent; an item's thing plus a round badge saying what it does. Items name them with `icon_file = Icons/<name>.png` (keep the `icon` line: NBS falls back to it), on a line of its own |
 | `tools/crashstack.py [DuneSandbox.log]` | names the UE4SS.dll frames of the last crash in the game log: finds where Wine loaded the DLL (the base at which return addresses follow calls), then the nearest export of each frame, demangled |
 

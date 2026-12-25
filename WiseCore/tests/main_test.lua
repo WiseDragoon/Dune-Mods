@@ -419,8 +419,11 @@ libs[SILO_CLASS .. ':SM_Base_GEN_VARIABLE'] = object({ name = 'SM_Base_GEN_VARIA
 -- A DEBUG build has Scripts/debug.lua (build.sh debug); here a stub records what main.lua hands it. The release has none
 -- (the run above this change passed without it: nothing is loaded and nothing is logged).
 write(mods .. '/WiseCore/Scripts/debug.lua', 'return function(ctx) DEBUG_CTX = ctx end')
+local manifest = assert(io.open('WiseCore/mod.json'))
+local version = manifest:read('a'):match('"version"%s*:%s*"([^"]*)"')
+manifest:close()
 dofile(mods .. '/WiseCore/Scripts/main.lua')
-check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == '1.1.8' and type(DEBUG_CTX.state) == 'function',
+check(DEBUG_CTX and DEBUG_CTX.root == mods .. '/WiseCore' and DEBUG_CTX.version == version and type(DEBUG_CTX.state) == 'function',
     'a DEBUG build: Scripts/debug.lua is called with the folder, the version and a state function')
 check(logged('[WiseCore] DEBUG build: placement diagnostics go to ' .. mods .. '/WiseCore/debug.log'), 'and WiseCore says so')
 check(#DEBUG_CTX.state().found == 4 and DEBUG_CTX.state().tablesFound == false, 'its state: four pieces found, the build tables not found yet')
@@ -429,7 +432,7 @@ run(600)
 check(logged('waiting for groups, placeables, sections, tabs, unlocks') and calls.addRow == 0, 'it waits for the tables')
 loaded = true
 run(500)
-check(logged('[WiseCore] ready (1.1.8): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
+check(logged('[WiseCore] ready (' .. version .. '): 3 of 4 piece(s) in the WiseCore tab, 2 of 5 row edit(s) done'), 'ready: three pieces added, one refused, two row edits done, three not')
 check(logged('Rows class: BP_Hulk_C loading') and hulkDefaults.m_bIsDeprecated == true, 'a class is not touched in the pass that loads it')
 check(logged('Rows asset: DA_Tree loading') and #categories.SubCategories == 3, 'an asset edit waits, too')
 run(500)
@@ -619,9 +622,13 @@ run(250)
 check(part(bin, 'SM_Base').StaticMesh.path == CANISTER and part(bin, 'SM_Base_MeshDecals').visible
     and part(binPreview, 'SM_Base').StaticMesh.path == CANISTER, 'the canister is on (decals not judged yet: the engine\'s turn)')
 run(250)
-check(not part(bin, 'SM_Base_MeshDecals').visible, 'a placed piece whose model has no overlay: the crate\'s stripes are hidden')
+local stripes = part(bin, 'SM_Base_MeshDecals')
+check(stripes.bHiddenInGame == true, 'a placed piece whose model has no overlay: the crate\'s stripes are hidden')
+stripes.bHiddenInGame = false -- the engine makes them anew, or a model hidden and shown again brings them along
+run(250)
+check(stripes.bHiddenInGame == true, 'and stay hidden when the model was hidden and shown again')
 check(part(binPreview, 'SM_Base_MeshDecals').bHiddenInGame == true, 'the same on its preview (hidden in game)')
-check(part(atm, 'SM_Base_MeshDecals').StaticMesh.path == md(TERMINAL) and part(atm, 'SM_Base_MeshDecals').visible,
+check(part(atm, 'SM_Base_MeshDecals').StaticMesh.path == md(TERMINAL) and not part(atm, 'SM_Base_MeshDecals').bHiddenInGame,
     'a placed ATM keeps the terminal\'s own decals')
 check(part(preview, 'SM_Base_MeshDecals').StaticMesh.path == md(TERMINAL) and part(preview, 'SM_Base_MeshDecals').bHiddenInGame == false,
     'the ATM preview keeps the terminal\'s own decals')

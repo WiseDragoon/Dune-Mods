@@ -7,7 +7,7 @@ and F, and held E to call. For example, House Sor, the 16th on the list, was 15 
 A station you build in your base. It calls the representative of any Landsraad house, or one of the 6 Landsraad vendors: they appear over the
 projector as a blue hologram and talk to you, with the same replies they give when you stand in front of them in a city.
 
-It is for single-player worlds, and it needs [WiseCore](../WiseCore) 1.1.8 or newer.
+It is for single-player worlds, and it needs [WiseCore](../WiseCore) 1.1.9 or newer.
 
 ## How to use it
 

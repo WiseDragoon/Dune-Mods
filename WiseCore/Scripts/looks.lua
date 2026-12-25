@@ -16,8 +16,9 @@
 --   * decals: the engine gives a part showing a mesh with painted labels a "<part>_MeshDecals" component (the mesh's
 --     "_MD" overlay). Swapping the part's model updates it when the new model has its own overlay, but otherwise
 --     leaves the base's (the crate's stripes floated around the Storage Sorter's and the Trash Bin's models, 2026-12-02).
---     So one pass after the swap (time for the engine's update), a decal component not showing the new model's "_MD" is
---     hidden: on placed pieces once, on previews on every pass (SetHiddenInGame, which the game leaves alone).
+--     So from the pass after the swap on (time for the engine's update), a decal component not showing the new model's "_MD" is
+--     hidden in game, with the hidden parts. Not by its visibility: that follows its part's, so the stripes were back on a sorter
+--     that went from a character to its container again, which hides and shows the part (the user, 2026-12-25).
 --   * swatches: the game's colour swatch (DunePlaceableBase.m_CurrentSwatchCustomization: "None", or a swatch name,
 --     restored with the save; set with the Customize tool) puts a dynamic copy of the BASE's material on the part's slot 0: the
 --     crate's on the Trash Bin's canister, the purifier's on the Blood Tank's barrels, which draw magenta. Live
@@ -122,18 +123,11 @@ local function hologramSlots(comp)
     end
 end
 
--- The model part's decal components: hidden unless they show the model's own overlay ("<mesh>_MD").
-local function decals(actor, look, preview)
+-- The model part's decal components in `list` (parts): hidden unless they show the model's own overlay ("<mesh>_MD").
+local function decals(list, look)
     local own = look.model.meshName .. '_MD'
-    for _, part in ipairs(parts(actor)) do
-        if part.name:match('^(.-)_MeshDecals') == look.model.part then
-            local stale = meshName(part.comp) ~= own
-            if preview then
-                setHidden(part.comp, stale)
-            elseif stale and call(function() return part.comp:IsVisible() end) then
-                pcall(function() part.comp:SetVisibility(false, true) end)
-            end
-        end
+    for _, part in ipairs(list) do
+        if part.name:match('^(.-)_MeshDecals') == look.model.part then setHidden(part.comp, meshName(part.comp) ~= own) end
     end
 end
 
@@ -165,9 +159,9 @@ end
 -- piece its own preview and the game resets its parts' visibility (the user, 2026-12-13: the lid showed on a moved console and a moved
 -- call console; the build tool's signals for a move were not known, so no gate: a flag already set costs one read per part). The flag is
 -- the one the game leaves alone on previews. True when a part was set again after it was dressed (told once through L.log).
-local function hideParts(actor, look)
+local function hideParts(list, look)
     local again = false
-    for _, part in ipairs(parts(actor)) do
+    for _, part in ipairs(list) do
         if look.hide[part.name] and setHidden(part.comp, true) then again = true end
     end
     return again
@@ -204,7 +198,7 @@ local function dressPreview(actor, look)
         end
     end
     if look.model and not swapped then -- the pass after a swap: the engine's turn first
-        decals(actor, look, true)
+        decals(parts(actor), look)
         local comp = partNamed(actor, look.model.part)
         if comp then hologramSlots(comp) end
     end
@@ -259,13 +253,17 @@ function L.pass()
                         local known = L.dressed[address]
                         if not known or known.name ~= name or known.row ~= row then
                             if L.dress(actor, look) then count = count + 1 end
-                            L.dressed[address] = { name = name, row = row, decals = look.model == nil }
-                        elseif not known.decals then
-                            decals(actor, look, false) -- the pass after the swap: the engine's turn first
-                            known.decals = true
+                            known = nil
+                            L.dressed[address] = { name = name, row = row }
                         end
                         if look.model and swatched(actor) then ownMaterials(actor, look) end
-                        if look.hide and hideParts(actor, look) and not L.told then
+                        -- a piece without hidden parts has its decals judged once: listing the parts of every pillar on every pass costs
+                        local list = (look.hide or known and not known.decals) and parts(actor)
+                        if list and look.model and known then -- not in the pass of the swap: the engine's turn first
+                            decals(list, look)
+                            known.decals = true
+                        end
+                        if look.hide and hideParts(list, look) and not L.told then
                             L.told = true
                             if L.log then
                                 L.log(string.format('%s: a hidden part (the lid) of a placed piece showed again and was hidden again (m_bBeingMoved %s): the game resets it while a piece is moved',

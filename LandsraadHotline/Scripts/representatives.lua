@@ -70,7 +70,7 @@ function R.byId(id)
     for _, r in ipairs(R.LIST) do if r.id == id then return r end end
 end
 
--- The grid's groups (grid.lua): the houses, five by five (the user, 2026-12-25), and under them the vendors in one row.
+-- The window's groups (shared/window.lua): the houses, five by five (the user, 2026-12-25), and under them the vendors in one row.
 function R.groups()
     local houses, vendors = {}, {}
     for _, r in ipairs(R.LIST) do table.insert(r.house and houses or vendors, { id = r.id, name = r.label, icon = r.icon }) end

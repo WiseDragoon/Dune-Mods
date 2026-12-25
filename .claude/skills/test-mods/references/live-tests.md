@@ -65,14 +65,14 @@ interrupted between the two, the next run says a test is already open: send `blo
 Adapted from steps that worked on 2026-12-22. Positions are this save's base on Hagga; for another piece, find it with `piece()` (any
 spot nearby) and try `stand()` from sides 0, 90, 180, 270 until `lines()` shows its prompt.
 
-**ATM** - the window opens and the model switches both ways:
+**ATM** - the conversation opens, and Choose model opens its window:
 ```bash
 .claude/skills/test-mods/scripts/game.py "local a = piece('WC_ATM', 127522, 50040, 7738) print(stand(a, 170, 90, 90))"
 .claude/skills/test-mods/scripts/game.py "aim(piece('WC_ATM', 127522, 50040, 7738), 100)"
 .claude/skills/test-mods/scripts/game.py "lines(piece('WC_ATM', 127522, 50040, 7738)).PetAnimalInteraction:OnCompleteInteraction()"   # Use
 ```
-Next / Previous model are the prompts `StoragePlaceableQuickDepositInteraction` / `EnterTurretSeatInteraction`;
-aim first, as above. Close with `closeWindow()`.
+Choose model (F) is the prompt `StoragePlaceableQuickDepositInteraction`: it opens the window with the pictures of the nine models (since
+ATM 1.1.0). Aim first, as above. Close with `closeWindow()`.
 
 **Storage Terminal** - press `OpenPlaceableGUIMainInteraction` of `piece('WC_StorageTerminal', 128642, 51913, 7738)`.
 The search box is the `W_TextInputSearchBar_C` in the header of the visible `W_PlaceableCircuitInventory_C`
