@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "WiseDragoon",
   "game": { "editions": [ { "store": "steam", "steamAppId": "1172710", "supportedBuilds": [ "27483329" ] } ] },
   "id": "LandsraadHotline",
   "name": "Landsraad Hotline",
   "type": "lua",
-  "description": "Singleplayer: a buildable station (WiseCore build tab, Special section) that calls a representative of any of the 25 Landsraad houses, or one of the 6 Landsraad vendors, to your base as a hologram. You get the game's own conversation, with the replies they give in the cities, the reward claim and the vendors' shops included. E and F choose whom to call, hold E calls. Uses 150 power. Needs WiseCore.",
+  "description": "Singleplayer: a buildable station (WiseCore build tab, Special section) that calls a representative of any of the 25 Landsraad houses, or one of the 6 Landsraad vendors, to your base as a hologram. You get the game's own conversation, with the replies they give in the cities, the reward claim and the vendors' shops included. Press E and click a house's icon to call its representative. Uses 150 power. Needs WiseCore.",
   "requires": [ { "id": "wps-launcher", "minVersion": "2.1.1" }, { "id": "ue4ss", "minVersion": "3.0.1-1140-gf58e8f84", "maxVersion": "3.0.1-1140-gf58e8f84" }, { "id": "WiseCore", "minVersion": "1.1.8" } ],
   "loadAfter": [ "WiseCore" ],
   "nexus": {

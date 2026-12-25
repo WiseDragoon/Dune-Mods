@@ -1,20 +1,20 @@
 -- Landsraad Hotline: a buildable station that calls a representative of a Landsraad house, or a Landsraad vendor, to the player's
 -- base (WiseCore/pieces.lua; the build menu's Special section). Single-player.
---   E       the next one, F the previous one (25 houses, then six vendors; the choice is one for every station, and is remembered)
---   hold E  Call: the chosen representative appears over the projector as a hologram, and the game's own conversation with them starts,
---           with the replies they give in the cities. When it is over, they go.
+--   E       Call: a window opens with the icons of the 25 houses and of the six vendors. A click on one closes it, the representative
+--           appears over the projector as a hologram, and the game's own conversation with them starts, with the replies they give in
+--           the cities. When it is over, they go.
 --   hold F  Manage (the game's): switched off there, it draws no power; the name given there shows in the title
 -- Without power its lights are off.
 -- The representative is a copy of ours (shared/talk.lua), there only during a call. The station's desk is the piece's own model; the
 -- projector and the buttons are drawn beside it on an actor of ours (shared/silent_view.lua), and in the build preview as ghosts
--- (shared/piece_preview.lua). Where everything stands: layout.lua; who can be called: representatives.lua; the look: hologram.lua.
+-- (shared/piece_preview.lua). Where everything stands: layout.lua; who can be called: representatives.lua; the window:
+-- grid.lua; the look: hologram.lua.
 local TAG = '[LandsraadHotline] '
 local ROOT = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/Scripts/[^/]+$')
 local CLASS = 'BP_SpiceSiloContainer_C' -- the game's class of the piece's base (the Small Storage Container)
-local CHOICE_FILE = ROOT .. '/chosen.txt' -- the one chosen last (the launcher keeps the file on updates)
 
 local PASS_MS = 1000      -- the placed stations: prompt, title, projector and buttons, lights
-local WATCH_MS = 250      -- a call under way; a station picked up by the Move tool
+local WATCH_MS = 250      -- a call under way, or its window; a station picked up by the Move tool
 local RING_S = 0.5        -- the hologram stands there this long before the conversation starts
 local ARRIVAL_TIMEOUT_S = 10 -- a representative the game puts together itself, not there by then, does not come
 local LATE_S = 60
@@ -48,6 +48,7 @@ local station, talk, view, ghosts = shared.station, shared.talk, shared.silent_v
 local layout = dofile(ROOT .. '/Scripts/layout.lua')
 local reps = dofile(ROOT .. '/Scripts/representatives.lua')
 local hologram = dofile(ROOT .. '/Scripts/hologram.lua')
+local grid = dofile(ROOT .. '/Scripts/grid.lua')
 local ROW, NAME = layout.piece.row, layout.piece.name
 
 local warned = {}
@@ -61,27 +62,14 @@ local function say(text)
     if not station.message(text) then log('(the message could not be shown on screen)') end
 end
 
--- ---- whom to call ---------------------------------------------------------------------------------------------------
-local chosen = reps.index((readFile(CHOICE_FILE) or ''):match('%w+'))
-
-local function choose(step)
-    chosen = reps.step(chosen, step)
-    local f, err = io.open(CHOICE_FILE, 'w')
-    if not f then return warnOnce('choice', 'the choice could not be saved: ' .. tostring(err)) end
-    f:write(reps.LIST[chosen].id, '\n')
-    f:close()
-end
-
-local function setTitle(actor)
-    local r = reps.LIST[chosen]
-    shared.prompt_title.set(call(function() return actor.m_InteractionsComponent end),
-        string.format('%s\n%s (%d/%d)', station.customName(actor) or NAME, r.title, chosen, #reps.LIST))
-end
-
 -- ---- the placed stations --------------------------------------------------------------------------------------------
 local stations = {} -- id -> { address, view (its actor's path), lit (its lights are on), fails, boxed }
 local loading = false
 local prompt
+
+local function setTitle(actor)
+    shared.prompt_title.set(call(function() return actor.m_InteractionsComponent end), station.customName(actor) or NAME)
+end
 
 local function carried(address) return ghosts.carried()[address] == true end
 
@@ -150,13 +138,19 @@ local function dress()
     if not dressed then warnOnce('hologram', line.rep.name .. ' is shown without the hologram: ' .. tostring(why)) end
 end
 
-local function ring(p)
-    if line then return end
+-- Whether a call can be made from a station now; what is in the way is said.
+local function canCall(p)
+    if line then return false end
     local free, busy = talk.free()
-    if not free then return log('no call: ' .. busy) end
+    if not free then log('no call: ' .. busy) return false end
     local powered, why = station.powered(p.actor)
-    if not powered then return say(REFUSALS[why]) end
-    local rep, from = reps.LIST[chosen], os.clock()
+    if not powered then say(REFUSALS[why]) end
+    return powered
+end
+
+local function ring(p, rep)
+    if not canCall(p) then return end
+    local from = os.clock()
     local spot = { x = p.x, y = p.y, z = p.z + layout.FLOAT, yaw = p.yaw + 90 }
     local npc, order, failed
     if rep.row then
@@ -170,6 +164,29 @@ local function ring(p)
     line = { station = p.id, rep = rep, spot = spot, npc = npc, order = order, at = from }
     if npc then dress() end
     log(string.format('calling %s (%d ms)', rep.title, math.floor((os.clock() - from) * 1000 + 0.5)))
+end
+
+-- The window that asks whom to call; `asking` is the station (its id) it was opened at.
+local asking = nil
+local function ask(p)
+    if grid.isOpen() or not canCall(p) then return end
+    local ok, why = grid.open({ title = station.customName(p.actor) or NAME, hint = 'Choose whom to call.', groups = reps.groups() })
+    if not ok then return say('The list of houses could not be opened: ' .. why .. '.') end
+    asking = p.id
+end
+
+-- Every WATCH_MS while it is open: the one picked is called once the window is gone (a window that closes in the same instant as a
+-- conversation starts would leave the game's conversations stuck).
+local function answer()
+    local done, result = grid.step()
+    if done == nil then return end
+    local id = asking
+    asking = nil
+    if not done then return say('The list of houses could not be shown: ' .. result .. '.') end
+    if not result then return end
+    for _, p in ipairs(station.placed(CLASS, ROW)) do
+        if p.id == id then return ring(p, reps.byId(result)) end
+    end
 end
 
 -- Until the representative the game puts together is there: then over the projector, as a hologram.
@@ -237,24 +254,18 @@ end
 
 -- ---- start ----------------------------------------------------------------------------------------------------------
 local ready, missing = talk.check()
-local STEP = { e = 1, f = -1 } -- the keys that choose whom to call; hold E calls
+if ready then ready, missing = grid.check() end
 if ready then
     prompt = station.prompt({
-        keys = { 'e', 'f', 'holdE', 'manage' }, log = log,
+        keys = { 'e', 'manage' }, log = log,
         isOurs = function(actor) return station.isPiece(actor, CLASS, ROW) end,
-        text = function(key) return ({ e = 'Next', f = 'Previous', holdE = 'Call' })[key] end,
-        onUse = function(key, actor)
+        text = function() return 'Call' end,
+        onUse = function(_, actor)
             local address = actor:GetAddress()
             ExecuteInGameThread(function() -- after the interaction is done with
                 local ok, err = pcall(function()
-                    if line then return end -- one call at a time, and nobody else is chosen during it
-                    if STEP[key] then choose(STEP[key]) end
                     for _, p in ipairs(station.placed(CLASS, ROW)) do
-                        if STEP[key] then
-                            setTitle(p.actor)
-                        elseif p.actor:GetAddress() == address then
-                            return ring(p)
-                        end
+                        if p.actor:GetAddress() == address then return ask(p) end
                     end
                 end)
                 if not ok then log('error: ' .. tostring(err)) end
@@ -264,6 +275,7 @@ if ready then
     if not prompt then ready, missing = false, 'a prompt class of the game is missing' end
 end
 if ready then
+    grid.listen()
     if not talk.onFailed(function() if line and line.startedAt and not line.open then line.failed = true end end) then
         log('a refused conversation cannot be noticed at once: it is after ' .. START_TIMEOUT_S .. ' s')
     end
@@ -274,7 +286,8 @@ end
 if type(RegisterLoadMapPreHook) == 'function' and type(RegisterLoadMapPostHook) == 'function' then
     RegisterLoadMapPreHook(function()
         loading = true
-        line, stations, late = nil, {}, {}
+        line, stations, late, asking = nil, {}, {}, nil
+        grid.forget()
     end)
     RegisterLoadMapPostHook(function() loading = false end)
 end
@@ -288,6 +301,7 @@ local function every(ms, what, f)
 end
 every(PASS_MS, 'station', pass)
 every(WATCH_MS, 'move', hideCarried)
+every(WATCH_MS, 'window', answer)
 every(WATCH_MS, 'call', watch)
 
 log(string.format('ready (%s)%s', VERSION, ready and '' or '; NOT WORKING: ' .. tostring(missing)))

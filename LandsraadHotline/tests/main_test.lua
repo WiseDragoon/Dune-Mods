@@ -1,5 +1,6 @@
 -- Offline test of the Landsraad Hotline (Scripts/*.lua, WiseCore/pieces.lua) with the real shared files it uses, against a fake UE4SS and
--- a fake game: a placed station, its build preview, the prompt, a call from E to the hang-up, and what can go wrong with it.
+-- a fake game: a placed station, its build preview, the prompt, the window with the icons, a call from the click to the hang-up, and what can go
+-- wrong with it.
 -- Run from the repository root: lua5.4 LandsraadHotline/tests/main_test.lua
 local passed = 0
 local function check(cond, what) if not cond then error('FAILED: ' .. what, 2) end passed = passed + 1 end
@@ -74,8 +75,7 @@ end
 local function class(path) return new(path) end
 local PIECE = class('/Game/Pieces/BP_SpiceSiloContainer.BP_SpiceSiloContainer_C')
 local KEYS = {}
-for key, path in pairs({ e = '/Script/DuneSandbox.PetAnimalInteraction', f = '/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction',
-    holdE = '/Script/DuneSandbox.EnterTurretSeatInteraction',
+for key, path in pairs({ e = '/Script/DuneSandbox.PetAnimalInteraction',
     manage = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C' }) do KEYS[key] = class(path) end
 local BOX, ACTOR = class('/Script/Engine.BoxComponent'), class('/Script/Engine.StaticMeshActor')
 local SILENT, SKELETAL = class('/Script/Landscape.ControlPointMeshComponent'), class('/Script/Engine.SkeletalMeshComponent')
@@ -189,8 +189,10 @@ function dialogue.StartDialogueFromData(_, npc, soft)
     if game.mode == 'ok' then game.talking = true elseif game.mode == 'refused' then hooks[START_FAILED].pre() end
 end
 local built = {} -- the characters the game put together, FindAllOf's list; the spawner's come when the test says so
+local construct -- the window's objects, below
 function StaticConstructObject(cls, outer)
-    assert(cls == CHEATS and outer:IsValid())
+    assert(outer:IsValid())
+    if cls ~= CHEATS then return construct(cls, outer) end
     return new('/Game/Cheats', { SpawnAi = function(_, row, n, brain, _, above)
         assert(n == 1 and brain == false and above > 1000)
         game.ordered[#game.ordered + 1] = row
@@ -198,6 +200,78 @@ function StaticConstructObject(cls, outer)
 end
 function pawn.K2_GetActorLocation() return { X = 1200, Y = 2000, Z = 300 } end
 local controller = new('/Game/Controller', { Pawn = pawn, m_DialoguePlayerComponent = dialogue, MyHUD = new('/Game/HUD', { GetActiveWindow = function() return game.window or NULL end }) })
+-- ---- the game's dialog ---------------------------------------------------------------------------------------------------
+-- It comes up at once ('ok'), not at all ('refused') or never shows ('late'). Only the methods the real widgets have, so a wrong one fails.
+local ui = { opens = 'ok', opened = 0, dialog = nil, data = nil, buttons = {} }
+local DIALOG_DATA, WINDOW = class('/Script/DuneSandbox.MetaDialogWidgetData'), class('/Game/GUI/W_MetaDialog.W_MetaDialog_C')
+local ICON_BUTTON = class('/Game/Dune/GUI/Widgets/Components/Button/W_IconButton.W_IconButton_C')
+class('/Script/DuneSandbox.ButtonWidget:HandleClicked')
+local METHODS = {
+    TextBlock = { SetFont = function(o, f) o.size = f.Size end, SetText = function(o, t) o.text = t:ToString() end,
+        SetColorAndOpacity = function(o, c) o.color = c.SpecifiedColor end },
+    SizeBox = { SetWidthOverride = function(o, v) o.width = v end, SetHeightOverride = function(o, v) o.height = v end },
+    VerticalBox = {},
+    UniformGridPanel = { SetMinDesiredSlotWidth = function(o, v) o.slotWidth = v end, SetMinDesiredSlotHeight = function(o, v) o.slotHeight = v end },
+}
+local function adopt(o, child, extra)
+    check(not child.parent, 'a widget has one parent')
+    child.parent = o
+    o.kids[#o.kids + 1] = child
+    local slot = new('/Game/Slot', { SetHorizontalAlignment = function(sl, v) sl.align = v end, SetPadding = function() end })
+    for k, v in pairs(extra or {}) do child[k] = v end
+    return slot
+end
+METHODS.SizeBox.AddChild = adopt
+METHODS.VerticalBox.AddChildToVerticalBox = adopt
+METHODS.UniformGridPanel.AddChildToUniformGrid = function(o, child, row, column) return adopt(o, child, { row = row, column = column }) end
+for kind in pairs(METHODS) do class('/Script/UMG.' .. kind) end
+construct = function(cls, outer)
+    if cls == DIALOG_DATA then return new('/Game/DialogData', { m_MetaDialogData = { m_TitlesArray = {}, m_MessagesArray = {}, m_ButtonEnableFlags = 0 } }) end
+    assert(outer == ui.dialog.WidgetTree and METHODS[cls.name], 'made in the dialog\'s tree: ' .. cls.name)
+    local o = { kids = {}, Font = {}, ColorAndOpacity = { SpecifiedColor = {} } }
+    for k, f in pairs(METHODS[cls.name]) do o[k] = f end
+    function o.RemoveFromParent(w)
+        for i, kid in ipairs(w.parent.kids) do if kid == w then table.remove(w.parent.kids, i) break end end
+        w.parent = nil
+    end
+    return new('/Game/' .. cls.name, o)
+end
+new('/Script/UMG.Default__WidgetBlueprintLibrary', { Create = function(_, context, cls, owner)
+    assert(context == controller and cls == ICON_BUTTON and owner == controller)
+    local icon = new('/Game/DuneImage', { SetBrushFromTexture = function(o, t, match) o.picture = t.path check(match == true, 'its own size') end,
+        SetColorAndOpacity = function(o, c) o.color = c end })
+    local b = new('/Game/IconButton', { m_Icon = icon, SetBrushFromTexture = function(_, t) icon.picture = t.path end })
+    ui.buttons[#ui.buttons + 1] = b
+    return b
+end })
+-- What goes into the open window is built at once, and a button then paints itself with its own, empty picture (white squares, live 2026-12-25).
+local function show(o, child)
+    for _, b in ipairs(ui.buttons) do b.m_Icon.picture = nil end
+    return adopt(o, child)
+end
+function controller.MyHUD.ShowUIWindow(_, which, data)
+    assert(which == 43 and data.m_TetherSource == pawn, 'the dialog, tied to the player')
+    ui.opened, ui.data = ui.opened + 1, data.m_MetaDialogData
+    if ui.opens == 'refused' then return false end
+    if ui.opens == 'late' then return true end
+    -- as the game's code does it: the first of the messages is shown unchecked (an empty list crashed the game, 2026-12-25), and a button
+    -- is there only with its flag
+    assert(ui.data.m_MessagesArray[1], 'the game crashes: a dialog without a message in its list')
+    local function button(bit) return new('/Game/DialogButton', { shown = ui.data.m_ButtonEnableFlags & bit ~= 0 }) end
+    -- one window for every dialog of the game, made once: what a mod puts into it is still there the next time (live 2026-12-25)
+    if not ui.dialog or ui.dialog.gone then ui.dialog = new('/Game/Dialog', { class = WINDOW, WidgetTree = new('/Game/Tree'),
+        m_DialogueSizeBox = new('/Game/Frame', { SetMaxDesiredHeight = function(o, v) o.max = v end }),
+        m_DialogTitle = new('/Game/Title', { Font = { Size = 20 } }),
+        m_GenericContentMessageText = new('/Game/Message'), -- a CommonRichTextBlock: it has no Font (taking one crashed the game, 2026-12-25)
+        m_GenericContentScrollBox = new('/Game/Scroll', { kids = {}, AddChild = show }),
+        HandleCancelButtonClickedEvent = function() game.window = nil end })
+    end
+    local d = ui.dialog
+    d.m_DialogueSizeBox.max = 800 -- the game's own, at every opening
+    d.m_MetaDialogData, d.m_ConfirmButton, d.m_ExtraButton1, d.m_CancelButton = data.m_MetaDialogData, button(1), button(2), button(4)
+    game.window = ui.dialog
+    return true
+end
 new('/Script/DuneSandbox.Default__DuneDialogueUtilities', { IsPlayerInDialogue = function(_, p) return p == pawn and game.talking end })
 local feed = new('/Game/Communinet', { ClientCommuninetMessage = function(_, _, _, _, _, _, args) game.messages[#game.messages + 1] = args[1] end })
 function FindFirstOf(name) return ({ DunePlayerController = controller, CommuninetComponent = feed })[name] or NULL end
@@ -246,7 +320,9 @@ for i, r in ipairs(reps.LIST) do
 end
 check(reps.LIST[2].row == 'nv3pi' and reps.LIST[25].row == 'sj4h2' and not reps.LIST[2].body, 'Argosaz and Wydras are put together by the game')
 for i, r in ipairs(reps.LIST) do check((r.body == nil) == (i == 2 or i == 25) and (r.row == nil) == (r.body ~= nil), r.id .. ' has a body or a row') end
-check(reps.step(1, -1) == 31 and reps.step(31, 1) == 1 and reps.index('VendorTools') == 29 and reps.index('Sor') == 16 and reps.index('nobody') == 1, 'the list goes round')
+check(reps.byId('Sor') == reps.LIST[16] and reps.byId('nobody') == nil, 'found by id')
+for _, r in ipairs(reps.LIST) do new(r.icon) end
+check(reps.byId('Mikkarol').icon:find('HouseMikarrol_D', 1, true) and reps.byId('Spinette').icon:find('HouseSpinette_D', 1, true), 'the icons as the files spell them')
 
 -- ---- a station ----------------------------------------------------------------------------------------------------------
 local function place(id, x, y, z, yaw)
@@ -267,17 +343,8 @@ local desk = place(5, 1000, 2000, 300, 90)
 place(0, 0, 0, 0, 0).m_TotemOwnerEntityId = { m_Id = 0 } -- the hidden copy the game makes at the origin
 
 -- ---- the mod --------------------------------------------------------------------------------------------------------------
-local CHOICE, realOpen, saved = 'LandsraadHotline/chosen.txt', io.open, nil
-io.open = function(path, mode) -- the choice is kept in memory: the test writes nothing
-    if path ~= CHOICE then return realOpen(path, mode) end
-    if mode == 'w' then
-        saved = ''
-        return { write = function(_, ...) saved = saved .. table.concat({ ... }) end, close = function() end }
-    end
-    return saved and { read = function() return saved end, close = function() end } or nil
-end
 dofile('LandsraadHotline/Scripts/main.lua')
-check(logged('ready (1.0.0)') and not logged('NOT WORKING'), 'it starts')
+check(logged('ready (1.1.0)') and not logged('NOT WORKING'), 'it starts')
 local layout = dofile('LandsraadHotline/Scripts/layout.lua')
 run(1.1)
 
@@ -288,6 +355,22 @@ local function press(key, a)
     local shows = hooks['/Script/DuneSandbox.Interaction:CanActivateInteraction'].post(wrap)
     hooks['/Script/DuneSandbox.Interaction:OnCompleteInteraction'].post(wrap)
     return shows, i.m_DisplayName:ToString()
+end
+-- The dialog's tiles: { button, name, row, column, group } each, in order.
+local function tiles()
+    local list, root = {}, ui.dialog.m_GenericContentScrollBox.kids[1]
+    for g, panel in ipairs(root.kids) do
+        for _, tile in ipairs(panel.slotWidth and panel.kids or {}) do
+            list[#list + 1] = { button = tile.kids[1].kids[1], name = tile.kids[2].text, size = tile.kids[2].size, color = tile.kids[2].color, row = tile.row, column = tile.column, group = g, width = panel.slotWidth }
+        end
+    end
+    return list
+end
+local function click(button) hooks['/Script/DuneSandbox.ButtonWidget:HandleClicked'].pre({ get = function() return button end }) end
+local function place_of(id) for i, r in ipairs(reps.LIST) do if r.id == id then return i end end end
+local function pick(id, a) -- E, a click on the icon, and the call begins once the window is gone
+    press('e', a or desk) run(0.3)
+    click(tiles()[place_of(id)].button) run(0.3)
 end
 local function liveViews() local n, last = 0, nil for _, v in ipairs(spawned.views) do if not v.destroyed then n, last = n + 1, v end end return n, last end
 local function liveNpcs() local n, last = 0, nil for _, v in ipairs(spawned.npcs) do if v.class == CIVILIAN and not v.destroyed then n, last = n + 1, v end end return n, last end
@@ -305,22 +388,16 @@ check(viewActor.parts[1].size == 0.75 and viewActor.parts[1].turn.Yaw == 30 and 
 check(near(viewActor.parts[2].rel.Y, 178.0, 0.2) and near(viewActor.parts[2].rel.Z, 72.6, 0.1), 'the panel lies on the desk\'s slope')
 -- the prompt
 local comp = desk.m_InteractionsComponent
-check(#comp.m_InteractionList == 4 and comp.m_InteractionList.items[1] == KEYS.e and comp.m_MaxNumInteractionsWithoutWheel == 4, 'four lines, no wheel')
-check(titleOf(desk) == 'Landsraad Hotline\nHouse Alexin: Graem Candis (1/31)', 'the title says whom it calls')
+check(#comp.m_InteractionList == 2 and comp.m_InteractionList.items[1] == KEYS.e and comp.m_InteractionList.items[2] == KEYS.manage, 'two lines: Call and Manage')
+check(titleOf(desk) == 'Landsraad Hotline', 'the title is the station\'s name')
 check(desk.box.extent.X == 115 and near(desk.box.rel.Z, 55 - 98), 'the prompt box is around the desk')
 
--- choosing
-local shows, line = press('e', desk)
-check(shows == true and line == 'Next' and titleOf(desk):find('House Argosaz: Havadisa Argosaz (2/31)', 1, true) and saved == 'Argosaz\n', 'E: the next house, saved')
-press('f', desk) press('f', desk)
-check(titleOf(desk) == 'Landsraad Hotline\nLandsraad Weapons Vendor (31/31)' and saved == 'VendorWeapons\n', 'F: back, and round to the vendors')
-press('e', desk)
 desk.m_PlaceableDisplayCustomName = text('War room')
 run(1.1)
-check(titleOf(desk) == 'War room\nHouse Alexin: Graem Candis (1/31)', 'the name given in Manage')
+check(titleOf(desk) == 'War room', 'the name given in Manage')
 local chest = actor(PIECE, { X = 0, Y = 0, Z = 0 }, 0)
 chest.m_BuildingType = { Name = text('SpiceSilo_Placeable') }
-check(press('holdE', chest) == nil and liveNpcs() == 0, 'a storage container is left alone')
+check(press('e', chest) == nil and ui.opened == 0, 'a storage container is left alone')
 
 -- the lights: out without power, and on again
 local function worn(i) return viewActor.parts[i].materials end -- 1 the projector, 2 the panel, 3... the buttons
@@ -342,16 +419,79 @@ game.produced = 500 run(1.1)
 check(worn(2)[1] == viewActor.parts[2].mesh.own[2] and logged('the lights go off') and not logged('could be changed'), 'and on again')
 
 -- refusals
-game.on = false press('holdE', desk)
-check(liveNpcs() == 0 and game.messages[1]:find('switched off'), 'switched off: refused, and said')
-game.on, game.produced = true, 100 press('holdE', desk)
-check(liveNpcs() == 0 and game.messages[2]:find('no power'), 'no power: refused, and said')
-game.produced, game.window = 500, new('/Game/Window') press('holdE', desk)
-check(liveNpcs() == 0 and #game.messages == 2, 'a window open: nothing')
+game.on = false press('e', desk)
+check(ui.opened == 0 and game.messages[1]:find('switched off'), 'switched off: refused, and said')
+game.on, game.produced = true, 100 press('e', desk)
+check(ui.opened == 0 and game.messages[2]:find('no power'), 'no power: refused, and said')
+game.produced, game.window = 500, new('/Game/Window') press('e', desk)
+check(ui.opened == 0 and #game.messages == 2, 'a window open: nothing')
 game.window = nil
 
+-- the window: every house and vendor once, its icon and its name; closing it calls nobody
+check(select(2, press('e', desk)) == 'Call' and ui.opened == 1, 'E: Call, and the window opens')
+check(ui.data.m_TitlesArray[1]:ToString() == 'War room' and ui.data.m_CancelText:ToString() == 'Close' and ui.data.m_Width == 3 and ui.data.m_WidthOverride == 752, 'its title, its button and its width')
+press('e', desk)
+check(ui.opened == 1, 'once')
+run(0.3)
+local all = tiles()
+check(#all == 31 and ui.dialog.m_DialogueSizeBox.max == 1000, '31 icons, and room for them')
+for i, t in ipairs(all) do
+    local r = reps.LIST[i]
+    check(t.size == 13, r.id .. ': the size of its name')
+    check(t.name == r.label and t.button.m_Icon.picture == r.icon, r.id .. ': its name and its icon')
+    check(t.color.R == 0.5333 and t.button.m_Icon.color.r == 0.5333 and t.button.m_Icon.color.G == 0.3185, r.id .. ': both in the game\'s gold')
+    if i <= 25 then
+        check(t.group == 1 and t.row == (i - 1) // 5 and t.column == (i - 1) % 5 and t.row < 5 and t.width == 134, r.id .. ': its place, five by five')
+    else
+        check(t.group == 3 and t.row == 0 and t.column == i - 26 and t.width == 112, r.id .. ': its place, in the one row of vendors')
+    end
+end
+check(ui.dialog.m_CancelButton.shown and not ui.dialog.m_ConfirmButton.shown and not ui.dialog.m_ExtraButton1.shown, 'only the Close button')
+check(ui.data.m_MessagesArray[1]:ToString() == 'Choose whom to call.', 'the line under the title')
+run(5)
+check(#ui.dialog.m_GenericContentScrollBox.kids == 1 and game.window == ui.dialog, 'filled once, and it stays')
+click(ui.dialog.m_CancelButton) run(0.3)
+check(game.window == ui.dialog, 'another button of the game is not ours')
+game.window = nil run(1)
+check(liveNpcs() == 0 and #game.messages == 2, 'closed without a choice: nothing')
+local inside = ui.dialog.m_GenericContentScrollBox.kids
+check(#inside == 0, 'the icons are out of the game\'s window once it closes')
+for _ = 1, 3 do
+    press('e', desk) run(0.3)
+    check(#inside == 1 and #tiles() == 31, 'opened again: 31 icons, no more')
+    game.window = nil run(0.3)
+    check(#inside == 0, 'and out again')
+end
+press('e', desk) run(0.3)
+ui.dialog.m_MetaDialogData = { m_Message = text('Do you want to travel?') } run(0.3) -- the game's own question right after ours, same window
+check(#inside == 0 and game.window == ui.dialog, 'the game\'s own question does not show the icons')
+game.window = nil run(0.3)
+click(all[1].button) run(0.6)
+check(liveNpcs() == 0, 'a click after that is nothing')
+-- another dialog of the game's in its place is left alone
+press('e', desk)
+ui.dialog.m_MetaDialogData = { m_Message = text('Do you want to travel?') }
+run(4)
+check(#ui.dialog.m_GenericContentScrollBox.kids == 0 and game.window == ui.dialog and game.messages[3]:find('did not come up'), 'not our dialog: untouched')
+game.window = nil
+ui.opens = 'refused' press('e', desk) run(1)
+check(game.messages[4]:find('could not be opened'), 'the game refuses the window: said')
+ui.opens = 'late' press('e', desk) run(3.5)
+check(game.messages[5]:find('did not come up'), 'it never shows: said')
+ui.opens = 'ok'
+byPath[ICON_BUTTON.path] = nil press('e', desk) run(0.5)
+check(game.messages[6]:find('icon button could not be loaded') and game.window == nil and liveNpcs() == 0, 'no icon button: said, closed')
+byPath[ICON_BUTTON.path] = ICON_BUTTON
+local lost = byPath[reps.LIST[1].icon] byPath[lost.path] = nil press('e', desk) run(0.3)
+check(#tiles() == 31 and tiles()[1].button.m_Icon.picture == nil and tiles()[2].button.m_Icon.picture and tiles()[1].name == 'Alexin', 'an icon missing: the name is there')
+byPath[lost.path] = lost game.window = nil run(0.3)
+game.messages = { 'off', 'short' } -- as before the window's own
+
 -- a call
-check(select(2, press('holdE', desk)) == 'Call', 'hold E: Call')
+press('e', desk) run(0.3)
+click(tiles()[1].button)
+check(game.window == nil and liveNpcs() == 0, 'a click closes the window first')
+click(tiles()[2].button) run(0.3)
 local n, npc = liveNpcs()
 check(n == 1 and npc.ai == 0 and npc.collides == false and npc.CharacterMovement.stopped, 'the representative: no AI, no collision, not moving')
 check(near(npc.loc.X, 1000) and near(npc.loc.Z, 300 + 110 + 88) and near(npc.yaw, 180), 'over the projector, facing the desk')
@@ -372,8 +512,8 @@ for i, s in ipairs(SLOTS) do
     end
 end
 check(#game.starts == 0, 'the hologram first')
-press('e', desk) press('holdE', desk)
-check(titleOf(desk):find('Graem', 1, true) and liveNpcs() == 1, 'nothing else is done during a call')
+local opened = ui.opened press('e', desk)
+check(ui.opened == opened and liveNpcs() == 1, 'nothing else is done during a call')
 run(0.8)
 check(#game.starts == 1 and game.starts[1].npc == npc and game.starts[1].tree == reps.LIST[1].tree, 'then the game\'s conversation, with them')
 local tree = byPath[reps.LIST[1].tree]
@@ -390,9 +530,9 @@ run(1)
 check(liveNpcs() == 0 and logged('the call to Graem Candis is over'), 'then they go')
 
 -- a call the game refuses: no repair possible here (no native helper), so it is said and hung up
-game.mode = 'refused' press('holdE', desk) run(1.5)
+game.mode = 'refused' pick('Alexin') run(1.5)
 check(liveNpcs() == 0 and #game.starts == 2 and game.messages[3]:find('load your world again'), 'refused: said, hung up')
-game.mode = 'silent' press('holdE', desk) run(2)
+game.mode = 'silent' pick('Alexin') run(2)
 check(liveNpcs() == 1, 'no answer yet: waits')
 run(3)
 check(liveNpcs() == 0 and #game.messages == 4, 'no answer in 3 s: said, hung up')
@@ -401,27 +541,25 @@ local bytes, written = '\0\1\3\1', nil
 NativeRead = function() return bytes end
 NativeWrite = function(at, hex) written, game.mode = { at = at, hex = hex }, 'ok' return true end
 dialogue.class = new('/Game/DialogueClass', { ForEachProperty = function(_, f) f({ GetFName = function() return text('m_PlayerCharacter') end, GetOffset_Internal = function() return 568 end }) end })
-game.mode = 'refused' press('holdE', desk) run(1.6)
+game.mode = 'refused' pick('Alexin') run(1.6)
 check(written and written.hex == '01' and written.at == dialogue.addr + 578 and game.talking and liveNpcs() == 1, 'stuck: repaired, started again')
 game.talking = false run(2)
 check(liveNpcs() == 0, 'and hung up after')
 -- a body that does not load
 missing[reps.LIST[1].body] = true
 local keep = byPath[reps.LIST[1].body] byPath[reps.LIST[1].body] = nil
-press('holdE', desk)
+pick('Alexin')
 check(liveNpcs() == 0 and game.messages[5]:find('the body could not be loaded'), 'no body: said')
 missing, byPath[reps.LIST[1].body] = {}, keep
 -- without the hologram's material the call still works
 missing[hologram.MATERIAL], byPath[hologram.MATERIAL] = true, nil
-press('holdE', desk) run(1)
+pick('Alexin') run(1)
 check(liveNpcs() == 1 and game.talking and logged('without the hologram'), 'no hologram: the call goes on, logged')
 game.talking = false run(2)
 missing, byPath[hologram.MATERIAL] = {}, BLUE
 
 -- a vendor: the copy gets the shop before entering the world, and stays while the shop is open
-for _ = 1, 4 do press('f', desk) end
-check(titleOf(desk):find('Landsraad Crafting Vendor (28/31)', 1, true), 'the crafting vendor chosen')
-press('holdE', desk) run(1)
+pick('VendorCrafting') run(1)
 local clerk = game.starts[#game.starts]
 check(game.talking and clerk.tree == reps.LIST[28].tree and clerk.npc.Mesh.SkeletalMesh.path == reps.LIST[28].body, 'the vendor\'s own conversation and body')
 check(clerk.npc.shopThen == 'Chapter3_HouseCreditsVendor' and not logged('has no shop'), 'with the vendor\'s shop')
@@ -430,7 +568,6 @@ game.talking, game.window = false, new('/Game/Shop') run(5)
 check(liveNpcs() == 1 and logged('the conversation is over, but a window is open'), 'the vendor stays while the shop is open')
 game.window = nil run(2)
 check(liveNpcs() == 0, 'and goes when it is closed')
-for _ = 1, 4 do press('e', desk) end
 
 -- one the game puts together itself: ordered, still and out of sight until the body is on, then over the projector as a hologram
 local function make(row, x, z)
@@ -451,7 +588,7 @@ for i, s in ipairs({ 'Skin03_Mouthparts1', 'None', 'Skin05_Eyelashes1', 'Char_Ey
 local havadisas = new('/Engine/Transient.SkeletalMesh_1', { own = own, Materials = array(slotNames) })
 local real = make('nv3pi', 900, 300) -- the real one, there before the call: never touched
 real.Mesh.SkeletalMesh, real.bHidden = havadisas, false
-press('e', desk) press('holdE', desk)
+pick('Argosaz')
 check(#game.ordered == 1 and game.ordered[1] == 'nv3pi' and #game.messages == 5, 'Havadisa: asked of the game\'s spawner')
 run(1)
 local far, she = make('nv3pi', 50000, 300), make('nv3pi', 1200, 3300)
@@ -473,13 +610,12 @@ check(she.destroyed and not real.destroyed, 'and she goes after it')
 she.gone, byPath[she.path] = true, nil
 table.remove(built) table.remove(built)
 -- nobody comes: said after 10 s; one who comes later is sent away
-press('holdE', desk) run(10.5)
+pick('Argosaz') run(10.5)
 check(game.messages[6]:find('did not bring them'), 'nobody came: said')
 local lateOne = make('nv3pi', 1200, 3300)
 lateOne.bHidden, lateOne.Mesh.SkeletalMesh = false, havadisas
 run(0.3)
 check(lateOne.destroyed and #lateOne.parts == 0, 'one who comes after that is sent away')
-press('f', desk)
 
 -- the Move tool: the station's own projector goes at once, and is back on the new spot
 local brush = new('/Game/Brush', { m_PlaceableBlueprint = NULL, m_LinkedPlaceable = desk })
@@ -517,7 +653,7 @@ run(0.2)
 for i, g in ipairs(ghosts) do check(g.parts[1].visible == false, 'preview put away: ghost ' .. i .. ' hidden') end
 
 -- dismantled during a call
-press('holdE', desk) run(1)
+pick('Alexin') run(1)
 check(liveNpcs() == 1 and game.talking, 'a call')
 table.remove(placed, 1)
 run(1.3)
@@ -525,12 +661,23 @@ check(liveNpcs() == 0 and viewActor.destroyed, 'the station dismantled: the proj
 game.talking = false
 -- a new world: nothing of the old one is touched
 place(9, 0, 0, 0, 0) run(1.1)
-press('holdE', placed[#placed]) run(1)
+pick('Alexin', placed[#placed]) run(1)
 mapHooks.pre()
 for _, a in ipairs(spawned.views) do a.gone = true byPath[a.path] = nil end
 for _, a in ipairs(spawned.npcs) do a.gone = true byPath[a.path] = nil end
 placed, game.talking = {}, false
 run(1) mapHooks.post() run(2)
+-- a world that unloads with the window open: the window is forgotten
+local last = place(10, 0, 0, 0, 0) run(1.1)
+press('e', last) run(0.3)
+mapHooks.pre() game.window, placed = nil, {} -- the window itself can outlive the world
+run(1) mapHooks.post() run(1)
+check(#ui.dialog.m_GenericContentScrollBox.kids == 0, 'the icons are out of it in the next world')
+last = place(11, 0, 0, 0, 0) run(1.1)
+press('e', last) run(0.3)
+mapHooks.pre() game.window, ui.dialog.gone, placed = nil, true, {}
+for path, o in pairs(byPath) do if path:find('/Game/VerticalBox', 1, true) then o.gone, byPath[path] = true, nil end end
+run(1) mapHooks.post() run(5)
 check(not logged(' error: ') and not logged('error: '), 'no errors in the log')
 check(#touches == 0, 'no method of a null or dead object: ' .. tostring(touches[1]))
 

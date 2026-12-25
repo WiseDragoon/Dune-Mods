@@ -1,7 +1,7 @@
 -- Landsraad Hotline: whom it calls, the 25 house representatives and the six Landsraad vendors (read from the game's files, 2026-12-24).
--- `title` is what the prompt shows. For each house: the name the game shows,
--- the representative's name, the conversation (DA_Dialogue_<talk>) and the body, or for the two without a finished body in the files their
--- row in DT_NPCConfigs_Named, which the game's spawner puts together. `id` is the house as the files spell it (DA_House<id>).
+-- For each house: the name the game shows, the representative's name, the conversation (DA_Dialogue_<talk>) and the body, or for the two
+-- without a finished body in the files their row in DT_NPCConfigs_Named, which the game's spawner puts together. `id` is the house as the
+-- files spell it (DA_House<id>). `label` and `icon` (a texture) are what the grid shows, `title` is the one called in the log.
 local R = {}
 
 local BODIES = '/Game/Dune/Characters/BakedCOIs/NamedNPCs/'
@@ -11,20 +11,27 @@ local function finished(look, kind) -- a body in the files: the look's name and 
     return BODIES .. name .. '.' .. name
 end
 
+local ICONS = '/Game/Dune/GUI/Textures/Icons/Gameplay/'
+local function icon(folder, name) return string.format('%s%s/%s.%s', ICONS, folder, name, name) end
+
 local function rep(id, name, talk, body, house) -- body: the type of the finished one, or the row to spawn
     local whole = type(body) == 'number'
+    local file = id == 'Mikkarol' and 'Mikarrol' or id -- the one house whose icon is spelled another way than its data
     return { id = id, house = house or id, name = name, title = string.format('House %s: %s', house or id, name), tree = conversation(talk),
+        label = house or id, icon = icon('Factions/LandsraadHouses', 'T_UI_IconsLandsraadFactionHouse' .. file .. '_D'),
         row = not whole and body or nil, body = whole and finished(id, body) or nil }
 end
 
 -- A vendor. Arrakeen and Harko Village have one of each kind, with the same six shops; these are Arrakeen's. The reply that opens the shop
--- does not say which: the game takes it from the character. `shop` is that shop (EVendorId).
-local function vendor(kind, talk, look, body, shop)
+-- does not say which: the game takes it from the character. `shop` is that shop (EVendorId). They have no icon of their own: `category` is
+-- the game's icon of what they sell (its item and store categories).
+local function vendor(kind, talk, look, body, shop, category)
     local name = 'Landsraad ' .. kind .. ' Vendor'
-    return { id = 'Vendor' .. kind, name = name, title = name, tree = conversation(talk), body = finished(look, body), shop = shop }
+    return { id = 'Vendor' .. kind, name = name, title = name, tree = conversation(talk), body = finished(look, body), shop = shop,
+        label = kind, icon = icon('Categories', 'T_UI_CatIcon' .. category .. '_D') }
 end
 
-R.LIST = { -- as the prompt steps through them: by house, then the vendors
+R.LIST = { -- as the grid shows them: by house, then the vendors
     rep('Alexin', 'Graem Candis', 'x322q', 1),
     rep('Argosaz', 'Havadisa Argosaz', 'pmmb5', 'nv3pi'),
     rep('Dyvetz', 'Lady Thusnelda', 'cqymm', 2),
@@ -50,22 +57,25 @@ R.LIST = { -- as the prompt steps through them: by house, then the vendors
     rep('Wallach', 'Vera Vogel', 'qdp23', 2),
     rep('Wayku', 'Luciana', 'uxdjx', 2),
     rep('Wydras', 'Pennethorne Larkspur', 'knl68', 'sj4h2'),
-    vendor('Armor', 'e02vf', 'Armour_Vendor_Arrakeen', 2, 'LandsraadVendor_Armor'),
-    vendor('Cosmetic', 'i415r', 'CosmVendor_Arrakeen', 2, 'Chapter3_SwatchesVendor'),
-    vendor('Crafting', 'rqaj0', 'CraftVendor_Arrakeen', 1, 'Chapter3_HouseCreditsVendor'),
-    vendor('Tools', 'algsw', 'Utilities_Vendor_Arrakeen', 2, 'LandsraadVendor_Utilities'),
-    vendor('Vehicle', 'pf7qf', 'Vehicle_Vendor_Arrakeen', 2, 'LandsraadVendor'),
-    vendor('Weapons', 'wb2vi', 'Weapon_Vendor_Arrakeen', 2, 'LandsraadVendor_Weapons'),
+    vendor('Armor', 'e02vf', 'Armour_Vendor_Arrakeen', 2, 'LandsraadVendor_Armor', 'Armor'),
+    vendor('Cosmetic', 'i415r', 'CosmVendor_Arrakeen', 2, 'Chapter3_SwatchesVendor', 'Social'),
+    vendor('Crafting', 'rqaj0', 'CraftVendor_Arrakeen', 1, 'Chapter3_HouseCreditsVendor', 'Components'),
+    vendor('Tools', 'algsw', 'Utilities_Vendor_Arrakeen', 2, 'LandsraadVendor_Utilities', 'Utility'),
+    vendor('Vehicle', 'pf7qf', 'Vehicle_Vendor_Arrakeen', 2, 'LandsraadVendor', 'Vehicles'),
+    vendor('Weapons', 'wb2vi', 'Weapon_Vendor_Arrakeen', 2, 'LandsraadVendor_Weapons', '_CS_Combat'),
 }
 
--- The place in the list of an id; 1 for one it does not know.
-function R.index(id)
-    for i, r in ipairs(R.LIST) do if r.id == id then return i end end
-    return 1
+-- The one with this id.
+function R.byId(id)
+    for _, r in ipairs(R.LIST) do if r.id == id then return r end end
 end
 
--- The representative `step` places after (or before) index i, round the list.
-function R.step(i, step) return (i - 1 + step) % #R.LIST + 1 end
+-- The grid's groups (grid.lua): the houses, five by five (the user, 2026-12-25), and under them the vendors in one row.
+function R.groups()
+    local houses, vendors = {}, {}
+    for _, r in ipairs(R.LIST) do table.insert(r.house and houses or vendors, { id = r.id, name = r.label, icon = r.icon }) end
+    return { { columns = 5, items = houses }, { heading = 'Landsraad Vendors', columns = 6, items = vendors } }
+end
 
 -- Gives a vendor's copy its shop (live, 2026-12-24: the shops open and sell). True when the character has it.
 function R.giveShop(npc, r)

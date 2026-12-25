@@ -2134,6 +2134,25 @@ rounds, for every vehicle parked in the crane's base (`vehicles.lua` says when o
 - **os.clock is CPU time here:** a debounce counted in it lasts seconds. `GameplayStatics:GetRealTimeSeconds(pc)` is wall time (frame
   resolution).
 
+### A window of our own: the game's dialog with a grid of icons in it (live and in the exe 2026-12-25, for LandsraadHotline 1.1.0)
+
+The code is `LandsraadHotline/Scripts/grid.lua`.
+
+- **Opening it:** `hud:ShowUIWindow(43, data)` with a `MetaDialogWidgetData` (made with `StaticConstructObject`) shows `W_MetaDialog_C`. Its
+  `m_MetaDialogData` has the title (`m_TitlesArray[1]`), the line under it (`m_MessagesArray[1]`), the buttons (`m_ButtonEnableFlags`:
+  confirm 1, extra 2, cancel 4) and the width (`m_Width` = 3 for `m_WidthOverride`). **An empty `m_MessagesArray` crashes the game**: the
+  message line reads its first entry without a check. `m_Message` is not shown, so it can carry a text to know our own dialog by.
+- **What goes in:** widgets made in the dialog's `WidgetTree`, added to `m_GenericContentScrollBox`. The dialog is up to 800 px high;
+  `m_DialogueSizeBox:SetMaxDesiredHeight` changes that, and the game writes its own limit again at every opening.
+- **There is ONE such window, and the game reuses it for its own questions.** What is put in stays in: take it out when the dialog closes,
+  or it piles up and shows in the game's own dialogs.
+- **An icon button** (`W_IconButton_C`) repaints its `m_Icon` from its own `m_IconBrush` when it goes on screen, so a picture set before
+  that turns into a white square. Set it on `button.m_Icon` (`SetBrushFromTexture(texture, true)`) once the button is in the open window.
+- **Clicks:** a hook on `/Script/DuneSandbox.ButtonWidget:HandleClicked` gets every button of the game; know ours by their address.
+- **Fonts:** `m_DialogTitle` is a `CommonTextBlock` and has a `Font`; `m_GenericContentMessageText` is a `CommonRichTextBlock` and has none.
+  **A field that a class lacks reads as a stand-in, and writing that into a struct property crashes the game.**
+- **The game's text gold** is `#c1995c`, linear 0.5333, 0.3185, 0.107 (`BP_TextStyle_BodyDefault`); highlighted text is `#ffda94`.
+
 ### Scaling models: even, per axis, and what cannot be done (live 2026-12-11, for ModelViewer and WiseCore pieces)
 
 - **A spawned model** (a `StaticMeshActor` after `SetMobility(2)` and `SetStaticMesh`; the viewer's previews, the gate test's frame):
