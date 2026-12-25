@@ -69,11 +69,10 @@ end
 
 -- The name a portal shows: its own, or its place (the rename field takes only letters, digits, . - ' and spaces: no
 -- commas, so the coordinates are shown as "x y z in metres" rather than written as a name).
-function N.title(p)
-    if p.remote then return (p.label or p.map) .. ': ' .. ((p.name and p.name ~= '') and p.name or p.place or p.id) end
-    if p.name and p.name ~= '' then return p.name end
-    return p.id
-end
+function N.name(p) return (p.name and p.name ~= '') and p.name or p.place or p.id end
+
+-- Its name with its map before it when that is another map: "Polar Sink: Ice base".
+function N.title(p) return (p.remote and (p.label or p.map) .. ': ' or '') .. N.name(p) end
 
 -- The id of a console standing at (x, y, z) cm: its place in whole metres, "12 -34 5".
 function N.idAt(x, y, z)
@@ -96,7 +95,7 @@ local function others(portals, from, standing)
     return list
 end
 
--- The portals one can pick to go to from `from`: the others whose frame stands, on its map or another (E and F step through these).
+-- The portals one can pick to go to from `from`: the others whose frame stands, on its map or another (the console's list shows these).
 function N.destinations(portals, from) return others(portals, from, true) end
 
 -- The destination a portal goes to, and how it stands: `to, state`. It never moves to another portal by itself (the user, 2026-12-11:
@@ -115,19 +114,6 @@ function N.destination(portals, from)
     local to = others(portals, from, false)[1]
     if not to then return nil, 'none' end
     return to, to.built and 'ok' or 'down'
-end
-
--- The portal after (step = 1) or before (step = -1) the one the console goes to now, among the portals that stand, wrapping round.
--- When it goes to none of them (it goes to one that is down or gone) the step starts at the end of the list it moves toward.
--- Returns its id, or nil when no portal stands to go to.
-function N.pick(portals, from, step)
-    local list = N.destinations(portals, from)
-    if #list == 0 then return nil end
-    local to = N.destination(portals, from)
-    for i, p in ipairs(list) do
-        if p == to then return list[(i - 1 + step) % #list + 1].id end
-    end
-    return list[step > 0 and 1 or #list].id
 end
 
 -- destinations.txt: one "console id | destination id" line per console that has picked one (ids are places in metres, "12 -34 5").
@@ -207,7 +193,7 @@ function N.refusal(portals, from, cost)
     return string.format('%s: there is no other portal to go to', name)
 end
 
--- Takes `cost` from the network's consoles: the departure console first, then the others by title (then id), as E and F order them. Returns a list of
+-- Takes `cost` from the network's consoles: the departure console first, then the others by title (then id), as the console's list orders them. Returns a list of
 -- { portal, amount } to remove from each storage, or nil when the network does not hold enough.
 function N.charge(portals, from, cost)
     if N.fuel(portals, from) < cost then return nil end

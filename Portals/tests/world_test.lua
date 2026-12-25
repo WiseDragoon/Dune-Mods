@@ -179,7 +179,7 @@ local departs, departResult = {}, { true } -- the trips to another map the telep
 local function fuelOf(actor) local v = fuelIn[actor] if v == nil then v = fuelDefault end return v end
 W.fuelOf = function(p) return fuelOf(p.actor) end
 local said = {}
-C.start({ log = log, file = file, mapsFile = mapsFile, world = W, say = function(t) said[#said + 1] = t return true end,
+C.start({ window = { start = function() return true end }, log = log, file = file, mapsFile = mapsFile, world = W, say = function(t) said[#said + 1] = t return true end,
     depart = function(c) departs[#departs + 1] = c return table.unpack(departResult) end, take = function(p, n)
     taken[#taken + 1] = { portal = p, n = n }
     fuelIn[p.actor] = fuelOf(p.actor) - n

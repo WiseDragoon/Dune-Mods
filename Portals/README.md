@@ -1,4 +1,11 @@
-# Portals (1.0.6)
+# Portals (1.1.0)
+
+**New in 1.1.0: you choose the destination in a list.** Press E at a Portal Console, and a window shows every other portal that stands. The portals of
+the map you are in come first, and each of your other maps has its own heading. Click one, and the console goes there. The list marks the portal the
+console goes to now with "(current)" and the ones without power with "(no power)". Close the window, or press Escape, and nothing changes. Before, E
+went to the next portal and F to the previous one. For example, with 12 portals you could need 5 presses to reach the one you wanted; now it takes one
+press and one click. F alone does nothing at a console any more. Hold E still opens the storage, and hold F still opens Manage. This version needs
+WiseCore 1.1.9 or newer.
 
 **New in 1.0.6:** three fixes. First, when something stands in the way out, you come out at the nearest free place, up to 60 m around the portal, instead of being
 sent back. In 1.0.5 a vehicle whose way out was blocked could even be put under the floor: the game pushes a vehicle out of whatever is in its way and reports that it
@@ -37,10 +44,10 @@ Portals for single-player Dune: Awakening: two pillars with arcs over them make 
 together. A pentashield fills the frame, and you walk or drive through it to come out of the portal you picked, in the same map or in
 another one (Hagga Basin, Polar Sink and Deep Desert). Every trip costs Spice Residue.
 
-It needs WiseCore 1.1.2 or newer: the `placementGate` piece field lets a pillar stand on another pillar, the native helper in
+It needs WiseCore 1.1.9 or newer: the `placementGate` piece field lets a pillar stand on another pillar, the native helper in
 WiseCore reads the Portal Console's storage and takes the fuel out of it, and since 1.0.1 the Lua files Portals shares with other
-mods (the building grid, the native helper's Lua side, the settings upgrade, the Mod Settings link and the title redraw) are
-WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of them. Its `mod.json` asks for WiseCore 1.1.2 or newer.
+mods (the building grid, the native helper's Lua side, the settings upgrade, the Mod Settings link, the title redraw and, since 1.1.0, the list's window) are
+WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of them. Its `mod.json` asks for WiseCore 1.1.9 or newer.
 
 - **Portal Pillar** (WiseCore build tab, Special section): a stone column one storey tall (3.84 m). Aim at a floor and it snaps to the
   nearest of the 4 corners and the middle of that floor tile (the 3 corners and the middle on a triangle floor); aim at a pillar and it stands on top of it. It is always upright
@@ -50,7 +57,7 @@ WiseCore's too, in its `Scripts/shared` folder, so Portals carries no copy of th
 - **Portal Arc** (same tab): the same column lying down, one floor tile long. Aim at the side of a pillar and it lies across the top of
   it, toward the side you aim at; aim at an arc and the next arc goes on from its end. It needs a pillar or an arc to hang on.
 - **Portal Console** (same tab): it draws 500 power (a setting, below), can be renamed in Manage, and its storage takes only Spice Residue. Its
-  prompts are E for the next portal, F for the previous portal, hold E to open the storage and hold F for Manage. The title shows the
+  prompts are E to choose the portal it goes to, hold E to open the storage and hold F for Manage. The title shows the
   console's name, or its place in metres until it has a name, and the portal it goes to.
 
 **Settings** (the launcher's gear, or Mod Settings when it is installed; `mod.ini`)
@@ -125,15 +132,15 @@ The Deep Desert works the same way as the Polar Sink: its portals are listed wit
 The arrival points of each map (the places where the game puts you when you travel into that map) come with the mod, so a trip never depends on having seen them. The game unloads them a few seconds after a map loads when you are far from them, which is what happens when you appear in the Deep Desert 13 km from its nearest arrival point, so the mod could not always read them. Every time you load into a map the mod looks for its arrival points. When it finds any, it writes the whole list for that map to `maps.txt`. When it finds none, it leaves the list as it was. A portal uses the list in `maps.txt` first, and the list that comes with the mod when `maps.txt` has none for that map. Example: you appear in the Deep Desert 13 km from its nearest arrival point and build a portal there. Nothing is loaded, so `maps.txt` gets the portal but no arrival points. The portal is still listed in Hagga Basin, and the trip to it uses the Deep Desert's list that comes with the mod.
 
 1. Build a portal and a console in each map, and give them names.
-2. Press E or F at the console in Hagga Basin until the title says "To: Polar Sink: Ice base".
+2. Press E at the console in Hagga Basin and click "Ice base" under Polar Sink. The title then says "To: Polar Sink: Ice base".
 3. Walk or fly through the green shield. The game asks "Are you sure you want to travel to Polar Sink?": press Confirm.
 4. The game takes you to the Polar Sink, and a few seconds later the mod moves you to the front of the portal you picked. Cancel costs nothing and puts you back where you stood; the shield waits a moment before it asks again.
 
 The price is the same as inside a map, and it is taken from the consoles of the map you leave, when you press Confirm. Every kind of traveller is asked, a ground vehicle and a Carrier with a load too, and the log says what came. A vehicle comes out in front of the portal, and a second later the mod sits you back in it by running the game's own "get in" action for you (it worked in game after a trip with a Scout and with a Sandbike); if the game refuses, you stand beyond the vehicle's nose, the mod tells you, and you get in yourself. A Carrier's load that the game brings is put back under it, where it hung but at least 3 m down (the Carrier comes out a little higher for that, so the load is not in the floor), because the game lets go of it on a map change. Once you sit in the Carrier again the mod presses the Carrier's harness key for you (a second down, then up, as the game's own key does) and the Carrier takes the load up again. This worked in game after a real trip with a Carrier and a Cargo Container: the container came out about 10 m under the Carrier and was taken up again 3 seconds after the key went up. If the load is not held a few seconds after that, the mod tells you and you grab it yourself; do not press the harness key yourself until the log or the message says so, because the key lets go of a load the Carrier already holds. If you press Cancel, or the dialog is closed in some other way, nothing is taken and the next step through the shield asks again (after 8 seconds). The portal you go to has to be loaded when you arrive: if it is not found within a minute the mod says so and leaves you where the game put you.
 
 A portal never changes its destination by itself. With nothing picked it goes to the first other portal by name; if that one is
-shut, this one turns red and its title says "(not working)", it does not go to the next. Press E or F to pick another. If the portal
-it goes to is gone, the title says "(not found)". Only the portals that stand are listed for E and F. A portal whose opening is not clear is not a portal: anything standing in the
+shut, this one turns red and its title says "(not working)", it does not go to the next. Press E to pick another. If the portal
+it goes to is gone, the title says "(not found)". Only the portals that stand are in the list. A portal whose opening is not clear is not a portal: anything standing in the
 opening (a wall, a chest) shuts it, and the title says so. You and your vehicles do not count. One frame has one console, the nearest
 one.
 

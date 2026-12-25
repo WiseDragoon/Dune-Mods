@@ -1,21 +1,20 @@
--- Portals: the Portal Console's prompt lines, on the game's own interaction prompts: "Next portal" (E), "Previous portal" (F), "Open"
--- (hold E: the console's storage) and the game's Manage (hold F: rename, switch off). The user's keys, 2026-12-11. The first three
--- borrow native interactions, as the ATM, the Storage Sorter and the Elevator do (MODDING-NOTES, "Interaction prompts", measured
+-- Portals: the Portal Console's prompt lines, on the game's own interaction prompts: "Choose portal" (E), "Open" (hold E: the console's
+-- storage) and the game's Manage (hold F: rename, switch off). The user's keys, 2026-12-11 (E and F stepped through the portals until 1.0.6;
+-- since the list E alone does it). The first two borrow native interactions, as the ATM, the Storage Sorter and the Elevator do (MODDING-NOTES, "Interaction prompts", measured
 -- 2026-11-27):
 --   - looking at a piece makes one interaction object per line and polls CanActivateInteraction about 10 times a second; a text set on
 --     that object shows, the class default does not;
---   - PetAnimal (E; hidden by its own check, so CanActivate is forced), the native StoragePlaceableQuickDeposit (F tap; chests use a
---     Blueprint copy) and the vehicle seat EnterTurretSeat (hold E) show and complete on our pieces with no effect of their own.
+--   - PetAnimal (E; hidden by its own check, so CanActivate is forced) and the vehicle seat EnterTurretSeat (hold E) show and complete on
+--     our pieces with no effect of their own.
 -- Those mods hook the same functions for their own pieces; each mod only answers for its own, so all can run.
 local P = {}
 
 P.CLASSES = {
-    next = '/Script/DuneSandbox.PetAnimalInteraction',
-    previous = '/Script/DuneSandbox.StoragePlaceableQuickDepositInteraction',
+    choose = '/Script/DuneSandbox.PetAnimalInteraction',
     open = '/Script/DuneSandbox.EnterTurretSeatInteraction',
     manage = '/Game/Dune/Characters/Player/Interactions/Objects/BP_OpenPlaceableGUISecondaryInteraction.BP_OpenPlaceableGUISecondaryInteraction_C',
 }
-P.LINES = { 'next', 'previous', 'open', 'manage' }
+P.LINES = { 'choose', 'open', 'manage' }
 
 local function call(f)
     local ok, v = pcall(f)
@@ -51,12 +50,12 @@ function P.classes()
     return list
 end
 
--- o.isOurs(actor) -> true for a Portal Console; o.textFor(line, actor) -> the line's text there ('next', 'previous' or 'open');
+-- o.isOurs(actor) -> true for a Portal Console; o.textFor(line, actor) -> the line's text there ('choose' or 'open');
 -- o.onUse(line, actor) runs when the player completes one of them on a console; o.log(text).
 -- Returns false if a borrowed class is missing (the console then keeps the game's prompt).
 function P.install(o)
     local slots = {}
-    for _, name in ipairs({ 'next', 'previous', 'open' }) do
+    for _, name in ipairs({ 'choose', 'open' }) do
         local k = P.class(name)
         if not k then return false end
         slots[k:GetAddress()] = name

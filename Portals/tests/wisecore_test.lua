@@ -1,4 +1,4 @@
--- Portals reads its shared Lua files (building_grid, native, settings_upgrade, mod_settings_link, prompt_title) from WiseCore's Scripts/shared, found by
+-- Portals reads its shared Lua files (building_grid, window, native, settings_upgrade, mod_settings_link, prompt_title) from WiseCore's Scripts/shared, found by
 -- NativeSharedFolder. With an older WiseCore (no such function) or a folder without them, the mod says so and stops instead of failing half way.
 -- Run from the repository root: lua5.4 Portals/tests/wisecore_test.lua
 local passed, failed = 0, 0
@@ -20,6 +20,15 @@ printed = {}
 NativeSharedFolder = function() return 'nowhere' end
 ok, err = pcall(dofile, 'Portals/Scripts/main.lua')
 check(ok and said('[Portals] not started') and said('building_grid.lua'), 'a folder without the files: the log names the file')
+
+-- WiseCore 1.1.2 to 1.1.8: the folder is there, without window.lua
+printed = {}
+local realDofile = dofile
+NativeSharedFolder = function() return 'shared' end
+dofile = function(path) if path == 'shared/window.lua' then error('cannot open shared/window.lua') end return realDofile(path) end
+ok, err = pcall(realDofile, 'Portals/Scripts/main.lua')
+check(ok and said('[Portals] not started') and said('window.lua') and said('up to date'), 'a WiseCore without the window: the log names it')
+dofile = realDofile
 
 -- the fuel's hands: the reason says WiseCore's native.lua did not load
 NativeSharedFolder = nil

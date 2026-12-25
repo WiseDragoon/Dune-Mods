@@ -193,7 +193,7 @@ do
     LoopInGameThreadWithDelay = function() end
     RegisterLoadMapPreHook = function(f) mapChange = f end
     local consoles = dofile('Portals/Scripts/consoles.lua')
-    consoles.start({ log = function() end, file = '/nonexistent/destinations.txt', mapsFile = '/nonexistent/maps.txt' })
+    consoles.start({ window = { start = function() return true end }, log = function() end, file = '/nonexistent/destinations.txt', mapsFile = '/nonexistent/maps.txt' })
     local here = console(inventory({ [0] = { id = 21, template = 'SpiceResidue', count = 100 } }, 5))
     check(take({ actor = here }, 35) == 35, 'the first trip is paid')
     mapChange()

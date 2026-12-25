@@ -1,7 +1,6 @@
--- Portals: the Portal Consoles in the world. Every second each placed console gets its prompt lines (E next portal, F previous portal,
--- hold E open its storage, hold F Manage: Scripts/prompt.lua) and its title (its name, or its place in metres while it has none, and the
--- portal it goes to). Next and previous pick the destination among the other consoles (Scripts/network.lua) and keep it in
--- destinations.txt, so it survives a restart; a console that is moved keeps its pick. Opening the storage is the game's own loot-container
+-- Portals: the Portal Consoles in the world. Every second each placed console gets its prompt lines (E choose portal, hold E open
+-- its storage, hold F Manage: Scripts/prompt.lua) and its title (its name, or its place in metres while it has none, and the portal it goes
+-- to). E shows the other portals (Scripts/network.lua) in a list (WiseCore's shared window.lua); the one picked is kept in destinations.txt, so it survives a restart; a console that is moved keeps its pick. Opening the storage is the game's own loot-container
 -- window (DuneHUDBase:ShowUIWindow(41, ...), MODDING-NOTES "Any storage's window, from anywhere").
 -- What stands round a console (its frame, the opening, the power, the shield) is Scripts/world.lua; the teleport is Scripts/teleport.lua. A console's map is the
 -- one the player is in; the portals of the other maps are what each map last wrote to maps.txt (Scripts/maps.lua), and a console may pick them too: the trip
@@ -19,6 +18,7 @@ local interworld = dofile(ROOT .. '/Scripts/interworld.lua')
 local hold = dofile(ROOT .. '/Scripts/hold.lua')
 
 local C = {}
+local window -- the list's window (C.start)
 local ROW = 'WC_PortalConsole'
 local CLASS = 'BP_SpiceSiloContainer_C'   -- the Small Storage Container's class (the console's base)
 local PASS_MS = 1000
@@ -320,7 +320,51 @@ function C.say(text)
     end) == true
 end
 
-local TEXT = { next = 'Next portal', previous = 'Previous portal', open = 'Open' }
+local TEXT = { choose = 'Choose portal', open = 'Open' }
+local LIST_WIDTH = 560 -- px
+
+-- The console goes to the portal picked in its list.
+local function goTo(promptOn, from, id)
+    chosen[from.id] = id
+    save()
+    local _, all = C.pass(promptOn) -- the title is set at once
+    local to
+    for _, p in ipairs(all) do if p.id == id then to = p end end
+    local sentence = N.title(from) .. ' goes to ' .. (to and N.title(to) or id)
+    log(sentence)
+    if not C.say(sentence) then log('(the message could not be shown on screen)') end
+end
+
+-- The portals `from` can go to, as the list's groups: a heading per map, this map first. The one it goes to now and the ones with no power
+-- say so.
+local function groups(all, from)
+    local list, now = {}, N.destination(all, from)
+    for _, p in ipairs(N.destinations(all, from)) do
+        local group = list[#list]
+        if not group or group.map ~= p.map then
+            group = { map = p.map, heading = maps.label(p.map), buttons = {} }
+            list[#list + 1] = group
+        end
+        group.buttons[#group.buttons + 1] = { id = p.id, text = N.name(p) .. (p == now and ' (current)' or '') .. (p.powered and '' or ' (no power)') }
+    end
+    return list
+end
+
+-- Shows the list on a console.
+local function choose(promptOn, all, from)
+    local function tell(sentence)
+        log(sentence)
+        C.say(sentence)
+    end
+    local list = groups(all, from)
+    if #list == 0 then return tell(N.title(from) .. ': no other portal to go to') end
+    local opened, why = window.open({
+        title = N.title(from), hint = 'Choose where this portal goes.', width = LIST_WIDTH, groups = list,
+        onPick = function(id) goTo(promptOn, from, id) end,
+        onFail = function(reason) tell('The list of portals could not be shown: ' .. reason) end,
+    })
+    if not opened then tell('The list of portals could not be opened: ' .. why) end
+end
 
 -- A line was completed on a console.
 local function onUse(promptOn, line, actor)
@@ -335,29 +379,16 @@ local function onUse(promptOn, line, actor)
                 if not C.open(from.actor, N.title(from)) then log('the storage window of ' .. N.title(from) .. ' could not be opened') end
                 return
             end
-            local id = N.pick(all, from, line == 'next' and 1 or -1)
-            if not id then
-                local sentence = N.title(from) .. ': no other portal to go to'
-                log(sentence)
-                C.say(sentence)
-                return
-            end
-            chosen[from.id] = id
-            save()
-            local _, all2 = C.pass(promptOn) -- the title is set at once (the screen shows it only after a look away)
-            local to
-            for _, p in ipairs(all2) do if p.id == id then to = p end end
-            local sentence = N.title(from) .. ' goes to ' .. (to and N.title(to) or id)
-            log(sentence)
-            if not C.say(sentence) then log('(the message could not be shown on screen)') end
+            choose(promptOn, all, from)
         end)
         if not ok then log('error: ' .. tostring(err)) end
     end)
 end
 
--- Starts the prompts and the pass. o.log(text) replaces the log line writer, o.file the destinations file, o.world the world module and
+-- Starts the prompts and the pass. o.window is WiseCore's shared window.lua; o.log(text) replaces the log line writer, o.file the destinations file, o.world the world module and
 -- o.take(portal, amount) the delete of the fuel (tests).
 function C.start(o)
+    window = o.window
     if o and o.log then log = o.log end
     if o and o.file then file = o.file end
     if o and o.mapsFile then mapsFile = o.mapsFile end
@@ -370,7 +401,9 @@ function C.start(o)
         onUse = function(line, actor) onUse(on, line, actor) end,
         log = log,
     })
-    if not on then log('a borrowed prompt class is missing: the Portal Console keeps the game\'s prompt (no next / previous)') end
+    if not on then log('a borrowed prompt class is missing: the Portal Console keeps the game\'s prompt (no list of portals)') end
+    local listOn, whyNot = window.start(log)
+    if not listOn then log('no list of portals: ' .. whyNot) end
     LoopInGameThreadWithDelay(PASS_MS, function() pcall(C.pass, on) end)
     local take = o and o.take or world.take
     local say = o and o.say or C.say

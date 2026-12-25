@@ -57,24 +57,19 @@ check(#d == 2 and d[1] == b and d[2] == c, 'the others on the same map, by name;
 check(net.destination(all, a) == b, 'no pick: the first by name')
 a.chosen = c.id
 check(net.destination(all, a) == c, 'the picked one')
-check(net.pick(all, a, 1) == b.id, 'next wraps round to the first')
-check(net.pick(all, a, -1) == b.id, 'previous from the last goes back one')
 a.chosen = nil
-check(net.pick(all, a, 1) == c.id and net.pick(all, a, -1) == c.id, 'with no pick the console shows the first (b): next is the one after it, previous wraps to the last')
 a.fuel = 25 -- fuel is not the reason for any of the red shields below
 a.chosen = 'gone'
 do
     local to, state = net.destination(all, a)
     check(to == nil and state == 'gone', 'a pick that no longer exists goes nowhere (it does not fall back to another portal)')
 end
-check(net.pick(all, a, 1) == b.id and net.pick(all, a, -1) == c.id, 'E and F start from the end of the list they move toward')
 check(net.shield(all, a, 10) == 'red', 'and the shield is red')
 a.chosen = ghost.id
 do
     local to, state = net.destination(all, a)
     check(to == ghost and state == 'down', 'a pick whose frame is down is still its destination, marked down (the user: turn red, not switch)')
     check(net.shield(all, a, 10) == 'red' and net.shield(all, a, 0) == 'red', 'the shield is red, whatever the fuel')
-    check(net.pick(all, a, 1) == b.id and net.pick(all, a, -1) == c.id, 'E and F still step to the ones that stand')
 end
 ghost.built = true
 check(net.shield(all, a, 10) == 'green', 'the frame stands again: green again, same destination')
@@ -89,10 +84,9 @@ do
     local with = { a, b, c, blocked }
     local to, state = net.destination(with, a)
     check(to == blocked and state == 'down' and net.shield(with, a, 10) == 'red', 'nothing picked: the first by name even when its frame is down, red; no silent move to the next')
-    check(net.pick(with, a, 1) == b.id and net.pick(with, a, -1) == c.id, 'E and F from there')
     check(net.destination(with, blocked) == b, 'a console without a frame still has a destination for when its frame stands')
 end
-check(net.pick({ a }, a, 1) == nil and net.destination({ a }, a) == nil, 'alone: nowhere to go')
+check(#net.destinations({ a }, a) == 0 and net.destination({ a }, a) == nil, 'alone: nowhere to go')
 
 -- the shield
 a.fuel = 25
@@ -193,7 +187,7 @@ do -- portals of other maps (maps.lua): listed after the ones of this map's by t
     end
     local ice, cave = remote('7 7 7', 'Ice base'), remote('8 8 8', '', { built = false })
     local net2 = { home[1], home[2], ice, cave }
-    check(net.title(ice) == 'Polar Sink: Ice base' and net.title(cave) == 'Polar Sink: 8 8 8', 'a remote portal is titled with its map: its name, else its place')
+    check(net.name(ice) == 'Ice base' and net.name(cave) == '8 8 8' and net.title(ice) == 'Polar Sink: Ice base' and net.title(cave) == 'Polar Sink: 8 8 8', 'a remote portal is titled with its map: its name, else its place')
     local list = net.destinations(net2, home[1])
     check(#list == 2 and list[1] == home[2] and list[2] == ice, 'the standing ones of every map, this map\'s first ("Zebra" before "Polar Sink: Ice base"); the broken remote frame is left out')
     check(net.destination(net2, home[1]) == home[2], 'with nothing picked a console goes to a portal on its own map, even when a remote one sorts earlier by title')
@@ -209,7 +203,6 @@ do -- portals of other maps (maps.lua): listed after the ones of this map's by t
     check(net.fuel(net2, home[1]) == 30, 'the fuel counted is this map\'s: nothing is counted at the other end')
     local take = net.charge(net2, home[1], 20)
     check(take and #take == 1 and take[1].portal == home[1] and take[1].amount == 20, 'the trip is paid from this map\'s consoles')
-    check(net.pick(net2, home[1], 1) == home[2].id and net.pick(net2, home[1], -1) == home[2].id, 'E and F go on from the remote portal to the next in the list (a list of two wraps round)')
     home[1].chosen = cave.id
     check(select(2, net.destination(net2, home[1])) == 'down' and net.shield(net2, home[1], 10) == 'red', 'a picked remote portal whose frame was down when last seen: red')
     -- a portal on another map that is not marked remote is still not a destination (the records of this map only)

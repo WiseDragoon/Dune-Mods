@@ -37,10 +37,12 @@ do
     end
 end
 local spots = dofile(ROOT .. '/Scripts/spots.lua')
--- The shared Lua files (building_grid, native, settings_upgrade, mod_settings_link, prompt_title) are WiseCore's: Scripts/shared, found by
--- NativeSharedFolder (WiseCore 1.1.2 or newer). Without them nothing here can work (the helper, the floors), so the mod says so and stops.
-local gridLoaded, grid = pcall(function() return dofile(NativeSharedFolder() .. '/building_grid.lua') end)
-if not gridLoaded then
+-- The shared Lua files (building_grid, window, native, settings_upgrade, mod_settings_link, prompt_title) are WiseCore's: Scripts/shared, found
+-- by NativeSharedFolder (WiseCore 1.1.9 or newer, the first with window.lua). Without them nothing here can work (the helper, the floors), so the mod says so and stops.
+local sharedLoaded, grid, window = pcall(function()
+    return dofile(NativeSharedFolder() .. '/building_grid.lua'), dofile(NativeSharedFolder() .. '/window.lua')
+end)
+if not sharedLoaded then
     print(TAG .. 'not started: WiseCore\'s shared Lua files are not available (' .. tostring(grid) .. '): is WiseCore installed and up to date?\n')
     return
 end
@@ -706,6 +708,6 @@ for _, piece in pairs(PIECES) do pcall(function() ModRef:SetSharedVariable(piece
 local hooked = pcall(RegisterHook, PLACED, onPlaced)
 start()
 LoopInGameThreadWithDelay(SHEATH_SCAN_S * 1000, function() pcall(scanSheaths) pcall(trimFilter) end)
-local okConsoles, errConsoles = pcall(consoles.start, { log = log })
+local okConsoles, errConsoles = pcall(consoles.start, { log = log, window = window })
 if not okConsoles then log('the console prompts could not start: ' .. tostring(errConsoles)) end
 log(string.format('ready (%s): the pillar and arc pieces follow their spots; placement hook %s', manifest().version, hooked and 'on' or 'OFF'))
