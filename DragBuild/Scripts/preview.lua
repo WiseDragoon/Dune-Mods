@@ -6,7 +6,7 @@
 return function(G)
     local call, valid, V = G.call, G.valid, G.V
     local M = {}
-    local pool = {}        -- { path, at = { x, y, z }, mesh } per preview actor, in use order
+    local pool = {}        -- { path, at = { x, y, z, yaw }, mesh } per preview actor, in use order
     local used = 0         -- how many of the pool are showing
     local materialPath     -- our green copy of the build material (found again by path: no UObject kept)
 
@@ -62,20 +62,20 @@ return function(G)
         call(function() c:SetCustomPrimitiveDataFloat(0, 1.0) end) -- as on the game's brush (its data: 1, 0)
     end
 
-    local function spawn(st, mesh, p, yaw)
+    local function spawn(st, mesh, p)
         local world = call(function() return st.pawn:GetWorld() end)
         local cls = G.permanent(MESH_ACTOR)
         if not (valid(world) and cls) then return nil end
         local a = call(function()
-            return world:SpawnActor(cls, { X = p.x, Y = p.y, Z = p.z }, { Pitch = 0, Yaw = yaw, Roll = 0 })
+            return world:SpawnActor(cls, { X = p.x, Y = p.y, Z = p.z }, { Pitch = 0, Yaw = p.yaw, Roll = 0 })
         end)
         if not valid(a) or not call(function() return setup(a, mesh) end) then return nil end
         return a
     end
 
-    -- Shows a preview at each point (the piece's pivot) with the given yaw; hides the rest of the pool. False when not
-    -- all could be shown yet (call again next frame).
-    function M.show(st, points, mesh, yaw)
+    -- Shows a preview at each point (the piece's pivot and its yaw); hides the rest of the pool. False when not all could
+    -- be shown yet (call again next frame).
+    function M.show(st, points, mesh)
         if not valid(mesh) then
             M.hideAll()
             return true
@@ -89,7 +89,7 @@ return function(G)
                 break
             end
             if not a then
-                a = spawn(st, mesh, p, yaw)
+                a = spawn(st, mesh, p)
                 spawned = spawned + 1
                 if not a then
                     complete = false
@@ -103,7 +103,7 @@ return function(G)
                 -- labels) that stay when the actor's mesh changes (window glass stood on every railing preview, the
                 -- user 2026-12-02; MODDING-NOTES "Decals after a model swap"). Never looked up again once destroyed.
                 call(function() a:K2_DestroyActor() end)
-                a = spawn(st, mesh, p, yaw)
+                a = spawn(st, mesh, p)
                 spawned = spawned + 1
                 if not a then
                     table.remove(pool, n)
@@ -114,11 +114,11 @@ return function(G)
                 paint(a)
             end
             slot.mesh = mesh
-            if n > used or not slot.at or slot.at.x ~= p.x or slot.at.y ~= p.y or slot.at.z ~= p.z or slot.yaw ~= yaw then
+            if n > used or not slot.at or slot.at.x ~= p.x or slot.at.y ~= p.y or slot.at.z ~= p.z or slot.at.yaw ~= p.yaw then
                 call(function()
-                    a:K2_SetActorLocationAndRotation(V(p), { Pitch = 0, Yaw = yaw, Roll = 0 }, false, {}, true)
+                    a:K2_SetActorLocationAndRotation(V(p), { Pitch = 0, Yaw = p.yaw, Roll = 0 }, false, {}, true)
                 end)
-                slot.at, slot.yaw = { x = p.x, y = p.y, z = p.z }, yaw
+                slot.at = { x = p.x, y = p.y, z = p.z, yaw = p.yaw }
             end
             if n > used then
                 paint(a) -- this drag's colour

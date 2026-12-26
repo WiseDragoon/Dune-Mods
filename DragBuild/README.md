@@ -1,10 +1,10 @@
-# Better Building (1.0.1)
+# Better Building (1.1.0)
 
 Its mod id and folder are `DragBuild`.
 
 Single-player building help for Dune: Awakening, Windrose style.
 
-Install: import `DragBuild.zip` in the launcher, enable it and launch the game. It has a small native part
+Install: import `BetterBuilding-1.1.0.zip` in the launcher, enable it and launch the game. It has a small native part
 (`dlls/main.dll`, sources in `native/`) for one game function its Lua can't call. Needs nothing else.
 
 - **One click builds.** A click builds the piece at once, with no more holding the button for a second. Pieces that
@@ -17,10 +17,21 @@ Install: import `DragBuild.zip` in the launcher, enable it and launch the game. 
     ground on their level and the drag is horizontal; aim at the air and it turns vertical, in a wall facing you: the
     air above them builds up, the air under them builds down (from beside or below them, or looking down over the
     edge of a drop past the clicked one).
+  - **Triangle foundations, floors and rooftops** fill an area the same way, in straight rows along your building.
+    The mod turns each triangle so that every six make a hexagon with their tips in its middle, and the hexagons lie
+    side by side without a gap. The first triangle decides where they are: its tip is the middle of the first
+    hexagon. So to carry on a pattern that already stands, turn the first triangle as that pattern has it. An area
+    straight across the rows is at least two triangles wide, since a single column would only touch at the tips.
+    Triangle foundations stack too, in a wall facing you.
   - **Walls, windows, doors, passages and gates** fill their wall's own plane, in steps of their own size (half walls
     are half as tall, wide doors two tiles wide): along it and up, and down too (built top-down) unless the first one
-    stands on a floor or foundation: then never below it. **Railings** and **angled roofs**
-    make a line, sideways only.
+    stands on a floor or foundation: then never below it. **Railings** and **angled roofs** make a line,
+    sideways only.
+  - **Stairs and ramps** (half and wide ones too) fill an area on their own slope: sideways on one level, and forward
+    and back along the slope. Aim forward and each row is one piece lower than the one before it; aim back and each
+    row is one piece higher. For example, drag a ramp three rows forward and you get
+    three more ramps, each a storey lower than the one before it (half ramps: half a storey). They can stand on
+    floors that are already built.
   - **Pillars, columns and rounded walls** (center and corner columns, pillar bottoms, middles and tops, rounded
     walls and windows, half rounded walls) stack straight up, or down from a raised one, one storey each (half a
     storey for the half rounded wall): aim at the height you want, from any side.
@@ -61,7 +72,8 @@ applies at once (the mod also re-reads `mod.ini` within 2 s of any change to it)
 Not settings, on purpose: flying only inside your own claims, and the pace of building (4 pieces a frame: the game
 disconnects a player sending more than 10 actions in one frame).
 
-Not dragged (one click each): triangle pieces, wedges, ramps, stairs, roof corners and covers, rounded floors.
+Not dragged (one click each): angled triangle roofs, wedge ramps, the corners of roofs, stairs and ramps, roof
+covers, rounded floors.
 
 ## How it works
 
@@ -83,7 +95,7 @@ it, an area waits for you to aim at your building before it is built, and the lo
 ## Building and development
 
 `DragBuild/build.sh` runs the tests, builds `dlls/main.dll` and checks it; `DragBuild/build.sh package` also writes
-`~/Downloads/Mods/Dune/DragBuild.zip`. Same toolchain as WiseCore (its `build.sh`).
+`~/Downloads/Mods/Dune/BetterBuilding-<version>.zip`. Same toolchain as WiseCore (its `build.sh`).
 
 For quick changes without restarting the game, the scripts can run through DevBridge instead:
 `tools/bridge.sh -e "dofile('Z:/home/wisedragoon/Git/dune-mods/DragBuild/Scripts/main.lua')"` (it stops the copy
@@ -93,11 +105,14 @@ WiseCore's helper.
 
 ## Tests
 
-`lua5.4 DragBuild/tests/plan_test.lua` (the grid, the area, resources) and `lua5.4 DragBuild/tests/main_test.lua` (a
+`lua5.4 DragBuild/tests/plan_test.lua` (the grids, the area, resources; the triangles against 87 pieces the user built
+by hand, `tests/fixtures/triangles.lua`) and `lua5.4 DragBuild/tests/main_test.lua` (a
 fake game built from the measurements: drag, preview, refusals, flying, stopping).
 
 ## Changes
 
+- **1.1.0** (2026-12-26): triangle foundations, floors and rooftops are dragged like the square ones, turned into hexagons.
+  Stairs, half stairs, ramps, half ramps and the wide ones drag sideways, and up and down along their own slope.
 - **1.0.1** (2026-12-12): where your world builds for free (the building cost multiplier is 0), materials no longer
   limit an area. Before, a multiplier of 0 was taken for an unreadable one and the table's full cost was counted, so
   a drag stopped with "not enough materials" although the game charges nothing. The drag's line in `UE4SS.log` says

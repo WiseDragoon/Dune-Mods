@@ -1,10 +1,12 @@
 -- DragBuild 0.3 (single player): one-click building, dragged areas of foundations, floors and walls, and flying inside
 -- your claims. Settings: mod.ini (the launcher's gear, or Mod Settings in the game's Settings), applied at once.
 --   * One click builds a piece (FastBuild's timers, NckDotCom, public domain): no more holding the button.
---   * Hold the button on a foundation, floor or rooftop for 250 ms and drag: the click builds the first one, the area
---     between it and where you look follows your aim (a preview you can walk on), and letting go builds the rest.
---     Walls, doors, passages and gates drag on the wall's own vertical plane, along it and up; railings along a line;
---     pillars straight up or down.
+--   * Hold the button on a foundation, floor or rooftop (square or triangle) for 250 ms and drag: the click builds the
+--     first one, the area between it and where you look follows your aim (a preview you can walk on), and letting go
+--     builds the rest. Triangles are laid in rows and turned into hexagons (P.triGrid).
+--     Walls, doors, passages and gates drag on the wall's own vertical plane, along it and up; railings and angled
+--     roofs along a line; stairs and ramps sideways and along their slope, each row a step lower or higher; pillars
+--     straight up or down.
 --     Cells already built or outside your claim are left out; the area stops where your materials run out.
 --   * F7 flies (up and down on the flying vehicles' Ascend and Descend keys), inside your own land claims only.
 -- How each part was found and proven in game: DragBuild/research/feasibility.md. Pure logic: plan.lua
@@ -21,7 +23,7 @@ local call, valid = G.call, G.valid
 
 -- Development reloads (DevBridge runs this file again in its own Lua state): stop the earlier instance first.
 if _G.DragBuildApp and _G.DragBuildApp.stop then pcall(_G.DragBuildApp.stop) end
-local app = { on = true, version = '1.0.1' }
+local app = { on = true, version = '1.1.0' }
 _G.DragBuildApp = app
 
 -- No fixed size: the player's land claim and materials are the limits (the user, 2026-12-03: "the fief plots are our
@@ -39,19 +41,26 @@ Fly.configure(cfg)
 local START_S = 0.6     -- the click's own piece must appear this soon after the press, else there is no drag
 local ORIGIN = 2        -- EPieceSelectionOrigin::Extended: what the game sends for a foundation beside others
 -- How each build group drags (feasibility.md §3, §15): 'floor' on the horizontal plane; 'wall' on the wall's vertical
--- plane, along it and up from the clicked piece; 'line' along it only.
+-- plane, along it and up from the clicked piece; 'line' along it only; 'slope' sideways and up and down the slope.
 local DRAG = { Foundation = 'floor', Floor = 'floor', Rooftop = 'floor',
+    Foundation_Wedge = 'floor', Floor_Wedge = 'floor', -- triangles; the game counts triangle rooftops as Floor_Wedge
     Wall = 'wall', Wall_Half = 'wall', Door_Frame = 'wall', Door_Frame_Tall = 'wall', Door_Frame_Wide = 'wall',
     PrudenceDoor_Frame = 'wall', Passageway = 'wall', Passageway_Wide = 'wall', Gate_Big = 'wall', Railing = 'line',
     -- Angled roofs only sideways (the user, 2026-12-03): built ones stand 512 cm apart along their own yaw, level
     -- (live, 91 of them), the line's own axis.
     Roof_Half = 'line',
+    -- Stairs and ramps sideways, and forward and back "following the inclination" (the user, 2026-12-26). The user's own
+    -- stand 512 cm apart sideways, and the next one down is a tile further and its own height lower. The "wide" ones are
+    -- three tiles deep, but one wide.
+    Stairs = 'slope', Stairs_Half = 'slope', Ramp = 'slope', Ramp_Half = 'slope', Ramp_Wide = 'slope',
     -- 'column': straight up or down from the clicked one (the user, 2026-12-03: pillars, and rounded walls "should
     -- stack vertically"; a rounded wall is a corner piece, one storey: 384 cm, the half one 192)
     Pillar = 'column', Pillar_Corner = 'column', Wall_Round_Corner = 'column', Wall_Round_Corner_Half = 'column' }
 -- Groups that also drag on a vertical plane, up (and down) from the clicked piece: when the line of sight doesn't meet
 -- their level or the ground (looking at the air), as in Windrose (the user, 2026-12-02).
-local STACKS = { Foundation = true }
+local STACKS = { Foundation = true, Foundation_Wedge = true }
+-- Triangle groups: laid in rows, turned into hexagons (P.triGrid), the user's own pattern (2026-12-26).
+local TRIANGLES = { Foundation_Wedge = true, Floor_Wedge = true }
 local REFUSALS = { [100] = 'refused', [101] = 'not stable', [103] = 'in the way of something', [104] = 'outside your claim',
     [106] = 'inside something', [110] = 'you were in the way', [116] = 'not enough materials',
     [130] = 'too far from you', error = 'could not be sent' }
@@ -122,24 +131,29 @@ local function arm(st)
     local n = d.start
     d.armed = true
     d.mesh = G.brushMesh(st)
-    local minX, maxX, maxZ = G.meshBounds(d.mesh)
+    local minX, maxX, maxZ, minY, maxY = G.meshBounds(d.mesh)
     local width, height = P.steps(minX or -256, maxX or 256, maxZ or 384)
     local start = { x = n.x, y = n.y, z = n.z }
     if d.kind == 'floor' then
-        d.grid, d.top = P.grid(start, n.yaw), maxZ or 384
+        d.triangles = TRIANGLES[d.info.group] or false
+        d.grid = d.triangles and P.triGrid(start, n.yaw, P.triAlong(n.yaw, G.buildingYaw(n.building) or n.yaw))
+            or P.grid(start, n.yaw)
+        d.top = maxZ or 384
         d.canStack = cfg.vertical and STACKS[d.info.group] or false
         d.stackStep = height
     elseif d.kind == 'column' then
         -- One storey per piece (every Atreides pillar piece is 384 cm: live 2026-12-03, and stacks stand 384 apart).
         -- Its own width, not a whole tile: the claim check looks at the pillar, not a wall's width around it.
         d.grid, d.top = P.wallGrid(start, n.yaw, math.max(100, (maxX or 62) - (minX or -62)), height), height
+    elseif d.kind == 'slope' then
+        d.grid, d.top = P.slopeGrid(start, n.yaw, width, (P.steps(minY or -256, maxY or 256, height)), height), height
     else
         d.grid, d.top = P.wallGrid(start, n.yaw, width, height), height
         if d.kind == 'line' then
             d.jMin, d.jMax = 0, 0 -- railings, angled roofs: a line
         end
     end
-    d.occupied = G.occupied(d.grid, SPAN, P)
+    d.occupied = G.occupied(d.grid, SPAN, P, d.kind == 'slope')
     if d.kind == 'wall' then
         -- Up and along; down too (built top-down) unless a floor or foundation holds the clicked one up, so a low aim
         -- never digs walls into the floor (the user, 2026-12-03, "if I start a wall on a top corner I can not drag it
@@ -157,7 +171,7 @@ local function arm(st)
     G.refreshResources(st)
     local built = 0
     for _ in pairs(d.occupied) do built = built + 1 end
-    local kindText = d.kind
+    local kindText = d.triangles and string.format('triangles, rows along yaw %.0f', d.grid.yaw % 180) or d.kind
     if d.kind == 'wall' then
         kindText = d.restsOn and 'wall, up only: on a floor' or ('wall, up or down: ' .. (d.occupied['0,-1'] and 'a wall under it' or 'hanging'))
     end
@@ -171,14 +185,25 @@ end
 -- The vertical plane through the clicked piece facing the player (along the grid axis most across the line of sight),
 -- made the first time it is needed (its occupancy scan takes about 6 ms).
 local function stackPlane(d, flat, dir)
-    local acrossA = math.abs(dir.x * flat.ax + dir.y * flat.ay) -- looking along the grid's first axis
-    local acrossB = math.abs(dir.x * flat.bx + dir.y * flat.by)
-    local along = acrossA >= acrossB and 'b' or 'a'            -- so the plane runs along the other one
+    local along -- which of the two axes (triangles: of the three rows) the plane runs along
+    if d.triangles then
+        along = P.triAcross(d.yaw, dir)
+    else
+        local acrossA = math.abs(dir.x * flat.ax + dir.y * flat.ay) -- looking along the grid's first axis
+        local acrossB = math.abs(dir.x * flat.bx + dir.y * flat.by)
+        along = acrossA >= acrossB and 'b' or 'a'                  -- so the plane runs along the other one
+    end
     local plane = d.stacks[along]
     if not plane then
-        local yaw = d.yaw + (along == 'b' and 90 or 0)
-        local g = P.wallGrid({ x = flat.x, y = flat.y, z = flat.z }, yaw, P.TILE, d.stackStep)
-        plane = { grid = g, occupied = G.occupied(g, SPAN, P), claim = {}, name = string.format('along the grid\'s %s axis, yaw %.0f', along, yaw) }
+        local start = { x = flat.x, y = flat.y, z = flat.z }
+        local g
+        if d.triangles then
+            g = P.triGrid(start, d.yaw, along, d.stackStep)
+        else
+            g = P.wallGrid(start, d.yaw + (along == 'b' and 90 or 0), P.TILE, d.stackStep)
+            g.pieceYaw = d.yaw -- the pieces keep the clicked one's turn, whichever way the plane runs
+        end
+        plane = { grid = g, occupied = G.occupied(g, SPAN, P), claim = {}, name = string.format('along %s, yaw %.0f', along, g.yaw) }
         d.stacks[along] = plane
     end
     return plane
@@ -186,7 +211,7 @@ end
 
 local function replan(st)
     local d = drag
-    local cells = P.rect(d.i, d.j, SPAN, d.jMin, d.jMax)
+    local cells = P.rect(d.grid, d.i, d.j, SPAN, d.jMin, d.jMax)
     local budget, pending = CLAIM_CHECKS, false
     d.build, d.skipped = P.plan(cells, function(c)
         if c.i == 0 and c.j == 0 then return 'start' end
@@ -198,14 +223,14 @@ local function replan(st)
                 return 'pending' -- checked on a later frame; not shown or built until then
             end
             budget = budget - 1
-            d.claim[k] = G.cellInClaim(st, d.grid, P.cellAt(d.grid, c.i, c.j))
+            d.claim[k] = G.allInClaim(st, P.footprint(d.grid, P.cellAt(d.grid, c.i, c.j)))
         end
         if not d.claim[k] then return 'claim' end
     end, P.affordable(P.cost(d.info.cost, G.costMultiplier()), G.available))
     local points = {}
     for _, c in ipairs(d.build) do points[#points + 1] = P.cellAt(d.grid, c.i, c.j) end
     -- Not all checked or shown yet (a big area appears over a few frames): plan again next frame.
-    local shown = Preview.show(st, points, d.mesh, d.yaw)
+    local shown = Preview.show(st, points, d.mesh)
     d.plannedAt = (shown and not pending) and os.clock() or 0
 end
 
@@ -216,7 +241,7 @@ local function follow(st)
     -- The aimed cell. Floors: where the line of sight crosses the top of the pieces, so the crosshair rests on the
     -- preview; from below that level (a foundation started in a hollow, live 2026-12-02) it never crosses it, then the
     -- cell under whatever is looked at. Walls: where it crosses the wall's plane; looking along the wall, what is
-    -- looked at.
+    -- looked at. Stairs and ramps: where it crosses the slope's surface, else the same.
     local hit
     if d.kind == 'column' then
         -- The height on the pillar's own vertical line that the aim passes closest to: the same from every side.
@@ -274,10 +299,8 @@ local function follow(st)
             end
             d.grid, d.occupied, d.claim, d.i, d.j = plane.grid, plane.occupied, plane.claim, nil, nil
         end
-    elseif d.grid.vertical then
-        hit = P.rayToWall(from, dir, d.grid, REACH_CM) or G.lineOfSight(st, from, dir, REACH_CM)
     else
-        hit = P.rayToPlane(from, dir, d.grid.z + d.top, REACH_CM) or G.lineOfSight(st, from, dir, REACH_CM)
+        hit = (d.grid.slope and P.rayToSlope or P.rayToWall)(from, dir, d.grid, REACH_CM) or G.lineOfSight(st, from, dir, REACH_CM)
     end
     if not hit then return end
     local i, j = P.cellOf(d.grid, hit, true)
@@ -355,7 +378,7 @@ local function frontier(q)
             elseif vertical then
                 ready = occ[(i + 1) .. ',' .. j] or occ[(i - 1) .. ',' .. j]
             else
-                ready = occ[(i + 1) .. ',' .. j] or occ[(i - 1) .. ',' .. j] or occ[i .. ',' .. (j + 1)] or occ[i .. ',' .. (j - 1)]
+                for _, n in ipairs(P.neighbours(q.d.grid, i, j)) do ready = ready or occ[n[1] .. ',' .. n[2]] end
             end
             if ready then
                 list[#list + 1] = item
@@ -393,7 +416,7 @@ local function build(st)
     for n = #batch + 1, math.min(#front, #batch + 3) do candidates[#candidates + 1] = { item = front[n] } end
     for n = 1, #batch do candidates[#candidates + 1] = { item = batch[n], index = n } end
     for _, cand in ipairs(candidates) do
-        local ok, why = G.snapBrush(st, cand.item.at, q.d.top, q.d.yaw)
+        local ok, why = G.snapBrush(st, cand.item.at, q.d.top)
         if ok then
             snapped = true
             if cand.index then
@@ -432,11 +455,11 @@ local function build(st)
     for _, item in ipairs(q.items) do
         if not item.done and not inBatch[item] then rest[#rest + 1] = item.at end
     end
-    Preview.show(st, rest, q.d.mesh, q.d.yaw)
+    Preview.show(st, rest, q.d.mesh)
     G.withoutRangeCheck(st, function()
         for _, item in ipairs(batch) do
             item.done = true
-            local r = G.addModule(st, q.d.building, q.d.row, item.at, q.d.yaw, ORIGIN)
+            local r = G.addModule(st, q.d.building, q.d.row, item.at, ORIGIN)
             if r == 'placed' then
                 q.placed = q.placed + 1
                 q.d.occupied[key(item.c)] = true

@@ -67,10 +67,22 @@ local comp = obj({
     end,
     GetOwner = function() return building end,
 })
+-- floors built before the scenarios, in a component of their own as in the game ({ x, y, z, yaw }; flat: 2 cm over the pivot)
+local floors = {}
+local floorComp = obj({
+    StaticMesh = obj({ GetBoundingBox = function() return { Min = { X = -262, Y = -262, Z = -30 }, Max = { X = 262, Y = 262, Z = 2 } } end }),
+    GetInstanceCount = function() return #floors end,
+    GetInstanceTransform = function(_, i, t)
+        local tr = transformOf(floors[i + 1])
+        t.Translation, t.Rotation = tr.Translation, tr.Rotation
+        return true
+    end,
+})
 building = obj({
     GetFullName = function() return 'BP_DuneBuildingBase_C /Game/Map.Map:PersistentLevel.BP_DuneBuildingBase_C_1' end,
     K2_GetActorLocation = function() return { X = 250000, Y = -180000, Z = 8000 } end,
-    K2_GetComponentsByClass = function() return { comp } end,
+    K2_GetActorRotation = function() return { Pitch = 0, Yaw = 170, Roll = 0 } end,
+    K2_GetComponentsByClass = function() return { comp, floorComp } end,
 })
 
 local keys = {}
@@ -89,9 +101,9 @@ local world = obj({
             GetNumMaterials = function() return 2 end, SetMaterial = function(self, i, m) self.mat = m end,
             SetCustomPrimitiveDataFloat = function(self, i, v) self.cpd = v end,
             SetForceDisableNanite = function(self, v) self.noNanite = v end })
-        local a = obj({ StaticMeshComponent = c, hidden = false, at = at })
+        local a = obj({ StaticMeshComponent = c, hidden = false, at = at, yaw = rot.Yaw })
         a.GetFullName = function() return 'StaticMeshActor /Game/Map.Map:PersistentLevel.StaticMeshActor_' .. a.id end
-        a.K2_SetActorLocationAndRotation = function(self, p) self.at = p end
+        a.K2_SetActorLocationAndRotation = function(self, p, r) self.at, self.yaw = p, r.Yaw end
         a.SetActorHiddenInGame = function(self, h) self.hidden = h end
         a.SetActorEnableCollision = function() end
         a.K2_DestroyActor = function(self) self.destroyed = true end
@@ -106,6 +118,12 @@ local mesh = obj({ GetBoundingBox = function()
     if row:find('Wall') then return { Min = { X = -264, Y = -49, Z = -10 }, Max = { X = 264, Y = 32, Z = 385 } } end
     if row:find('Column') then return { Min = { X = -62, Y = -61, Z = 0 }, Max = { X = 62, Y = 61, Z = 384 } } end
     if row:find('Round') then return { Min = { X = -264, Y = -264, Z = 0 }, Max = { X = 289, Y = 288, Z = 385 } } end
+    if row:find('Floor_Wedge') then return { Min = { X = -256, Y = -296, Z = -20 }, Max = { X = 256, Y = 148, Z = 4 } } end
+    if row:find('Wedge') then return { Min = { X = -254, Y = -295, Z = -2 }, Max = { X = 255, Y = 147, Z = 386 } } end
+    if row:find('Ramp') or row:find('Stair') then
+        local deep = row:find('Wide') and 768 or 256
+        return { Min = { X = -256, Y = -deep, Z = -65 }, Max = { X = 256, Y = deep, Z = row:find('Half') and 192 or 384 } }
+    end
     if row:find('Roof_Half') then return { Min = { X = -261, Y = -261, Z = -64 }, Max = { X = 261, Y = 257, Z = 208 } } end
     return { Min = { X = -270, Y = -270, Z = -2 }, Max = { X = 270, Y = 270, Z = 386 } }
 end })
@@ -268,7 +286,11 @@ objects = {
         end
         local groups = { Atreides_Outpost_Wall_01 = 'Wall', Atreides_Outpost_Wall_Round_Corner_01 = 'Wall_Round_Corner',
             Atreides_Outpost_Wall_Round_Corner_02 = 'Wall_Round_Corner', Atreides_Outpost_Ramp = 'Ramp',
+            Atreides_Outpost_Ramp_Half = 'Ramp_Half', Atreides_Outpost_Ramp_Wide = 'Ramp_Wide',
+            Atreides_Outpost_Stairs = 'Stairs', Atreides_Outpost_Stairs_Half = 'Stairs_Half',
+            Atreides_Outpost_Ramp_Corner = 'Ramp_Corner',
             Atreides_Outpost_Roof_Half = 'Roof_Half',
+            Atreides_Outpost_Foundation_Wedge = 'Foundation_Wedge', Atreides_Outpost_Floor_Wedge = 'Floor_Wedge',
             Atreides_Outpost_Railing = 'Railing', Atreides_Outpost_Column = 'Pillar' }
         if groups[n] then
             return { m_BuildableGroupType = { Name = name(groups[n]) }, m_BuildableTier = { Name = name('Tier2') } }
@@ -276,7 +298,7 @@ objects = {
     end }),
     ['/Game/Dune/Systems/Building/Data/CDT_BuildableGroupData.CDT_BuildableGroupData'] = obj({ FindRow = function(_, n)
         if n == 'Foundation' or n == 'Wall' or n == 'Railing' or n == 'Pillar' or n == 'Wall_Round_Corner' or n == 'Ramp'
-            or n == 'Roof_Half' then
+            or n:find('^Ramp_') or n:find('^Stairs') or n == 'Roof_Half' or n == 'Foundation_Wedge' or n == 'Floor_Wedge' then
             return { m_BuildableTierData = tierCosts }
         end
     end }),
@@ -558,7 +580,7 @@ frames(3)
 check(#sent - before == 1 and last(messages):find('outside your claim', 1, true), 'cells outside the claim are left out: ' .. last(messages))
 
 -- ---- a wall is not dragged (0.1) ------------------------------------------------------------------------------------
-brush.m_BuildableType = { Name = name('Atreides_Outpost_Ramp') }
+brush.m_BuildableType = { Name = name('Atreides_Outpost_Ramp_Corner') }
 keys.LeftMouseButton = true
 frames(1)
 addPiece({ x = START.x, y = START.y, z = START.z + 384 }, 80)
@@ -566,7 +588,7 @@ frames(2)
 keys.LeftMouseButton = false
 before = #sent
 frames(3)
-check(#sent == before, 'pieces without a drag (a ramp) are single clicks')
+check(#sent == before, 'pieces without a drag (a ramp corner) are single clicks')
 brush.m_BuildableType = { Name = name('Atreides_Outpost_Foundation') }
 
 -- ---- a click that builds nothing (red preview): no drag ----------------------------------------------------------
@@ -1176,6 +1198,202 @@ do
     keys.LeftMouseButton = false
     frames(3)
     _G.DragBuildApp.applySettings({})
+    camera.at = { X = 247900, Y = -176300, Z = 9150 }
+end
+
+-- ---- stairs and ramps: sideways, and along their slope a step lower or higher, on floors that share their pivot ------------
+do
+    local yaw = 80
+    local ra, rb = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
+    local row0 = { x = 247000, y = -181000, z = START.z + 386 }
+    for k = -4, 4 do floors[#floors + 1] = { x = row0.x + k * 512 * ra, y = row0.y + k * 512 * rb, z = row0.z, yaw = yaw } end
+    for _, row in ipairs({ 'Stairs', 'Stairs_Half', 'Ramp', 'Ramp_Half', 'Ramp_Wide' }) do
+        local depth, rise = row:find('Wide') and 1536 or 512, row:find('Half') and 192 or 384
+        local function spot(i, j) -- i to the side, j forward: down
+            return { x = row0.x + i * 512 * ra - j * depth * rb, y = row0.y + i * 512 * rb + j * depth * ra, z = row0.z - j * rise, yaw = yaw }
+        end
+        for _, c in ipairs({ { 4, 0, 'one side' }, { -4, 0, 'the other side' }, { 0, 3, 'forward' }, { 0, -3, 'back' },
+            { 2, 2, 'forward and aside' }, { -1, -2, 'back and aside' } }) do
+            for k = #pieces, 1, -1 do pieces[k] = nil end
+            plastone = 25621
+            resourcesUpdate()
+            brush.m_BuildableType = { Name = name('Atreides_Outpost_' .. row) }
+            local iBuilt = c[2] == 0 and (c[1] > 0 and 3 or -3) or nil
+            if iBuilt then pieces[1] = spot(iBuilt, 0) end -- one stands there already: that one is left out
+            camera.at = { X = row0.x - 700 * rb, Y = row0.y + 700 * ra, Z = row0.z + 2000 } -- in front of the row, above it
+            local aim = spot(c[1], c[2])
+            local dv = { x = aim.x - camera.at.X, y = aim.y - camera.at.Y, z = aim.z + rise / 2 - camera.at.Z } -- on its steps
+            local l = math.sqrt(dv.x ^ 2 + dv.y ^ 2 + dv.z ^ 2)
+            camera.rot = { Pitch = math.deg(math.asin(dv.z / l)), Yaw = math.deg(math.atan(dv.y, dv.x)), Roll = 0 }
+            keys.LeftMouseButton = true
+            frames(1)
+            addPiece(row0, yaw)
+            frames(1)
+            hold()
+            frames(1)
+            keys.LeftMouseButton = false
+            local b0 = #sent
+            frames(8)
+            local got, want, joined, stands = {}, {}, true, { ['0,0'] = true }
+            for i = math.min(0, c[1]), math.max(0, c[1]) do
+                for j = math.min(0, c[2]), math.max(0, c[2]) do
+                    if (i ~= 0 or j ~= 0) and not (iBuilt == i and j == 0) then want[#want + 1] = i .. ',' .. j end
+                end
+            end
+            if iBuilt then stands[iBuilt .. ',0'] = true end
+            for m = b0 + 1, #sent do
+                local x = sent[m]
+                for i = -5, 5 do
+                    for j = -5, 5 do
+                        local at = spot(i, j)
+                        if math.abs(x.p.x - at.x) < 1 and math.abs(x.p.y - at.y) < 1 and math.abs(x.p.z - at.z) < 1
+                            and math.abs(x.yaw - yaw) < 0.01 and x.row == 'Atreides_Outpost_' .. row then
+                            got[#got + 1] = i .. ',' .. j
+                            joined = joined and (stands[(i + 1) .. ',' .. j] or stands[(i - 1) .. ',' .. j]
+                                or stands[i .. ',' .. (j + 1)] or stands[i .. ',' .. (j - 1)])
+                            stands[i .. ',' .. j] = true
+                        end
+                    end
+                end
+            end
+            table.sort(got)
+            table.sort(want)
+            check(#sent - b0 == #want and table.concat(got, ' ') == table.concat(want, ' ') and joined
+                and (last(messages):find('1 already built', 1, true) ~= nil) == (iBuilt ~= nil),
+                row .. ' dragged ' .. c[3] .. ': the pieces on its slope, each beside one that stands (' .. table.concat(got, ' ') .. ' of '
+                .. (#sent - b0) .. ' sent, want ' .. table.concat(want, ' ') .. '; ' .. last(messages) .. ')')
+        end
+    end
+    -- floors still count for a floor drag: none is laid twice
+    for k = #pieces, 1, -1 do pieces[k] = nil end
+    local G2 = dofile('DragBuild/Scripts/game.lua')
+    local taken = G2.occupied(P2.grid(row0, yaw), 10, P2)
+    check(taken['0,0'] and taken['4,0'] and taken['-4,0'] and not taken['5,0'], 'for floors and foundations the built floors do count')
+    check(next(G2.occupied(P2.slopeGrid(row0, yaw, 512, 512, 384), 10, P2, true)) == nil, 'and for stairs and ramps they don\'t')
+    for k = #floors, 1, -1 do floors[k] = nil end
+    brush.m_BuildableType = { Name = name('Atreides_Outpost_Foundation') }
+    camera.at = { X = 247900, Y = -176300, Z = 9150 }
+end
+
+-- ---- triangles: dragging from one corner of the user's own area to the other builds it, piece for piece ---------------
+do
+    local field = dofile('DragBuild/tests/fixtures/triangles.lua').field
+    local function turnOff(a, b) return math.abs((a - b + 180) % 360 - 180) end
+    local function lookAt(from, target)
+        camera.at = { X = from.x, Y = from.y, Z = from.z }
+        local dv = { x = target.x - from.x, y = target.y - from.y, z = target.z - from.z }
+        local l = math.sqrt(dv.x ^ 2 + dv.y ^ 2 + dv.z ^ 2)
+        camera.rot = { Pitch = math.deg(math.asin(dv.z / l)), Yaw = math.deg(math.atan(dv.y, dv.x)), Roll = 0 }
+    end
+    local function press(at)
+        keys.LeftMouseButton = true
+        frames(1)
+        addPiece(at, at.yaw)
+        frames(1)
+        hold()
+        frames(4)
+    end
+    local function release(n)
+        keys.LeftMouseButton = false
+        local b0 = #sent
+        frames(n)
+        return b0
+    end
+    local function previews()
+        local list = {}
+        for _, a in ipairs(spawned) do if not a.hidden and not a.destroyed then list[#list + 1] = a end end
+        return list
+    end
+    local function sameAs(list, wanted, at) -- each of list is one of wanted, by place and turn, and none is missing
+        local n = 0
+        for _, a in ipairs(list) do
+            local x, y, yaw = at(a)
+            for _, q in ipairs(wanted) do
+                if math.abs(q.x - x) < 0.1 and math.abs(q.y - y) < 0.1 and turnOff(q.yaw, yaw) < 0.1 then n = n + 1 end
+            end
+        end
+        return #list == #wanted and n == #wanted
+    end
+    -- the field, moved into the fake claim, with nothing else built
+    local DX, DY = 247000 - 129000, -178000 - 60500
+    local function moved(z)
+        local list = {}
+        for _, q in ipairs(field) do list[#list + 1] = { x = q[1] + DX, y = q[2] + DY, z = z, yaw = q[4] } end
+        return list
+    end
+    local function corners(list) -- a corner of the 4 rows of 9 (all the others to one side of it, both ways) and the one opposite
+        for _, s in ipairs(list) do
+            local tg = P2.triGrid(s, s.yaw, P2.triAlong(s.yaw, 170))
+            local i0, i1, j0, j1 = 0, 0, 0, 0
+            for _, q in ipairs(list) do
+                local i, j = P2.cellOf(tg, q)
+                i0, i1, j0, j1 = math.min(i0, i), math.max(i1, i), math.min(j0, j), math.max(j1, j)
+            end
+            if (i0 == 0 or i1 == 0) and (j0 == 0 or j1 == 0) then return s, P2.cellAt(tg, i0 + i1, j0 + j1), tg end
+        end
+    end
+    plastone = 25621
+    resourcesUpdate()
+    for _, case in ipairs({ { row = 'Atreides_Outpost_Foundation_Wedge', top = 386 }, { row = 'Atreides_Outpost_Floor_Wedge', top = 4 } }) do
+        for k = #pieces, 1, -1 do pieces[k] = nil end
+        brush.m_BuildableType = { Name = name(case.row) }
+        local list = moved(START.z)
+        local from, to, tg = corners(list)
+        local rest = {}
+        for _, q in ipairs(list) do if q ~= from then rest[#rest + 1] = q end end
+        lookAt({ x = from.x, y = from.y, z = START.z + case.top + 900 }, { x = to.x, y = to.y, z = START.z + case.top })
+        press(from)
+        check(sameAs(previews(), rest, function(a) return a.at.X, a.at.Y, a.yaw end),
+            case.row .. ': the preview is the user\'s area, each triangle turned as the user turned it (' .. #previews() .. ' of 35)')
+        local b0 = release(30)
+        local new = {}
+        for k = b0 + 1, #sent do new[#new + 1] = sent[k] end
+        check(sameAs(new, rest, function(x) return x.p.x, x.p.y, x.yaw end) and new[1].row == case.row,
+            case.row .. ': and exactly that is built (' .. #new .. ' of 35)')
+        local joined, have = true, { ['0,0'] = true }
+        for _, x in ipairs(new) do
+            local i, j = P2.cellOf(tg, x.p)
+            local ok = false
+            for _, n in ipairs(P2.neighbours(tg, i, j)) do ok = ok or have[n[1] .. ',' .. n[2]] end
+            joined, have[i .. ',' .. j] = joined and ok, true
+        end
+        check(joined, case.row .. ': each shares an edge with one built before it')
+        check(last(messages):find('built 36 of 36', 1, true), last(messages))
+    end
+    -- the same drag beside what stands there: the built ones are left out
+    for k = #pieces, 1, -1 do pieces[k] = nil end
+    brush.m_BuildableType = { Name = name('Atreides_Outpost_Foundation_Wedge') }
+    local list = moved(START.z)
+    local from, to = corners(list)
+    for k, q in ipairs(list) do if q ~= from and k % 5 == 0 then pieces[#pieces + 1] = { x = q.x, y = q.y, z = q.z, yaw = q.yaw + 120 } end end
+    local standing = #pieces
+    lookAt({ x = from.x, y = from.y, z = START.z + 1286 }, { x = to.x, y = to.y, z = START.z + 386 })
+    press(from)
+    check(#previews() == 35 - standing, 'triangles already built are left out, however they are turned (' .. #previews() .. ' previews, '
+        .. standing .. ' built)')
+    release(30)
+    -- up: aimed at the air above, a wall of triangles facing the player, each turned as the one under it
+    for k = #pieces, 1, -1 do pieces[k] = nil end
+    local S = { x = 247000, y = -178000, z = START.z, yaw = 20 }
+    local eye = { x = S.x + 1500 * math.cos(math.rad(-70)), y = S.y + 1500 * math.sin(math.rad(-70)), z = S.z + 386 + 170 } -- over the fake world's floor
+    local look = { x = S.x - eye.x, y = S.y - eye.y }
+    local wall = P2.triGrid(S, S.yaw, P2.triAcross(S.yaw, { x = look.x / 1500, y = look.y / 1500 }), 384)
+    local top = P2.cellAt(wall, 2, 2)
+    lookAt(eye, { x = S.x + 512 * wall.ax, y = S.y + 512 * wall.ay, z = top.z + 192 })
+    press(S)
+    check(#previews() == 8, 'aimed two triangles along and two storeys up: 3 x 3 less the clicked one (' .. #previews() .. ')')
+    local b0 = release(12)
+    local ok, have = #sent - b0 == 8, { ['0,0'] = true }
+    for k = b0 + 1, #sent do
+        local x = sent[k]
+        local i, j = P2.cellOf(wall, x.p)
+        local c = P2.cellAt(wall, i, j)
+        if math.abs(c.x - x.p.x) > 0.1 or math.abs(c.y - x.p.y) > 0.1 or math.abs(c.z - x.p.z) > 0.1 or turnOff(c.yaw, x.yaw) > 0.1
+            or (j > 0 and not have[i .. ',' .. (j - 1)]) then ok = false end
+        have[i .. ',' .. j] = true
+    end
+    check(ok, 'and built bottom-up, each triangle straight over the one under it (' .. (#sent - b0) .. ' sent)')
+    brush.m_BuildableType = { Name = name('Atreides_Outpost_Foundation') }
     camera.at = { X = 247900, Y = -176300, Z = 9150 }
 end
 

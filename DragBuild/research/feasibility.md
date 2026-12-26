@@ -495,6 +495,53 @@ neither shown nor built, and the plan runs again next frame) and at most 40 new 
 195-cell area fills in over a few frames and is built whole; a 16-wall line builds one wall a frame (each waits for
 its neighbour).
 
+## 16. Triangles (DragBuild 1.1.0, 2026-12-26)
+
+The user built the pattern a drag must follow and asked for it to be read: 60 triangle foundations (36 Sardaukar ones in
+4 rows of 9, and a hexagon each of four other sets) and 27 triangle floors and rooftops, all in one building at yaw 170.
+Read with `K2_GetComponentsByClass` / `GetInstanceTransform`, saved as `tests/fixtures/triangles.lua`.
+
+- **Piece:** equilateral, 512 cm a side, pivot in its middle, tip toward its own -Y (yaw - 90). Groups `Foundation_Wedge` and
+  `Floor_Wedge`; a triangle rooftop's group is `Floor_Wedge` too.
+- **Pattern:** six triangles round a point, every tip at that point (the Sardaukar set draws a star there); the hexagons
+  tile the plane, so each triangle's turn follows from its place. Hexagon middles stand 887 cm apart (512 x sqrt 3).
+- **In a row** (`P.triGrid`): a triangle every 256 cm, every other one flipped, rows 443 cm deep. Counting corners in half
+  tiles along the row, the middles of the hexagons are the corners at every third count, the same count in every row.
+  All 87 pieces fit to 0.01 cm and exactly in turn, whichever of them is taken as the start.
+- **Which way the rows run:** a triangle lies in three lines 60 degrees apart. Triangles joined to squares stand at multiples
+  of 30 degrees from the building, so one of the three always runs along or across it; the user's 36 do. `P.triAlong` picks it.
+- **Edges:** a triangle has three neighbours, not four. One column across the rows only touches tip to tip, so an area is
+  at least two wide there.
+- **In game (1.1.0-RC1, 2026-12-26 07:08-07:10, the user):** six drags of foundations, floors and rooftops of three sets,
+  **198 of 198** pieces, none refused: the game takes each turn whatever ghost its own preview stands on.
+
+## 17. Stairs and ramps (DragBuild 1.1.0, 2026-12-26)
+
+The user: "drag them sideways the same way we did before" with the angled roofs. Measured in a copy of the user's save
+(`building_instances`: type, place, rotation; 9142 pieces), and the models' bounds in the game's files (retoc).
+
+| Group | Built | Next one sideways | Up the slope | Model X / Y / Z |
+|---|---|---|---|---|
+| `Stairs` | 35 | 512 along its own yaw, level | 512 across, 384 | -257..257 / -256..258 / -38..384 |
+| `Stairs_Half` | 9 | the same | - | -257..257 / -256..258 / -60..192 |
+| `Ramp` | 22 | the same | 512 across, 384 | -256..256 / -256..256 / -89..383 |
+| `Ramp_Half` | 128 | the same | 512 across, 192 | -256..256 / -256..256 / -110..194 |
+| `Ramp_Wide` ("Wide Ramp", "Wide Stairs") | 0 | by the model: 512 | - | -256..256 / -768..770 / -145..463 |
+
+RC2 had them as the `line` drag, sideways: **nine drags in game, 25 of 25 pieces** (2026-12-26 07:16-07:18). Then the user asked for
+the other direction too, "it should follow the inclination, and the next one should be lower". Since RC3 they are their own kind,
+`slope` (`P.slopeGrid`): the piece falls toward its own +Y (yaw + 90), so row 1 is one depth (512 cm; wide ones 1536) forward and one
+height (384; half ones 192) down, row -1 as much back and up. Every set in the save that has two in a row lies so, and where
+there are none the floors beside them agree (low end +Y, high end -Y); the Observer Stairs have neither, and the wide ones none
+built. The game offers the lower spot from the piece above: in that same test the user clicked a Sardaukar ramp, half
+ramp and half stairs by hand exactly there, under others just built (log). The aim is where the line of sight meets the slope's
+surface (half the height over the pivot).
+**In game (1.1.0-RC3, 2026-12-26 07:26, the user: "looking good"):** four drags of stairs, half stairs, ramps and half ramps, **50 of 50**
+pieces, none refused. The log does not say which way a drag went, and the pieces were gone from the save afterwards.
+
+**Stairs share their pivot with the floor they stand on** (14 of 35, 8 of 9 half ones): the
+occupancy check would have left out every such cell, so for this drag pieces whose top is under 1 m (floors, rooftops) don't count.
+
 ## Files here
 
 - `probe_building_api.lua`, `probe_settings_values.lua`, `probe_building_rows.lua`: the read-only DevBridge probes

@@ -182,13 +182,15 @@ function G.meshTop(mesh)
     return type(z) == 'number' and z or nil
 end
 
--- A mesh's bounds: minX, maxX (along the piece), maxZ (its top above the pivot); nil when unreadable.
+-- A mesh's bounds: minX, maxX (along the piece), maxZ (its top above the pivot), minY, maxY (its depth); nil when unreadable.
 function G.meshBounds(mesh)
     local box = valid(mesh) and call(function() return mesh:GetBoundingBox() end)
     local minX = box and call(function() return box.Min.X end)
     local maxX = box and call(function() return box.Max.X end)
     local maxZ = box and call(function() return box.Max.Z end)
-    if type(minX) == 'number' and type(maxX) == 'number' and type(maxZ) == 'number' then return minX, maxX, maxZ end
+    if type(minX) == 'number' and type(maxX) == 'number' and type(maxZ) == 'number' then
+        return minX, maxX, maxZ, call(function() return box.Min.Y end), call(function() return box.Max.Y end)
+    end
 end
 
 -- The brush's current material (the game's translucent build material), for our own copies; else the brush handler's
@@ -234,24 +236,28 @@ function G.claimAt(st, p)
     if allowed[key] then return t end
 end
 
--- A whole piece inside a claim the player may use: its centre and four corners (20 cm in). A floor piece is checked
--- 1 m above its pivot; a wall across its face, around its middle height.
-function G.cellInClaim(st, g, cell)
-    local hu, hv = g.si / 2 - 20, g.sj / 2 - 20
-    local mid = g.vertical and { x = cell.x, y = cell.y, z = cell.z + g.sj / 2 } or { x = cell.x, y = cell.y, z = cell.z + 100 }
-    for _, k in ipairs({ { 0, 0 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }) do
-        local p = { x = mid.x + k[1] * hu * g.u.x + k[2] * hv * g.v.x, y = mid.y + k[1] * hu * g.u.y + k[2] * hv * g.v.y,
-            z = mid.z + k[1] * hu * g.u.z + k[2] * hv * g.v.z }
+-- A whole piece inside claims the player may use: every point of its footprint (P.footprint).
+function G.allInClaim(st, points)
+    for _, p in ipairs(points) do
         if not G.claimAt(st, p) then return false end
     end
     return true
+end
+
+-- How a building is turned (degrees), or nil.
+function G.buildingYaw(path)
+    local b = G.find(path)
+    local yaw = b and call(function() return b:K2_GetActorRotation().Yaw end)
+    return type(yaw) == 'number' and yaw or nil
 end
 
 -- ---- what is built already ---------------------------------------------------------------------------------------
 -- The cells ("i,j") of the grid holding a building piece's pivot (within 100 cm), within span cells of the start: for
 -- a floor grid the pieces on its level, for a wall grid the walls, doors... on its plane (a wall turned the other way
 -- on the same edge has the same pivot). About 6 ms for 425 pieces (feasibility.md §10): once per drag.
-function G.occupied(grid, span, P)
+-- overFloors: floors and rooftops don't count. Stairs stand on them with the very same pivot (22 of the user's 44).
+local FLAT_CM = 100 -- a floor's or rooftop's top is at most 57 cm over its pivot, the lowest stairs' and ramps' 190
+function G.occupied(grid, span, P, overFloors)
     local set = {}
     local icls = G.permanent('/Script/DuneSandbox.DuneInstancedBuildingComponent')
     if not icls then return set end
@@ -263,6 +269,7 @@ function G.occupied(grid, span, P)
                 local comp = e
                 if type(e) == 'userdata' and not valid(e) then comp = call(function() return e:get() end) end
                 if valid(comp) then
+                    local counts -- whether this component's pieces take a cell; asked when the first stands on one
                     for n = 0, (call(function() return comp:GetInstanceCount() end) or 0) - 1 do
                         local t = {}
                         if call(function() return comp:GetInstanceTransform(n, t, true) end) and t.Translation then
@@ -272,7 +279,11 @@ function G.occupied(grid, span, P)
                                 if math.abs(i) <= span and math.abs(j) <= span then
                                     local c = P.cellAt(grid, i, j)
                                     if (p.x - c.x) ^ 2 + (p.y - c.y) ^ 2 + (p.z - c.z) ^ 2 < 100 ^ 2 then
-                                        set[i .. ',' .. j] = true
+                                        if counts == nil then
+                                            local top = overFloors and G.meshTop(call(function() return comp.StaticMesh end))
+                                            counts = not top or top > FLAT_CM
+                                        end
+                                        if counts then set[i .. ',' .. j] = true end
                                     end
                                 end
                             end
@@ -408,10 +419,10 @@ end
 -- spot, TraceClosestGhost (radius 100 cm, as the game) to find that ghost, SnapToGhost (which moves the brush there
 -- and sets the snapped byte). The game's next frame puts the brush back under the player's aim.
 -- True if snapped; else false and why.
--- The ghost instance standing at a cell's pivot (within 10 cm), turned to yaw (within 1 degree) when yaw is given:
+-- The ghost instance standing at a cell's pivot (within 10 cm), turned as the cell's piece (within 1 degree):
 -- index and component, or nil. For pieces whose body isn't over their pivot, where the trace down misses (a rounded
 -- wall's arc is about 1.8 m from it: X -264..289, Y -264..288, live 2026-12-03).
-local function ghostAt(gh, cell, yaw)
+local function ghostAt(gh, cell)
     local h = call(function() return gh.m_GhostBuildingComponent end)
     if not valid(h) then return nil end
     local n = call(function() return h:GetInstanceCount() end) or 0
@@ -420,21 +431,19 @@ local function ghostAt(gh, cell, yaw)
         if call(function() return h:GetInstanceTransform(i, t, true) end) and t.Translation then
             local p = vec(t.Translation)
             if p and (p.x - cell.x) ^ 2 + (p.y - cell.y) ^ 2 + (p.z - cell.z) ^ 2 < 10 ^ 2 then
-                local ok = yaw == nil
                 local qz = t.Rotation and call(function() return t.Rotation.Z end)
                 local qw = t.Rotation and call(function() return t.Rotation.W end)
-                if not ok and type(qz) == 'number' and type(qw) == 'number' then
-                    local d = (quatYaw({ z = qz, w = qw }) - yaw + 180) % 360 - 180
-                    ok = math.abs(d) < 1
+                if type(qz) == 'number' and type(qw) == 'number'
+                    and math.abs((quatYaw({ z = qz, w = qw }) - cell.yaw + 180) % 360 - 180) < 1 then
+                    return i, h
                 end
-                if ok then return i, h end
             end
         end
     end
     return nil
 end
 
-function G.snapBrush(st, cell, top, yaw)
+function G.snapBrush(st, cell, top)
     local gh = st.bc and call(function() return st.bc.m_GhostsHandler end)
     if not (valid(gh) and st.brush) then return false, 'no ghosts handler or preview' end
     local spot = { X = cell.x, Y = cell.y, Z = cell.z + top }
@@ -451,7 +460,7 @@ function G.snapBrush(st, cell, top, yaw)
         if not valid(comp) then comp = call(function() return hit.Component end) end
         item = call(function() return hit.Item end)
     else -- nothing under the pivot: the ghost standing there, from the list
-        item, comp = ghostAt(gh, cell, yaw)
+        item, comp = ghostAt(gh, cell)
         if not item then return false, 'no ghost on that cell' end
     end
     if not (valid(comp) and type(item) == 'number' and item >= 0) then return false, 'the ghost hit has no component' end
@@ -481,10 +490,10 @@ function G.snapBrush(st, cell, top, yaw)
 end
 
 -- Sends the game's own AddModule action for one cell: the fields a click sends (feasibility.md §9), with the cell's
--- location. The game validates it at that cell (claim, occupancy), charges it, and adds it during the call.
+-- location and turn. The game validates it at that cell (claim, occupancy), charges it, and adds it during the call.
 -- Returns 'placed', the refusal code (EBuildingSystemActionResult: 116 = not enough materials ...), or 'error'.
 local ADD_MODULE = '/Script/DuneSandbox.BuildingSystemActionAddModule'
-function G.addModule(st, buildingPath, row, cell, yaw, origin)
+function G.addModule(st, buildingPath, row, cell, origin)
     local handler = pcPath and G.find(pcPath .. '.BuildingSystemActionHandler')
     local building = G.find(buildingPath)
     local cls = G.permanent(ADD_MODULE)
@@ -506,7 +515,7 @@ function G.addModule(st, buildingPath, row, cell, yaw, origin)
         act.m_LocationZeroOrigin.X = cell.x
         act.m_LocationZeroOrigin.Y = cell.y
         act.m_LocationZeroOrigin.Z = cell.z
-        act.m_RotationYaw = yaw
+        act.m_RotationYaw = cell.yaw
         act.m_PieceSelectionOrigin = origin
         return true
     end)
